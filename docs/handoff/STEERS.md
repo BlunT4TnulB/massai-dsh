@@ -87,3 +87,29 @@ The riddle that guards the workshop now says "the name of this place, said in tw
 ### For the buddy (next)
 He creates an account; the operator adds him as a creator at /key with his identity and workshop words.
 Open question: should he get his own "it is I"-style trigger line, or simply be recognised by name?
+
+### Collaboration (owner, this batch) — built and proven
+"I would love our work to be sharable… work the same project from two devices possibly at the same time."
+
+What exists now, server-side:
+- A project carries a **revision**. A save may send `rev` and `base` (the files it was based on).
+- If another device saved in the meantime, the server **merges** instead of overwriting:
+  files only one side changed are kept from that side; a file both changed is merged line by line,
+  and the response says which files were `mine`, `theirs`, or `shared`.
+- Any signed **owner or creator cookie is one shared workshop**, so two devices — and two people —
+  own the same projects (`callerOf` in one-turn).
+- **Presence**: `POST /api/projects/presence?id=…` with `{device, name}`; `GET` returns who is in the
+  project in the last 45 s. In memory on purpose.
+
+Proven live (2026-11-28, deploy `3577c10` + direct column fix):
+- different files: A changed `index.html`, B changed `style.css` from the same base →
+  both edits survived; merge reported `mine: [style.css], theirs: [index.html]`.
+- same file: both appended a line to `index.html` → both lines survived,
+  merge reported `shared: [index.html]`.
+- presence: two devices registered, both returned by the GET.
+- test projects deleted afterwards.
+
+Still to do for the full experience:
+1. the workshop UI must send `base` + `rev` on save and show the merge result ("Buddy changed X");
+2. the mind should be able to say who else is in the room (presence is served, not yet spoken);
+3. true real-time typing (CRDT) is not built — this is conflict-free saving, not live co-typing.
