@@ -1408,7 +1408,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
     kind: 'exact', path: '/assist', auth: 'anonymous',
     handler: (req, res) => {
       const auth = ctx.get('browserAuth') as
-        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }): string | undefined }
+        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }, secure?: boolean): string | undefined }
         | undefined
       let signedIn = isOwnerRequest(req)
       if (!signedIn) {
@@ -1430,7 +1430,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
     kind: 'exact', path: '/ask', auth: 'anonymous',
     handler: (req, res) => {
       const auth = ctx.get('browserAuth') as
-        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }): string | undefined }
+        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }, secure?: boolean): string | undefined }
         | undefined
       let signedIn = isOwnerRequest(req)
       if (!signedIn) {
@@ -1458,7 +1458,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
       const own = isOwnerRequest(req)
       const auth = ctx.get('browserAuth') as
-        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }): string | undefined }
+        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }, secure?: boolean): string | undefined }
         | undefined
       let userId: string | undefined
       try {
@@ -1738,7 +1738,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       // A verified cookie, never a claim from the page. When the session service is not
       // present, a signed-looking cookie is still only a stranger.
       const auth = ctx.get('browserAuth') as
-        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }): string | undefined }
+        | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }, secure?: boolean): string | undefined }
         | undefined
       let userId: string | undefined
       try {
