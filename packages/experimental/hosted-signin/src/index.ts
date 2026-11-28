@@ -156,6 +156,22 @@ function phraseVariants(phrase: string): string[] {
   return [...variants]
 }
 
+/**
+ * A phrase said in someone's own words: words in any order, a few missing, still them.
+ * Used for a long creator riddle, where exact wording would be cruel.
+ * @param said - the normalised attempt.
+ * @param expected - the normalised phrase.
+ * @returns true when enough of the phrase's words are present.
+ */
+function phraseLoose(said: string, expected: string): boolean {
+  const words = (text: string): string[] => text.split(' ').filter(word => word.length > 2)
+  const want = words(expected)
+  if (want.length < 3) return false
+  const got = new Set(words(said))
+  const hits = want.filter(word => got.has(word) || [...got].some(candidate => candidate.startsWith(word.slice(0, 4)))).length
+  return hits / want.length >= 0.6 && said.length >= expected.length * 0.5
+}
+
 /** Whether what was said is the phrase in any of its accepted pronunciations. */
 function phraseMatchesAny(said: string, phrase: string): boolean {
   return phraseVariants(normaliseWord(phrase)).some(variant => phraseMatches(said, variant))
@@ -1103,7 +1119,8 @@ A phrase is enough if the second word is left empty.</p>
       const GUEST_ANSWERS = ['a guest', 'guest', 'yes', 'just a guest', 'i am a guest', 'im a guest',
         'just looking', 'looking', 'a visitor', 'visitor', 'no', 'a guest here']
       // A creator's own phrase is checked by name, so the mind can greet the right person.
-      const matchedCreator = creators.find(entry => phraseMatchesAny(said, entry.phrase))
+      const matchedCreator = creators.find(entry => phraseMatchesAny(said, entry.phrase)
+        || phraseLoose(said, normaliseWord(entry.phrase)))
       const isOwnerWord = matchedCreator !== undefined
         || (deeper !== '' && phraseMatches(said, deeper))
         || phraseMatchesAny(said, expected)
