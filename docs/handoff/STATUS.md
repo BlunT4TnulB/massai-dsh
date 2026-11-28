@@ -1496,6 +1496,41 @@ verification      byok proven live: a bogus key fell through to deepseek and rep
 A **custom OpenAI-compatible endpoint** — base URL + model + key — so any provider on earth can be the
 mind's backbone without a code change. Same BYOK treatment, same transient use.
 
+## Named creators, and greetings with theatre (2026-11-28, `d14b7f8`)
+
+The owner's request: a creator account for his friend, with his own passphrase, sharing the workshop —
+but welcomed as an individual; names he can change; and a welcome that plays.
+
+### Built
+
+```
+named creators    /key (owner only) → "Add a creator": name + phrase. Each unlocks door two with
+                  their own phrase; the response carries their name; all creators share the workshop.
+                  Verified: a creator named Buddy unlocked with his own phrase, cookie minted,
+                  then removed so no test phrase holds owner access.
+names             a name can be set in the panel ("what it calls you"), or by saying
+                  "call me mango" / "my name is X" — verified: mango stored, then recalled by
+                  "what do you call me".
+greetings         a pool of names (buddy, mastermind, mango, 4 burger jefferson, the blind bean,
+                  master of the blind bean, the regular, the architect, …) and slogans
+                  ("{name}. the workshop missed you.", "will you be having the regular, {name}?",
+                  "master of the blind bean returns."). One time in four it uses a different name
+                  from the pool on purpose — the deja vu.
+clock             at 16:18–16:22 local, or occasionally at random, it adds
+                  "is it 4:20 somewhere?", "it is div o'clock somewhere.", "is it that time yet?",
+                  "i think it is that time. pause for a moment."
+```
+Verified greetings on the live site: "master of the b…" on one load, "so. 4 burger J…" on the next.
+
+### Built next — explicitly not yet
+
+**Per-project, per-creator attribution.** The plan is a table `project_trail(project, person, action,
+at)` written on every save, and a line on the project page saying who last touched it and when. It is a
+real multi-writer feature, not a rename, so it gets its own round.
+
+**Guest memory.** Names and greetings live in the browser today. Remembering a guest across devices
+needs the guest sessions that the 12 GB box unblocks.
+
 ## OPEN STEERS — never lose these (as at 2026-11-27)
 A running list, because the conversation is long and the asks keep coming.
 
