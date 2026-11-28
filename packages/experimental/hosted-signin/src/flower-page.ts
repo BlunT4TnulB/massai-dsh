@@ -894,6 +894,8 @@ function identify() {
     .then(function (body) {
       if (body === null) return;
       if (typeof body.view === 'string') VIEWER = body.view;
+      // Door one is real standing for asking, but not for building: keep it separate.
+      if (body.door === 'guest') VIEWER = 'guest';
       if (typeof body.label === 'string') VIEWER_LABEL = body.label;
       if (typeof body.project === 'string') VIEWER_PROJECT = body.project;
     })
@@ -1023,7 +1025,8 @@ function obey(raw) {
   // Opening things. What it will open depends on who is standing there: a stranger gets
   // the public rooms, a signed-in person gets their own, and only the operator gets the
   // workshop — the same rule the rest of the site follows.
-  const signedIn = VIEWER !== 'stranger';
+  // Only a session or the operator may reach the workshop; the guest door may not.
+  const signedIn = VIEWER === 'owner' || VIEWER === 'signed';
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
