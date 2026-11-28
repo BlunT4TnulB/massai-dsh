@@ -384,6 +384,8 @@ export interface Creator {
   readonly id: number
   readonly name: string
   readonly phrase: string
+  /** The second word: what opens the workshop once the mind knows who they are. */
+  readonly workshopPhrase: string
 }
 
 /** Create the creators table. */
@@ -392,8 +394,11 @@ async function ensureCreatorTable(): Promise<void> {
     id serial PRIMARY KEY,
     name text NOT NULL,
     phrase text NOT NULL,
+    workshop_phrase text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now()
   )`)
+  // An older table may predate the second word; adding the column is harmless.
+  await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS workshop_phrase text NOT NULL DEFAULT ''`)
 }
 
 /** Every creator phrase currently configured. */
@@ -401,15 +406,27 @@ export async function readCreators(): Promise<Creator[]> {
   if (!databaseConfigured()) return []
   try {
     await ensureCreatorTable()
-    const rows = await runSql('SELECT id, name, phrase FROM massai_creators ORDER BY id')
-    return rows.map(row => ({ id: Number(row['id'] ?? 0), name: String(row['name'] ?? ''), phrase: String(row['phrase'] ?? '') }))
+    const rows = await runSql('SELECT id, name, phrase, workshop_phrase FROM massai_creators ORDER BY id')
+    return rows.map(row => ({
+      id: Number(row['id'] ?? 0),
+      name: String(row['name'] ?? ''),
+      phrase: String(row['phrase'] ?? ''),
+      workshopPhrase: String(row['workshop_phrase'] ?? ''),
+    }))
   } catch { return [] }
 }
 
 /** Add a creator. Called from /key by the operator. */
-export async function addCreator(name: string, phrase: string): Promise<void> {
+export async function addCreator(name: string, phrase: string, workshopPhrase = ''): Promise<void> {
   await ensureCreatorTable()
-  await runSql('INSERT INTO massai_creators (name, phrase) VALUES ($1, $2)', [name, phrase])
+  await runSql('INSERT INTO massai_creators (name, phrase, workshop_phrase) VALUES ($1, $2, $3)',
+    [name, phrase, workshopPhrase])
+}
+
+/** Set the second word for an existing creator (the workshop pass). */
+export async function setCreatorWorkshopPhrase(name: string, workshopPhrase: string): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('UPDATE massai_creators SET workshop_phrase = $2 WHERE lower(name) = lower($1)', [name, workshopPhrase])
 }
 
 /** Remove a creator by id. */

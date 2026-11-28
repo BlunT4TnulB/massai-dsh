@@ -41,7 +41,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addCreator, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addCreator, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -208,6 +208,28 @@ function phraseMatches(said: string, expected: string): boolean {
 
 function ownerMarker(token: string): string {
   return createHmac('sha256', token).update('massai-owner').digest('hex')
+}
+
+/** The signed name of the creator who unlocked this browser. */
+function creatorMarker(name: string): string {
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  const body = Buffer.from(name, 'utf8').toString('base64url')
+  const seal = createHmac('sha256', token).update(`creator:${name}`).digest('hex').slice(0, 32)
+  return `dsh_mind_creator=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+}
+
+/** Which creator this browser proved itself to be, if any. */
+function creatorFromRequest(req: IncomingMessage): string {
+  const raw = String(req.headers.cookie ?? '')
+  const match = /(?:^|;\s*)dsh_mind_creator=([^;]+)/.exec(raw)
+  if (match === null || match[1] === undefined) return ''
+  const [body, seal] = match[1].split('.')
+  if (body === undefined || seal === undefined) return ''
+  let name = ''
+  try { name = Buffer.from(body, 'base64url').toString('utf8') } catch { return '' }
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  const expected = createHmac('sha256', token).update(`creator:${name}`).digest('hex').slice(0, 32)
+  return seal === expected ? name : ''
 }
 
 /**
@@ -1015,7 +1037,17 @@ export function apply(ctx: Context): void {
             const name = String(fields.get('name') ?? '').trim().slice(0, 40)
             const creatorPhrase = String(fields.get('creatorPhrase') ?? '').trim().slice(0, 120)
             if (name === '' || creatorPhrase === '') throw new Error('a creator needs a name and a phrase')
-            await addCreator(name, creatorPhrase.toLowerCase())
+            await addCreator(name, creatorPhrase.toLowerCase(),
+              String(fields.get('workshopPhrase') ?? '').trim().toLowerCase().slice(0, 120))
+            res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
+          if (String(fields.get('action') ?? '') === 'workshop') {
+            const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+            const workshopPhrase = String(fields.get('workshopPhrase') ?? '').trim().toLowerCase().slice(0, 120)
+            if (name === '' || workshopPhrase === '') throw new Error('a creator needs a name and a workshop word')
+            await setCreatorWorkshopPhrase(name, workshopPhrase)
             res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
             res.end()
             return
@@ -1051,7 +1083,15 @@ button{margin-top:1.2rem;border:1px solid #c1440e;background:#c1440e;color:#fff;
 It is stored in the database, never shown here, and never written to a log.</p>
 <p class="state">Set now: ${current === undefined ? 'nothing yet' : 'a phrase' + (current.second === undefined ? '' : ', and a second word')}</p>
 <p class="state">Creators: ${creators.length === 0 ? 'none yet' : creators.map(entry => entry.name).join(', ')}</p>
-${creators.length === 0 ? '' : creators.map(entry => '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="' + entry.id + '"><button type="submit" style="background:#1a1714;border-color:#3a332a;color:#8a7c62;margin:4px 6px 0 0">forget ' + entry.name + '</button></form>').join('')}
+${creators.length === 0 ? '' : creators.map(entry => '<div style="margin:6px 0;padding:8px;border:1px solid #2a251f;border-radius:8px">'
+  + '<div style="color:#c9b389">' + entry.name + ' · workshop word: '
+  + (entry.workshopPhrase === '' ? 'not set' : 'set') + '</div>'
+  + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
+  + '<input type="hidden" name="action" value="workshop"><input type="hidden" name="name" value="' + entry.name + '">'
+  + '<input name="workshopPhrase" type="password" placeholder="the workshop\'s own word" style="flex:1">'
+  + '<button type="submit">set</button></form>'
+  + '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="' + entry.id + '"><button type="submit" style="background:#1a1714;border-color:#3a332a;color:#8a7c62;margin-top:4px">forget ' + entry.name + '</button></form>'
+  + '</div>').join('')}
 <h2 style="font-size:.9rem;margin:1.4rem 0 .2rem">Add a creator</h2>
 <p style="color:#7d7364;font-size:.82rem">Each creator gets their own phrase and is greeted by name. All creators share the workshop.</p>
 <form method="post" action="/key">
@@ -1060,6 +1100,8 @@ ${creators.length === 0 ? '' : creators.map(entry => '<form method="post" action
   <input id="name" name="name" type="text" placeholder="what the mind should call them">
   <label for="creatorPhrase">Their phrase</label>
   <input id="creatorPhrase" name="creatorPhrase" type="password" autocomplete="new-password" placeholder="what they will say">
+  <label for="workshopPhrase">Their workshop word (the second gate)</label>
+  <input id="workshopPhrase" name="workshopPhrase" type="password" autocomplete="new-password" placeholder="what opens the room for them">
   <button type="submit">Add creator</button>
 </form>
 ${String(req.url ?? '').includes('saved=1') ? '<p class="saved">Saved.</p>' : ''}
@@ -1136,6 +1178,12 @@ A phrase is enough if the second word is left empty.</p>
           'cache-control': 'no-store',
           'content-type': 'application/json; charset=utf-8',
           'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+        })
+        const creatorCookie = matchedCreator === undefined ? '' : creatorMarker(matchedCreator.name)
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          ...(creatorCookie === '' ? {} : { 'set-cookie': creatorCookie }),
         })
         res.end(JSON.stringify({
           ok: true,
@@ -1369,6 +1417,91 @@ A phrase is enough if the second word is left empty.</p>
     },
   })
 
+
+  // Your own security: a creator may change their name and both of their words here. This is
+  // the same ceremony the operator used, handed to the person it belongs to.
+  ctx.webServer.register({
+    kind: 'exact', path: '/security', auth: 'anonymous',
+    handler: async (req, res) => {
+      const who = creatorFromRequest(req)
+      if (req.method === 'POST') {
+        if (who === '') { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('the mind does not know who you are yet.'); return }
+        try {
+          const fields = await readFields(req)
+          const newName = String(fields.get('name') ?? who).trim().slice(0, 40) || who
+          const phrase = String(fields.get('phrase') ?? '').trim().toLowerCase().slice(0, 120)
+          const workshop = String(fields.get('workshop') ?? '').trim().toLowerCase().slice(0, 120)
+          if (phrase === '' || workshop === '') throw new Error('both words are required')
+          const creators = await readCreators().catch(() => [])
+          const self = creators.find(entry => entry.name.toLowerCase() === who.toLowerCase())
+          if (self === undefined) throw new Error('no such creator')
+          if (newName !== who) await runSql('UPDATE massai_creators SET name = $2 WHERE id = $1', [self.id, newName])
+          await runSql('UPDATE massai_creators SET phrase = $2, workshop_phrase = $3 WHERE id = $1', [self.id, phrase, workshop])
+          res.writeHead(303, { location: '/security?saved=1', 'set-cookie': creatorMarker(newName), 'cache-control': 'no-store' })
+          res.end()
+          return
+        } catch (error) {
+          res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+          res.end(error instanceof Error ? error.message : 'that did not work')
+          return
+        }
+      }
+      const creators = await readCreators().catch(() => [])
+      const self = creators.find(entry => entry.name.toLowerCase() === who.toLowerCase())
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Your security — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem}
+main{max-width:30rem;margin:0 auto}h1{font-size:1.3rem;margin:0 0 .3rem}p{color:#a49a86;font-size:.9rem}
+label{display:block;margin:1rem 0 .3rem;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
+input{width:100%;padding:.6rem .7rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:1rem;box-sizing:border-box}
+button{margin-top:1.2rem;width:100%;padding:.75rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+.ok{color:#8fae6a;font-size:.85rem}</style></head><body><main>
+<h1>Your security</h1>
+${self === undefined
+  ? '<p>the mind knows you as <b>' + who + '</b>, but no creator record carries that name yet. ask the operator to add you at /key, then come back.</p>'
+  : `<p>the mind knows you as <b>${who}</b>. change your name or either of your words here — it is your ceremony now.</p>
+<form method="post" action="/security">
+  <label for="name">What the mind calls you</label>
+  <input id="name" name="name" value="${self.name}" maxlength="40">
+  <label for="phrase">Your word (how the mind knows it is you)</label>
+  <input id="phrase" name="phrase" type="password" autocomplete="new-password" placeholder="a new word">
+  <label for="workshop">Your workshop word (the second gate)</label>
+  <input id="workshop" name="workshop" type="password" autocomplete="new-password" placeholder="a new workshop word">
+  <button type="submit">Save my words</button>
+</form>`}
+${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. the next question will use them.</p>' : ''}
+<p style="margin-top:2rem;font-size:.78rem;color:#7d7364">Guests never reach this page. Both words are stored only as text the mind compares; they are not shown back to anyone.</p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  // The second gate: once the mind knows who someone is, the workshop still wants its own word.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/owner/workshop', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const creator = creatorFromRequest(req)
+      if (creator === '') { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
+      let word = ''
+      try { word = String((JSON.parse(await readBody(req)) as { word?: unknown }).word ?? '') } catch { word = '' }
+      if (word === '') { respond(res, 400, { ok: false, say: 'say the word.' }); return }
+      const creators = await readCreators().catch(() => [])
+      const entry = creators.find(candidate => candidate.name.toLowerCase() === creator.toLowerCase())
+      if (entry === undefined) { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
+      if (entry.workshopPhrase === '') {
+        respond(res, 200, { ok: false, reason: 'not-set', say: 'the workshop has no word yet. set one at /key first.' })
+        return
+      }
+      const said = normaliseWord(word)
+      if (phraseMatchesAny(said, entry.workshopPhrase) || phraseLoose(said, normaliseWord(entry.workshopPhrase))) {
+        respond(res, 200, { ok: true, say: 'the workshop opens.' })
+        return
+      }
+      respond(res, 200, { ok: false, say: 'that is not the word.' })
+    },
+  })
 
   // Installing the assistant from a phone: the APK lives in the image and is served with the
   // right content type, next to a page that says exactly what to tap.

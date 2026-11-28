@@ -1033,6 +1033,13 @@ function obey(raw) {
   }
   if (/(workshop|chat|compose|build here|the door)/.test(text)) {
     if (!signedIn) return gate();
+    // Knowing who you are is not the same as being let into the room: the workshop has
+    // its own word, and even the creator says it.
+    if (!workshopWordGiven && VIEWER === 'owner') {
+      awaitingWorkshopWord = true;
+      say('the workshop wants its own word. say it — or set one at /key if you have not yet.');
+      return 'workshop-word';
+    }
     if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
     else shrinkThen('/access');
     return reply('opening the workshop.');
@@ -1113,6 +1120,24 @@ function obey(raw) {
   if (/(what do you call me|my name|who am i to you)/.test(text)) {
     const mine = myName();
     return reply(mine === '' ? 'i have not been told. say "call me" and a name, and i will use it.' : mine + '. that is what i call you.');
+  }
+  // The workshop's own word: checked by the server against this creator's second phrase.
+  if (awaitingWorkshopWord) {
+    awaitingWorkshopWord = false;
+    fetch('/api/owner/workshop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ word: text }) })
+      .then(function (response) { return response.ok ? response.json() : null })
+      .then(function (body) {
+        if (body !== null && body.ok === true) {
+          workshopWordGiven = true;
+          say('the workshop opens.');
+          shrinkThen('/access');
+          return;
+        }
+        if (body !== null && body.reason === 'not-set') { say('the workshop has no word yet. set one at /key first.'); return }
+        say('that is not the word.');
+      })
+      .catch(function () { say('i could not ask the door just now.'); });
+    return 'workshop-word';
   }
   // The question at the door is a real question: answering it opens door one.
   if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
@@ -3381,6 +3406,10 @@ function claimWord(word, second) {
 /** Names the mind has met. Names only; the phrase is always asked for separately. */
 let KNOWN_NAMES = [];
 let creatorChallenge = false;
+/** Whether the workshop's own word has been given this session. */
+let workshopWordGiven = false;
+/** Whether the mind is waiting for the workshop's own word. */
+let awaitingWorkshopWord = false;
 fetch('/api/mind/known', { headers: { accept: 'application/json' } })
   .then(function (response) { return response.ok ? response.json() : null })
   .then(function (body) {
