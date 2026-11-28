@@ -140,6 +140,27 @@ function normaliseWord(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+/** The ways a phrase is said when it is two words joined by a syllable people clip. */
+function phraseVariants(phrase: string): string[] {
+  const variants = new Set<string>([phrase])
+  const swaps: Array<[RegExp, string]> = [
+    [/intuka/g, 'ituka'], [/ituka/g, 'intuka'],
+    [/in tuka/g, 'ituka'], [/in tooka/g, 'intuka'],
+  ]
+  for (const [pattern, replacement] of swaps) {
+    if (pattern.test(phrase)) variants.add(phrase.replace(pattern, replacement))
+  }
+  // and the version with no space in the middle, which speech engines often produce
+  const joined = phrase.replace(/\s+/g, '')
+  if (joined !== '') variants.add(joined)
+  return [...variants]
+}
+
+/** Whether what was said is the phrase in any of its accepted pronunciations. */
+function phraseMatchesAny(said: string, phrase: string): boolean {
+  return phraseVariants(normaliseWord(phrase)).some(variant => phraseMatches(said, variant))
+}
+
 /** Edit distance, for the shape of a misheard word rather than an exact match. */
 function editDistance(left: string, right: string): number {
   const rows = left.length + 1
@@ -1082,10 +1103,10 @@ A phrase is enough if the second word is left empty.</p>
       const GUEST_ANSWERS = ['a guest', 'guest', 'yes', 'just a guest', 'i am a guest', 'im a guest',
         'just looking', 'looking', 'a visitor', 'visitor', 'no', 'a guest here']
       // A creator's own phrase is checked by name, so the mind can greet the right person.
-      const matchedCreator = creators.find(entry => phraseMatches(said, normaliseWord(entry.phrase)))
+      const matchedCreator = creators.find(entry => phraseMatchesAny(said, entry.phrase))
       const isOwnerWord = matchedCreator !== undefined
         || (deeper !== '' && phraseMatches(said, deeper))
-        || phraseMatches(said, normaliseWord(expected))
+        || phraseMatchesAny(said, expected)
       const isGuestWord = !isOwnerWord && GUEST_ANSWERS.some(answer => phraseMatches(said, answer))
       if (!isOwnerWord && !isGuestWord) {
         respond(res, 200, { ok: false, say: 'that is not the word.' })

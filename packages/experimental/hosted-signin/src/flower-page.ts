@@ -3144,8 +3144,8 @@ const WHO_ASKING = [
   'are you the regular, or someone new?'
 ];
 const GATE_RIDDLES = [
-  { line: 'a door without a handle, a room without a wall: say its word and you are in. what is it?', hint: 'the workshop is behind a word, not behind me. press L and say it — or ask the operator for the word.' },
-  { line: 'what opens with a word and never with a key?', hint: 'a workshop. press L if you have the word; a guest can still ask me anything.' },
+  { line: 'a door without a handle, a room without a wall: say its word and you are in. what is it?', hint: 'the workshop is behind the mind\'s own name, said in two words. press L and say it — or ask the operator.' },
+  { line: 'what opens with a word and never with a key?', hint: 'a workshop. the name of this place, in two words, said with L — a guest can still ask me anything.' },
   { line: 'who may enter, if not the one who knows the name of the place?', hint: 'the builder knows a word. the guest knows a question. both are welcome, differently.' },
   { line: 'the room is unlocked but unnamed. how would you enter?', hint: 'say the word — press L. without it, ask me anything else instead.' },
   { line: 'what is mine to keep and yours to say?', hint: 'the word. press L and say it, or ask the operator.' }
