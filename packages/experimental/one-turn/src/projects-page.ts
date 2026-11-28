@@ -105,7 +105,8 @@ Offer one to the shelf and it stops being yours alone — it becomes something t
       + '<div class="meta"><span class="pill ' + esc(p.status) + '">' + esc(p.status) + '</span> '
       + '<span class="pill ' + esc(p.visibility) + '">' + esc(p.visibility) + '</span> '
       + esc(p.shape) + ' · ' + p.files + ' file' + (p.files === 1 ? '' : 's') + ' · ' + kib(p.bytes)
-      + ' · ' + when(p.updatedAt) + '</div>'
+      + ' · ' + when(p.updatedAt)
+      + (p.lastPerson ? ' · last touched by ' + esc(p.lastPerson) : '') + '</div>'
       + fingerprint(p.fingerprint)
       + '<div class="row">' + actions + '</div></div>'
     return div

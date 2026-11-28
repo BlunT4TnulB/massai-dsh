@@ -370,3 +370,65 @@ export async function usageOf(owner: string): Promise<{ projects: number; bytes:
     [owner])
   return { projects: Number(rows[0]?.projects ?? 0), bytes: Number(rows[0]?.bytes ?? 0) }
 }
+
+
+/** One line of who touched a project, and when. */
+export interface TrailEntry {
+  readonly project: string
+  readonly person: string
+  readonly action: string
+  readonly at: number
+}
+
+/** Create the trail table: a project may be worked on by more than one person. */
+async function ensureTrailTable(): Promise<void> {
+  await runSql(`CREATE TABLE IF NOT EXISTS project_trail (
+    id serial PRIMARY KEY,
+    project text NOT NULL,
+    person text NOT NULL,
+    action text NOT NULL,
+    at timestamptz NOT NULL DEFAULT now()
+  )`)
+}
+
+/**
+ * Record that someone worked on a project.
+ * @param project - the project id.
+ * @param person - a display name, or a user id when no name is known.
+ * @param action - 'created', 'saved', 'published', ...
+ */
+export async function recordTrail(project: string, person: string, action: string): Promise<void> {
+  if (!storeConfigured()) return
+  try {
+    await ensureTrailTable()
+    await runSql('INSERT INTO project_trail (project, person, action) VALUES ($1, $2, $3)',
+      [project, person.slice(0, 60), action.slice(0, 20)])
+  } catch { /* a trail that cannot be written must not fail the save */ }
+}
+
+/**
+ * Who touched each of a set of projects most recently.
+ * @param projects - the project ids.
+ * @returns a map of project id to its latest entry.
+ */
+export async function lastTouched(projects: readonly string[]): Promise<Map<string, TrailEntry>> {
+  const map = new Map<string, TrailEntry>()
+  if (!storeConfigured() || projects.length === 0) return map
+  try {
+    await ensureTrailTable()
+    const rows = await runSql(
+      `SELECT project, person, action, at FROM project_trail WHERE project = ANY($1::text[]) ORDER BY at DESC`,
+      [projects]) as Array<Record<string, unknown>>
+    for (const row of rows) {
+      const id = String(row['project'] ?? '')
+      if (id === '' || map.has(id)) continue
+      map.set(id, {
+        project: id,
+        person: String(row['person'] ?? ''),
+        action: String(row['action'] ?? ''),
+        at: new Date(String(row['at'] ?? '')).getTime(),
+      })
+    }
+  } catch { /* no trail is better than a broken page */ }
+  return map
+}

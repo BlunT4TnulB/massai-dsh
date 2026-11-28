@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { compile, maskAudit } from './compile.ts'
+import { lastTouched, recordTrail } from './projects.ts'
 import { maxTrialUsd, runTrial, trialsRoot } from './run.ts'
 import { interview, probes, shapeChoices } from './intake.ts'
 import { guessShape, isAmbiguous, readings } from './ambiguity.ts'
@@ -642,6 +643,8 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
           ...(caller.owner && str(parsed, 'visibility') === 'shelf' ? { visibility: 'shelf' as ProjectVisibility } : {}),
         })
         if (project === undefined) { respond(res, 503, { error: 'storage is not configured yet' }); return }
+        const namedBy = str(parsed, 'person')
+        void recordTrail(project.id, namedBy !== '' ? namedBy : caller.owner ? 'the operator' : caller.id, 'created')
         respond(res, 200, { ok: true, project })
       } catch (error) {
         respond(res, 400, { error: error instanceof Error ? error.message : String(error) })
@@ -656,7 +659,15 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
       const caller = callerOf(req)
       if (caller === undefined) { respond(res, 200, { projects: [], usage: { projects: 0, bytes: 0 } }); return }
       try {
-        respond(res, 200, { projects: await listProjects(caller.id), usage: await usageOf(caller.id) })
+        const projects = await listProjects(caller.id)
+        const trail = await lastTouched(projects.map(project => project.id))
+        respond(res, 200, {
+          projects: projects.map(project => {
+            const entry = trail.get(project.id)
+            return entry === undefined ? project : { ...project, lastPerson: entry.person, lastAction: entry.action, lastAt: entry.at }
+          }),
+          usage: await usageOf(caller.id),
+        })
       } catch (error) {
         respond(res, 500, { error: error instanceof Error ? error.message : String(error) })
       }
@@ -699,6 +710,8 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
         const project = await saveProjectFiles(
           url.searchParams.get('id') ?? str(parsed, 'id'), caller.id, filesFrom(parsed['files']))
         if (project === undefined) { respond(res, 404, { error: 'not found, or not yours' }); return }
+        const named = str(parsed, 'person')
+        void recordTrail(project.id, named !== '' ? named : caller.owner ? 'the operator' : caller.id, 'saved')
         respond(res, 200, { ok: true, project })
       } catch (error) {
         respond(res, 400, { error: error instanceof Error ? error.message : String(error) })
