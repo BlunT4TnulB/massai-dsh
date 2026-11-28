@@ -18,7 +18,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { deleteObject, getObject, listObjects, putObject, r2Configured } from './r2.ts'
-import { runSql, storeConfigured } from './store.ts'
+import { ensureStoreSchema, runSql, storeConfigured } from './store.ts'
 
 /** What a project may be. */
 export type ProjectStatus = 'active' | 'paused' | 'adoptable' | 'forked' | 'deleted'
@@ -213,7 +213,7 @@ export async function createProject(input: {
  */
 export async function listProjects(owner: string, includeDeleted = false): Promise<ProjectSummary[]> {
   if (!storeConfigured()) return []
-  await ensureTable()
+  await ensureStoreSchema()
   const rows = await runSql<Record<string, unknown>>(
     `SELECT * FROM one_turn_projects WHERE owner = $1 ${includeDeleted ? '' : "AND status <> 'deleted'"}
      ORDER BY updated_at DESC LIMIT 100`, [owner])
@@ -327,7 +327,7 @@ export async function saveProjectFiles(
   expectedRev?: number,
 ): Promise<{ summary: ProjectSummary; merge: SaveMerge } | undefined> {
   if (!projectsConfigured()) return undefined
-  await ensureTable()
+  await ensureStoreSchema()
   const rows = await runSql<Record<string, unknown>>('SELECT owner, rev FROM one_turn_projects WHERE id = $1', [id])
   if (rows[0] === undefined || String(rows[0]['owner']) !== owner) return undefined
   const currentRev = Number(rows[0]['rev'] ?? 1)

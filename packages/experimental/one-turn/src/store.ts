@@ -78,6 +78,7 @@ export async function ensureStoreSchema(): Promise<void> {
        entry text NOT NULL DEFAULT '',
        manifest jsonb NOT NULL DEFAULT '[]',
        bytes integer NOT NULL DEFAULT 0,
+       rev integer NOT NULL DEFAULT 1,
        origin text,
        visibility text NOT NULL DEFAULT 'private',
        created_at timestamptz NOT NULL DEFAULT now(),
