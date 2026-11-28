@@ -1145,6 +1145,12 @@ function obey(raw) {
       .catch(function () { say('i could not ask the door just now.'); });
     return 'workshop-word';
   }
+  // One bare word is a word attempt. Passphrases and recovery words are said that way, and
+  // this is what lets a recovery word work at any moment, mid-conversation.
+  if (/^[a-z][a-z'-]{2,23}$/.test(text) && !/^(yes|no|deeper|out|back|where|sleep|quiet|speak|log|help|riddle)$/.test(text)) {
+    claimWord(text, '');
+    return text;
+  }
   // The question at the door is a real question: answering it opens door one.
   if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
     claimWord(text.replace(/\.$/, ''), '');
@@ -3372,8 +3378,11 @@ function openWord() {
 }
 
 /** Present a word to the server; ask for the second one when the phrase needs it. */
+/** Whether the door has locked itself after too many wrong words. */
+let doorLocked = false;
+
 function claimWord(word, second) {
-  fetch('/api/owner/word', {
+  fetch(doorLocked ? '/api/owner/recover' : '/api/owner/word', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ word, second }),
@@ -3381,6 +3390,7 @@ function claimWord(word, second) {
     .then(function (response) { return response.json() })
     .then(function (body) {
       if (body !== null && body.ok === true) {
+        doorLocked = false;
         // Door one and door two are different standings: a guest may ask anything but may
         // not build, so it is never treated as the operator and never reloaded as one.
         if (body.level === 'guest') {
@@ -3395,6 +3405,12 @@ function claimWord(word, second) {
         if (typeof body.creator === 'string' && body.creator !== '') { say(body.creator + '. the workshop is yours.'); return }
         say('you are the operator.');
         setTimeout(function () { location.reload() }, 1800);
+        return;
+      }
+      if (body !== null && body.locked === true) {
+        // The only way in now is the recovery word — the one that is not the passphrase.
+        doorLocked = true;
+        say(typeof body.say === 'string' ? body.say : 'this door is locked. say the recovery word.');
         return;
       }
       if (body !== null && body.needSecond === true) {

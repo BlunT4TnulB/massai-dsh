@@ -41,7 +41,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addCreator, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addCreator, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -1039,6 +1039,17 @@ export function apply(ctx: Context): void {
             if (name === '' || creatorPhrase === '') throw new Error('a creator needs a name and a phrase')
             await addCreator(name, creatorPhrase.toLowerCase(),
               String(fields.get('workshopPhrase') ?? '').trim().toLowerCase().slice(0, 120))
+            const recovery = String(fields.get('recoveryWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
+            if (recovery.length > 0) await setCreatorRecoveryWords(name, recovery)
+            res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
+          if (String(fields.get('action') ?? '') === 'recovery') {
+            const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+            const words = String(fields.get('recoveryWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
+            if (name === '' || words.length === 0) throw new Error('a creator needs a name and at least one recovery word')
+            await setCreatorRecoveryWords(name, words)
             res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
             res.end()
             return
@@ -1085,10 +1096,15 @@ It is stored in the database, never shown here, and never written to a log.</p>
 <p class="state">Creators: ${creators.length === 0 ? 'none yet' : creators.map(entry => entry.name).join(', ')}</p>
 ${creators.length === 0 ? '' : creators.map(entry => '<div style="margin:6px 0;padding:8px;border:1px solid #2a251f;border-radius:8px">'
   + '<div style="color:#c9b389">' + entry.name + ' · workshop word: '
-  + (entry.workshopPhrase === '' ? 'not set' : 'set') + '</div>'
+  + (entry.workshopPhrase === '' ? 'not set' : 'set') + ' · recovery words: '
+  + (entry.recoveryWords.length === 0 ? 'none' : String(entry.recoveryWords.length)) + '</div>'
   + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
   + '<input type="hidden" name="action" value="workshop"><input type="hidden" name="name" value="' + entry.name + '">'
   + '<input name="workshopPhrase" type="password" placeholder="the workshop\'s own word" style="flex:1">'
+  + '<button type="submit">set</button></form>'
+  + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
+  + '<input type="hidden" name="action" value="recovery"><input type="hidden" name="name" value="' + entry.name + '">'
+  + '<input name="recoveryWords" type="text" placeholder="recovery words, comma separated" style="flex:1">'
   + '<button type="submit">set</button></form>'
   + '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="' + entry.id + '"><button type="submit" style="background:#1a1714;border-color:#3a332a;color:#8a7c62;margin-top:4px">forget ' + entry.name + '</button></form>'
   + '</div>').join('')}
@@ -1102,6 +1118,8 @@ ${creators.length === 0 ? '' : creators.map(entry => '<div style="margin:6px 0;p
   <input id="creatorPhrase" name="creatorPhrase" type="password" autocomplete="new-password" placeholder="what they will say">
   <label for="workshopPhrase">Their workshop word (the second gate)</label>
   <input id="workshopPhrase" name="workshopPhrase" type="password" autocomplete="new-password" placeholder="what opens the room for them">
+  <label for="recoveryWords">Their recovery words (release a lock; not the passphrase)</label>
+  <input id="recoveryWords" name="recoveryWords" type="text" placeholder="e.g. vanscoy, an old street, a dog">
   <button type="submit">Add creator</button>
 </form>
 ${String(req.url ?? '').includes('saved=1') ? '<p class="saved">Saved.</p>' : ''}
@@ -1141,15 +1159,25 @@ A phrase is enough if the second word is left empty.</p>
       const expected = secret?.phrase ?? process.env.DSH_PASSPHRASE ?? ''
       const creators = await readCreators().catch(() => [])
       if (configured === '' || expected === '') { respond(res, 503, { ok: false, error: 'no phrase is set' }); return }
-      // Five attempts in ten minutes from one network; a phrase is not a password to grind.
+      // A phrase is not a password to grind. After five wrong attempts in ten minutes the door
+      // locks, and from then on only a recovery word — deliberately not the passphrase —
+      // releases it. This inconveniences the owner too, which is the point of a lock.
       const key = guestKeyOf(req)
       const now = Date.now()
       const guard = wordGuard.get(key)
-      if (guard !== undefined && now - guard.at < 600_000 && guard.tries >= 5) {
-        respond(res, 429, { ok: false, say: 'enough attempts. come back later.' })
+      const fresh = guard === undefined || now - guard.at > 600_000
+      const tries = fresh ? 0 : guard.tries
+      if (tries >= 5) {
+        respond(res, 429, {
+          ok: false,
+          locked: true,
+          say: 'too many attempts. this door is locked. say the recovery word — the one that is not your passphrase — or wait ten minutes.',
+        })
         return
       }
-      wordGuard.set(key, { at: guard === undefined || now - guard.at > 600_000 ? now : guard.at, tries: guard === undefined || now - guard.at > 600_000 ? 1 : guard.tries + 1 })
+      const bump = (): void => {
+        wordGuard.set(key, { at: fresh ? now : guard.at, tries: tries + 1 })
+      }
       let body: { word?: unknown; second?: unknown }
       try { body = JSON.parse(await readBody(req)) as { word?: unknown; second?: unknown } } catch {
         respond(res, 400, { ok: false, error: 'expected json' }); return
@@ -1161,16 +1189,20 @@ A phrase is enough if the second word is left empty.</p>
       const GUEST_ANSWERS = ['a guest', 'guest', 'yes', 'just a guest', 'i am a guest', 'im a guest',
         'just looking', 'looking', 'a visitor', 'visitor', 'no', 'a guest here']
       // A creator's own phrase is checked by name, so the mind can greet the right person.
-      const matchedCreator = creators.find(entry => phraseMatchesAny(said, entry.phrase)
+      // A recovery word works at any time, and clears the lock: it is the "stop, it is me".
+      const recovered = creators.find(entry => entry.recoveryWords.some(word => phraseMatchesAny(said, word)))
+      const matchedCreator = recovered ?? creators.find(entry => phraseMatchesAny(said, entry.phrase)
         || phraseLoose(said, normaliseWord(entry.phrase)))
       const isOwnerWord = matchedCreator !== undefined
         || (deeper !== '' && phraseMatches(said, deeper))
         || phraseMatchesAny(said, expected)
       const isGuestWord = !isOwnerWord && GUEST_ANSWERS.some(answer => phraseMatches(said, answer))
       if (!isOwnerWord && !isGuestWord) {
+        bump()
         respond(res, 200, { ok: false, say: 'that is not the word.' })
         return
       }
+      wordGuard.delete(key)
       const marker = (kind: string): string => createHmac('sha256', configured).update('massai-' + kind).digest('hex')
       if (isOwnerWord) {
         // The deeper word: the operator, with the workshop.
@@ -1428,12 +1460,14 @@ A phrase is enough if the second word is left empty.</p>
           const newName = String(fields.get('name') ?? who).trim().slice(0, 40) || who
           const phrase = String(fields.get('phrase') ?? '').trim().toLowerCase().slice(0, 120)
           const workshop = String(fields.get('workshop') ?? '').trim().toLowerCase().slice(0, 120)
+          const recovery = String(fields.get('recovery') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
           if (phrase === '' || workshop === '') throw new Error('both words are required')
           const creators = await readCreators().catch(() => [])
           const self = creators.find(entry => entry.name.toLowerCase() === who.toLowerCase())
           if (self === undefined) throw new Error('no such creator')
           if (newName !== who) await runSql('UPDATE massai_creators SET name = $2 WHERE id = $1', [self.id, newName])
           await runSql('UPDATE massai_creators SET phrase = $2, workshop_phrase = $3 WHERE id = $1', [self.id, phrase, workshop])
+          await setCreatorRecoveryWords(newName, recovery)
           res.writeHead(303, { location: '/security?saved=1', 'set-cookie': creatorMarker(newName), 'cache-control': 'no-store' })
           res.end()
           return
@@ -1464,6 +1498,8 @@ ${self === undefined
   <input id="phrase" name="phrase" type="password" autocomplete="new-password" placeholder="a new word">
   <label for="workshop">Your workshop word (the second gate)</label>
   <input id="workshop" name="workshop" type="password" autocomplete="new-password" placeholder="a new workshop word">
+  <label for="recovery">Your recovery words (release a lock; not your passphrase)</label>
+  <input id="recovery" name="recovery" type="text" value="${(self.recoveryWords ?? []).join(', ')}" placeholder="a few words only you would think of">
   <button type="submit">Save my words</button>
 </form>`}
 ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. the next question will use them.</p>' : ''}
@@ -1471,6 +1507,41 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  // The recovery lane: when the door is locked, a recovery word — not the passphrase — releases it.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/owner/recover', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const configured = process.env.DSH_WEB_TOKEN ?? ''
+      if (configured === '') { respond(res, 503, { ok: false, say: 'the door has no secret here.' }); return }
+      let word = ''
+      try { word = String((JSON.parse(await readBody(req)) as { word?: unknown }).word ?? '') } catch { word = '' }
+      const said = normaliseWord(word)
+      if (said === '') { respond(res, 400, { ok: false, say: 'say the word.' }); return }
+      const creators = await readCreators().catch(() => [])
+      const recovered = creators.find(entry => entry.recoveryWords.some(candidate => phraseMatchesAny(said, candidate)
+        || phraseLoose(said, normaliseWord(candidate))))
+      const key = guestKeyOf(req)
+      if (recovered === undefined) {
+        const guard = wordGuard.get(key)
+        wordGuard.set(key, { at: guard?.at ?? Date.now(), tries: (guard?.tries ?? 0) + 1 })
+        respond(res, 200, { ok: false, say: 'that is not a recovery word.' })
+        return
+      }
+      // Released: the lock is cleared, and the door remembers who it was.
+      wordGuard.delete(key)
+      res.writeHead(200, {
+        'cache-control': 'no-store',
+        'content-type': 'application/json; charset=utf-8',
+        'set-cookie': [
+          `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+          creatorMarker(recovered.name),
+        ],
+      })
+      res.end(JSON.stringify({ ok: true, creator: recovered.name, say: 'the lock releases. welcome back.' }))
     },
   })
 

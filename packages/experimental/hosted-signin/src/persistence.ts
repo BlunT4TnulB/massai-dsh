@@ -386,6 +386,18 @@ export interface Creator {
   readonly phrase: string
   /** The second word: what opens the workshop once the mind knows who they are. */
   readonly workshopPhrase: string
+  /** A word that means "stop — it is me", and is checked before anything else. */
+  readonly overrideWord: string
+  /** Words that release a lock, and are deliberately not the passphrase. */
+  readonly recoveryWords: readonly string[]
+}
+
+/** One recovery question a person set up for themselves. */
+export interface Challenge {
+  readonly id: number
+  readonly creator: string
+  readonly question: string
+  readonly answer: string
 }
 
 /** Create the creators table. */
@@ -399,6 +411,15 @@ async function ensureCreatorTable(): Promise<void> {
   )`)
   // An older table may predate the second word; adding the column is harmless.
   await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS workshop_phrase text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS override_word text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS recovery_words text NOT NULL DEFAULT ''`)
+  await runSql(`CREATE TABLE IF NOT EXISTS massai_challenges (
+    id serial PRIMARY KEY,
+    creator text NOT NULL,
+    question text NOT NULL,
+    answer text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`)
 }
 
 /** Every creator phrase currently configured. */
@@ -406,12 +427,14 @@ export async function readCreators(): Promise<Creator[]> {
   if (!databaseConfigured()) return []
   try {
     await ensureCreatorTable()
-    const rows = await runSql('SELECT id, name, phrase, workshop_phrase FROM massai_creators ORDER BY id')
+    const rows = await runSql('SELECT id, name, phrase, workshop_phrase, override_word, recovery_words FROM massai_creators ORDER BY id')
     return rows.map(row => ({
       id: Number(row['id'] ?? 0),
       name: String(row['name'] ?? ''),
       phrase: String(row['phrase'] ?? ''),
       workshopPhrase: String(row['workshop_phrase'] ?? ''),
+      overrideWord: String(row['override_word'] ?? ''),
+      recoveryWords: String(row['recovery_words'] ?? '').split(',').map(word => word.trim()).filter(word => word !== ''),
     }))
   } catch { return [] }
 }
@@ -433,4 +456,46 @@ export async function setCreatorWorkshopPhrase(name: string, workshopPhrase: str
 export async function removeCreator(id: number): Promise<void> {
   await ensureCreatorTable()
   await runSql('DELETE FROM massai_creators WHERE id = $1', [id])
+}
+
+
+/** Set the "stop, it is me" word for a creator. */
+export async function setCreatorOverride(name: string, overrideWord: string): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('UPDATE massai_creators SET override_word = $2 WHERE lower(name) = lower($1)', [name, overrideWord])
+}
+
+/** Every recovery question a creator wrote for themselves. */
+export async function readChallenges(creator: string): Promise<Challenge[]> {
+  if (!databaseConfigured()) return []
+  try {
+    await ensureCreatorTable()
+    const rows = await runSql('SELECT id, creator, question, answer FROM massai_challenges WHERE lower(creator) = lower($1) ORDER BY id', [creator])
+    return rows.map(row => ({
+      id: Number(row['id'] ?? 0),
+      creator: String(row['creator'] ?? ''),
+      question: String(row['question'] ?? ''),
+      answer: String(row['answer'] ?? ''),
+    }))
+  } catch { return [] }
+}
+
+/** Add a recovery question. */
+export async function addChallenge(creator: string, question: string, answer: string): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('INSERT INTO massai_challenges (creator, question, answer) VALUES ($1, $2, $3)', [creator, question, answer])
+}
+
+/** Remove one by id. */
+export async function removeChallenge(id: number): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('DELETE FROM massai_challenges WHERE id = $1', [id])
+}
+
+
+/** Replace a creator's recovery words. These are checked only when the door is locked. */
+export async function setCreatorRecoveryWords(name: string, words: readonly string[]): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('UPDATE massai_creators SET recovery_words = $2 WHERE lower(name) = lower($1)',
+    [name, words.map(word => word.trim()).filter(word => word !== '').join(',')])
 }
