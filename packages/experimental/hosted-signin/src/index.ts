@@ -207,12 +207,6 @@ function ownerMarker(token: string): string {
  * @param req - the incoming request.
  * @returns true when the caller is the operator.
  */
-/** Whether the request reached us over TLS, as Cloudflare reports it. */
-function isSecureRequest(req: IncomingMessage): boolean {
-  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() ?? ''
-  return proto === 'https'
-}
-
 function isOwnerRequest(req: IncomingMessage): boolean {
   const configured = process.env.DSH_WEB_TOKEN ?? ''
   if (configured === '' ) return false
