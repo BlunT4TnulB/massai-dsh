@@ -3057,9 +3057,12 @@ function togglePanel() {
 // Arriving somewhere again: it says it remembers the last thing you looked at.
 /** A line that says who is here, how long they were gone, and what they left behind. */
 function greeting() {
-  // A known name gets the theatrical welcome; a stranger still gets the plain one.
-  const known = myName();
-  if (known !== '' && VIEWER !== 'stranger') return namedGreeting();
+  // A name the person set themselves is an introduction, so it is used at once; a creator
+  // name only applies once the door has recognised them.
+  let told = '';
+  try { told = String(window.localStorage.getItem('massai_alias') ?? '').trim() } catch (error) { void error; }
+  if (told !== '') return namedGreeting();
+  if (myName() !== '' && VIEWER !== 'stranger') return namedGreeting();
   let looked = '';
   try { looked = String(window.localStorage.getItem('massai_looked_at') ?? ''); } catch (error) { void error; }
   const gap = awayFor;
