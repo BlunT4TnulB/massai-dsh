@@ -118,6 +118,13 @@ function respond(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /** Read and bound a request body. */
+/** Who is in which project right now. In memory on purpose: presence is a heartbeat, not data. */
+let presenceByProject: Map<string, Map<string, { name: string; at: number }>> | undefined
+function presenceStore(): Map<string, Map<string, { name: string; at: number }>> {
+  presenceByProject ??= new Map()
+  return presenceByProject
+}
+
 async function readBody(req: IncomingMessage, limit = 64 * 1024): Promise<string> {
   const chunks: Buffer[] = []
   let size = 0
@@ -707,12 +714,24 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
       const url = new URL(req.url ?? '/', 'https://placeholder')
       try {
         const parsed = JSON.parse(await readBody(req, caller.owner ? 2_000_000 : 256_000)) as Record<string, unknown>
-        const project = await saveProjectFiles(
-          url.searchParams.get('id') ?? str(parsed, 'id'), caller.id, filesFrom(parsed['files']))
-        if (project === undefined) { respond(res, 404, { error: 'not found, or not yours' }); return }
+        // Collaboration: the client may say what it based this save on and which revision,
+        // so a save from another device is merged instead of overwritten.
+        const baseRaw = parsed['base']
+        const base = new Map<string, string>()
+        if (baseRaw !== null && typeof baseRaw === 'object') {
+          for (const [path, content] of Object.entries(baseRaw as Record<string, unknown>)) {
+            if (typeof content === 'string') base.set(path, content)
+          }
+        }
+        const expectedRev = Number(parsed['rev'] ?? 0)
+        const saved = await saveProjectFiles(
+          url.searchParams.get('id') ?? str(parsed, 'id'), caller.id, filesFrom(parsed['files']),
+          base.size === 0 ? undefined : base, Number.isFinite(expectedRev) && expectedRev > 0 ? expectedRev : undefined)
+        if (saved === undefined) { respond(res, 404, { error: 'not found, or not yours' }); return }
+        const project = saved.summary
         const named = str(parsed, 'person')
         void recordTrail(project.id, named !== '' ? named : caller.owner ? 'the operator' : caller.id, 'saved')
-        respond(res, 200, { ok: true, project })
+        respond(res, 200, { ok: true, project, merge: saved.merge })
       } catch (error) {
         respond(res, 400, { error: error instanceof Error ? error.message : String(error) })
       }
@@ -720,6 +739,31 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
   })
 
   ctx.webServer.register({
+    kind: 'exact', path: '/api/projects/presence', auth: 'anonymous',
+    handler: (req, res) => {
+      const store = presenceStore()
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const id = url.searchParams.get('id') ?? ''
+      if (id === '') { respond(res, 400, { error: 'id is required' }); return }
+      if (req.method === 'POST') {
+        void readBody(req).then(raw => {
+          const body = JSON.parse(raw) as Record<string, unknown>
+          const device = str(body, 'device')
+          if (device === '') { respond(res, 400, { error: 'device is required' }); return }
+          const people = store.get(id) ?? new Map<string, { name: string; at: number }>()
+          people.set(device, { name: str(body, 'name') === '' ? 'someone' : str(body, 'name'), at: Date.now() })
+          store.set(id, people)
+          respond(res, 200, { ok: true })
+        }).catch(() => respond(res, 400, { error: 'expected json' }))
+        return
+      }
+      const live = [...(store.get(id) ?? new Map<string, { name: string; at: number }>()).entries()]
+        .filter(([, person]) => Date.now() - person.at < 45_000)
+        .map(([device, person]) => ({ device, name: person.name }))
+      respond(res, 200, { people: live })
+    },
+  })
+
     kind: 'exact', path: '/api/projects/status', auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }

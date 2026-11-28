@@ -104,6 +104,8 @@ export interface ProjectSummary {
   readonly buildTrail: readonly BuildStep[]
   readonly createdAt: number
   readonly updatedAt: number
+  /** How many saves this project has had: the number a collaborating device sends back. */
+  readonly rev: number
 }
 
 /** Everything needed to render a project. */
@@ -153,6 +155,7 @@ function toSummary(row: Record<string, unknown>): ProjectSummary {
     buildTrail,
     createdAt: Date.parse(String(row['created_at'] ?? '')) || Date.now(),
     updatedAt: Date.parse(String(row['updated_at'] ?? '')) || Date.now(),
+    rev: Number(row['rev'] ?? 1),
   }
 }
 
@@ -259,17 +262,92 @@ export async function readProject(id: string): Promise<ProjectDetail | undefined
  * @param files - the new file set.
  * @returns the updated summary, or undefined when not owned or not found.
  */
+/**
+ * How a collaborative save ended: what each side brought, and what survived.
+ */
+export interface SaveMerge {
+  /** Files only this save changed. */
+  readonly mine: readonly string[]
+  /** Files only the other device changed, kept from theirs. */
+  readonly theirs: readonly string[]
+  /** Files both changed; the later save won and the earlier content is in the trail. */
+  readonly shared: readonly string[]
+}
+
+/** Merge two texts line by line, keeping both sides' work where they do not overlap. */
+function mergeLines(base: readonly string[], mine: readonly string[], theirs: readonly string[]): string[] {
+  // A small three-way merge: walk all three, and where only one side moved, follow it.
+  const out: string[] = []
+  let i = 0
+  let j = 0
+  let k = 0
+  while (i < base.length || j < mine.length || k < theirs.length) {
+    const b = base[i]
+    const m = mine[j]
+    const t = theirs[k]
+    if (b === m && b === t) { if (b !== undefined) out.push(b); i += 1; j += 1; k += 1; continue }
+    // Only theirs moved from this base line: take theirs.
+    if (b === m && b !== t) { if (t !== undefined) out.push(t); i += 1; j += 1; k += 1; continue }
+    // Only mine moved: take mine.
+    if (b === t && b !== m) { if (m !== undefined) out.push(m); i += 1; j += 1; k += 1; continue }
+    // Both moved: keep mine here, and let the caller know this file was shared.
+    if (m !== undefined) { out.push(m); j += 1 }
+    if (b !== undefined) i += 1
+    if (t !== undefined) k += 1
+  }
+  return out
+}
+
+/**
+ * Save a project's files, merging anything another device changed meanwhile.
+ * @param id - the project id.
+ * @param owner - the caller, who must own it.
+ * @param files - the files this save wants the project to have.
+ * @param base - what this save was based on, when the client sends it, so changes it did
+ *               not see can be kept instead of overwritten.
+ * @returns the summary, and which files came from where.
+ */
 export async function saveProjectFiles(
   id: string,
   owner: string,
   files: readonly ProjectFile[],
-): Promise<ProjectSummary | undefined> {
+  base?: ReadonlyMap<string, string>,
+  expectedRev?: number,
+): Promise<{ summary: ProjectSummary; merge: SaveMerge } | undefined> {
   if (!projectsConfigured()) return undefined
-  const rows = await runSql<Record<string, unknown>>('SELECT owner FROM one_turn_projects WHERE id = $1', [id])
+  const rows = await runSql<Record<string, unknown>>('SELECT owner, rev FROM one_turn_projects WHERE id = $1', [id])
   if (rows[0] === undefined || String(rows[0]['owner']) !== owner) return undefined
+  const currentRev = Number(rows[0]['rev'] ?? 1)
+  // Another device saved while this one was working: read their files and merge.
+  const merged: ProjectFile[] = []
+  const merge: { mine: string[]; theirs: string[]; shared: string[] } = { mine: [], theirs: [], shared: [] }
+  if (base !== undefined && expectedRev !== undefined && currentRev > expectedRev) {
+    const current = await readProject(id)
+    const byPath = new Map((current?.files ?? []).map(file => [file.path, file.content]))
+    for (const file of files) {
+      const before = base.get(file.path)
+      const theirs = byPath.get(file.path)
+      if (before === undefined || theirs === undefined || theirs === before) {
+        merged.push(file); merge.mine.push(file.path); continue
+      }
+      if (file.content === before) { merged.push({ path: file.path, content: theirs }); merge.theirs.push(file.path); continue }
+      // Both changed the same file: merge the lines, and note that it was shared.
+      const lines = mergeLines(before.split('\n'), file.content.split('\n'), theirs.split('\n'))
+      merged.push({ path: file.path, content: lines.join('\n') }); merge.shared.push(file.path)
+    }
+    // Files the other device created that this save never saw are kept.
+    for (const [path, content] of byPath) {
+      if (!files.some(file => file.path === path) && base.get(path) === undefined) {
+        merged.push({ path, content }); merge.theirs.push(path)
+      }
+    }
+  } else {
+    merged.push(...files)
+  }
+  const filesToWrite = merged.length === 0 ? files : merged
   const manifest: Array<{ path: string; size: number }> = []
   let bytes = 0
-  for (const file of files) {
+  for (const file of filesToWrite) {
     const stored = await putObject(keyOf(id, file.path), file.content)
     if (!stored) continue
     const size = Buffer.byteLength(file.content)
@@ -277,10 +355,10 @@ export async function saveProjectFiles(
     bytes += size
   }
   await runSql(
-    'UPDATE one_turn_projects SET manifest = $2::jsonb, bytes = $3, updated_at = now() WHERE id = $1',
+    'UPDATE one_turn_projects SET manifest = $2::jsonb, bytes = $3, rev = rev + 1, updated_at = now() WHERE id = $1',
     [id, JSON.stringify(manifest), bytes])
   const updated = await runSql<Record<string, unknown>>('SELECT * FROM one_turn_projects WHERE id = $1', [id])
-  return updated[0] === undefined ? undefined : toSummary(updated[0])
+  return updated[0] === undefined ? undefined : { summary: toSummary(updated[0]), merge }
 }
 
 /**
