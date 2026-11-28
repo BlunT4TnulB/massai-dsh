@@ -1174,16 +1174,13 @@ A phrase is enough if the second word is left empty.</p>
       const marker = (kind: string): string => createHmac('sha256', configured).update('massai-' + kind).digest('hex')
       if (isOwnerWord) {
         // The deeper word: the operator, with the workshop.
-        res.writeHead(200, {
-          'cache-control': 'no-store',
-          'content-type': 'application/json; charset=utf-8',
-          'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
-        })
         const creatorCookie = matchedCreator === undefined ? '' : creatorMarker(matchedCreator.name)
+        const cookies = [`${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`]
+        if (creatorCookie !== '') cookies.push(creatorCookie)
         res.writeHead(200, {
-          'content-type': 'application/json; charset=utf-8',
           'cache-control': 'no-store',
-          ...(creatorCookie === '' ? {} : { 'set-cookie': creatorCookie }),
+          'content-type': 'application/json; charset=utf-8',
+          'set-cookie': cookies,
         })
         res.end(JSON.stringify({
           ok: true,
