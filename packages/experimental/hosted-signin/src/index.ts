@@ -169,7 +169,7 @@ function phraseLoose(said: string, expected: string): boolean {
   if (want.length < 3) return false
   const got = new Set(words(said))
   const hits = want.filter(word => got.has(word) || [...got].some(candidate => candidate.startsWith(word.slice(0, 4)))).length
-  return hits >= 4 && hits / want.length >= 0.45 && said.length >= expected.length * 0.5
+  return hits >= 4 && hits / want.length >= 0.4 && said.length >= expected.length * 0.5
 }
 
 /** Whether what was said is the phrase in any of its accepted pronunciations. */
