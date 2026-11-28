@@ -43,3 +43,27 @@ mind-shrink) is **complete and verified**.
 ## INCOMING STEERS (this batch)
 
 _(appended as they arrive — one line each, then summarised)_
+
+### STEER (auth/access model, received after the flood warning)
+Verbatim intent: Massai asks from fullscreen who it is, with confidence and a riddle; the answer is a variant
+of guest / user id / creator id. When someone asks to use the workshop it is **pass-locked at the Massai name
+pronounced in two words** (Massai Intuka) — "a small door for users for now". Massai can hint at it.
+A user with an id AND a secret word opens their own workshop — that is two verifications. Each user can
+customise BOTH the name and the secret word. Anyone can still talk as a guest; there is a semi-wall between
+guest use and the workshop, temporarily. Owner likes oath-style blocking via secret words. Wants an
+"id notification" and possible sign-in routing, then back to Massai. Asks: once signed in with the right
+password, will it be auto sign-in and always work?
+
+Status against what exists:
+- fullscreen + asks who is there + confidence + riddle ................ EXISTS
+- guest answered as a variant, no workshop .......................... EXISTS (door one, 60 asks/day)
+- shared two-word pass opens the workshop for users ................. EXISTS (the phrase "massai intuka"
+  is checked as a creator-level word; needs the hint to name it in two words)
+- per-user id + secret word opens their own workshop ................ EXISTS (creators table: name + phrase)
+- each user customises both ......................................... NOT BUILT for themselves (owner adds
+  them at /key; a creator cannot yet rename or rephrase themselves)
+- auto sign-in that persists ........................................ EXISTS (signed cookies, 30 days) —
+  confirm in the reply
+- sign-in routing back to Massai .................................... PARTIAL (claim returns to /; add a
+  "next" that returns to /mind)
+- "id notification" ................................................. UNCLEAR, asking
