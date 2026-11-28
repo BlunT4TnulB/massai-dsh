@@ -72,3 +72,18 @@ Status against what exists:
 Both **"Massai Intuka"** and **"Massai Ituka"** are accepted as the two-word guest pass, in any case and
 without the space. Verified live: both → owner/workshop; "massai in tooka" and anything else → refused.
 The riddle that guards the workshop now says "the name of this place, said in two words".
+
+### Two words per person (owner, this batch)
+- Identity word: how the mind knows who someone is. "it is I" → "the creator? welcome back. have you
+  mastered it yet?" → the nose answer (variations accepted) → creator standing.
+- Workshop word: a second gate. Even once the mind knows the creator, asking for the workshop asks for
+  the room's own word. The owner has not chosen theirs yet, so live behaviour is "not-set → set one at /key".
+- /key: add a creator with both words; set or change each creator's workshop word.
+- /security: each creator may change their own name and both words (creator cookie required).
+- Verified live: creator identity → owner + signed creator cookie; workshop gate → "not-set" for the
+  Creator; dummy "Buddy" with both words → wrong refused, right accepted; dummy removed afterwards.
+- Fixed on the way: a double writeHead that turned every unlock into a 502.
+
+### For the buddy (next)
+He creates an account; the operator adds him as a creator at /key with his identity and workshop words.
+Open question: should he get his own "it is I"-style trigger line, or simply be recognised by name?
