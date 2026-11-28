@@ -1034,7 +1034,7 @@ function obey(raw) {
   if (/(workshop|chat|compose|build here|the door)/.test(text)) {
     if (!signedIn) return gate();
     if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
-    else location.href = '/access';
+    else shrinkThen('/access');
     return reply('opening the workshop.');
   }
   if (/(my projects|projects|what i built)/.test(text)) {
@@ -1070,7 +1070,12 @@ function obey(raw) {
     location.href = '/projects';
     return reply('the last thing you built.');
   }
-  if (/(account|my account|billing|spend|what have i spent)/.test(text)) { location.href = '/me'; return reply('your account.') }
+  if (/(sign in|signin|log in|login|my account|switch account)/.test(text)) {
+    if (VIEWER === 'owner' || VIEWER === 'signed') { shrinkThen('/me'); return reply('your account.') }
+    shrinkThen('/access');
+    return reply('the door for accounts.');
+  }
+  if (/(account|billing|spend|what have i spent)/.test(text)) { shrinkThen('/me'); return reply('your account.') }
   if (/(the log|what did i ask|my questions)/.test(text)) { openLog(); return reply('the log.') }
   if (/(let me ask|ask box|ask something)/.test(text)) {
     const box = document.getElementById('mindAskInput');
@@ -3088,6 +3093,17 @@ function greeting() {
     if (someGone) return 'the creator, again. i was starting to narrate the quiet.' + subject;
     return bank.greetOwner[0] + subject;
   }
+  if (VIEWER === 'guest') {
+    // Door one is a standing of its own: the mind should sound sure it has met them,
+    // and equally sure they are still a guest.
+    const lines = [
+      'a guest returns. the door remembers.',
+      'still a guest, then. welcome back.',
+      'the guest is back. the workshop is not for you yet — the mind always is.',
+      'you are the guest with the questions. good. i have answers, and a riddle if you want the room.'
+    ];
+    return lines[Math.floor(Math.random() * lines.length)] + subject;
+  }
   if (VIEWER === 'signed') {
     // A guest is called a guest: it is true, and the mind is allowed to be pleased about it.
     const stillGuest = VIEWER_LABEL === 'guest' ? ' still a guest, mind.' : '';
@@ -3210,6 +3226,25 @@ function logExchange(question, answer) {
   transcript.push({ q: String(question).slice(0, 300), a: String(answer).slice(0, 900), at: Date.now() });
   while (transcript.length > 30) transcript.shift();
   try { window.localStorage.setItem('massai_log', JSON.stringify(transcript)) } catch (error) { void error; }
+}
+
+/**
+ * Shrink into the surface that is about to open. The mind gathers itself first, so moving
+ * to a page reads as the mind opening a door rather than a page reload.
+ * @param url - where the app is going.
+ */
+function shrinkThen(url) {
+  try {
+    canvas.style.transition = 'transform .42s ease, opacity .42s ease';
+    canvas.style.transform = 'scale(0.55)';
+    canvas.style.opacity = '0.25';
+    for (const node of Array.from(document.body.children)) {
+      if (node === canvas) continue;
+      node.style.transition = 'opacity .3s ease';
+      node.style.opacity = '0';
+    }
+  } catch (error) { void error; }
+  setTimeout(function () { location.href = url }, 430);
 }
 
 /** Show the log in a scrollable panel with a copy button. */
