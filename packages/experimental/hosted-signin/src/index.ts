@@ -1412,7 +1412,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         | undefined
       let signedIn = isOwnerRequest(req)
       if (!signedIn) {
-        try { signedIn = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }, isSecureRequest(req)) !== undefined }
+        try { signedIn = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }) !== undefined }
         catch { signedIn = false }
       }
       const html = Buffer.from(assistPageHtml(signedIn))
@@ -1434,7 +1434,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         | undefined
       let signedIn = isOwnerRequest(req)
       if (!signedIn) {
-        try { signedIn = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }, isSecureRequest(req)) !== undefined }
+        try { signedIn = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }) !== undefined }
         catch { signedIn = false }
       }
       const html = Buffer.from(askPageHtml(signedIn))
@@ -1462,7 +1462,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         | undefined
       let userId: string | undefined
       try {
-        userId = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }, isSecureRequest(req))
+        userId = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> })
       } catch { userId = undefined }
       // Anyone may ask — that is the point of a front door — but a stranger gets a
       // small, slow allowance and a shorter answer, so the endpoint cannot become a free
@@ -1742,7 +1742,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         | undefined
       let userId: string | undefined
       try {
-        userId = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> }, isSecureRequest(req))
+        userId = auth?.sessionUserId({ headers: req.headers as Record<string, string | string[] | undefined> })
       } catch { userId = undefined }
       const guestDoor = createHmac('sha256', process.env.DSH_WEB_TOKEN ?? '')
         .update('massai-mind-guest').digest('hex')
