@@ -57,11 +57,32 @@ function cookieValue(req: IncomingMessage, name: string): string {
  * Who is asking. A guest has an id in a readable cookie; the operator has the
  * owner token. Everyone else has nothing, and gets nothing but the shelf.
  */
+/** The signed creator cookie: any creator shares the workshop and its projects. */
+function creatorCookieName(req: IncomingMessage): string {
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  if (token === '') return ''
+  const match = /(?:^|;\s*)dsh_mind_creator=([^;]+)/.exec(String(req.headers.cookie ?? ''))
+  if (match === null || match[1] === undefined) return ''
+  const [body, seal] = match[1].split('.')
+  if (body === undefined || seal === undefined) return ''
+  let name = ''
+  try { name = Buffer.from(body, 'base64url').toString('utf8') } catch { return '' }
+  const expected = createHmac('sha256', token).update(`creator:${name}`).digest('hex').slice(0, 32)
+  return seal === expected ? name : ''
+}
+
 function callerOf(req: IncomingMessage): { readonly id: string; readonly owner: boolean } | undefined {
   const ownerToken = process.env.DSH_WEB_TOKEN ?? ''
   if (ownerToken !== '' && String(req.headers['x-one-turn-token'] ?? '') === ownerToken) {
     return { id: 'owner', owner: true }
   }
+  // The owner marker, and any signed creator cookie, are the same shared workshop: two devices —
+  // and two people — work on the same projects, which is the point of collaboration.
+  if (ownerToken !== '') {
+    const marker = createHmac('sha256', ownerToken).update('massai-owner').digest('hex')
+    if (cookieValue(req, 'dsh_owner') === marker) return { id: 'creator', owner: true }
+  }
+  if (creatorCookieName(req) !== '') return { id: 'creator', owner: true }
   const uid = cookieValue(req, 'dsh_uid')
   if (uid !== '') return { id: uid, owner: false }
   return undefined
