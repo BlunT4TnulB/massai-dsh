@@ -1531,6 +1531,55 @@ real multi-writer feature, not a rename, so it gets its own round.
 **Guest memory.** Names and greetings live in the browser today. Remembering a guest across devices
 needs the guest sessions that the 12 GB box unblocks.
 
+## Steer ledger — the two most recent steers, item by item (2026-11-28)
+
+Written down because the conversation is long and these must not evaporate.
+
+### Steer A — gesture + voice pathways
+> "change the gesture of project building from three fingers starting closed and going open,
+> to starting open and going closed… if Massai could open all these pathways via voice command…
+> open workflow or project, last project, last chat, visual settings, account settings…"
+
+| item | status |
+|---|---|
+| three fingers **wide → closing** opens the workshop | ✅ deployed; hint and riddles teach the new direction |
+| voice/text: open workshop, projects, last chat, last project, log, dials, account, sign in, starters, limits, expand, map/guide/library, ask box, the word, sleep, quiet/speak | ✅ all routed through one vocabulary, so voice and typing are identical |
+| opening a page shrinks the mind first | ✅ `shrinkThen()` — canvas to 55 % and fades, then navigates |
+
+### Steer B — one screen, one question, no splash wall
+> "app opens into fullscreen Massai and it asks who's there… anyone answers is where the app goes…
+> guests don't get to build… implement the riddles… Massai should seem like he knows it's a guest,
+> with that confidence justified when it's a user or the creator"
+
+| item | status |
+|---|---|
+| `/` opens the fullscreen mind | ✅ 302 → `/mind`; the riddle page survives at `/welcome` |
+| asks who is there, randomised | ✅ six lines; verified "another new g…" / "a guest, or…" |
+| answering "a guest" enters door one | ✅ verified: cookie `door=guest`, `label=guest` |
+| guests asking for the workshop get a riddle | ✅ five riddle/hint pairs; verified "what opens with a word…" |
+| a known guest is greeted **as a guest** | ✅ verified: "a guest returns. the door remembers." |
+| sign in from the mind | ✅ say "sign in" → `/access`, or `/me` when already known |
+| creator greeting justified | ✅ creator phrase → greeted by name; signed → "hello again." |
+| no riddle at a plain question | ✅ guests still get straight answers |
+
+### What I was doing when interrupted
+Finishing Steer B: the last fix was the guest unlock being treated as an operator unlock
+(it reloaded as the builder). Fixed the same hour, verified, deployed on `f7ddebb`.
+
+### Open, in the order I would take them
+1. **Per-project, per-person attribution** (from the debug steer) — a `project_trail` table written on
+   every save, and a "last touched by" line on each project. Not built; it is a real feature, not a rename.
+2. **Buddy's creator account** — built and working; he still needs his name + phrase added at `/key`.
+3. **The "two-word key"** — the owner wrote "the key to the workshop which I the URL oeounocwd in two
+   words". Unresolved: needs one plain sentence of clarification.
+4. **Creator tag spelling** — set to `BlunTnTnulB` exactly as typed; the GitHub handle is `BlunT4TnulB`.
+   One word switches it.
+5. **Guest memory across devices** — waits for the 12 GB box (guest sessions).
+6. **Search provider** (Brave/Tavily free tier) — the last gap between this and "never open Google again".
+7. **App-side "mind works"** — command → composer hides → work shown → it speaks → composer returns.
+8. **Wake word / always-listening** — one word, then conversation, with an off switch.
+9. **Oracle / 12 GB** — still unclaimed; the lottery the owner planned to try.
+
 ## OPEN STEERS — never lose these (as at 2026-11-27)
 A running list, because the conversation is long and the asks keep coming.
 
