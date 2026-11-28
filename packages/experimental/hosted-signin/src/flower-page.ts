@@ -1029,13 +1029,13 @@ function obey(raw) {
     return reply('the dials.');
   }
   if (/(workshop|chat|compose|build here|the door)/.test(text)) {
-    if (!signedIn) return reply('that door is not yours yet. sign in at /access and ask me again.');
+    if (!signedIn) return gate();
     if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
     else location.href = '/access';
     return reply('opening the workshop.');
   }
   if (/(my projects|projects|what i built)/.test(text)) {
-    if (!signedIn) return reply('projects belong to whoever signed in. that is not you yet.');
+    if (!signedIn) return gate();
     location.href = '/projects';
     return reply('your projects.');
   }
@@ -1087,7 +1087,12 @@ function obey(raw) {
     const mine = myName();
     return reply(mine === '' ? 'i have not been told. say "call me" and a name, and i will use it.' : mine + '. that is what i call you.');
   }
-  if (/(who summons|the word|let me in)/.test(text)) { openWord(); return reply('who summons me?') }
+  // The question at the door is a real question: answering it opens door one.
+  if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
+    claimWord(text.replace(/\.$/, ''), '');
+    return text;
+  }
+  if (/(who summons|the word|let me in|i have the word)/.test(text)) { openWord(); return reply('say it.'); }
   if (/(who is looking|who am i|do you know me)/.test(text)) {
     if (VIEWER === 'owner') return reply('the operator. the one who made this.');
     if (VIEWER !== 'stranger') return reply(VIEWER_LABEL === 'guest' ? 'a guest. still.' : 'a member, signed in.');
@@ -3057,6 +3062,10 @@ function togglePanel() {
 // Arriving somewhere again: it says it remembers the last thing you looked at.
 /** A line that says who is here, how long they were gone, and what they left behind. */
 function greeting() {
+  // Nobody recognised: the mind asks who is there rather than showing a sign-in.
+  if (VIEWER === 'stranger' && myName() === '') {
+    return WHO_ASKING[Math.floor(Math.random() * WHO_ASKING.length)];
+  }
   // A name the person set themselves is an introduction, so it is used at once; a creator
   // name only applies once the door has recognised them.
   let told = '';
@@ -3103,6 +3112,34 @@ document.addEventListener('visibilitychange', function () {
   }
   leftAt = 0;
 });
+
+// --- who is there, and the riddle that guards the workshop -----------------
+// The mind does not present a login. It asks who is there, in its own voice, and the
+// workshop answers only to a word — so a guest is told a riddle rather than a wall.
+const WHO_ASKING = [
+  'another new guest?',
+  'who is there?',
+  'a guest, or do you have a name here?',
+  'someone new. guest, or did you bring a word?',
+  'who summons me?',
+  'are you the regular, or someone new?'
+];
+const GATE_RIDDLES = [
+  { line: 'a door without a handle, a room without a wall: say its word and you are in. what is it?', hint: 'the workshop is behind a word, not behind me. press L and say it — or ask the operator for the word.' },
+  { line: 'what opens with a word and never with a key?', hint: 'a workshop. press L if you have the word; a guest can still ask me anything.' },
+  { line: 'who may enter, if not the one who knows the name of the place?', hint: 'the builder knows a word. the guest knows a question. both are welcome, differently.' },
+  { line: 'the room is unlocked but unnamed. how would you enter?', hint: 'say the word — press L. without it, ask me anything else instead.' },
+  { line: 'what is mine to keep and yours to say?', hint: 'the word. press L and say it, or ask the operator.' }
+];
+let gateIndex = Math.floor(Math.random() * GATE_RIDDLES.length);
+
+/** The riddle instead of a refusal: it tells a guest what the workshop wants. */
+function gate() {
+  const pick = GATE_RIDDLES[gateIndex % GATE_RIDDLES.length];
+  gateIndex += 1;
+  say(pick.line + ' ' + pick.hint);
+  return pick.line;
+}
 
 // --- names, slogans, and a clock -------------------------------------------
 // The mind is allowed to be pleased to see you, and to be a little theatrical about it.
