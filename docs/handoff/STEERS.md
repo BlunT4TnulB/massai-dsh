@@ -67,3 +67,8 @@ Status against what exists:
 - sign-in routing back to Massai .................................... PARTIAL (claim returns to /; add a
   "next" that returns to /mind)
 - "id notification" ................................................. UNCLEAR, asking
+
+### Pronunciation ruling (owner, this batch)
+Both **"Massai Intuka"** and **"Massai Ituka"** are accepted as the two-word guest pass, in any case and
+without the space. Verified live: both → owner/workshop; "massai in tooka" and anything else → refused.
+The riddle that guards the workshop now says "the name of this place, said in two words".
