@@ -3296,6 +3296,13 @@ function claimWord(word, second) {
     .then(function (response) { return response.json() })
     .then(function (body) {
       if (body !== null && body.ok === true) {
+        // Door one and door two are different standings: a guest may ask anything but may
+        // not build, so it is never treated as the operator and never reloaded as one.
+        if (body.level === 'guest') {
+          VIEWER = 'guest';
+          say(typeof body.say === 'string' ? body.say : 'the door opens. come in.');
+          return;
+        }
         VIEWER = 'owner';
         if (typeof body.creator === 'string' && body.creator !== '') {
           try { window.localStorage.setItem('massai_creator', body.creator) } catch (error) { void error; }
