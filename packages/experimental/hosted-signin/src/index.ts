@@ -1307,6 +1307,17 @@ A phrase is enough if the second word is left empty.</p>
   })
 
 
+  // The names the mind knows. Names only — never phrases — so it can recognise someone by
+  // name and still ask them for their own word to open the workshop.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/mind/known', auth: 'anonymous',
+    handler: (_req, res) => {
+      void readCreators()
+        .then(creators => respond(res, 200, { names: creators.map(entry => entry.name) }, { 'cache-control': 'no-store' }))
+        .catch(() => respond(res, 200, { names: [] }, { 'cache-control': 'no-store' }))
+    },
+  })
+
   // Which backbones are available and how they last behaved — configured flags only, so
   // this can be public without revealing anything.
   ctx.webServer.register({

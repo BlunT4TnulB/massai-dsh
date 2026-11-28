@@ -1085,6 +1085,25 @@ function obey(raw) {
   }
   if (/(tell me a riddle|riddle me|a riddle|something silly|make me laugh)/.test(text)) { riddle(); return 'riddle'; }
   if (/(the answer|what is it|give up|tell me the answer)/.test(text) && currentRiddle !== null) { riddle(); return 'answered'; }
+  // "It is I" — the creator is being theatrical, so the mind answers in kind and asks the
+  // riddle it always asks: have you mastered it yet?
+  if (/^(it is i\.?|it's me\.?|it is me\.?)$/.test(text)) {
+    creatorChallenge = true;
+    reply('the creator? welcome back. have you mastered it yet?');
+    return 'creator-check';
+  }
+  if (creatorChallenge) {
+    creatorChallenge = false;
+    // The answer is the phrase; variation is expected, so it goes through the same comparison.
+    claimWord(text, '');
+    return text;
+  }
+  // A known name is recognised and greeted, but the workshop still wants the word.
+  const known = knownNameIn(text);
+  if (known !== '' && /^[\s\S]{0,24}$/.test(text.replace(known.toLowerCase(), '').trim())) {
+    reply(known + '. welcome back. the workshop wants your word — press L when you are ready.');
+    return 'known';
+  }
   const naming = /^(?:call me|my name is|i am|i'm|they call me)\s+(.+)$/.exec(text);
   if (naming !== null && naming[1] !== undefined && naming[1].trim() !== '') {
     const chosen = naming[1].trim().slice(0, 40);
@@ -3356,6 +3375,23 @@ function claimWord(word, second) {
       say(body !== null && typeof body.say === 'string' ? body.say : 'that is not the word.');
     })
     .catch(function () { say('that did not reach me. try again.'); });
+}
+
+// --- who this is, in the three ways it can know ---------------------------------
+/** Names the mind has met. Names only; the phrase is always asked for separately. */
+let KNOWN_NAMES = [];
+let creatorChallenge = false;
+fetch('/api/mind/known', { headers: { accept: 'application/json' } })
+  .then(function (response) { return response.ok ? response.json() : null })
+  .then(function (body) {
+    if (body !== null && Array.isArray(body.names)) KNOWN_NAMES = body.names.filter(name => typeof name === 'string');
+  })
+  .catch(function () { /* a mind that knows nobody still works */ });
+
+/** Whether a sentence is someone saying their name. */
+function knownNameIn(text) {
+  const lower = text.toLowerCase();
+  return KNOWN_NAMES.find(name => name !== '' && lower.includes(name.toLowerCase())) ?? '';
 }
 
 // --- riddles ---------------------------------------------------------------
