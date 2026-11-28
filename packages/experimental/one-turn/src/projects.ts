@@ -198,6 +198,7 @@ export async function createProject(input: {
   return {
     id, owner: input.owner, name: input.name, shape: input.shape, status, visibility, entry: input.entry,
     files: manifest.length, bytes,
+    rev: 1,
     fingerprint: fingerprintOf(manifest.map(item => ({ path: item.path }))),
     buildTrail: (input.buildTrail ?? []).slice(0, 80),
     createdAt: Date.now(), updatedAt: Date.now(),
@@ -323,7 +324,7 @@ export async function saveProjectFiles(
   const merge: { mine: string[]; theirs: string[]; shared: string[] } = { mine: [], theirs: [], shared: [] }
   if (base !== undefined && expectedRev !== undefined && currentRev > expectedRev) {
     const current = await readProject(id)
-    const byPath = new Map((current?.files ?? []).map(file => [file.path, file.content]))
+    const byPath = new Map((current?.contents ?? []).map(file => [file.path, file.content]))
     for (const file of files) {
       const before = base.get(file.path)
       const theirs = byPath.get(file.path)
