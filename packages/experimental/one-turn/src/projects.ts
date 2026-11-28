@@ -283,6 +283,16 @@ function mergeLines(base: readonly string[], mine: readonly string[], theirs: re
   let j = 0
   let k = 0
   while (i < base.length || j < mine.length || k < theirs.length) {
+    // Both sides added lines past the end: keep both, in each side's own order.
+    if (i >= base.length) {
+      const tailMine = mine.slice(j)
+      const tailTheirs = theirs.slice(k)
+      for (const line of tailMine) out.push(line)
+      for (const line of tailTheirs) {
+        if (!tailMine.includes(line)) out.push(line)
+      }
+      break
+    }
     const b = base[i]
     const m = mine[j]
     const t = theirs[k]
