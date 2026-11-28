@@ -764,6 +764,7 @@ they run from the file itself, with no accounts and no build step.</p><ul>${rows
     },
   })
 
+  ctx.webServer.register({
     kind: 'exact', path: '/api/projects/status', auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
