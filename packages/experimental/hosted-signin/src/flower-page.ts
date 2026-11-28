@@ -1092,9 +1092,15 @@ function obey(raw) {
   }
   if (/(tell me a riddle|riddle me|a riddle|something silly|make me laugh)/.test(text)) { riddle(); return 'riddle'; }
   if (/(the answer|what is it|give up|tell me the answer)/.test(text) && currentRiddle !== null) { riddle(); return 'answered'; }
-  // "It is I" — the creator is being theatrical, so the mind answers in kind and asks the
-  // riddle it always asks: have you mastered it yet?
-  if (/^(it is i\.?|it's me\.?|it is me\.?)$/.test(text)) {
+  // The creator may hail the mind with any of his names — it answers in kind and asks the
+  // riddle it always asks: have you mastered it yet? (The nose answer is still required.)
+  const CREATOR_HAILS = [
+    'it is i', 'it is me', "it's me", 'blunt', 'a blunt', 'half a blunt', 'a half a blunt',
+    'halfablunt', 'blunt4blunt', 'blunt 4 blunt', 'bluntnblunt', 'blunt n blunt',
+    'the creator', 'creator', 'mr waldon', 'mr walden', 'waldon', 'walden'
+  ];
+  const hail = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (CREATOR_HAILS.includes(hail)) {
     creatorChallenge = true;
     reply('the creator? welcome back. have you mastered it yet?');
     return 'creator-check';
