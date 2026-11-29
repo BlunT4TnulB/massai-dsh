@@ -587,3 +587,29 @@ tweaks cannot measurably beat it. The remaining real gains are the three builds 
 Micro-cache and micro-routing are exhausted (groq free and sub-second; cache key correctness was the last
 real defect there). Remaining orders of magnitude are in: save-to-shelf (needs mapping a session's
 workspace to `/api/projects/save`), per-user provider key for workshop turns, presence/merge UI.
+
+## Goal round 6 — free answers made actually free (deploys `99539bb`, `2e63589`)
+
+Two taxes were being paid on answers that cost nothing:
+
+1. **The pace guard ran before the cache.** A repeated question within the pace window (3.5 s owner,
+   8 s signed, 20 s stranger) was refused — even though the answer was already in memory. Now authored
+   answers and cache hits are served *before* the pace guard; the guard only meters requests that will
+   actually reach a provider.
+2. **Every request ran the Wikipedia lookup before the cache check.** Cache hits were paying for a lookup
+   they did not need. The lookup now happens only for requests that reach a provider.
+
+The instrument gained `refLookups` and `refSkipped`, and the counters are honest about intent: a cache hit
+with `lookup:false` counts no skip; one where a lookup *would* have run counts one.
+
+### Measured
+| request | before | after |
+|---|---|---|
+| same question, 0.2 s after the first | refused: *"a second between thoughts, please."* | **cache**, ok, ~600–860 ms |
+| identity question immediately after another | refused by pace | **known**, ok, ~880 ms |
+| lookup on a cache hit | one Wikipedia call | none (`refSkipped` increments) |
+| counters after 1 fresh + 2 cache (one lookup:false) | — | `refLookups 1`, `refSkipped 1`, `cacheHits 2` |
+
+### Diminishing returns
+This closes the last structural waste in the ask path: free answers no longer pay network or pace. What
+remains cannot be won by reordering — it is the three builds: save-to-shelf, per-user build key, presence UI.
