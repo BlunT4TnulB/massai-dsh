@@ -8,7 +8,7 @@
  */
 
 import { createHmac, randomUUID } from 'node:crypto'
-import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, verifyAccount } from './accounts.ts'
+import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -1634,6 +1634,17 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
              <label for="word3">Your secret word</label>
              <input id="word3" name="word" type="password" autocomplete="current-password">
              <button type="submit">Sign in</button>
+           </form>
+           <h2 style="font-size:1rem;margin:1.6rem 0 .2rem">Forgot your word?</h2>
+           <p class="tiny">A recovery word from your ceremony proves it is you, and lets you set a new one.</p>
+           <form method="post" action="/api/account/reset">
+             <label for="name4">Your name</label>
+             <input id="name4" name="name" type="text" maxlength="40">
+             <label for="recovery4">One of your recovery words</label>
+             <input id="recovery4" name="recovery" type="text">
+             <label for="newword4">Your new secret word</label>
+             <input id="newword4" name="newWord" type="password" autocomplete="new-password">
+             <button type="submit">Set my new word</button>
            </form>`
       const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Your account — Massai</title>
@@ -1714,10 +1725,34 @@ Answer as much or as little as you like — every question has an option, and ev
     <label class="opt"><input type="radio" name="landing" value="mind"${pick('mind', account.landing)}> the mind</label>
     <label class="opt"><input type="radio" name="landing" value="ask"${pick('ask', account.landing)}> the ask box</label>
   </fieldset>
-  <fieldset><legend>One question only you could answer (optional)</legend>
-    <label>Question <input type="text" name="question" maxlength="200" placeholder="is it that time?"></label>
-    <label>Answer <input type="text" name="answer" maxlength="200" placeholder="it is always that time"></label>
-    <p class="hint">Add more any time at /security. The mind may ask one to prove it is you.</p>
+  <fieldset><legend>Your standing — what should it consider you?</legend>
+    <label class="opt"><input type="radio" name="title" value="guest"${pick('guest', account.title)}> just a guest, for now</label>
+    <label class="opt"><input type="radio" name="title" value="the regular"${pick('the regular', account.title)}> the regular</label>
+    <label class="opt"><input type="radio" name="title" value="member"${pick('member', account.title)}> a member</label>
+    <label class="opt"><input type="radio" name="title" value="mastermind"${pick('mastermind', account.title)}> the mastermind</label>
+    <label class="opt"><input type="text" name="titleCustom" placeholder="or your own word for it" value="${account.title !== '' && ['guest','the regular','member','mastermind'].indexOf(account.title) === -1 ? account.title : ''}"></label>
+  </fieldset>
+  <fieldset><legend>How the mind knows it is you</legend>
+    <label>Identity phrase (the thing only you would say)
+      <input type="text" name="identityPhrase" maxlength="120" value="${account.identityPhrase}" placeholder="is it that time?"></label>
+    <p class="hint">Used to prove it is you, not to sign in. It can be a sentence.</p>
+  </fieldset>
+  <fieldset><legend>Claim words — said mid-conversation to prove it is you</legend>
+    <input type="text" name="claimWords" maxlength="200" value="${(account.claimWords || []).join(', ')}" placeholder="chipmunk, the bean, four-twenty">
+    <p class="hint">A word or phrase you could drop into a sentence. Four letters or more, commas between.</p>
+  </fieldset>
+  <fieldset><legend>Recovery words — the way back in if you forget your sign-in word</legend>
+    <input type="text" name="recoveryWords" maxlength="200" value="${(account.recoveryWords || []).join(', ')}" placeholder="vanscoy, an old street, a dog">
+    <p class="hint">At least one, four letters or more. Anyone who knows one can reset your word, so keep them unguessable.</p>
+  </fieldset>
+  <fieldset><legend>Secret questions — one to three, anything you like</legend>
+    <label>Question 1 <input type="text" name="question1" maxlength="200" placeholder="what is the dog's name?"></label>
+    <label>Answer 1 <input type="text" name="answer1" maxlength="200" placeholder="the blind bean"></label>
+    <label>Question 2 <input type="text" name="question2" maxlength="200"></label>
+    <label>Answer 2 <input type="text" name="answer2" maxlength="200"></label>
+    <label>Question 3 <input type="text" name="question3" maxlength="200"></label>
+    <label>Answer 3 <input type="text" name="answer3" maxlength="200"></label>
+    <p class="hint">The mind draws one at random when it wants proof. You can add more any time at /security.</p>
   </fieldset>
   <button type="submit">Save and enter Massai →</button>
 </form>
@@ -1740,15 +1775,30 @@ Answer as much or as little as you like — every question has an option, and ev
       const style = String(fields.get('style') ?? 'balanced')
       const intent = String(fields.get('intent') ?? 'both')
       const landing = String(fields.get('landing') ?? 'mind')
-      const question = String(fields.get('question') ?? '').trim().slice(0, 200)
-      const answer = String(fields.get('answer') ?? '').trim().slice(0, 200)
+      const titleCustom = String(fields.get('titleCustom') ?? '').trim()
+      const title = (titleCustom !== '' ? titleCustom : String(fields.get('title') ?? '')).trim().slice(0, 40)
+      const identityPhrase = String(fields.get('identityPhrase') ?? '').trim().slice(0, 120)
+      const claimWords = String(fields.get('claimWords') ?? '').split(',').map(word => word.trim()).filter(word => word !== '')
+      const recoveryWords = String(fields.get('recoveryWords') ?? '').split(',').map(word => word.trim()).filter(word => word !== '')
+      const strongRecovery = recoveryWords.filter(word => word.length >= 4)
+      if (recoveryWords.length > 0 && strongRecovery.length === 0) {
+        respond(res, 400, { error: 'recovery words need at least four letters' })
+        return
+      }
+      const questions = [1, 2, 3].map(index => ({
+        question: String(fields.get('question' + String(index)) ?? '').trim().slice(0, 200),
+        answer: String(fields.get('answer' + String(index)) ?? '').trim().slice(0, 200),
+      })).filter(entry => entry.question !== '' && entry.answer !== '')
       try {
-        await setAccountProfile(name, { nickname, tone: Number.isFinite(tone) ? tone : 0.6, style, intent, landing })
-        if (question !== '' && answer !== '') await addChallenge(name, question, answer)
+        await setAccountProfile(name, {
+          nickname, tone: Number.isFinite(tone) ? tone : 0.6, style, intent, landing,
+          title, identityPhrase, claimWords, recoveryWords: strongRecovery,
+        })
+        for (const entry of questions) await addChallenge(name, entry.question, entry.answer)
         res.writeHead(303, { location: landing === 'ask' ? '/ask' : '/mind', 'cache-control': 'no-store' })
         res.end()
       } catch (error) {
-        respond(res, 400, { error: error instanceof Error ? error.message : 'could not save the essentials' })
+        respond(res, 400, { error: error instanceof Error ? error.message : 'could not save the ceremony' })
       }
     },
   })
@@ -1797,6 +1847,31 @@ Answer as much or as little as you like — every question has an option, and ev
       // Signing in lands in the mind, by the nickname they chose — recognised, not asked again.
       res.writeHead(303, { location: account.landing === 'ask' ? '/ask' : '/mind', 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
       res.end()
+    },
+  })
+
+  // Forgetting the sign-in word is not a dead end: a recovery word sets a new one.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/reset', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const fields = await readFields(req)
+      const name = String(fields.get('name') ?? '').trim()
+      const recovery = String(fields.get('recovery') ?? '').trim()
+      const newWord = String(fields.get('newWord') ?? '')
+      const back = (message: string): void => {
+        res.writeHead(303, { location: '/keys?error=' + encodeURIComponent(message), 'cache-control': 'no-store' })
+        res.end()
+      }
+      if (newWord.length < 6) { back('a new secret word of at least six characters, please'); return }
+      if (!(await verifyRecoveryWord(name, recovery))) { back('that recovery word does not match that account'); return }
+      try {
+        await setAccountWord(name, newWord)
+        res.writeHead(303, { location: '/keys?error=' + encodeURIComponent('your word is set. sign in with it now.'), 'cache-control': 'no-store' })
+        res.end()
+      } catch (error) {
+        back('the word could not be changed just now')
+      }
     },
   })
 

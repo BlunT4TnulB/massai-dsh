@@ -30,6 +30,14 @@ export interface Account {
   readonly landing: string
   /** A stable id they can see and share, so the mind can recognise them by it. */
   readonly memberId: string
+  /** Their standing, in their own words: guest, the regular, mastermind… */
+  readonly title: string
+  /** How the mind knows it is them, beyond the sign-in word. */
+  readonly identityPhrase: string
+  /** Words that prove them mid-conversation. */
+  readonly claimWords: readonly string[]
+  /** Words that recover the account if the sign-in word is forgotten. */
+  readonly recoveryWords: readonly string[]
   readonly createdAt: number
 }
 
@@ -50,6 +58,10 @@ async function ensureAccountTable(): Promise<void> {
     intent text NOT NULL DEFAULT 'both',
     landing text NOT NULL DEFAULT 'mind',
     member_id text NOT NULL DEFAULT '',
+    title text NOT NULL DEFAULT '',
+    identity_phrase text NOT NULL DEFAULT '',
+    claim_words text NOT NULL DEFAULT '',
+    recovery_words text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now()
   )`)
   // Older tables predate the essentials; adding columns is harmless.
@@ -59,6 +71,10 @@ async function ensureAccountTable(): Promise<void> {
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS intent text NOT NULL DEFAULT 'both'`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS landing text NOT NULL DEFAULT 'mind'`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS member_id text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS identity_phrase text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS claim_words text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS recovery_words text NOT NULL DEFAULT ''`)
 }
 
 /** The key used to seal provider keys at rest. Derived, never stored. */
@@ -130,7 +146,7 @@ export async function findAccount(name: string): Promise<Account | undefined> {
   if (!databaseConfigured() || name.trim() === '') return undefined
   try {
     await ensureAccountTable()
-    const rows = await runSql('SELECT name, provider, api_key, nickname, tone, style, intent, landing, member_id, created_at FROM massai_accounts WHERE name_key = $1',
+    const rows = await runSql('SELECT name, provider, api_key, nickname, tone, style, intent, landing, member_id, title, identity_phrase, claim_words, recovery_words, created_at FROM massai_accounts WHERE name_key = $1',
       [nameKeyOf(name)])
     const row = rows[0]
     if (row === undefined) return undefined
@@ -144,6 +160,10 @@ export async function findAccount(name: string): Promise<Account | undefined> {
       intent: String(row['intent'] ?? 'both'),
       landing: String(row['landing'] ?? 'mind'),
       memberId: String(row['member_id'] ?? ''),
+      title: String(row['title'] ?? ''),
+      identityPhrase: String(row['identity_phrase'] ?? ''),
+      claimWords: String(row['claim_words'] ?? '').split(',').map(word => word.trim()).filter(word => word !== ''),
+      recoveryWords: String(row['recovery_words'] ?? '').split(',').map(word => word.trim()).filter(word => word !== ''),
       createdAt: new Date(String(row['created_at'] ?? '')).getTime(),
     }
   } catch { return undefined }
@@ -223,7 +243,10 @@ export function memberFromCookie(cookieHeader: string): string {
 /** The essentials a person fills in after signing up: what it calls them, and how it behaves. */
 export async function setAccountProfile(
   name: string,
-  profile: { nickname: string; tone: number; style: string; intent: string; landing: string },
+  profile: {
+    nickname: string; tone: number; style: string; intent: string; landing: string
+    title: string; identityPhrase: string; claimWords: readonly string[]; recoveryWords: readonly string[]
+  },
 ): Promise<void> {
   await ensureAccountTable()
   const nickname = profile.nickname.trim().slice(0, 40)
@@ -231,6 +254,29 @@ export async function setAccountProfile(
   const style = ['brief', 'balanced', 'deep'].includes(profile.style) ? profile.style : 'balanced'
   const intent = ['ask', 'build', 'both'].includes(profile.intent) ? profile.intent : 'both'
   const landing = ['mind', 'ask'].includes(profile.landing) ? profile.landing : 'mind'
-  await runSql('UPDATE massai_accounts SET nickname = $2, tone = $3, style = $4, intent = $5, landing = $6 WHERE name_key = $1',
-    [nameKeyOf(name), nickname, tone, style, intent, landing])
+  const title = profile.title.trim().slice(0, 40)
+  const identityPhrase = profile.identityPhrase.trim().toLowerCase().slice(0, 120)
+  const claimWords = profile.claimWords.map(word => word.trim().toLowerCase()).filter(word => word.length >= 4).slice(0, 6).join(',')
+  const recoveryWords = profile.recoveryWords.map(word => word.trim().toLowerCase()).filter(word => word.length >= 4).slice(0, 8).join(',')
+  await runSql(`UPDATE massai_accounts
+    SET nickname = $2, tone = $3, style = $4, intent = $5, landing = $6,
+        title = $7, identity_phrase = $8, claim_words = $9, recovery_words = $10
+    WHERE name_key = $1`,
+    [nameKeyOf(name), nickname, tone, style, intent, landing, title, identityPhrase, claimWords, recoveryWords])
+}
+
+
+/** Replace the sign-in word, after a recovery word has proved the account. */
+export async function setAccountWord(name: string, newWord: string): Promise<void> {
+  await ensureAccountTable()
+  await runSql('UPDATE massai_accounts SET word = $2 WHERE name_key = $1',
+    [nameKeyOf(name), hashWord(newWord)])
+}
+
+/** Whether a recovery word belongs to this account: the way back in when the word is lost. */
+export async function verifyRecoveryWord(name: string, word: string): Promise<boolean> {
+  const account = await findAccount(name)
+  if (account === undefined) return false
+  const said = word.trim().toLowerCase()
+  return account.recoveryWords.some(candidate => candidate.toLowerCase() === said)
 }
