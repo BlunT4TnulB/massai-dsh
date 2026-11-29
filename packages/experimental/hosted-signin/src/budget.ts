@@ -123,7 +123,7 @@ export async function checkBudget(userId: string, now = Date.now()): Promise<Bud
     return {
       allowed: false,
       reason: `the workshop's free budget for ${report.month} is spent ($${report.spent.toFixed(2)} of $${report.cap.toFixed(2)}). `
-        + 'It resets on the 1st — or you can keep going right now by adding your own key at /access.',
+        + 'It resets on the 1st — or you can keep going right now by adding your own key at /keys.',
     }
   }
   // A person's ceiling is the shared allowance plus whatever credit they were
@@ -138,7 +138,7 @@ export async function checkBudget(userId: string, now = Date.now()): Promise<Bud
       return {
         allowed: false,
         reason: `your allowance for ${report.month} is used ($${mine.cost.toFixed(2)} of $${ceiling.toFixed(2)}${extra}). `
-          + 'Add your own key at /access, or ask for a credit top-up — nothing you built is lost either way.',
+          + 'Add your own key at /keys, or ask for a credit top-up — nothing you built is lost either way.',
       }
     }
   }

@@ -103,7 +103,7 @@ and nothing will surprise you later — not the caps, not the costs, not what ha
   <tr><th>stage</th><th>you need</th></tr>
   <tr><td>trying it</td><td>nothing — no account, no card, no key</td></tr>
   <tr><td>building past ${f.guestPrompts} messages</td><td>your own model key, or credit</td></tr>
-  <tr><td>a model key</td><td>one minute at <a href="/providers">the providers page</a>: create the key, paste it at <a href="/access">/access</a></td></tr>
+  <tr><td>a model key</td><td>one minute at <a href="/providers">the providers page</a>: create the key, paste it at <a href="/keys">/keys</a></td></tr>
   <tr><td>keeping work outside Massai</td><td>copy or export it — see the storage notice below</td></tr>
 </table>
 
@@ -173,7 +173,7 @@ ${showTips ? `<h2>Tips that save you money and time</h2>
 <h2>If you want to go further than easy mode</h2>
 <table>
   <tr><th>path</th><th>what it gives you</th><th>where</th></tr>
-  <tr><td>your own key</td><td>no caps, you pay the provider directly at their rates</td><td><a href="/access">/access</a></td></tr>
+  <tr><td>your own key</td><td>no caps, you pay the provider directly at their rates</td><td><a href="/keys">/keys</a></td></tr>
   <tr><td>several providers</td><td>Gemini, Groq and others as extra brains; prices shown side by side</td><td><a href="/providers">/providers</a></td></tr>
   <tr><td>local models</td><td>free forever, works offline, private — needs RAM, not money</td><td><a href="/local">/local</a></td></tr>
   <tr><td>your own machines as agents</td><td>the free tier can borrow your computer's model</td><td><a href="/workers">/workers</a></td></tr>

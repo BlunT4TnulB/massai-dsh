@@ -1524,6 +1524,81 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
     },
   })
 
+  // Your own model key, in one place. This is the page the docs kept promising. The key is
+  // kept in the browser and sent per request; nothing is stored on the server.
+  ctx.webServer.register({
+    kind: 'exact', path: '/keys', auth: 'anonymous',
+    handler: (req, res) => {
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Your own model key — Massai</title>
+<link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem 4rem;
+background-image:radial-gradient(50rem 32rem at 50% -12%,rgba(193,68,14,.14),transparent 72%)}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.4rem;margin:0 0 .3rem}p{color:#a49a86;font-size:.92rem}
+a{color:#c9b389}.card{border:1px solid #2a251f;border-radius:12px;padding:.9rem 1rem;margin:1rem 0;background:#12100e}
+label{display:block;margin:.7rem 0 .25rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
+input,select{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem;box-sizing:border-box}
+button{margin-top:1rem;width:100%;padding:.7rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;cursor:pointer}
+.ok{color:#8fae6a;font-size:.85rem}.tiny{font-size:.8rem;color:#7d7364}</style></head><body><main>
+<h1>Your own model key</h1>
+<p>Optional. Massai answers on its own free tiers by default, so you do not need this. If you want it to
+think with <b>your</b> key — your limits, your bill — paste it here. It is kept in this browser only and
+sent with your own questions; it is never stored on the server.</p>
+<div class="card">
+  <label for="provider">Which provider</label>
+  <select id="provider">
+    <option value="groq">Groq — free tier, fast</option>
+    <option value="gemini">Google Gemini — free tier</option>
+    <option value="openrouter">OpenRouter — one key, many models</option>
+    <option value="deepseek">DeepSeek — paid, careful</option>
+  </select>
+  <label for="key">Your key</label>
+  <input id="key" type="password" autocomplete="off" placeholder="paste the key here">
+  <button id="save">Save this key in this browser</button>
+  <p class="tiny" id="state"></p>
+</div>
+<p>Where to get one:
+<a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Groq</a> ·
+<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Gemini</a> ·
+<a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">OpenRouter</a> ·
+<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">DeepSeek</a></p>
+<p class="tiny">Note: <a href="/access">/access</a> is for signing into an account — it wants a sign-in key,
+not a model key. This page is the one for model keys. To use it, ask a question in the mind
+(<a href="/ask">/ask</a>) with the key saved here.</p>
+<p class="tiny">Clear it any time by emptying the field and saving.</p>
+</main>
+<script>
+(() => {
+  const read = () => { try { return JSON.parse(localStorage.getItem('massai_keys') || '{}') || {} } catch { return {} } }
+  const write = (keys) => { try { localStorage.setItem('massai_keys', JSON.stringify(keys)) } catch {} }
+  const provider = document.getElementById('provider')
+  const key = document.getElementById('key')
+  const state = document.getElementById('state')
+  const saved = read()
+  if (saved.provider) provider.value = saved.provider
+  if (saved[provider.value]) key.placeholder = 'a key is saved for this provider'
+  provider.addEventListener('change', () => {
+    key.value = ''
+    key.placeholder = saved[provider.value] ? 'a key is saved for this provider' : 'paste the key here'
+  })
+  document.getElementById('save').addEventListener('click', () => {
+    const keys = read()
+    keys.provider = provider.value
+    keys[provider.value] = key.value.trim()
+    write(keys)
+    key.value = ''
+    if (key.value === '' && (keys[provider.value] === '')) delete keys[provider.value]
+    write(keys)
+    state.textContent = keys[provider.value] ? 'saved in this browser. ask something and it will use it.' : 'cleared.'
+  })
+})();
+</script>
+</body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
   // A conversation can be named and kept, and carried into the builder.
   ctx.webServer.register({
     kind: 'exact', path: '/api/mind/context', auth: 'anonymous',

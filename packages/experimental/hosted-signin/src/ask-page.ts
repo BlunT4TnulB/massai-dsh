@@ -217,9 +217,18 @@ check the source on anything that matters. Costs the operator about six hundredt
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 25000)
     try {
+      // A key saved at /keys rides with the question: the same browser keys the mind uses.
+      const ownKeys = (() => { try { return JSON.parse(localStorage.getItem('massai_keys') || '{}') || {} } catch { return {} } })()
+      const keyHeaders = { 'content-type': 'application/json' }
+      const chosenProvider = typeof ownKeys.provider === 'string' ? ownKeys.provider : ''
+      const chosenKey = chosenProvider === '' ? '' : String(ownKeys[chosenProvider] ?? '')
+      if (chosenProvider !== '' && chosenKey.length >= 8) {
+        keyHeaders['x-llm-provider'] = chosenProvider
+        keyHeaders['x-llm-key'] = chosenKey
+      }
       const response = await fetch('/api/mind/ask', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: keyHeaders,
         body: JSON.stringify({
           text: question, style: 'balanced', lookup: true,
           history: conversation.slice(-MAX_MESSAGES).map(turn => ({ role: turn.role, text: turn.text })),

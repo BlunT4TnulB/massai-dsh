@@ -261,7 +261,7 @@ jar has none of those, and it can be honest about what it is: one person coverin
 <h2>If you would rather not give money</h2>
 <p>Completely fine — and there are better gifts than money:</p>
 <ul>
-  <li>bring your own model API key at <a href="/access">/access</a>, which costs us nothing;</li>
+  <li>bring your own model API key at <a href="/keys">/keys</a>, which costs us nothing;</li>
   <li>build something and tell us what broke, via the <a href="/feedback">feedback form</a>;</li>
   <li>fork the project and run your own copy — that is what it is for.</li>
 </ul>
