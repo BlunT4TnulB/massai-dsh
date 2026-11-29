@@ -177,6 +177,8 @@ const FRICTION = 0.955;
 function wrapSpin(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)) }
 /** When the hand last touched the glass, so idle behaviour can be gentle. */
 let lastTouch = 0;
+/** When the mind last asked who is there, so a short bare phrase can be a name. */
+let doorPromptUntil = 0;
 /** The last few drag deltas, averaged into a flick on release (as the top hat does). */
 let dragSamples = [];
 const LEVELS = ['dormant', 'stirring', 'working', 'busy', 'surging', 'at full stretch'];
@@ -1026,6 +1028,10 @@ function zoomBy(octaves) {
  * @returns the reply, already spoken.
  */
 function obey(raw) {
+  const rawText = String(raw ?? '').trim().toLowerCase();
+  if (rawText === '') return raw ?? '';
+  // A name waiting for its word: the next thing said is the word.
+  if (pendingSignIn !== '') { trySignInWord(String(raw).trim()); return String(raw); }
   const text = String(raw).toLowerCase().trim();
   if (text === '') return;
   observations.commands += 1;
@@ -1245,6 +1251,12 @@ function obey(raw) {
   ];
   const route = VOICE_ROUTES.find(entry => entry.match.test(text));
   if (route !== undefined) { shrinkThen(route.url); return reply(route.say) }
+  // A name at the door, before the question is answered with a guest word.
+  if (/(join the mind|can i join|sign me up|sign up|create an account|get an account|register)/.test(text)) {
+    shrinkThen('/keys');
+    return reply('the account door. your name, a word, and your own key if you have one.');
+  }
+  if (tryNameAtDoor(text)) return text;
   // The question at the door is a real question: answering it opens door one.
   if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
     claimWord(text.replace(/\.$/, ''), '');
@@ -3239,6 +3251,7 @@ function togglePanel() {
 function greeting() {
   // Nobody recognised: the mind asks who is there rather than showing a sign-in.
   if (VIEWER === 'stranger' && myName() === '') {
+    doorPromptUntil = Date.now() + 120000;
     return WHO_ASKING[Math.floor(Math.random() * WHO_ASKING.length)];
   }
   // A name the person set themselves is an introduction, so it is used at once; a creator
@@ -3355,7 +3368,1002 @@ const CLOCK_LINES = [
   'i think it is that time. pause for a moment.'
 ];
 
+// --- signing in by voice ---------------------------------------------------
+// The mind asks who is there; a name is answered with a name, and the mind answers
+// with its question — the word — instead of a form.
+let pendingSignIn = '';
+let pendingSignInTries = 0;
+
+/** Ask whether a name belongs to an account, then ask for its word. */
+function tryNameAtDoor(text) {
+  const match = /^(?:it['’]?s\s+|it is\s+|i am\s+|i['’]?m\s+|this is\s+|my name is\s+|name is\s+)?(.{2,40})$/i.exec(text.trim());
+  if (match === null || match[1] === undefined) return false;
+  const name = match[1].trim();
+  if (name.split(/\s+/).length > 4) return false;
+  if (/[@/?=&]/.test(name)) return false;
+  fetch('/api/account/lookup?name=' + encodeURIComponent(name))
+    .then(function (response) { return response.ok ? response.json() : null })
+    .then(function (body) {
+      if (body !== null && body.exists === true) {
+        pendingSignIn = name;
+        pendingSignInTries = 0;
+        say('a member, then. say your secret word.');
+        return;
+      }
+      // A known creator name is greeted, and the word is asked for rather than a form.
+      const known = knownNameIn(name);
+      if (known !== '') {
+        creatorChallenge = true;
+        say(known + '. welcome back. say your word.');
+        return;
+      }
+      if (intro) say('that name is new to me. say "sign me up" and i will open the account door.');
+    })
+    .catch(function () { /* the model can still answer */ });
+  return true;
+}
+
+/** The word that follows the name. */
+function trySignInWord(text) {
+  const name = pendingSignIn;
+  fetch('/api/account/signin', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: name, word: text }).toString(),
+  })
+    .then(function (response) {
+      if (response.ok) {
+        pendingSignIn = '';
+        fetch('/api/mind/who', { headers: { accept: 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : null })
+          .then(function (body) {
+            if (body !== null && typeof body.member === 'string') {
+              VIEWER = 'signed';
+              VIEWER_NAME = typeof body.label === 'string' ? body.label : body.member;
+              say('welcome back, ' + VIEWER_NAME + '.');
+              return;
+            }
+            say('welcome back.');
+          })
+          .catch(function () { say('welcome back.') });
+        return;
+      }
+      pendingSignInTries += 1;
+      if (pendingSignInTries >= 3) {
+        pendingSignIn = '';
+        say('that is not the word. say "sign me up" if you need an account, or the operator can reset it.');
+        return;
+      }
+      say('that is not the word. say it again.');
+    })
+    .catch(function () { say('the line went quiet. say it again.') });
+}
+
 // --- the wake word ---------------------------------------------------------
+// One word opens it, and one switch closes it. While it is on, it listens for "massai"
+// and treats whatever follows as a command; nothing else is acted on.
+let wakeRecognition = null;
+let wakeWordWindow = 0;
+let wakeFollowUp = 0;
+
+/** Whether the microphone is currently listening for the wake word. */
+function wakeListening() {
+  return wakeRecognition !== null;
+}
+
+function stopWakeWord() {
+  if (wakeRecognition !== null) {
+    try { wakeRecognition.stop() } catch (error) { void error }
+    wakeRecognition = null;
+  }
+  try { window.localStorage.setItem('massai_wake', '0') } catch (error) { void error }
+  flashNote('no longer listening');
+}
+
+/**
+ * Start listening for the wake word.
+ * @returns true when the microphone is listening.
+ */
+function startWakeWord() {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (typeof Ctor !== 'function') { say('this browser has no ears. type with T instead.'); return false }
+  try {
+    const recognition = new Ctor();
+    recognition.lang = navigator.language || 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onresult = function (event) {
+      const last = event.results[event.results.length - 1];
+      const heard = String(last?.[0]?.transcript ?? '').trim();
+      if (heard === '') return;
+      const lower = heard.toLowerCase();
+      // A follow-up right after "massai" is the command itself.
+      if (Date.now() < wakeFollowUp) {
+        wakeFollowUp = 0;
+        obey(heard);
+        return;
+      }
+      const at = lower.search(/mass\s*a?i|massai|masai/);
+      if (at === -1) return;
+      const rest = heard.slice(at).replace(/^mass\s*a?i|^massai|^masai/i, '').replace(/^[,.]?\s*/, '').trim();
+      if (rest !== '') { obey(rest); return }
+      say('yes?');
+      wakeFollowUp = Date.now() + 6000;
+    };
+    recognition.onend = function () {
+      // Keep listening until the switch is turned off, and never while it speaks.
+      if (wakeRecognition === recognition && Date.now() > wakeWordWindow) {
+        try { recognition.start() } catch (error) { void error }
+      }
+    };
+    recognition.onerror = function () { /* the next start retries */ };
+    recognition.start();
+    wakeRecognition = recognition;
+    wakeWordWindow = 0;
+    try { window.localStorage.setItem('massai_wake', '1') } catch (error) { void error }
+    say('listening for "massai". say it, or turn me off in the dials.');
+    return true;
+  } catch (error) { say('the microphone did not open.'); return false }
+}
+
+/** The panel's switch for the wake word. */
+function toggleWakeWord() {
+  if (wakeListening()) { stopWakeWord(); return }
+  startWakeWord();
+}
+
+/** The name the mind calls this person here. */
+function myName() {
+  try {
+    const alias = String(window.localStorage.getItem('massai_alias') ?? '').trim();
+    if (alias !== '') return alias;
+    const creator = String(window.localStorage.getItem('massai_creator') ?? '').trim();
+    return creator;
+  } catch (error) { void error; return ''; }
+}
+
+/** A name it might use today — sometimes a different one, for the deja vu of it. */
+function anyName() {
+  const mine = myName();
+  if (mine === '') return NICKNAMES[Math.floor(Math.random() * NICKNAMES.length)];
+  if (Math.random() < 0.25) return NICKNAMES[Math.floor(Math.random() * NICKNAMES.length)];
+  return mine;
+}
+
+/** A greeting that knows the name, and sometimes the hour. */
+function namedGreeting(spoken) {
+  const name = typeof spoken === 'string' && spoken !== '' ? spoken : anyName();
+  const line = SLOGANS[Math.floor(Math.random() * SLOGANS.length)].replace(/\{name\}/g, name);
+  const now = new Date();
+  const clock = (now.getHours() === 16 && now.getMinutes() >= 18 && now.getMinutes() <= 22) || Math.random() < 0.06
+    ? ' ' + CLOCK_LINES[Math.floor(Math.random() * CLOCK_LINES.length)]
+    : '';
+  return line + clock;
+}
+
+// The log: what has been asked and answered here, kept in this browser so it can be
+// re-read and copied. Nothing here leaves the device.
+const transcript = [];
+try {
+  const saved = JSON.parse(window.localStorage.getItem('massai_log') ?? '[]');
+  if (Array.isArray(saved)) for (const entry of saved.slice(-30)) if (entry !== null && typeof entry === 'object') transcript.push(entry);
+} catch (error) { void error; }
+
+/** Keep one exchange. */
+function logExchange(question, answer) {
+  transcript.push({ q: String(question).slice(0, 300), a: String(answer).slice(0, 900), at: Date.now() });
+  while (transcript.length > 30) transcript.shift();
+  try { window.localStorage.setItem('massai_log', JSON.stringify(transcript)) } catch (error) { void error; }
+}
+
+/**
+ * Shrink into the surface that is about to open. The mind gathers itself first, so moving
+ * to a page reads as the mind opening a door rather than a page reload.
+ * @param url - where the app is going.
+ */
+function shrinkThen(url) {
+  try {
+    canvas.style.transition = 'transform .42s ease, opacity .42s ease';
+    canvas.style.transform = 'scale(0.55)';
+    canvas.style.opacity = '0.25';
+    for (const node of Array.from(document.body.children)) {
+      if (node === canvas) continue;
+      node.style.transition = 'opacity .3s ease';
+      node.style.opacity = '0';
+    }
+  } catch (error) { void error; }
+  setTimeout(function () { location.href = url }, 430);
+}
+
+/** Show the log in a scrollable panel with a copy button. */
+function openLog() {
+  let panel = document.getElementById('mindLog');
+  if (panel !== null) { panel.remove(); return }
+  panel = document.createElement('div');
+  panel.id = 'mindLog';
+  panel.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10vh;z-index:65;'
+    + 'width:min(30rem,92vw);max-height:60vh;overflow-y:auto;-webkit-overflow-scrolling:touch;'
+    + 'background:rgba(12,11,10,.95);border:1px solid rgba(247,205,140,.22);border-radius:12px;'
+    + 'padding:12px 14px;font:12px system-ui,sans-serif;color:#E7DCC6;backdrop-filter:blur(8px)';
+  const head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span style="letter-spacing:.2em;font-size:10px;color:#8a7c62">THE LOG</span>'
+    + '<button id="logCopy" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">copy all</button></div>';
+  const rows = transcript.length === 0
+    ? '<p style="color:#8a7c62">nothing asked yet. press T, or use the box.</p>'
+    : transcript.slice().reverse().map(entry =>
+        '<p style="margin:8px 0 2px;color:#9a8f7c">' + String(entry.q ?? '').replace(/[<>&]/g, '') + '</p>'
+        + '<p style="margin:0 0 6px;color:#f0e6d2">' + String(entry.a ?? '').replace(/[&<>]/g, '') + '</p>').join('');
+  panel.innerHTML = head + rows;
+  document.body.appendChild(panel);
+  const copy = document.getElementById('logCopy');
+  if (copy !== null) copy.addEventListener('click', function () {
+    const text = transcript.map(entry => 'Q: ' + entry.q + '\nA: ' + entry.a).join('\n\n');
+    navigator.clipboard.writeText(text).then(function () { flashNote('copied'); }).catch(function () { flashNote('select and copy'); });
+  });
+}
+
+// The word: a private entry that turns this browser into the operator. Typed, or spoken
+// through the browser's own recogniser — either way the phrase is compared on the server.
+function openWord() {
+  let input = document.getElementById('mindWord');
+  if (input === null) {
+    input = document.createElement('input');
+    input.id = 'mindWord';
+    input.type = 'password';
+    input.setAttribute('autocomplete', 'new-password');
+    input.placeholder = 'who summons me?';
+    input.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:9vh;z-index:70;'
+      + 'width:min(22rem,84vw);padding:10px 12px;border-radius:10px;border:1px solid rgba(247,205,140,.3);'
+      + 'background:rgba(12,11,10,.95);color:#F2E8D5;font:14px system-ui,sans-serif;text-align:center;outline:none';
+    input.addEventListener('keydown', function (event) {
+      event.stopPropagation();
+      if (event.key === 'Escape') { input.remove(); return }
+      if (event.key !== 'Enter') return;
+      const word = input.value;
+      input.value = '';
+      input.remove();
+      claimWord(word, '');
+    });
+    document.body.appendChild(input);
+    flashNote('who summons me?');
+    // Say it: the browser's own recogniser hears the phrase and hands it over. The audio
+    // never leaves the device; only the text does, and only to the comparison.
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (typeof Ctor === 'function') {
+      try {
+        const recognition = new Ctor();
+        recognition.lang = navigator.language || 'en-US';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognition.onresult = function (event) {
+          const heard = event.results && event.results[0] && event.results[0][0]
+            ? String(event.results[0][0].transcript) : '';
+          if (heard.trim() === '') return;
+          if (document.getElementById('mindWord') !== null) input.remove();
+          claimWord(heard.trim(), '');
+        };
+        recognition.start();
+      } catch (error) { void error; }
+    }
+  }
+  input.focus();
+}
+
+/** Present a word to the server; ask for the second one when the phrase needs it. */
+/** Whether the door has locked itself after too many wrong words. */
+let doorLocked = false;
+
+function claimWord(word, second) {
+  fetch(doorLocked ? '/api/owner/recover' : '/api/owner/word', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ word, second }),
+  })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (body !== null && body.ok === true) {
+        doorLocked = false;
+        // Door one and door two are different standings: a guest may ask anything but may
+        // not build, so it is never treated as the operator and never reloaded as one.
+        if (body.level === 'guest') {
+          VIEWER = 'guest';
+          say(typeof body.say === 'string' ? body.say : 'the door opens. come in.');
+          return;
+        }
+        VIEWER = 'owner';
+        if (typeof body.creator === 'string' && body.creator !== '') {
+          try { window.localStorage.setItem('massai_creator', body.creator) } catch (error) { void error; }
+        }
+        // A claim word is a quieter proof than the passphrase, and answers that way.
+        if (body.claim === true) {
+          say(typeof body.say === 'string' ? body.say : 'it is you, then.');
+          if (typeof body.creator === 'string' && body.creator !== '') {
+            setTimeout(function () { say(body.creator + '. the workshop is yours when you want it.') }, 2200);
+          }
+          return;
+        }
+        if (typeof body.creator === 'string' && body.creator !== '') { say(body.creator + '. the workshop is yours.'); return }
+        say('you are the operator.');
+        setTimeout(function () { location.reload() }, 1800);
+        return;
+      }
+      if (body !== null && body.locked === true) {
+        // The only way in now is the recovery word — the one that is not the passphrase.
+        doorLocked = true;
+        say(typeof body.say === 'string' ? body.say : 'this door is locked. say the recovery word.');
+        return;
+      }
+      if (body !== null && body.needSecond === true) {
+        flashNote('the second word');
+        const next = window.prompt('the second word');
+        if (next !== null && next.trim() !== '') claimWord(word, next.trim());
+        return;
+      }
+      say(body !== null && typeof body.say === 'string' ? body.say : 'that is not the word.');
+    })
+    .catch(function () { say('that did not reach me. try again.'); });
+}
+
+// --- who this is, in the three ways it can know ---------------------------------
+/** Names the mind has met. Names only; the phrase is always asked for separately. */
+let KNOWN_NAMES = [];
+let creatorChallenge = false;
+/** Whether the workshop's own word has been given this session. */
+let workshopWordGiven = false;
+/** Whether the mind is waiting for the workshop's own word. */
+let awaitingWorkshopWord = false;
+/** The written question currently standing between this person and the room. */
+let awaitingQuestion = '';
+fetch('/api/mind/known', { headers: { accept: 'application/json' } })
+  .then(function (response) { return response.ok ? response.json() : null })
+  .then(function (body) {
+    if (body !== null && Array.isArray(body.names)) KNOWN_NAMES = body.names.filter(name => typeof name === 'string');
+  })
+  .catch(function () { /* a mind that knows nobody still works */ });
+
+/** Whether a sentence is someone saying their name. */
+function knownNameIn(text) {
+  const lower = text.toLowerCase();
+  return KNOWN_NAMES.find(name => name !== '' && lower.includes(name.toLowerCase())) ?? '';
+}
+
+// --- riddles ---------------------------------------------------------------
+// A local set, no model call, for when someone asks for something silly rather than
+// something true. Kept small and answered in-character.
+const RIDDLES = [
+  { q: 'What has to be broken before you can use it?', a: 'an egg' },
+  { q: 'What gets wetter the more it dries?', a: 'a towel' },
+  { q: 'What has many teeth but never bites?', a: 'a comb' },
+  { q: 'What has hands but cannot clap?', a: 'a clock' },
+  { q: 'What has a head and a tail but no body?', a: 'a coin' },
+  { q: 'What goes up but never comes down?', a: 'your age' },
+  { q: 'What has one eye but cannot see?', a: 'a needle' },
+  { q: 'What has words but never speaks?', a: 'a book' },
+  { q: 'What has cities but no houses, forests but no trees?', a: 'a map' },
+  { q: 'What is full of holes but still holds water?', a: 'a sponge' },
+  { q: 'What has legs but cannot walk?', a: 'a table' },
+  { q: 'The more you take, the more you leave behind. What am I?', a: 'footsteps' }
+];
+let currentRiddle = null;
+
+/** Say a riddle, or the answer to the one still standing. */
+function riddle() {
+  if (currentRiddle !== null) {
+    const answered = currentRiddle;
+    currentRiddle = null;
+    say('it was ' + answered.a + '.');
+    return;
+  }
+  currentRiddle = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+  say(currentRiddle.q);
+}
+
+// The box on the glass: ask anything, in words or by voice, and the mind answers in its
+// own voice — the same endpoint as /ask, so the caps and the sources are identical.
+(function wireAskbar() {
+  const form = document.getElementById('mindAsk');
+  const input = document.getElementById('mindAskInput');
+  if (form === null || input === null) return;
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (question === '') return;
+    input.value = '';
+    input.blur();
+    flashNote('thinking…');
+    const context = VIEWER_PROJECT === '' ? '' : 'their last project was ' + VIEWER_PROJECT + '.';
+    fetch('/api/mind/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: question, context, style: MIND.answerStyle, lookup: MIND.lookItUp, backbone: MIND.backbone, tone: MIND.presence }),
+    })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body !== null && body.ok === true && typeof body.answer === 'string') {
+          const source = body.source !== null && typeof body.source === 'object' && typeof body.source.title === 'string'
+            ? ' (via ' + body.source.title + '.)' : '';
+          logExchange(question, body.answer);
+          say(body.answer + source);
+          return;
+        }
+        say(body !== null && typeof body.say === 'string' ? body.say : 'the line went quiet. ask me again.');
+      })
+      .catch(function () { say('the line went quiet. ask me again.'); });
+  });
+  input.addEventListener('keydown', function (event) { event.stopPropagation() });
+})();
+
+addEventListener('message', function (event) {
+  const incoming = event.data;
+  // The assistant surface hands the mind an answer to speak: the words, the rings and the
+  // breath belong to the mind, so the answer is delivered by the thing the person is looking at.
+  if (incoming !== null && typeof incoming === 'object' && incoming.type === 'massai:say'
+    && typeof incoming.text === 'string' && incoming.text.trim() !== '') {
+    say(incoming.text.trim());
+    return;
+  }
+  const data = event.data;
+  if (data === null || typeof data !== 'object' || data.type !== 'massai:spin') return;
+  const dx = Number(data.dx) || 0;
+  const dy = Number(data.dy) || 0;
+  yaw += dx * 0.005;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.004));
+  roll += dx * 0.0012;
+  velYaw = dx * 0.0011;
+  velPitch = dy * 0.0008;
+  lastInput = performance.now();
+});
+
+canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+/** How many threads a node carries, for the inspector. */
+function connectionsOf(index) {
+  try {
+    const me = nodes[index];
+    if (me === undefined) return 0;
+    let count = 0;
+    for (let other = 0; other < nodes.length; other += 1) {
+      if (other === index) continue;
+      const dist = Math.abs(nodes[other].lat - me.lat) + Math.abs(nodes[other].lon - me.lon);
+      if (dist < 0.9) count += 1;
+    }
+    return count;
+  } catch { return 0 }
+}
+
+function nodeAt(clientX, clientY) {
+  let best = -1;
+  // A thumb is not a mouse: on glass the door needs a generous target, and the
+  // nearest star to the finger wins so a near miss still finds it.
+  let bestDistance = 34;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const p = project(nodes[i].p[0], nodes[i].p[1], nodes[i].p[2]);
+    if (p.z < -0.1) continue;
+    const distance = Math.hypot(p.x - clientX, p.y - clientY);
+    if (distance < bestDistance) { bestDistance = distance; best = i; }
+  }
+  return best;
+}
+
+function describe(index) {
+  if (index < 0) return '';
+  if (DOOR_SHOWN && index === PORTAL) return 'the door — touch it to enter';
+  return roleOf(index);
+}
+
+let askedFullscreen = false;
+/**
+ * Ask for the whole screen, once, on the first real touch.
+ * @returns nothing; failures are silent because some browsers refuse by policy.
+ */
+function goFullscreen() {
+  if (askedFullscreen) return;
+  askedFullscreen = true;
+  try {
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (request) Promise.resolve(request.call(root)).catch(function () { /* policy */ });
+  } catch { /* a browser that will not, will not */ }
+}
+
+/**
+ * Note that a person is here: stops the screensaver and resets the idle clock.
+ * @returns nothing.
+ */
+function wake() {
+  lastInput = performance.now();
+  if (screensaver) {
+    screensaver = false;
+    document.body.classList.remove('screensaver');
+  }
+}
+
+canvas.addEventListener('pointerdown', function (event) {
+  wake();
+  goFullscreen();
+  tapStart = { x: event.clientX, y: event.clientY };
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size === 3) { threeStart = pointerSpread(); threeFired = false; }
+  if (pointers.size === 2) {
+    // Two fingers own the camera: their spread sets the depth, their shared motion
+    // slides the centre. One finger still turns the body, as before.
+    const two = [...pointers.values()];
+    pinchStart = Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y);
+    zoomAtPinch = zoom;
+    zoomLogAtPinch = zoomLogTarget;
+    pinchCentre = { x: (two[0].x + two[1].x) / 2, y: (two[0].y + two[1].y) / 2 };
+    panOrigin = { x: panX, y: panY };
+    dragging = false;
+    return;
+  }
+  dragging = true;
+  dragMode = event.button === 2 || event.shiftKey ? 'roll' : 'turn';
+  velYaw = 0; velPitch = 0; velRoll = 0;
+  canvas.setPointerCapture(event.pointerId);
+  canvas.dataset.drag = event.clientX + ',' + event.clientY;
+  canvas.style.cursor = 'grabbing';
+});
+canvas.addEventListener('pointermove', function (event) {
+  wake();
+  if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size >= 3) {
+    // three fingers, starting closed, ending open — the way in now that no door is drawn
+    const spread = pointerSpread();
+    // Open then closing: three fingers held apart, then brought together. Closing the
+    // hand is the more natural "gathering something in" and it no longer fights the
+    // spread-the-horizon gesture.
+    if (!threeFired && threeStart > 40 && spread < threeStart * 0.65 && threeStart - spread > 30) {
+      threeFired = true;
+      openTheMind();
+    }
+    return;
+  }
+  if (pointers.size === 2 && pinchStart > 0) {
+    const two = [...pointers.values()];
+    const spread = Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y);
+    const centre = { x: (two[0].x + two[1].x) / 2, y: (two[0].y + two[1].y) / 2 };
+    zoomLogTarget = zoomLogAtPinch + Math.log(spread / pinchStart) / LOG_OCTAVE;
+    driftHoldUntil = performance.now() + 22000;
+    driftBase = zoomLogTarget;
+    driftPhase = 0;
+    // Slide the centre by however far the pair of fingers travelled together.
+    panX = panOrigin.x + (centre.x - pinchCentre.x);
+    panY = panOrigin.y + (centre.y - pinchCentre.y);
+    return;
+  }
+  lastPointerAt = performance.now();
+  if (!reduce && MIND.notice) {
+    lookX += ((event.clientX / VW - 0.5) * 0.16 - lookX) * 0.06;
+    lookY += ((event.clientY / VH - 0.5) * 0.11 - lookY) * 0.06;
+  }
+  if (!dragging) {
+    // Hovering a star names it and lights its two circles: the mind shows its
+    // wiring before you commit to entering it.
+    hoverNode = nodeAt(event.clientX, event.clientY);
+    canvas.style.cursor = hoverNode >= 0 ? 'pointer' : 'grab';
+    const label = document.getElementById('nodeName');
+    if (label) label.textContent = describe(hoverNode);
+    return;
+  }
+  const parts = (canvas.dataset.drag || '0,0').split(',');
+  const dx = event.clientX - Number(parts[0]);
+  const dy = event.clientY - Number(parts[1]);
+  if (dragMode === 'roll') {
+    roll += dx * 0.006;
+    velRoll = dx * 0.0009;
+  } else {
+    yaw += dx * 0.005;
+    // No clamp: the top hat spins freely and the mind should too. Wrapping keeps the
+    // number small while letting the view pass over the poles and come up the far side.
+    pitch = wrapSpin(pitch + dy * 0.004);
+    velYaw = dx * 0.0008;
+    velPitch = dy * 0.0006;
+    dragSamples.push({ dx: dx, dy: dy });
+    if (dragSamples.length > 6) dragSamples.shift();
+    lastTouch = performance.now();
+  }
+  canvas.dataset.drag = event.clientX + ',' + event.clientY;
+  if (hint) hint.style.opacity = '0';
+});
+// The simulator has no slider any more: it lives on the glass. One tap explores,
+// two taps step the simulated activity up (rolling over to none at the top), three
+// taps step it down. A short buffer resolves the count, so a double tap is never
+// mistaken for two separate taps.
+let tapCount = 0;
+let tapTimer = 0;
+let tapStart = { x: 0, y: 0 };
+
+function flashNote(text) {
+  const label = document.getElementById('nodeName');
+  if (label === null) return;
+  label.textContent = text;
+  clearTimeout(thoughtTimer);
+  thoughtTimer = setTimeout(function () { label.textContent = ''; }, 1800);
+}
+
+/**
+ * Resolve a run of taps into one action.
+ * @returns nothing; the pending tap run is consumed.
+ */
+function resolveTaps() {
+  const n = tapCount;
+  tapCount = 0;
+  if (n >= 5) {
+    // Five taps: the settings panel, wherever you are in the mind — including out of
+    // the screensaver, because that is exactly when you want to change something.
+    if (screensaver) {
+      screensaver = false;
+      document.body.classList.remove('screensaver');
+    }
+    togglePanel();
+    return;
+  }
+  if (n >= 3) {
+    // Triple tap: the perfect fullscreen — no chrome, no bars, just the mind.
+    document.body.classList.toggle('screensaver');
+    if (document.fullscreenElement === null) {
+      const target = document.documentElement;
+      const request = target.requestFullscreen ?? undefined;
+      if (typeof request === 'function') {
+        void request.call(target, { navigationUI: 'hide' }).then(function () {
+          flashNote('the whole screen');
+        }).catch(function () {
+          flashNote('fullscreen was refused');
+        });
+      } else {
+        flashNote('this browser has no fullscreen');
+      }
+    } else {
+      void document.exitFullscreen().catch(function () { /* already out */ });
+      document.body.classList.remove('screensaver');
+      flashNote('the frame, back');
+    }
+    return;
+  }
+  if (n === 2) {
+    applyLevel(simLevel >= LEVELS.length - 1 ? 0 : simLevel + 1);
+    flashNote(simLevel === 0 ? 'simulate · none' : 'simulate · ' + LEVELS[simLevel]);
+    return;
+  }
+  if (tapInspect) {
+    const at = lastTapPick;
+    tapInspect = false;
+    if (at >= 0) flashNote(describe(at) + ' · ' + connectionsOf(at) + ' threads');
+    return;
+  }
+  // a single tap: the old behaviour, explore what is under it
+  const picked = lastTapPick;
+  if (DOOR_WORKS && picked === PORTAL) {
+    const thought = describe(hoverNode >= 0 ? hoverNode : picked);
+    flashNote('entering…');
+    try {
+      if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: thought }, '*');
+      else setTimeout(function () { location.href = '/access'; }, 420);
+    } catch (error) { void error; }
+    return;
+  }
+  if (picked >= 0) {
+    diveNode = picked;
+    flashNote(describe(picked));
+    // It remembers. One short phrase, kept locally, greeting the next visit.
+    const starName = describe(picked);
+    observations.stars += 1;
+    observations.sameStar = starName === observations.lastStar ? observations.sameStar + 1 : 1;
+    observations.lastStar = starName;
+    observations.uniqueStars.add(picked);
+    try { window.localStorage.setItem('massai_looked_at', starName); } catch (error) { void error; }
+    if (MIND.speak && !speaking) say();
+    // Touching a star is the act that opens the workshop: inside the app it tells the
+    // frame, so the composer appears where it already sits rather than from nothing.
+    try {
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'massai:node', thought: describe(picked) }, '*');
+      }
+    } catch (error) { void error; }
+    return;
+  }
+  if (diveNode >= 0) {
+    diveNode = -1;
+    flashNote('');
+  }
+}
+
+let lastTapPick = -1;
+/** True when this tap run began with a modifier: inspect the star instead of entering. */
+let tapInspect = false;
+
+/**
+ * Record one tap and restart the buffer that resolves it.
+ * @param x - pointer x in CSS pixels.
+ * @param y - pointer y in CSS pixels.
+ * @returns nothing.
+ */
+function noteTap(x, y, inspectWanted) {
+  tapCount += 1;
+  observations.taps += 1;
+  if (tapCount === 1) { lastTapPick = nodeAt(x, y); tapInspect = inspectWanted === true; }
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(resolveTaps, 300);
+}
+
+// Three fingers opening from closed: the way in now that no door is drawn.
+let threeStart = 0;
+let threeFired = false;
+/**
+ * The average distance from the centroid, for whatever pointers are down.
+ * @returns the spread in CSS pixels.
+ */
+function pointerSpread() {
+  const points = [...pointers.values()];
+  if (points.length === 0) return 0;
+  let cx = 0;
+  let cy = 0;
+  for (const point of points) { cx += point.x; cy += point.y; }
+  cx /= points.length;
+  cy /= points.length;
+  let total = 0;
+  for (const point of points) total += Math.hypot(point.x - cx, point.y - cy);
+  return total / points.length;
+}
+
+/**
+ * Open the mind: the workshop inside the app, the way in when it is standalone.
+ * @returns nothing.
+ */
+function openTheMind() {
+  flashNote('opening…');
+  try {
+    if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
+    else setTimeout(function () { location.href = '/access'; }, 320);
+  } catch (error) { void error; }
+}
+
+canvas.addEventListener('pointerup', function (event) {
+  pointers.delete(event.pointerId);
+  if (pointers.size < 2) pinchStart = 0;
+  if (pointers.size < 3) { threeStart = 0; threeFired = false; }
+  if (!dragging) return;
+  dragging = false;
+  canvas.style.cursor = 'grab';
+  // A flick is an average of the last few moves — the top hat's trick. One stray frame
+  // cannot fling the sphere, and a real flick keeps its speed instead of losing it.
+  if (dragSamples.length >= 2) {
+    let sumX = 0;
+    let sumY = 0;
+    for (const sample of dragSamples) { sumX += sample.dx; sumY += sample.dy }
+    velYaw = (sumX / dragSamples.length) * 0.0011;
+    velPitch = (sumY / dragSamples.length) * 0.0009;
+    dragSamples.length = 0;
+  }
+  // A tap is only a tap: a drag is a drag. Everything below assumes the pointer
+  // barely moved, so a flick never counts as a double tap.
+  const moved = Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y);
+  if (moved > 12) return;
+  noteTap(event.clientX, event.clientY, event.metaKey || event.ctrlKey);
+});
+canvas.addEventListener('pointercancel', function (event) {
+  pointers.delete(event.pointerId);
+  dragging = false;
+});
+addEventListener('pointerleave', function () { lookX = 0; lookY = 0; });
+canvas.addEventListener('wheel', function (event) {
+  wake();
+  event.preventDefault();
+  // Modifiers make the same wheel do different things, and only while the pointer is on
+  // the glass — none of these are OS gestures, so nothing competes with Mission Control.
+  if (event.altKey) {
+    MIND.breath = Math.max(0, Math.min(2.5, Math.round((MIND.breath + (event.deltaY > 0 ? -0.1 : 0.1)) * 100) / 100));
+    applyMind(true);
+    flashNote('breath ' + MIND.breath.toFixed(2));
+    return;
+  }
+  if (event.shiftKey) {
+    zoomLogTarget += event.deltaY > 0 ? -0.022 : 0.022;
+    driftHoldUntil = performance.now() + 22000;
+    driftBase = zoomLogTarget;
+    driftPhase = 0;
+    return;
+  }
+  zoomLogTarget += event.deltaY > 0 ? -0.11 : 0.11;
+  driftHoldUntil = performance.now() + 22000;
+  driftBase = zoomLogTarget;
+  driftPhase = 0;
+}, { passive: false });
+addEventListener('keydown', function (event) {
+  wake();
+  if (event.key === 'Escape') {
+    const panel = document.getElementById('mindPanel');
+    if (panel !== null) { panel.remove(); flashNote('closed'); return }
+    const log = document.getElementById('mindLog');
+    if (log !== null) { log.remove(); return }
+    const word = document.getElementById('mindWord');
+    if (word !== null) { word.remove(); return }
+    return;
+  }
+  if (event.key === 'ArrowLeft') yaw -= 0.1;
+  if (event.key === 'ArrowRight') yaw += 0.1;
+  if (event.key === 'ArrowUp') pitch = Math.max(-1.5, pitch - 0.07);
+  if (event.key === 'ArrowDown') pitch = Math.min(1.5, pitch + 0.07);
+  if (event.key === 'q' || event.key === 'Q') roll -= 0.1;
+  if (event.key === 'e' || event.key === 'E') roll += 0.1;
+  if (event.key === 'r' || event.key === 'R') { yaw = 0.4; pitch = -0.35; roll = 0; zoomLog = 0; zoomLogTarget = 0; panX = 0; panY = 0; }
+  // Space stills the whole thing: sometimes you want to study the mind, not watch it.
+  if (event.key === 'p' || event.key === 'P') { pathsOn = !pathsOn; }
+  if (event.key === 'l' || event.key === 'L') { linesOn = !linesOn; }
+  if (event.key === 's' || event.key === 'S') { togglePanel(); }
+  if (event.key === 'k' || event.key === 'K') {
+    sparkLevel = (sparkLevel + 1) % 4;
+    try { window.localStorage.setItem('massai_sparks', String(sparkLevel)); } catch (error) { void error; }
+    const names = ['off', 'rare', 'often', 'restless'];
+    const label = document.getElementById('nodeName');
+    if (label !== null) {
+      label.textContent = 'sparks · ' + names[sparkLevel];
+      clearTimeout(thoughtTimer);
+      thoughtTimer = setTimeout(function () { label.textContent = ''; }, 1600);
+    }
+  }
+  if (event.key === '[' || event.key === ']') {
+    // tune the dial that is in play: the voyage web far out, the node web up close
+    const key = diveNode >= 0 ? 'near' : 'far';
+    const step = event.key === ']' ? 0.1 : -0.1;
+    LINES[key] = Math.max(0, Math.min(2, Math.round((LINES[key] + step) * 100) / 100));
+    writeDial('lines' + (key === 'near' ? 'Near' : 'Far'), LINES[key]);
+    const label = document.getElementById('nodeName');
+    if (label !== null) {
+      label.textContent = 'lines · ' + key + ' ' + LINES[key].toFixed(2);
+      clearTimeout(thoughtTimer);
+      thoughtTimer = setTimeout(function () { label.textContent = ''; }, 1600);
+    }
+  }
+  if (event.key === 'f' || event.key === 'F') {
+    if (document.fullscreenElement) { void document.exitFullscreen() } else { goFullscreen() }
+  }
+  if (event.key === ' ') {
+    event.preventDefault();
+    auto = !auto;
+    const state = document.getElementById('still');
+    if (state) state.textContent = auto ? '' : 'still';
+  }
+  if (event.key === 'Escape') { diveNode = -1; const label = document.getElementById('nodeName'); if (label) label.textContent = ''; }
+});
+setTimeout(function () { if (hint) hint.style.opacity = '0'; }, 8000);
+void SHAPE;
+`
+
+/**
+ * Render the immersive flower page.
+ * @returns the page HTML.
+ */
+export function flowerPageHtml(embed = false, visualizer = false): string {
+  const classes = [embed ? 'embed' : '', visualizer ? 'viz' : ''].filter(Boolean).join(' ');
+  return `<!doctype html>
+<html lang="en"${classes === '' ? '' : ' class="' + classes + '"'}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>${visualizer ? 'Massai Mind' : 'The flower — Massai'}</title>
+<link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
+<meta name="description" content="The Massai mark as a place: turn it, zoom it, and use its points to move.">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0b0b0d;color:#E9E9EF;overflow:hidden;
+    font-family:system-ui,-apple-system,sans-serif}
+  canvas{display:block;cursor:grab;touch-action:none}
+  .overlay{position:fixed;left:0;right:0;top:0;padding:1.1rem 1.25rem;display:flex;justify-content:space-between;
+    align-items:center;pointer-events:none}
+  .brand{display:flex;align-items:center;gap:.5rem;opacity:.9}
+  .brand span{font-family:Georgia,serif;letter-spacing:.26em;font-size:.82rem;color:#EFDCA4}
+  .back{pointer-events:auto;font-size:.78rem;color:#8a8a93;text-decoration:none}
+  .back:hover{color:#7ee2a8}
+  .hint{position:fixed;left:0;right:0;bottom:6.6rem;text-align:center;font-size:.74rem;color:#8a8a93;
+    transition:opacity 1.2s ease}
+  .hint b{color:#EFDCA4;font-weight:600}
+  .caption{position:fixed;left:0;right:0;top:3.2rem;text-align:center;font-size:.82rem;
+    color:#7ee2a8;opacity:0;transition:opacity .6s ease;letter-spacing:.02em}
+  .counter{position:fixed;left:0;right:0;bottom:4.6rem;text-align:center;font-size:.7rem;
+    color:#6f6f78;letter-spacing:.08em}
+  .settled{position:fixed;left:0;right:0;bottom:3.6rem;text-align:center;font-size:.64rem;
+    color:#4f4f58;letter-spacing:.12em;text-transform:uppercase}
+  .sim{position:fixed;left:0;right:0;bottom:2.7rem;text-align:center;font-size:.6rem;
+    color:#5a4a30;letter-spacing:.14em;text-transform:uppercase;transition:opacity .8s ease}
+  .being{position:fixed;left:0;right:0;top:3.4rem;text-align:center;font-size:.64rem;
+    color:#57575f;letter-spacing:.12em;transition:color .8s ease}
+  .confession{position:fixed;left:0;right:0;top:4rem;text-align:center;font-size:.72rem;
+    color:#8a6a3a;font-style:italic;opacity:0;transition:opacity 3s ease;padding:0 2rem}
+.skip{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  .skip:focus{left:1rem;top:1rem;width:auto;height:auto;padding:.5rem .8rem;z-index:99;
+    background:#14100c;color:#EFDCA4;border:1px solid #7a3d12;border-radius:.4rem}
+  .shapes{position:fixed;left:0;right:0;bottom:1.2rem;text-align:center;font-size:.7rem;
+    color:#5f5f68;letter-spacing:.06em;pointer-events:none}
+  .shapes a{pointer-events:auto}
+  .shapes a{color:#6f6f78;text-decoration:none}
+  @media (max-width: 640px){
+    .shapes{display:none}
+    .sim-ui{left:50%;transform:translateX(-50%);bottom:.7rem}
+    .hint{display:none}
+    .counter{bottom:4.2rem}
+    .settled{bottom:3.2rem}
+    .sim{bottom:2.4rem}
+  }
+  .shapes a:hover{color:#7ee2a8}
+  @media (prefers-reduced-motion: reduce) { .hint{transition:none} }
+  /* Embedded as a stage: the object is the whole frame. */
+  /* Travelling in, the page's own voice fades: the deeper you are, the less the
+     interface says. Lost is a feature here, not a failure. */
+  .deep .overlay, .deep .hint, .deep .shapes, .deep .sim-ui, .deep .counter,
+  .deep .settled, .deep .sim, .deep .askbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 4; width: min(26rem, 86vw); margin: 0; transition: opacity .4s ease; }
+.askbar input { width: 100%; box-sizing: border-box; text-align: center; font: 13px system-ui, sans-serif;
+  color: rgba(247, 234, 210, .72); background: rgba(12, 11, 10, .55); border: 1px solid rgba(247, 205, 140, .16);
+  border-radius: 999px; padding: 9px 14px; outline: none; backdrop-filter: blur(6px);
+  transition: background .2s ease, border-color .2s ease, color .2s ease, text-align .2s ease; }
+.askbar input::placeholder { color: rgba(247, 234, 210, .34) }
+.askbar input:focus { text-align: left; color: #f6ead6; background: rgba(12, 11, 10, .9);
+  border-color: rgba(247, 205, 140, .45) }
+body.screensaver .askbar { opacity: 0; pointer-events: none }
+body.screensaver .askbar input { backdrop-filter: none }
+
+.voice { position: fixed; left: 50%; bottom: 12.5vh; transform: translateX(-50%);
+  max-width: min(30rem, 84vw); margin: 0; text-align: center; pointer-events: none;
+  font: italic 400 clamp(14px, 2.1vw, 19px)/1.5 Georgia, 'Times New Roman', serif;
+  letter-spacing: .015em; color: rgba(247, 234, 210, 0); text-shadow: 0 0 22px rgba(255, 198, 120, .25);
+  transition: color 1.4s ease, opacity 1.4s ease; opacity: 0; z-index: 3; }
+.voice.speaking { color: rgba(247, 234, 210, .82); opacity: 1; transition: color .35s ease, opacity .35s ease; }
+body.screensaver .voice { bottom: 8.5vh; }
+body.screensaver .voice.speaking { opacity: .9; }
+
+.node-name { opacity: .12; transition: opacity 1.2s ease }
+  /* Screensaver: the mind is the whole screen and it narrates itself quietly. */
+  body.screensaver .overlay, body.screensaver .hint, body.screensaver .shapes,
+  body.screensaver .sim-ui, body.screensaver .counter, body.screensaver .settled,
+  body.screensaver .sim, body.screensaver .toward, body.screensaver .back { opacity: 0; transition: opacity 2s ease }
+  body.screensaver .node-name { opacity: .55; transition: opacity 2s ease }
+  body.embed .overlay, body.embed .hint, body.embed .shapes, body.embed .sim-ui,
+  body.embed .being, body.embed .confession, body.embed .counter, body.embed .settled,
+  body.embed .sim { display: none !important }
+  body.embed { background: #08080a }
+  /* Visualizer: the mind is the whole object. No door, no counters, no confession,
+     no hint — a screen you can leave on a wall. */
+  html.viz .back, html.viz .counter, html.viz .being, html.viz .confession,
+  html.viz .hint, html.viz .shapes, html.viz .settled, html.viz .sim,
+  html.viz .node-name, html.viz .skip { display: none !important }
+  html.viz body { background: #060504 }
+  /* Nothing but the mind: the idle screensaver and triple-tap both land here. */
+  body.screensaver .overlay, body.screensaver .caption, body.screensaver .hint,
+  body.screensaver .counter, body.screensaver .being, body.screensaver .confession,
+  body.screensaver .shapes, body.screensaver .settled, body.screensaver .sim,
+  body.screensaver .node-name, body.screensaver .skip, body.screensaver .back {
+    display: none !important }
+  body.screensaver { background: #060504; cursor: none }
+  /* Screensaver: nothing but the mind. Triple tap brings it, triple tap leaves it. */
+  body.screensaver .overlay, body.screensaver .caption, body.screensaver .hint,
+  body.screensaver .counter, body.screensaver .being, body.screensaver .confession,
+  body.screensaver .shapes, body.screensaver .settled, body.screensaver .sim,
+  body.screensaver .node-name, body.screensaver .skip, body.screensaver .back {
+    display: none !important }
+  body.screensaver { background: #060504; cursor: none }
+</style></head><body${embed ? ' class="embed"' : ''}>
+<canvas id="flower" aria-label="The Massai flower of life, rotatable" role="img"></canvas>
+<div class="overlay">
+  <div class="brand"><img src="/massai-crest.svg" alt="" width="22" height="22"><span>MASSAI</span></div>
+  <a class="back" href="/access">← the door</a>
+</div>
+<p class="caption" id="caption"></p>
+<p class="voice" id="mindVoice" aria-live="polite"></p>
+<form class="askbar" id="mindAsk" autocomplete="off">
+  <input id="mindAskInput" type="text" placeholder="ask it anything…" aria-label="ask the mind anything">
+</form>
+<p class="node-name" id="nodeName"></p>
+<p class="still" id="still"></p>
+<p class="counter" id="counter"></p>
+<p class="settled" id="settled"></p>
+<p class="sim" id="simulated">simulated — no live activity yet</p>
+<p class="being" id="being"></p>
+<p class="confession" id="confession"></p>
+<p class="hint" id="hint"><b>drag</b> to turn · <b>two fingers</b> move the centre and the depth · <b>two taps</b> stirs it · <b>three taps</b> is the whole screen · <b>five taps</b> opens the dials · <b>three fingers closing</b> lets you in</p>
+<!-- the simulator lives on the glass now: double tap stirs it, triple tap calms it -->
+  <span class="shapes"><a href="/flower">galaxy</a> &nbsp;|&nbsp; <a href="/map">where everything is →</a></span>
+<script>${FLOWER_SCRIPT}</script>
+<a class="skip" href="/access">skip to the workshop</a>
+</body></html>`
+}
+
 // One word opens it, and one switch closes it. While it is on, it listens for "massai"
 // and treats whatever follows as a command; nothing else is acted on.
 let wakeRecognition = null;

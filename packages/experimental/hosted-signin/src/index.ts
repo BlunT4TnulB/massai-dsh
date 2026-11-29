@@ -1843,6 +1843,21 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // Is this a name that signed up? The mind asks at the door, so it needs to know.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/lookup', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const name = (url.searchParams.get('name') ?? '').trim().slice(0, 40)
+      if (name === '') { respond(res, 200, { exists: false }, { 'cache-control': 'no-store' }); return }
+      const account = await findAccount(name)
+      respond(res, 200, {
+        exists: account !== undefined,
+        ...(account === undefined ? {} : { nickname: account.nickname }),
+      }, { 'cache-control': 'no-store' })
+    },
+  })
+
   // Forgetting the sign-in word is not a dead end: a recovery word sets a new one.
   ctx.webServer.register({
     kind: 'exact', path: '/api/account/reset', auth: 'anonymous',
