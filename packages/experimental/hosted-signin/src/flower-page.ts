@@ -4287,8 +4287,10 @@ export function flowerPageHtml(embed = false, visualizer = false): string {
   /* Embedded as a stage: the object is the whole frame. */
   /* Travelling in, the page's own voice fades: the deeper you are, the less the
      interface says. Lost is a feature here, not a failure. */
-  .deep .overlay, .deep .hint, .deep .shapes, .deep .sim-ui, .deep .counter,
-  .deep .settled, .deep .sim, .deep .askbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom));
+  /* Only the things that live at the bottom are centred. The header keeps its own
+     corners — the brand stays top-left, where it was before the ask bar appeared. */
+  .deep .hint, .deep .sim-ui, .deep .counter, .deep .settled, .deep .sim, .deep .askbar {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom));
   z-index: 4; width: min(26rem, 86vw); margin: 0; transition: opacity .4s ease; }
 .askbar input { width: 100%; box-sizing: border-box; text-align: center; font: 13px system-ui, sans-serif;
   color: rgba(247, 234, 210, .72); background: rgba(12, 11, 10, .55); border: 1px solid rgba(247, 205, 140, .16);
