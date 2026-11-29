@@ -1106,6 +1106,8 @@ function obey(raw) {
     openSay();
     return reply('ask.');
   }
+  if (/(stop listening|stop hearing|hide your ears)/.test(text)) { stopWakeWord(); return 'quiet'; }
+  if (/(listen for|wake word|listen to me|ears on)/.test(text)) { startWakeWord(); return 'listening'; }
   if (/(tell me a riddle|riddle me|a riddle|something silly|make me laugh)/.test(text)) { riddle(); return 'riddle'; }
   if (/(the answer|what is it|give up|tell me the answer)/.test(text) && currentRiddle !== null) { riddle(); return 'answered'; }
   // The creator may hail the mind with any of his names — it answers in kind and asks the
@@ -3022,6 +3024,10 @@ function togglePanel() {
     + 'When on, a question outside its vocabulary goes to a model. A fraction of a cent each, '
     + 'capped, and signed-in only.</p>';
   const keys = ownKeys();
+  html += head('the wake word');
+  html += '<button type="button" data-wake="1" style="width:100%;margin:2px 0 6px;padding:6px;border-radius:8px;'
+    + 'border:1px solid #3a332a;background:' + (wakeListening() ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">'
+    + (wakeListening() ? 'listening — tap to stop' : 'listen for "massai"') + '</button>';
   html += head('what it calls you');
   html += '<label style="display:flex;align-items:center;gap:8px;margin:3px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">name</span>'
@@ -3077,6 +3083,14 @@ function togglePanel() {
   panel.innerHTML = html;
   panel.insertBefore(handle, panel.firstChild);
 
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    if (target === null || target.getAttribute('data-wake') === null) return;
+    toggleWakeWord();
+    // Re-render the switch state without rebuilding the room.
+    target.textContent = wakeListening() ? 'listening — tap to stop' : 'listen for "massai"';
+    target.style.background = wakeListening() ? '#2a1f12' : '#1a1714';
+  });
   panel.addEventListener('input', function (event) {
     const el = event.target;
     // own keys are separate from the settings: saved here, sent per request, never in MIND
@@ -3277,6 +3291,79 @@ const CLOCK_LINES = [
   'is it that time yet?',
   'i think it is that time. pause for a moment.'
 ];
+
+// --- the wake word ---------------------------------------------------------
+// One word opens it, and one switch closes it. While it is on, it listens for "massai"
+// and treats whatever follows as a command; nothing else is acted on.
+let wakeRecognition = null;
+let wakeWordWindow = 0;
+let wakeFollowUp = 0;
+
+/** Whether the microphone is currently listening for the wake word. */
+function wakeListening() {
+  return wakeRecognition !== null;
+}
+
+function stopWakeWord() {
+  if (wakeRecognition !== null) {
+    try { wakeRecognition.stop() } catch (error) { void error }
+    wakeRecognition = null;
+  }
+  try { window.localStorage.setItem('massai_wake', '0') } catch (error) { void error }
+  flashNote('no longer listening');
+}
+
+/**
+ * Start listening for the wake word.
+ * @returns true when the microphone is listening.
+ */
+function startWakeWord() {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (typeof Ctor !== 'function') { say('this browser has no ears. type with T instead.'); return false }
+  try {
+    const recognition = new Ctor();
+    recognition.lang = navigator.language || 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onresult = function (event) {
+      const last = event.results[event.results.length - 1];
+      const heard = String(last?.[0]?.transcript ?? '').trim();
+      if (heard === '') return;
+      const lower = heard.toLowerCase();
+      // A follow-up right after "massai" is the command itself.
+      if (Date.now() < wakeFollowUp) {
+        wakeFollowUp = 0;
+        obey(heard);
+        return;
+      }
+      const at = lower.search(/mass\s*a?i|massai|masai/);
+      if (at === -1) return;
+      const rest = heard.slice(at).replace(/^mass\s*a?i|^massai|^masai/i, '').replace(/^[,.]?\s*/, '').trim();
+      if (rest !== '') { obey(rest); return }
+      say('yes?');
+      wakeFollowUp = Date.now() + 6000;
+    };
+    recognition.onend = function () {
+      // Keep listening until the switch is turned off, and never while it speaks.
+      if (wakeRecognition === recognition && Date.now() > wakeWordWindow) {
+        try { recognition.start() } catch (error) { void error }
+      }
+    };
+    recognition.onerror = function () { /* the next start retries */ };
+    recognition.start();
+    wakeRecognition = recognition;
+    wakeWordWindow = 0;
+    try { window.localStorage.setItem('massai_wake', '1') } catch (error) { void error }
+    say('listening for "massai". say it, or turn me off in the dials.');
+    return true;
+  } catch (error) { say('the microphone did not open.'); return false }
+}
+
+/** The panel's switch for the wake word. */
+function toggleWakeWord() {
+  if (wakeListening()) { stopWakeWord(); return }
+  startWakeWord();
+}
 
 /** The name the mind calls this person here. */
 function myName() {
