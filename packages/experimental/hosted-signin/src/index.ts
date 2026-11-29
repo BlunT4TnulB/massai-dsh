@@ -1599,9 +1599,12 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
       const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
       const member = memberName === '' ? undefined : await findAccount(memberName)
       const providerOptions = ACCOUNT_PROVIDERS.map(name => `<option value="${name}">${name}</option>`).join('')
+      const errorLine = new URL(req.url ?? '/', 'https://placeholder').searchParams.get('error')
       const signedIn = member !== undefined
-        ? `<p class="ok">You are <b>${member.name}</b>. Provider: <b>${member.provider || 'none'}</b> ·
+        ? `<p class="ok">You are <b>${member.name}</b>${member.nickname === '' ? '' : ` — the mind calls you <b>${member.nickname}</b>`}.<br>
+           user id: <b>${member.memberId || 'not set'}</b> · provider: <b>${member.provider || 'none'}</b> ·
            key: <b>${member.apiKey === '' ? 'not attached' : 'attached'}</b></p>
+           <p><a href="/onboarding">Personalise it again →</a></p>
            <form method="post" action="/api/account/key">
              <label for="provider">Provider</label>
              <select id="provider" name="provider">${providerOptions}</select>
@@ -1643,6 +1646,7 @@ input,select{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid 
 button{margin-top:1rem;width:100%;padding:.7rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;cursor:pointer}
 .ok{color:#8fae6a}.tiny{font-size:.8rem;color:#7d7364}</style></head><body><main>
 <h1>Your own key, and your own name</h1>
+${errorLine === null ? '' : '<p style="color:#e8b8a6"><b>' + errorLine.replace(/[<>&]/g, '') + '</b></p>'}
 <p>Massai answers on its own free tiers without any account. An account is for when you want it thinking with
 <b>your</b> key — your provider, your limits, your bill — and when you want the mind to know it is <b>you</b>
 on any device, not just this browser.</p>
@@ -1656,8 +1660,8 @@ back to anyone, not even the operator. Your account name is what the mind will c
     },
   })
 
-  // Essentials: the short page between signing up and landing in the mind. A name, a voice,
-  // and one secret question, so the front page opens knowing exactly who came in.
+  // Personalisation: pre-generated questions with sensible options, plus room for their own.
+  // The point is that a new account leaves this page already named, already voiced, already known.
   ctx.webServer.register({
     kind: 'exact', path: '/onboarding', auth: 'anonymous',
     handler: async (req, res) => {
@@ -1665,32 +1669,57 @@ back to anyone, not even the operator. Your account name is what the mind will c
       if (name === '') { res.writeHead(303, { location: '/keys', 'cache-control': 'no-store' }); res.end(); return }
       const account = await findAccount(name)
       if (account === undefined) { res.writeHead(303, { location: '/keys', 'cache-control': 'no-store' }); res.end(); return }
+      const pick = (value: string, current: string): string => value === current ? ' selected' : ''
       const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Essentials — Massai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Personalise — Massai</title>
 <link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem 4rem;
 background-image:radial-gradient(50rem 32rem at 50% -12%,rgba(193,68,14,.16),transparent 72%)}
 main{max-width:32rem;margin:0 auto}h1{font-size:1.4rem;margin:0 0 .3rem}p{color:#a49a86;font-size:.92rem}
-label{display:block;margin:1rem 0 .3rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
-input,textarea,select{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem;box-sizing:border-box}
-textarea{min-height:3.4rem;resize:vertical}
-button{margin-top:1.3rem;width:100%;padding:.8rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
-.hint{font-size:.8rem;color:#7d7364;margin-top:.4rem}</style></head><body><main>
-<h1>Essentials</h1>
-<p>You are <b>${account.name}</b>, and your key is <b>${account.apiKey === '' ? 'not attached' : 'attached'}</b>.
-Three things and the mind will be yours.</p>
+fieldset{border:1px solid #2a251f;border-radius:12px;padding:.9rem 1rem;margin:1rem 0}
+legend{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62;padding:0 .3rem}
+label.opt{display:flex;gap:.5rem;align-items:center;margin:.35rem 0;font-size:.95rem;color:#d6cbb6}
+input[type=text],textarea{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem;box-sizing:border-box;margin-top:.35rem}
+button{margin-top:1.2rem;width:100%;padding:.8rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+.id{font-size:.78rem;color:#6f7364}.hint{font-size:.8rem;color:#7d7364}</style></head><body><main>
+<h1>Make it yours</h1>
+<p>You are <b>${account.name}</b>, and your account id is <b>${account.memberId || 'pending'}</b>.
+Answer as much or as little as you like — every question has an option, and every option can be ignored.</p>
 <form method="post" action="/api/account/profile">
-  <label for="nickname">What should it call you?</label>
-  <input id="nickname" name="nickname" type="text" maxlength="40" value="${account.nickname === '' ? account.name : account.nickname}" placeholder="buddy, mango, the regular…">
-  <label for="tone">How should it sound? 0 plain · 1 oracle</label>
-  <input id="tone" name="tone" type="range" min="0" max="1" step="0.1" value="${account.tone}" oninput="document.getElementById('toneValue').textContent=this.value">
-  <p class="hint">voice: <b id="toneValue">${account.tone}</b> — plain at the bottom, strange and weighty at the top.</p>
-  <label for="question">One question only you could answer (optional)</label>
-  <input id="question" name="question" type="text" maxlength="200" placeholder="is it that time?">
-  <label for="answer">Its answer</label>
-  <input id="answer" name="answer" type="text" maxlength="200" placeholder="it is always that time">
-  <p class="hint">If you write one, the mind can ask it to prove it is you. You can add more later at /security.</p>
-  <button type="submit">Enter Massai →</button>
+  <fieldset><legend>What should it call you?</legend>
+    <label class="opt"><input type="radio" name="nickname" value="${account.name}"${account.nickname === '' || account.nickname === account.name ? ' checked' : ''}> my account name — ${account.name}</label>
+    <label class="opt"><input type="radio" name="nickname" value="buddy"${account.nickname === 'buddy' ? ' checked' : ''}> buddy</label>
+    <label class="opt"><input type="radio" name="nickname" value="mastermind"${account.nickname === 'mastermind' ? ' checked' : ''}> mastermind</label>
+    <label class="opt"><input type="radio" name="nickname" value="the regular"${account.nickname === 'the regular' ? ' checked' : ''}> the regular</label>
+    <label class="opt"><input type="radio" name="nickname" value="mango"${account.nickname === 'mango' ? ' checked' : ''}> mango</label>
+    <label class="opt"><input type="text" name="nicknameCustom" placeholder="or type any name you like" value="${account.nickname !== account.name && ['buddy','mastermind','the regular','mango'].indexOf(account.nickname) === -1 ? account.nickname : ''}"></label>
+    <p class="hint">If you type one, it wins over the options.</p>
+  </fieldset>
+  <fieldset><legend>How should it sound?</legend>
+    <label class="opt"><input type="radio" name="tonePreset" value="0.2"${account.tone <= 0.35 ? ' checked' : ''}> plain — the answer, no theatre</label>
+    <label class="opt"><input type="radio" name="tonePreset" value="0.6"${account.tone > 0.35 && account.tone <= 0.75 ? ' checked' : ''}> balanced — warm, but straight</label>
+    <label class="opt"><input type="radio" name="tonePreset" value="0.95"${account.tone > 0.75 ? ' checked' : ''}> oracle — brief, weighty, a little strange</label>
+  </fieldset>
+  <fieldset><legend>How much should it say?</legend>
+    <label class="opt"><input type="radio" name="style" value="brief"${pick('brief', account.style)}> one line</label>
+    <label class="opt"><input type="radio" name="style" value="balanced"${pick('balanced', account.style)}> a short answer</label>
+    <label class="opt"><input type="radio" name="style" value="deep"${pick('deep', account.style)}> both barrels</label>
+  </fieldset>
+  <fieldset><legend>What are you here for?</legend>
+    <label class="opt"><input type="radio" name="intent" value="ask"${pick('ask', account.intent)}> everyday questions</label>
+    <label class="opt"><input type="radio" name="intent" value="build"${pick('build', account.intent)}> building things</label>
+    <label class="opt"><input type="radio" name="intent" value="both"${pick('both', account.intent)}> both</label>
+  </fieldset>
+  <fieldset><legend>When you sign in, where should it open?</legend>
+    <label class="opt"><input type="radio" name="landing" value="mind"${pick('mind', account.landing)}> the mind</label>
+    <label class="opt"><input type="radio" name="landing" value="ask"${pick('ask', account.landing)}> the ask box</label>
+  </fieldset>
+  <fieldset><legend>One question only you could answer (optional)</legend>
+    <label>Question <input type="text" name="question" maxlength="200" placeholder="is it that time?"></label>
+    <label>Answer <input type="text" name="answer" maxlength="200" placeholder="it is always that time"></label>
+    <p class="hint">Add more any time at /security. The mind may ask one to prove it is you.</p>
+  </fieldset>
+  <button type="submit">Save and enter Massai →</button>
 </form>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
@@ -1705,14 +1734,18 @@ Three things and the mind will be yours.</p>
       const name = memberFromCookie(String(req.headers.cookie ?? ''))
       if (name === '') { respond(res, 401, { error: 'sign in first' }); return }
       const fields = await readFields(req)
-      const nickname = String(fields.get('nickname') ?? name).trim().slice(0, 40)
-      const tone = Number(fields.get('tone') ?? 0.6)
+      const nicknameCustom = String(fields.get('nicknameCustom') ?? '').trim()
+      const nickname = (nicknameCustom !== '' ? nicknameCustom : String(fields.get('nickname') ?? name)).trim().slice(0, 40)
+      const tone = Number(fields.get('tonePreset') ?? 0.6)
+      const style = String(fields.get('style') ?? 'balanced')
+      const intent = String(fields.get('intent') ?? 'both')
+      const landing = String(fields.get('landing') ?? 'mind')
       const question = String(fields.get('question') ?? '').trim().slice(0, 200)
       const answer = String(fields.get('answer') ?? '').trim().slice(0, 200)
       try {
-        await setAccountProfile(name, nickname, Number.isFinite(tone) ? tone : 0.6)
+        await setAccountProfile(name, { nickname, tone: Number.isFinite(tone) ? tone : 0.6, style, intent, landing })
         if (question !== '' && answer !== '') await addChallenge(name, question, answer)
-        res.writeHead(303, { location: '/mind', 'cache-control': 'no-store' })
+        res.writeHead(303, { location: landing === 'ask' ? '/ask' : '/mind', 'cache-control': 'no-store' })
         res.end()
       } catch (error) {
         respond(res, 400, { error: error instanceof Error ? error.message : 'could not save the essentials' })
@@ -1730,10 +1763,14 @@ Three things and the mind will be yours.</p>
       const word = String(fields.get('word') ?? '')
       const provider = String(fields.get('provider') ?? 'deepseek').toLowerCase()
       const key = String(fields.get('key') ?? '').trim()
-      if (name.length < 3) { respond(res, 400, { error: 'a name of at least three characters' }); return }
-      if (word.length < 6) { respond(res, 400, { error: 'a secret word of at least six characters' }); return }
-      if (key !== '' && key.length < 8) { respond(res, 400, { error: 'that key looks too short' }); return }
-      if (await accountExists(name)) { respond(res, 409, { error: 'that name is taken — sign in instead' }); return }
+      const back = (message: string): void => {
+        res.writeHead(303, { location: '/keys?error=' + encodeURIComponent(message), 'cache-control': 'no-store' })
+        res.end()
+      }
+      if (name.length < 3) { back('a name of at least three characters, please'); return }
+      if (word.length < 6) { back('a secret word of at least six characters, please'); return }
+      if (key !== '' && key.length < 8) { back('that key looks too short — paste the whole thing'); return }
+      if (await accountExists(name)) { back('that name is taken — sign in instead'); return }
       try {
         await createAccount(name, word, provider, key)
         res.writeHead(303, { location: '/onboarding', 'set-cookie': memberCookie(name), 'cache-control': 'no-store' })
@@ -1752,8 +1789,13 @@ Three things and the mind will be yours.</p>
       const name = String(fields.get('name') ?? '').trim()
       const word = String(fields.get('word') ?? '')
       const account = await verifyAccount(name, word)
-      if (account === undefined) { respond(res, 401, { error: 'that name and word do not match' }); return }
-      res.writeHead(303, { location: '/keys?signed=1', 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
+      if (account === undefined) {
+        res.writeHead(303, { location: '/keys?error=' + encodeURIComponent('that name and word do not match'), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      // Signing in lands in the mind, by the nickname they chose — recognised, not asked again.
+      res.writeHead(303, { location: account.landing === 'ask' ? '/ask' : '/mind', 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
       res.end()
     },
   })
@@ -2125,7 +2167,8 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       if (question === '') { respond(res, 400, { error: 'say something' }); return }
       const context = String(body.context ?? '').slice(0, 300)
       // How much it should say, and whether it should look the question up first.
-      const style = stranger ? 'brief' : body.style === 'brief' ? 'brief' : body.style === 'deep' ? 'deep' : 'balanced'
+      const accountStyle = member !== undefined && ['brief', 'balanced', 'deep'].includes(member.style) ? member.style : 'balanced'
+      const style = stranger ? 'brief' : body.style === 'brief' ? 'brief' : body.style === 'deep' ? 'deep' : body.style === 'balanced' ? 'balanced' : accountStyle
       // 0 = plain assistant, 1 = oracle. One number the person can move.
       const rawTone = Number((body as { tone?: unknown }).tone ?? (member !== undefined ? member.tone : 0.6))
       const tone = Number.isFinite(rawTone) ? Math.max(0, Math.min(1, rawTone)) : 0.6
@@ -2391,7 +2434,9 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       respond(res, 200, {
         view: own ? 'owner' : member !== undefined ? 'signed' : isMindGuest ? 'signed' : userId === undefined ? 'stranger' : 'signed',
         label,
-        ...(member !== undefined ? { member: member.name, hasKey: member.apiKey !== '' } : {}),
+        ...(member !== undefined ? {
+          member: member.name, memberId: member.memberId, hasKey: member.apiKey !== '',
+        } : {}),
         ...(isMindGuest ? { door: 'guest' } : {}),
         ...(project === undefined ? {} : { project }),
       }, { 'cache-control': 'no-store' })

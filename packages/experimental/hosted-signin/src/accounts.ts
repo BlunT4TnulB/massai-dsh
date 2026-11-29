@@ -22,6 +22,14 @@ export interface Account {
   readonly nickname: string
   /** Their preferred voice, 0 plain assistant · 1 oracle. */
   readonly tone: number
+  /** How long answers should be: brief, balanced or deep. */
+  readonly style: string
+  /** What they are here for: ask, build or both. */
+  readonly intent: string
+  /** Where a sign-in should land them: mind or ask. */
+  readonly landing: string
+  /** A stable id they can see and share, so the mind can recognise them by it. */
+  readonly memberId: string
   readonly createdAt: number
 }
 
@@ -38,11 +46,19 @@ async function ensureAccountTable(): Promise<void> {
     api_key text NOT NULL DEFAULT '',
     nickname text NOT NULL DEFAULT '',
     tone real NOT NULL DEFAULT 0.6,
+    style text NOT NULL DEFAULT 'balanced',
+    intent text NOT NULL DEFAULT 'both',
+    landing text NOT NULL DEFAULT 'mind',
+    member_id text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now()
   )`)
   // Older tables predate the essentials; adding columns is harmless.
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS nickname text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS tone real NOT NULL DEFAULT 0.6`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS style text NOT NULL DEFAULT 'balanced'`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS intent text NOT NULL DEFAULT 'both'`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS landing text NOT NULL DEFAULT 'mind'`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS member_id text NOT NULL DEFAULT ''`)
 }
 
 /** The key used to seal provider keys at rest. Derived, never stored. */
@@ -114,7 +130,7 @@ export async function findAccount(name: string): Promise<Account | undefined> {
   if (!databaseConfigured() || name.trim() === '') return undefined
   try {
     await ensureAccountTable()
-    const rows = await runSql('SELECT name, provider, api_key, nickname, tone, created_at FROM massai_accounts WHERE name_key = $1',
+    const rows = await runSql('SELECT name, provider, api_key, nickname, tone, style, intent, landing, member_id, created_at FROM massai_accounts WHERE name_key = $1',
       [nameKeyOf(name)])
     const row = rows[0]
     if (row === undefined) return undefined
@@ -124,6 +140,10 @@ export async function findAccount(name: string): Promise<Account | undefined> {
       apiKey: unseal(String(row['api_key'] ?? '')),
       nickname: String(row['nickname'] ?? ''),
       tone: Number(row['tone'] ?? 0.6),
+      style: String(row['style'] ?? 'balanced'),
+      intent: String(row['intent'] ?? 'both'),
+      landing: String(row['landing'] ?? 'mind'),
+      memberId: String(row['member_id'] ?? ''),
       createdAt: new Date(String(row['created_at'] ?? '')).getTime(),
     }
   } catch { return undefined }
@@ -133,9 +153,10 @@ export async function findAccount(name: string): Promise<Account | undefined> {
 export async function createAccount(name: string, word: string, provider: string, apiKey: string): Promise<Account> {
   await ensureAccountTable()
   const finalProvider = (ACCOUNT_PROVIDERS as readonly string[]).includes(provider) ? provider : 'deepseek'
-  await runSql(`INSERT INTO massai_accounts (name_key, name, word, provider, api_key)
-    VALUES ($1, $2, $3, $4, $5)`,
-    [nameKeyOf(name), name.trim().slice(0, 40), hashWord(word), finalProvider, apiKey === '' ? '' : seal(apiKey)])
+  const memberId = `m-${randomBytes(4).toString('hex')}`
+  await runSql(`INSERT INTO massai_accounts (name_key, name, word, provider, api_key, member_id)
+    VALUES ($1, $2, $3, $4, $5, $6)`,
+    [nameKeyOf(name), name.trim().slice(0, 40), hashWord(word), finalProvider, apiKey === '' ? '' : seal(apiKey), memberId])
   const created = await findAccount(name)
   if (created === undefined) throw new Error('the account could not be read back')
   return created
@@ -199,11 +220,17 @@ export function memberFromCookie(cookieHeader: string): string {
 }
 
 
-/** The essentials a person fills in after signing up: what it calls them, and its voice. */
-export async function setAccountProfile(name: string, nickname: string, tone: number): Promise<void> {
+/** The essentials a person fills in after signing up: what it calls them, and how it behaves. */
+export async function setAccountProfile(
+  name: string,
+  profile: { nickname: string; tone: number; style: string; intent: string; landing: string },
+): Promise<void> {
   await ensureAccountTable()
-  const clippedNickname = nickname.trim().slice(0, 40)
-  const clippedTone = Number.isFinite(tone) ? Math.max(0, Math.min(1, tone)) : 0.6
-  await runSql('UPDATE massai_accounts SET nickname = $2, tone = $3 WHERE name_key = $1',
-    [nameKeyOf(name), clippedNickname, clippedTone])
+  const nickname = profile.nickname.trim().slice(0, 40)
+  const tone = Number.isFinite(profile.tone) ? Math.max(0, Math.min(1, profile.tone)) : 0.6
+  const style = ['brief', 'balanced', 'deep'].includes(profile.style) ? profile.style : 'balanced'
+  const intent = ['ask', 'build', 'both'].includes(profile.intent) ? profile.intent : 'both'
+  const landing = ['mind', 'ask'].includes(profile.landing) ? profile.landing : 'mind'
+  await runSql('UPDATE massai_accounts SET nickname = $2, tone = $3, style = $4, intent = $5, landing = $6 WHERE name_key = $1',
+    [nameKeyOf(name), nickname, tone, style, intent, landing])
 }
