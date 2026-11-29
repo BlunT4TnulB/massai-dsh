@@ -2151,7 +2151,8 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk">Download Massai (12 KB) →</a>
+<a class="big" href="/install.apk">Download Massai →</a>
+<p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
   <li>Tap the button. It downloads an <b>.apk</b>.</li>
@@ -2160,6 +2161,10 @@ appear in the assistant list and replace Google — not just sit on your home sc
   <li>When Play Protect warns, tap <b>Install anyway</b> — this is a self-signed build of our own app.</li>
   <li>Open <b>Massai</b> once. Allow the microphone when asked.</li>
 </ol>
+<p class="note" style="margin-top:.6rem">If you are <b>updating</b> an older Massai you installed before, uninstall it first
+(Settings → Apps → Massai → Uninstall), then install this one. Every build is signed separately, and Android
+refuses to replace an app whose signature changed. Your account, projects and conversations are on the site,
+not in the app — nothing is lost. The icon may also need a launcher refresh: restart the phone if it lingers.</p>
 <h2>2 · Make it the assistant</h2>
 <ol>
   <li><b>Pixel / stock Android:</b> Settings → Apps → Default apps → Assist &amp; voice input → Assist app → <b>Massai</b>.</li>
