@@ -1,5 +1,7 @@
 # Massai on your phone — install it and replace your factory assistant
 
+**It opens immersive** — no status bar, no home bar; swipe from the edge if you need them.
+
 **It wears the crest**: the gold ring and the flower of life, the same art as the PWA.
 **Updating from an older Massai?** Uninstall it first (Settings → Apps → Massai → Uninstall), then install
 this one — every build is signed separately and Android refuses to replace an app whose signature changed.

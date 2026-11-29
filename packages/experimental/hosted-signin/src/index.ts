@@ -2161,7 +2161,9 @@ appear in the assistant list and replace Google — not just sit on your home sc
   <li>When Play Protect warns, tap <b>Install anyway</b> — this is a self-signed build of our own app.</li>
   <li>Open <b>Massai</b> once. Allow the microphone when asked.</li>
 </ol>
-<p class="note" style="margin-top:.6rem">If you are <b>updating</b> an older Massai you installed before, uninstall it first
+<p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
+just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
+<p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
 (Settings → Apps → Massai → Uninstall), then install this one. Every build is signed separately, and Android
 refuses to replace an app whose signature changed. Your account, projects and conversations are on the site,
 not in the app — nothing is lost. The icon may also need a launcher refresh: restart the phone if it lingers.</p>
