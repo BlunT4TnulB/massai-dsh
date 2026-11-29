@@ -1081,6 +1081,15 @@ export function apply(ctx: Context): void {
             res.end()
             return
           }
+          if (String(fields.get('action') ?? '') === 'claim') {
+            const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+            const words = String(fields.get('claimWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
+            if (name === '' || words.length === 0) throw new Error('a creator needs a name and at least one claim word')
+            await setCreatorClaimWords(name, words)
+            res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
           if (String(fields.get('action') ?? '') === 'recovery') {
             const name = String(fields.get('name') ?? '').trim().slice(0, 40)
             const words = String(fields.get('recoveryWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
@@ -1135,7 +1144,8 @@ ${creators.length === 0 ? '' : creators.map(entry => {
   return '<div style="margin:6px 0;padding:8px;border:1px solid #2a251f;border-radius:8px">'
   + '<div style="color:#c9b389">' + entry.name + ' · workshop word: '
   + (entry.workshopPhrase === '' ? 'not set' : 'set') + ' · recovery words: '
-  + (entry.recoveryWords.length === 0 ? 'none' : String(entry.recoveryWords.length)) + '</div>'
+  + (entry.recoveryWords.length === 0 ? 'none' : String(entry.recoveryWords.length))
+  + ' · claim words: ' + (entry.claimWords.length === 0 ? 'none' : String(entry.claimWords.length)) + '</div>'
   + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
   + '<input type="hidden" name="action" value="workshop"><input type="hidden" name="name" value="' + entry.name + '">'
   + '<input name="workshopPhrase" type="password" placeholder="the workshop\'s own word" style="flex:1">'
@@ -1143,6 +1153,10 @@ ${creators.length === 0 ? '' : creators.map(entry => {
   + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
   + '<input type="hidden" name="action" value="recovery"><input type="hidden" name="name" value="' + entry.name + '">'
   + '<input name="recoveryWords" type="text" placeholder="recovery words, comma separated" style="flex:1">'
+  + '<button type="submit">set</button></form>'
+  + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
+  + '<input type="hidden" name="action" value="claim"><input type="hidden" name="name" value="' + entry.name + '">'
+  + '<input name="claimWords" type="text" placeholder="claim words, said mid-conversation" style="flex:1">'
   + '<button type="submit">set</button></form>'
   + '<div style="margin-top:6px;font-size:.8rem;color:#8a7c62">questions: '
   + (challengeList.length === 0 ? 'none — the door will ask the workshop word' : challengeList.length + ' written')
@@ -1240,8 +1254,11 @@ A phrase is enough if the second word is left empty.</p>
       const GUEST_ANSWERS = ['a guest', 'guest', 'yes', 'just a guest', 'i am a guest', 'im a guest',
         'just looking', 'looking', 'a visitor', 'visitor', 'no', 'a guest here']
       // A creator's own phrase is checked by name, so the mind can greet the right person.
+      // A claim word, said in the middle of a conversation, proves who this is without the
+      // theatre of a passphrase. It may be the same word as a recovery word, or not.
+      const claimed = creators.find(entry => entry.claimWords.some(word => phraseMatchesAny(said, word)))
       // A recovery word works at any time, and clears the lock: it is the "stop, it is me".
-      const recovered = creators.find(entry => entry.recoveryWords.some(word => phraseMatchesAny(said, word)))
+      const recovered = claimed ?? creators.find(entry => entry.recoveryWords.some(word => phraseMatchesAny(said, word)))
       const matchedCreator = recovered ?? creators.find(entry => phraseMatchesAny(said, entry.phrase)
         || phraseLoose(said, normaliseWord(entry.phrase)))
       const isOwnerWord = matchedCreator !== undefined
@@ -1268,7 +1285,10 @@ A phrase is enough if the second word is left empty.</p>
         res.end(JSON.stringify({
           ok: true,
           level: 'owner',
-          say: 'you are the operator.',
+          say: claimed !== undefined
+            ? 'the claim word. it is you, then.'
+            : 'you are the operator.',
+          ...(claimed !== undefined ? { claim: true } : {}),
           ...(matchedCreator === undefined ? {} : { creator: matchedCreator.name }),
         }))
         return
@@ -1519,6 +1539,7 @@ A phrase is enough if the second word is left empty.</p>
           if (newName !== who) await runSql('UPDATE massai_creators SET name = $2 WHERE id = $1', [self.id, newName])
           await runSql('UPDATE massai_creators SET phrase = $2, workshop_phrase = $3 WHERE id = $1', [self.id, phrase, workshop])
           await setCreatorRecoveryWords(newName, recovery)
+          await setCreatorClaimWords(newName, String(fields.get('claim') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== ''))
           res.writeHead(303, { location: '/security?saved=1', 'set-cookie': creatorMarker(newName), 'cache-control': 'no-store' })
           res.end()
           return
@@ -1551,6 +1572,8 @@ ${self === undefined
   <input id="workshop" name="workshop" type="password" autocomplete="new-password" placeholder="a new workshop word">
   <label for="recovery">Your recovery words (release a lock; not your passphrase)</label>
   <input id="recovery" name="recovery" type="text" value="${(self.recoveryWords ?? []).join(', ')}" placeholder="a few words only you would think of">
+  <label for="claim">Your claim words (say one mid-conversation to prove it is you)</label>
+  <input id="claim" name="claim" type="text" value="${(self.claimWords ?? []).join(', ')}" placeholder="a word you could drop into a sentence">
   <button type="submit">Save my words</button>
 </form>`}
 ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. the next question will use them.</p>' : ''}

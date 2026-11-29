@@ -390,6 +390,8 @@ export interface Creator {
   readonly overrideWord: string
   /** Words that release a lock, and are deliberately not the passphrase. */
   readonly recoveryWords: readonly string[]
+  /** Words that, said in the middle of a conversation, prove who this is. */
+  readonly claimWords: readonly string[]
 }
 
 /** One recovery question a person set up for themselves. */
@@ -413,6 +415,7 @@ async function ensureCreatorTable(): Promise<void> {
   await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS workshop_phrase text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS override_word text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS recovery_words text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_creators ADD COLUMN IF NOT EXISTS claim_words text NOT NULL DEFAULT ''`)
   await runSql(`CREATE TABLE IF NOT EXISTS massai_challenges (
     id serial PRIMARY KEY,
     creator text NOT NULL,
@@ -427,7 +430,7 @@ export async function readCreators(): Promise<Creator[]> {
   if (!databaseConfigured()) return []
   try {
     await ensureCreatorTable()
-    const rows = await runSql('SELECT id, name, phrase, workshop_phrase, override_word, recovery_words FROM massai_creators ORDER BY id')
+    const rows = await runSql('SELECT id, name, phrase, workshop_phrase, override_word, recovery_words, claim_words FROM massai_creators ORDER BY id')
     return rows.map(row => ({
       id: Number(row['id'] ?? 0),
       name: String(row['name'] ?? ''),
@@ -435,6 +438,7 @@ export async function readCreators(): Promise<Creator[]> {
       workshopPhrase: String(row['workshop_phrase'] ?? ''),
       overrideWord: String(row['override_word'] ?? ''),
       recoveryWords: String(row['recovery_words'] ?? '').split(',').map(word => word.trim()).filter(word => word !== ''),
+      claimWords: String(row['claim_words'] ?? '').split(',').map(word => word.trim()).filter(word => word !== ''),
     }))
   } catch { return [] }
 }
@@ -571,4 +575,12 @@ export async function readContext(id: string): Promise<SavedContext | undefined>
       at: new Date(String(row['created_at'] ?? '')).getTime(),
     }
   } catch { return undefined }
+}
+
+
+/** Replace a creator's claim words: what proves them mid-conversation. */
+export async function setCreatorClaimWords(name: string, words: readonly string[]): Promise<void> {
+  await ensureCreatorTable()
+  await runSql('UPDATE massai_creators SET claim_words = $2 WHERE lower(name) = lower($1)',
+    [name, words.map(word => word.trim()).filter(word => word !== '').join(',')])
 }

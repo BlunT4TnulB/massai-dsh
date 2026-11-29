@@ -3527,6 +3527,14 @@ function claimWord(word, second) {
         if (typeof body.creator === 'string' && body.creator !== '') {
           try { window.localStorage.setItem('massai_creator', body.creator) } catch (error) { void error; }
         }
+        // A claim word is a quieter proof than the passphrase, and answers that way.
+        if (body.claim === true) {
+          say(typeof body.say === 'string' ? body.say : 'it is you, then.');
+          if (typeof body.creator === 'string' && body.creator !== '') {
+            setTimeout(function () { say(body.creator + '. the workshop is yours when you want it.') }, 2200);
+          }
+          return;
+        }
         if (typeof body.creator === 'string' && body.creator !== '') { say(body.creator + '. the workshop is yours.'); return }
         say('you are the operator.');
         setTimeout(function () { location.reload() }, 1800);
