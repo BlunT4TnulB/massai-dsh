@@ -3703,7 +3703,7 @@ function writeOps(list) {
 /** One sentence about an inventory operation, or null when it is not one. */
 function parseInventory(text) {
   const said = text.toLowerCase().trim();
-  const match = /^(add|put|remove|take|use)\\s+(?:(\\d{1,4})\\s+)?(.{2,40}?)\\s+(?:to|into|from|out of|in)\\s+(.{2,40})$/.exec(said);
+  const match = /^(add|put|remove|take|use)\s+(?:(\d{1,4})\s+)?(.{2,40}?)\s+(?:to|into|from|out of|in)\s+(.{2,40})$/.exec(said);
   if (match === null) return null;
   const app = (match[4] ?? '').trim().replace(/[.?!]+$/, '');
   const known = KNOWN_APPS.find(function (name) { return name.toLowerCase() === app });
