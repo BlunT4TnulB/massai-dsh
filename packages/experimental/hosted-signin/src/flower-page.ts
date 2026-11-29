@@ -1042,6 +1042,12 @@ function obey(raw) {
   }
   if (/(workshop|chat|compose|build here|the door)/.test(text)) {
     if (!signedIn) return gate();
+    // A signed-up account is not yet a creator: say so plainly instead of leading them
+    // through a riddle to a door that will bounce them.
+    if (VIEWER_NAME !== '' && VIEWER !== 'owner') {
+      return reply('the workshop is the creators\' room. ask the operator to add you at /key — '
+        + 'meanwhile every question you ask runs on your own key.');
+    }
     // Knowing who you are is not the same as being let into the room: the workshop draws
     // one of the questions this person wrote for themselves. If they wrote none, it falls
     // back to the workshop word.
