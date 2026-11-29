@@ -1735,17 +1735,30 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       const backbone = bringYourOwn !== '' && picked === 'auto' ? bringYourOwn : picked
       const wantsLookup = body.lookup !== false
       const reference = wantsLookup ? await referenceFor(question) : undefined
-      // A short memory of the conversation, so a follow-up means something. Bounded on
-      // both sides: six turns, two hundred characters each, and only ever as text.
+      // A working memory for the conversation. Twelve exchanges — twenty-four messages —
+      // is the size that keeps a real conversation flowing without making an everyday
+      // question expensive; it is also capped by characters, so one long answer cannot
+      // crowd out the rest. Everyone gets it, guest or signed in: a guest is having a
+      // conversation too, and nothing is stored server-side.
       const history: Array<{ role: 'user' | 'assistant'; content: string }> = []
-      // A stranger's questions are answered alone: no thread is kept for them server-side.
-      if (!stranger && Array.isArray(body.history)) {
-        for (const turn of (body.history as unknown[]).slice(-6)) {
+      if (Array.isArray(body.history)) {
+        for (const turn of (body.history as unknown[]).slice(-24)) {
           const item = turn as { role?: unknown; text?: unknown }
           const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null
-          const text = String(item.text ?? '').slice(0, 200).trim()
+          const text = String(item.text ?? '').slice(0, 400).trim()
           if (role !== null && text !== '') history.push({ role, content: text })
         }
+        let used = 0
+        const kept: Array<{ role: 'user' | 'assistant'; content: string }> = []
+        for (let index = history.length - 1; index >= 0; index -= 1) {
+          const turn = history[index]
+          if (turn === undefined) continue
+          used += turn.content.length
+          if (used > 7000) break
+          kept.unshift(turn)
+        }
+        history.length = 0
+        history.push(...kept)
       }
       // The monthly cap covers this too; if the workshop is over, the mind goes quiet.
       const report = await budgetReport().catch(() => undefined)

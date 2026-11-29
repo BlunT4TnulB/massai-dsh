@@ -78,6 +78,8 @@ building, it hands you to the Expander — this page is for questions, not proje
 ${signedIn ? '' : `<div class="signin"><b>Anyone can ask.</b> As a guest that is eight questions a day,
 twenty seconds apart, answered briefly. <a href="/access">Sign in</a> for sixty a day, longer answers and a
 thread that is kept.</div>`}
+<p class="foot" style="margin:.2rem 0 0">It remembers the last twelve exchanges while this tab is open.
+Leave for half an hour and it forgets them. <b>Start over</b> forgets them now.</p>
 
 <form id="askForm">
   <input id="q" type="text" autocomplete="off" placeholder="${PROMPTS[0]}">
@@ -104,8 +106,51 @@ check the source on anything that matters. Costs the operator about six hundredt
   const input = $('q')
   const hint = $('hint')
   let aloud = false
-  /** The last few exchanges, sent with the next question so a follow-up lands. */
+  // The working memory: twelve exchanges (twenty-four messages). It lives in sessionStorage,
+  // so closing the tab forgets it, and it expires on its own after half an hour of quiet.
+  const STORE = 'massai_ask_thread'
+  const MAX_MESSAGES = 24
+  const EXPIRE_MS = 30 * 60 * 1000
   const conversation = []
+  /** Whether the oldest exchange has already been replaced this visit. */
+  let warned = false
+
+  const saveThread = () => {
+    try { sessionStorage.setItem(STORE, JSON.stringify({ at: Date.now(), turns: conversation })) } catch (error) { void error }
+  }
+
+  const renderTurn = (question, answer, source) => {
+    const turn = document.createElement('div')
+    turn.className = 'turn'
+    turn.innerHTML = '<p class="q">' + escapeHtml(question) + '</p>'
+      + '<p class="a">' + escapeHtml(answer) + '</p>'
+    if (source !== null && source !== undefined) {
+      const line = document.createElement('p')
+      line.className = 'src'
+      line.innerHTML = 'source: <a href="' + escapeHtml(source.url) + '" target="_blank" rel="noreferrer">'
+        + escapeHtml(source.title) + '</a>'
+      turn.append(line)
+    }
+    thread.prepend(turn)
+  }
+
+  // Restore the thread if it is this visit's and not stale; otherwise start clean.
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null')
+    if (saved !== null && typeof saved.at === 'number' && Date.now() - saved.at < EXPIRE_MS) {
+      const turns = Array.isArray(saved.turns) ? saved.turns : []
+      for (let index = 0; index + 1 < turns.length; index += 2) {
+        if (turns[index]?.role === 'user' && turns[index + 1]?.role === 'assistant') {
+          renderTurn(String(turns[index].text), String(turns[index + 1].text), null)
+          conversation.push({ role: 'user', text: String(turns[index].text) })
+          conversation.push({ role: 'assistant', text: String(turns[index + 1].text) })
+        }
+      }
+      if (conversation.length > 0) hint.textContent = 'we were talking. carry on.'
+    } else {
+      sessionStorage.removeItem(STORE)
+    }
+  } catch (error) { void error }
 
   // The placeholder rotates, so the page suggests rather than waits.
   let promptIndex = 0
@@ -129,7 +174,7 @@ check the source on anything that matters. Costs the operator about six hundredt
     } catch (error) { void error }
   }
 
-  const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  function escapeHtml(text) { return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
 
   const addTurn = (question) => {
     const turn = document.createElement('div')
@@ -176,7 +221,7 @@ check the source on anything that matters. Costs the operator about six hundredt
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           text: question, style: 'balanced', lookup: true,
-          history: conversation.slice(-6).map(turn => ({ role: turn.role, text: turn.text })),
+          history: conversation.slice(-MAX_MESSAGES).map(turn => ({ role: turn.role, text: turn.text })),
         }),
         signal: controller.signal,
       })
@@ -189,7 +234,19 @@ check the source on anything that matters. Costs the operator about six hundredt
         fill(turn, body.answer, body.source ?? null)
         conversation.push({ role: 'user', text: question })
         conversation.push({ role: 'assistant', text: body.answer })
-        while (conversation.length > 6) conversation.shift()
+        if (conversation.length > MAX_MESSAGES) {
+          conversation.splice(0, conversation.length - MAX_MESSAGES)
+          if (!warned) {
+            warned = true
+            const note = document.createElement('div')
+            note.className = 'turn'
+            note.innerHTML = '<p class="q">memory</p><p class="a" style="color:#8a7c62;font-size:.9rem">'
+              + 'the earliest exchanges have scrolled out of my memory — i keep the last twelve. '
+              + 'start over if you want a clean page.</p>'
+            thread.prepend(note)
+          }
+        }
+        saveThread()
         return
       }
       fail(turn, body !== null && typeof body.say === 'string' ? body.say : 'the line went quiet. try again.')
@@ -222,7 +279,9 @@ check the source on anything that matters. Costs the operator about six hundredt
   }
   $('fresh').addEventListener('click', () => {
     conversation.length = 0
+    warned = false
     thread.innerHTML = ''
+    try { sessionStorage.removeItem(STORE) } catch (error) { void error }
     hint.textContent = 'a fresh page. ask anything.'
     input.value = ''
     input.focus()
