@@ -2405,8 +2405,12 @@ notifications when asked; that is the permission reminders need.</p>
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.0 is crash-hardened</b>: on phones without Google's speech service (some rugged
-builds) it no longer falls over — it uses the page's own controls instead.</p>
+<p class="note"><b>Version 2.1 is crash-hardened</b>: on phones without Google's speech service (some rugged
+builds) it no longer falls over — it uses the page's own controls instead. Check the version in
+Settings → Apps → Massai; if it says 2.0 you are holding an old build.</p>
+<p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button
+above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
+refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
 (Settings → Apps → Massai → Uninstall), then install this one. Every build is signed separately, and Android
 refuses to replace an app whose signature changed. Your account, projects and conversations are on the site,
