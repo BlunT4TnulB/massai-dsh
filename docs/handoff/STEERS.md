@@ -465,3 +465,20 @@ sha256 `0b7a3a5d…`, verified to contain the five launcher PNGs and the adaptiv
 update fails with "App not installed". Uninstall the old Massai first — the account, projects and
 conversations live on the site, not in the app, so nothing is lost. The launcher may cache the old icon;
 a restart of the phone refreshes it.
+
+## The logo that drifted to the middle (deploy `b60ffd8`)
+
+One CSS rule was doing two jobs:
+
+```
+.deep .overlay, .deep .hint, .deep .shapes, .deep .sim-ui, .deep .counter,
+.deep .settled, .deep .sim, .deep .askbar { position: fixed; left: 50%; transform: translateX(-50%); … }
+```
+
+`.deep` is the far-zoomed state the ask bar lives in. The rule centred the *bottom* row properly, but it
+also grabbed `.overlay` — the whole top header — so the crest and MASSAI were dragged to the horizontal
+centre (and near the bottom). Fixed by removing `.overlay` (and the unused `.shapes`) from that rule; the
+header keeps its own corners.
+
+Verified live with a browser: brand rect **x 20, y 18** both before and after forcing the deep state; the
+ask bar sits centred at the bottom; screenshot shows the crest top-left and the bar at the bottom.
