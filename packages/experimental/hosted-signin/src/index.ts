@@ -1215,6 +1215,44 @@ A phrase is enough if the second word is left empty.</p>
   const wordGuard = new Map<string, { at: number; tries: number }>()
   /** Answers already given: asking the same thing again is free. */
   const answerCache = new Map<string, { at: number; answer: string; source?: { title: string; url: string } }>()
+  // What the mind has actually been doing: the numbers behind every claim about cost and
+  // speed. In memory, reset by a deploy, owner-only — it is an instrument, not a ledger.
+  const askStats = {
+    startedAt: Date.now(),
+    answers: 0,
+    known: 0,
+    cacheHits: 0,
+    byVia: {} as Record<string, number>,
+    costUsd: 0,
+    latencies: [] as number[],
+  }
+  const noteAsk = (via: string, ms: number, costUsd: number): void => {
+    askStats.answers += 1
+    askStats.byVia[via] = (askStats.byVia[via] ?? 0) + 1
+    askStats.costUsd += costUsd
+    if (via === 'known') askStats.known += 1
+    if (via === 'cache') askStats.cacheHits += 1
+    askStats.latencies.push(ms)
+    if (askStats.latencies.length > 200) askStats.latencies.shift()
+  }
+  /** The questions with one true, authored answer: no model, no lookup, no cost. */
+  const knownAnswer = (question: string): string | undefined => {
+    const said = question.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    if (/(what is your name|what's your name|who are you|what are you called|your name is|do you have a name)/.test(said)) {
+      return 'My name is Massai.'
+    }
+    if (/(where are we|where am i|where is this|where are you|what is this place)/.test(said)) {
+      return 'We are inside the Mind on Massai — a sphere made of finished work.'
+    }
+    if (/(what is the mind|what's the mind|explain the mind|describe the mind)/.test(said)) {
+      return 'The Mind is the sphere you are standing in on Massai: every point is a piece of finished work. '
+        + 'Describing its whole vastness would take longer than the fall.'
+    }
+    if (/(who created you|who made you|who built you|who is your creator|who owns you|your creator)/.test(said)) {
+      return 'I was created by BlunTnTnulB.'
+    }
+    return undefined
+  }
   /** Which backbones answered, and which failed, for the operator to see. */
   const providerHealth = new Map<string, { ok: boolean; at: number; detail: string }>()
   const noteProvider = (name: string, ok: boolean, detail: string): void => {
@@ -2049,6 +2087,27 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // The numbers behind the claims: owner-only, because they include spend.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/mind/stats', auth: 'anonymous',
+    handler: (req, res) => {
+      if (!isOwnerRequest(req)) { respond(res, 403, { error: 'operator only' }); return }
+      const sorted = [...askStats.latencies].sort((a, b) => a - b)
+      const pct = (fraction: number): number => sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0
+      respond(res, 200, {
+        answers: askStats.answers,
+        known: askStats.known,
+        cacheHits: askStats.cacheHits,
+        byVia: askStats.byVia,
+        costUsd: Number(askStats.costUsd.toFixed(6)),
+        cacheSize: answerCache.size,
+        p50ms: pct(0.5),
+        p95ms: pct(0.95),
+        since: new Date(askStats.startedAt).toISOString(),
+      }, { 'cache-control': 'no-store' })
+    },
+  })
+
   // The recovery lane: when the door is locked, a recovery word — not the passphrase — releases it.
   ctx.webServer.register({
     kind: 'exact', path: '/api/owner/recover', auth: 'anonymous',
@@ -2298,6 +2357,14 @@ settings page, choose Google.</p>
       }
       const question = String(body.text ?? '').slice(0, 500).trim()
       if (question === '') { respond(res, 400, { error: 'say something' }); return }
+      const startedAt = Date.now()
+      // Authored answers first: exact classes of question that never need a model.
+      const known = knownAnswer(question)
+      if (known !== undefined) {
+        noteAsk('known', Date.now() - startedAt, 0)
+        respond(res, 200, { ok: true, answer: known, costUsd: 0, via: 'known' })
+        return
+      }
       const context = String(body.context ?? '').slice(0, 300)
       // How much it should say, and whether it should look the question up first.
       const accountStyle = member !== undefined && ['brief', 'balanced', 'deep'].includes(member.style) ? member.style : 'balanced'
@@ -2386,6 +2453,7 @@ settings page, choose Google.</p>
         + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
+        noteAsk('cache', Date.now() - startedAt, 0)
         respond(res, 200, { ok: true, answer: hit.answer, costUsd: 0, via: 'cache', ...(hit.source === undefined ? {} : { source: hit.source }) })
         return
       }
@@ -2478,6 +2546,7 @@ settings page, choose Google.</p>
 
       if (answer !== '') {
         const clipped = answer.slice(0, 600)
+        noteAsk(via, Date.now() - startedAt, 0)
         respond(res, 200, {
           ok: true, answer: clipped, costUsd: 0, via, backbone,
           ...(reference === undefined ? {} : { source: { title: reference.title, url: reference.url } }),
@@ -2513,7 +2582,14 @@ settings page, choose Google.</p>
           error?: { message?: string }
         }
         if (payload.error !== undefined) {
-          respond(res, 200, { ok: false, reason: 'provider', say: 'something in me did not answer.' }); return
+          respond(res, 200, {
+            ok: false,
+            reason: 'provider',
+            say: bringYourOwn !== ''
+              ? 'your provider refused that one — check the key and its credit at /keys.'
+              : 'something in me did not answer.',
+          })
+          return
         }
         answer = (payload.choices?.[0]?.message?.content ?? '').trim().slice(0, 600)
         if (answer === '') { respond(res, 200, { ok: false, reason: 'empty', say: 'i have nothing to add.' }); return }
@@ -2524,17 +2600,25 @@ settings page, choose Google.</p>
           input, output, cacheRead: 0, cacheWrite: 0,
         }).catch(() => { /* the ledger reports itself in /api/db/status */ })
         rememberAnswer(answer, reference === undefined ? undefined : { title: reference.title, url: reference.url })
+        const spent = Number(((input / 1_000_000) * 0.28 + (output / 1_000_000) * 0.42).toFixed(6))
+        noteAsk('deepseek', Date.now() - startedAt, spent)
         respond(res, 200, {
           ok: true,
           answer,
-          costUsd: Number(((input / 1_000_000) * 0.28 + (output / 1_000_000) * 0.42).toFixed(6)),
+          costUsd: spent,
           via: 'deepseek',
           backbone,
           ...(bringYourOwn === '' ? {} : { byok: bringYourOwn }),
           ...(reference === undefined ? {} : { source: { title: reference.title, url: reference.url } }),
         })
       } catch (error) {
-        respond(res, 200, { ok: false, reason: 'transport', say: 'the line went quiet. ask me again.' })
+        respond(res, 200, {
+          ok: false,
+          reason: 'transport',
+          say: bringYourOwn !== ''
+            ? 'the line to your provider went quiet — check the key and its credit at /keys.'
+            : 'the line went quiet. ask me again.',
+        })
         void error
       }
     },
