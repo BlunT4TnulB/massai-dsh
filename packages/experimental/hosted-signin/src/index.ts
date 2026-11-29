@@ -1215,6 +1215,29 @@ A phrase is enough if the second word is left empty.</p>
   const wordGuard = new Map<string, { at: number; tries: number }>()
   /** Answers already given: asking the same thing again is free. */
   const answerCache = new Map<string, { at: number; answer: string; source?: { title: string; url: string } }>()
+
+/**
+ * The same question wears different clothes: "what's the capital of France",
+ * "can you tell me the capital of France please?". They should share one cache entry.
+ * This changes only the cache key — the model still sees exactly what the person asked.
+ */
+function cacheShape(question: string): string {
+  let said = question.toLowerCase()
+    .replace(/\bwhat's\b/g, 'what is').replace(/\bwho's\b/g, 'who is')
+    .replace(/\bhow's\b/g, 'how is').replace(/\bwhere's\b/g, 'where is')
+    .replace(/'/g, '')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  // Politeness and scaffolding do not change the question.
+  said = said.replace(/^(please|hey massai|massai|ok|okay|so)\s+/g, '')
+  said = said.replace(/^(can|could|would|will) you\s+/g, '')
+  said = said.replace(/^tell me\s+/, '').replace(/\s+for me$/, '').replace(/\s+please$/, '')
+  said = said.replace(/^what is the\s+/, '').replace(/^what is\s+/, '')
+  said = said.replace(/^i want to know\s+/, '').replace(/^i'?d like to know\s+/, '')
+  said = said.replace(/^the\s+/, '')
+  return said.trim()
+}
   // What the mind has actually been doing: the numbers behind every claim about cost and
   // speed. In memory, reset by a deploy, owner-only — it is an instrument, not a ledger.
   const askStats = {
@@ -1706,7 +1729,7 @@ on any device, not just this browser.</p>
 ${signedIn}
 <p class="tiny">Your key is encrypted at rest with a key derived from the deployment secret. It is never shown
 back to anyone, not even the operator. Your account name is what the mind will call you.
-<a href="/limits">Every limit, printed →</a></p>
+<a href="/limits">Every limit, printed →</a> &nbsp;·&nbsp; <a href="/vitals">vitals (operator) →</a></p>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
@@ -2226,6 +2249,57 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // The instrument, in front of the operator: what the last day actually did.
+  ctx.webServer.register({
+    kind: 'exact', path: '/vitals', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!isOwnerRequest(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('operator only'); return }
+      const commit = (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7) || 'local'
+      const budget = await budgetReport().catch(() => undefined)
+      const providers = ['groq', 'gemini', 'openrouter', 'deepseek'].map(name => ({
+        name,
+        configured: name === 'deepseek' ? (process.env.DEEPSEEK_API_KEY ?? '') !== ''
+          : name === 'groq' ? (process.env.GROQ_API_KEY ?? '') !== ''
+          : name === 'gemini' ? (process.env.GEMINI_API_KEY ?? '') !== ''
+          : (process.env.OPENROUTER_API_KEY ?? '') !== '',
+        last: providerHealth.get(name) ?? null,
+      }))
+      const p50 = askStats.latencies.length === 0 ? 0
+        : askStats.latencies.slice().sort((a, b) => a - b)[Math.floor(askStats.latencies.length / 2)] ?? 0
+      const p95 = askStats.latencies.length === 0 ? 0
+        : askStats.latencies.slice().sort((a, b) => a - b)[Math.floor(askStats.latencies.length * 0.95)] ?? 0
+      const byVia = Object.entries(askStats.byVia).sort((a, b) => b[1] - a[1])
+      const stat = (label: string, value: string): string =>
+        '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>'
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai vitals</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.6rem 1.1rem}
+main{max-width:36rem;margin:0 auto}h1{font-size:1.15rem;margin:0 0 .2rem}p.sub{color:#8d8270;font-size:.8em;margin:0 0 1.2rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.stat{border:1px solid #2a251f;border-radius:9px;padding:.55rem .7rem}
+.stat span{display:block;font-size:.68em;letter-spacing:.09em;text-transform:uppercase;color:#8a7c62}
+.stat b{font-size:1.15rem;font-weight:600}
+h2{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62;margin:1.5rem 0 .4rem}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #1e1b16;padding:.38rem 0;font-size:.92em}
+.os{color:#9a8e7a}.ok{color:#7fb069}.bad{color:#d05050}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem}
+a{color:#D9A05B}footer{margin-top:1.6rem;color:#776d5d;font-size:.78em}</style></head><body><main>
+<h1>Massai vitals</h1>
+<p class="sub">build <code>${commit}</code> · up ${Math.round(process.uptime() / 60)} min · since ${askStats.since}</p>
+<div class="grid">${stat('answers', String(askStats.answers))}${stat('known answers', String(askStats.known))}${stat('cache hits', String(askStats.cacheHits))}${stat('failures', String(askStats.failures))}${stat('p50', p50 + ' ms')}${stat('p95', p95 + ' ms')}${stat('lookups made', String(askStats.refLookups))}${stat('lookups skipped', String(askStats.refSkipped))}${stat('cost to date', '$' + Number(askStats.costUsd.toFixed(4)))}${stat('cache size', String(answerCache.size))}</div>
+<h2>by path</h2>
+${byVia.length === 0 ? '<div class="os">nothing yet</div>' : byVia.map(([name, count]) => '<div class="row"><span>' + name + '</span><span>' + count + '</span></div>').join('')}
+<h2>providers</h2>
+${providers.map(p => '<div class="row"><span>' + p.name + (p.configured ? '' : ' <span class="bad">not configured</span>') + '</span><span class="' + (p.last === null ? 'os' : p.last.ok ? 'ok' : 'bad') + '">' + (p.last === null ? 'untested' : (p.last.ok ? 'ok' : 'error') + ' · ' + Math.round((Date.now() - p.last.at) / 1000) + ' s ago') + '</span></div>').join('')}
+<h2>budget</h2>
+${budget === undefined ? '<div class="os">no ledger</div>' : '<div class="row"><span>tracked spend</span><span>$' + Number(budget.spent.toFixed(4)) + ' of $' + Number(budget.cap.toFixed(2)) + '</span></div>'}
+<footer>auto-refreshes every 30 s · <a href="/limits">limits</a> · <a href="/apps">apps</a></footer>
+<script>setTimeout(function () { location.reload() }, 30000)</script>
+</main></body></html>`
+      const body = Buffer.from(html)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
   // A small page to link apps and prove the bridge.
   ctx.webServer.register({
     kind: 'exact', path: '/apps', auth: 'anonymous',
@@ -2260,7 +2334,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
 <p style="margin-top:2rem;font-size:.8rem;color:#7d7364">Proof without your apps: link
 <code>https://massai-itu.ca</code> as an app named <code>mock</code>, then say
 "add 5 bolts to mock". The demo inventory lives at <code>/api/inventory/mock</code>.
-<a href="/limits">Every limit, printed →</a></p>
+<a href="/limits">Every limit, printed →</a> &nbsp;·&nbsp; <a href="/vitals">vitals (operator) →</a></p>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
@@ -2578,7 +2652,7 @@ settings page, choose Google.</p>
       // different question, and must never be answered from another file's entry.
       const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
       const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
-        + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 220)
+        + cacheShape(question)).slice(0, 220)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
         // A cached answer is also a lookup never made — when one would have been made.
