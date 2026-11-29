@@ -1140,7 +1140,8 @@ function obey(raw) {
     'halfablunt', 'blunt4blunt', 'blunt 4 blunt', 'bluntnblunt', 'blunt n blunt',
     'the creator', 'creator', 'mr waldon', 'mr walden', 'waldon', 'walden'
   ];
-  const hail = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const hail = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:i am|i'm|it's|it is|this is|my name is|name is|call me)\s+/, '');
   if (CREATOR_HAILS.includes(hail)) {
     creatorChallenge = true;
     reply('the creator? welcome back. have you mastered it yet?');
@@ -1158,6 +1159,13 @@ function obey(raw) {
     reply(known + '. welcome back. the workshop wants your word — press L when you are ready.');
     return 'known';
   }
+  // Joining, or a name given at the door — before the alias rule, so "I am door tester"
+  // is a sign-in, not a nickname.
+  if (/(join the mind|can i join|sign me up|sign up|create an account|get an account|register)/.test(text)) {
+    shrinkThen('/keys');
+    return reply('the account door. your name, a word, and your own key if you have one.');
+  }
+  if (tryNameAtDoor(text)) return text;
   const naming = /^(?:call me|my name is|i am|i'm|they call me)\s+(.+)$/.exec(text);
   if (naming !== null && naming[1] !== undefined && naming[1].trim() !== '') {
     const chosen = naming[1].trim().slice(0, 40);
@@ -1246,12 +1254,6 @@ function obey(raw) {
   ];
   const route = VOICE_ROUTES.find(entry => entry.match.test(text));
   if (route !== undefined) { shrinkThen(route.url); return reply(route.say) }
-  // Joining, or a name given at the door.
-  if (/(join the mind|can i join|sign me up|sign up|create an account|get an account|register)/.test(text)) {
-    shrinkThen('/keys');
-    return reply('the account door. your name, a word, and your own key if you have one.');
-  }
-  if (tryNameAtDoor(text)) return text;
   // The question at the door is a real question: answering it opens door one.
   if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
     claimWord(text.replace(/\.$/, ''), '');
