@@ -8,7 +8,7 @@
  */
 
 import { createHmac, randomUUID } from 'node:crypto'
-import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, memberCookie, memberFromCookie, setAccountKey, verifyAccount } from './accounts.ts'
+import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, verifyAccount } from './accounts.ts'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -1656,6 +1656,70 @@ back to anyone, not even the operator. Your account name is what the mind will c
     },
   })
 
+  // Essentials: the short page between signing up and landing in the mind. A name, a voice,
+  // and one secret question, so the front page opens knowing exactly who came in.
+  ctx.webServer.register({
+    kind: 'exact', path: '/onboarding', auth: 'anonymous',
+    handler: async (req, res) => {
+      const name = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (name === '') { res.writeHead(303, { location: '/keys', 'cache-control': 'no-store' }); res.end(); return }
+      const account = await findAccount(name)
+      if (account === undefined) { res.writeHead(303, { location: '/keys', 'cache-control': 'no-store' }); res.end(); return }
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Essentials — Massai</title>
+<link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem 4rem;
+background-image:radial-gradient(50rem 32rem at 50% -12%,rgba(193,68,14,.16),transparent 72%)}
+main{max-width:32rem;margin:0 auto}h1{font-size:1.4rem;margin:0 0 .3rem}p{color:#a49a86;font-size:.92rem}
+label{display:block;margin:1rem 0 .3rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
+input,textarea,select{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem;box-sizing:border-box}
+textarea{min-height:3.4rem;resize:vertical}
+button{margin-top:1.3rem;width:100%;padding:.8rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+.hint{font-size:.8rem;color:#7d7364;margin-top:.4rem}</style></head><body><main>
+<h1>Essentials</h1>
+<p>You are <b>${account.name}</b>, and your key is <b>${account.apiKey === '' ? 'not attached' : 'attached'}</b>.
+Three things and the mind will be yours.</p>
+<form method="post" action="/api/account/profile">
+  <label for="nickname">What should it call you?</label>
+  <input id="nickname" name="nickname" type="text" maxlength="40" value="${account.nickname === '' ? account.name : account.nickname}" placeholder="buddy, mango, the regular…">
+  <label for="tone">How should it sound? 0 plain · 1 oracle</label>
+  <input id="tone" name="tone" type="range" min="0" max="1" step="0.1" value="${account.tone}" oninput="document.getElementById('toneValue').textContent=this.value">
+  <p class="hint">voice: <b id="toneValue">${account.tone}</b> — plain at the bottom, strange and weighty at the top.</p>
+  <label for="question">One question only you could answer (optional)</label>
+  <input id="question" name="question" type="text" maxlength="200" placeholder="is it that time?">
+  <label for="answer">Its answer</label>
+  <input id="answer" name="answer" type="text" maxlength="200" placeholder="it is always that time">
+  <p class="hint">If you write one, the mind can ask it to prove it is you. You can add more later at /security.</p>
+  <button type="submit">Enter Massai →</button>
+</form>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/profile', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const name = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (name === '') { respond(res, 401, { error: 'sign in first' }); return }
+      const fields = await readFields(req)
+      const nickname = String(fields.get('nickname') ?? name).trim().slice(0, 40)
+      const tone = Number(fields.get('tone') ?? 0.6)
+      const question = String(fields.get('question') ?? '').trim().slice(0, 200)
+      const answer = String(fields.get('answer') ?? '').trim().slice(0, 200)
+      try {
+        await setAccountProfile(name, nickname, Number.isFinite(tone) ? tone : 0.6)
+        if (question !== '' && answer !== '') await addChallenge(nickname === '' ? name : nickname, question, answer)
+        res.writeHead(303, { location: '/mind', 'cache-control': 'no-store' })
+        res.end()
+      } catch (error) {
+        respond(res, 400, { error: error instanceof Error ? error.message : 'could not save the essentials' })
+      }
+    },
+  })
+
   // Account actions. Small forms, no JavaScript, and a signed cookie at the end.
   ctx.webServer.register({
     kind: 'exact', path: '/api/account/signup', auth: 'anonymous',
@@ -1672,7 +1736,7 @@ back to anyone, not even the operator. Your account name is what the mind will c
       if (await accountExists(name)) { respond(res, 409, { error: 'that name is taken — sign in instead' }); return }
       try {
         await createAccount(name, word, provider, key)
-        res.writeHead(303, { location: '/keys?signed=1', 'set-cookie': memberCookie(name), 'cache-control': 'no-store' })
+        res.writeHead(303, { location: '/onboarding', 'set-cookie': memberCookie(name), 'cache-control': 'no-store' })
         res.end()
       } catch (error) {
         respond(res, 500, { error: error instanceof Error ? error.message : 'could not create the account' })
@@ -2051,7 +2115,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       // How much it should say, and whether it should look the question up first.
       const style = stranger ? 'brief' : body.style === 'brief' ? 'brief' : body.style === 'deep' ? 'deep' : 'balanced'
       // 0 = plain assistant, 1 = oracle. One number the person can move.
-      const rawTone = Number((body as { tone?: unknown }).tone ?? 0.6)
+      const rawTone = Number((body as { tone?: unknown }).tone ?? (member !== undefined ? member.tone : 0.6))
       const tone = Number.isFinite(rawTone) ? Math.max(0, Math.min(1, rawTone)) : 0.6
       // A named backbone is honoured when it is configured; 'auto' is the chain.
       const wanted = String((body as { backbone?: unknown }).backbone ?? 'auto').toLowerCase()
@@ -2310,7 +2374,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         .split(';').some(part => part.trim() === MIND_GUEST_COOKIE + '=' + guestDoor)
       const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
       const member = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
-      const label = own ? 'operator' : member !== undefined ? member.name : isMindGuest ? 'guest' : labelOf(userId)
+      const label = own ? 'operator' : member !== undefined ? (member.nickname === '' ? member.name : member.nickname) : isMindGuest ? 'guest' : labelOf(userId)
       const project = userId === undefined || own ? undefined : projectOf(userId)
       respond(res, 200, {
         view: own ? 'owner' : member !== undefined ? 'signed' : isMindGuest ? 'signed' : userId === undefined ? 'stranger' : 'signed',

@@ -18,6 +18,10 @@ export interface Account {
   readonly provider: string
   /** The provider key, decrypted, for this request only. */
   readonly apiKey: string
+  /** What the mind calls them: set during onboarding, changeable later. */
+  readonly nickname: string
+  /** Their preferred voice, 0 plain assistant · 1 oracle. */
+  readonly tone: number
   readonly createdAt: number
 }
 
@@ -32,8 +36,13 @@ async function ensureAccountTable(): Promise<void> {
     word text NOT NULL,
     provider text NOT NULL DEFAULT '',
     api_key text NOT NULL DEFAULT '',
+    nickname text NOT NULL DEFAULT '',
+    tone real NOT NULL DEFAULT 0.6,
     created_at timestamptz NOT NULL DEFAULT now()
   )`)
+  // Older tables predate the essentials; adding columns is harmless.
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS nickname text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS tone real NOT NULL DEFAULT 0.6`)
 }
 
 /** The key used to seal provider keys at rest. Derived, never stored. */
@@ -105,7 +114,7 @@ export async function findAccount(name: string): Promise<Account | undefined> {
   if (!databaseConfigured() || name.trim() === '') return undefined
   try {
     await ensureAccountTable()
-    const rows = await runSql('SELECT name, provider, api_key, created_at FROM massai_accounts WHERE name_key = $1',
+    const rows = await runSql('SELECT name, provider, api_key, nickname, tone, created_at FROM massai_accounts WHERE name_key = $1',
       [nameKeyOf(name)])
     const row = rows[0]
     if (row === undefined) return undefined
@@ -113,6 +122,8 @@ export async function findAccount(name: string): Promise<Account | undefined> {
       name: String(row['name'] ?? ''),
       provider: String(row['provider'] ?? ''),
       apiKey: unseal(String(row['api_key'] ?? '')),
+      nickname: String(row['nickname'] ?? ''),
+      tone: Number(row['tone'] ?? 0.6),
       createdAt: new Date(String(row['created_at'] ?? '')).getTime(),
     }
   } catch { return undefined }
@@ -185,4 +196,14 @@ export function memberFromCookie(cookieHeader: string): string {
   const token = process.env.DSH_WEB_TOKEN ?? ''
   const expected = createHmac('sha256', token).update(`member:${name}`).digest('hex').slice(0, 32)
   return seal === expected ? name : ''
+}
+
+
+/** The essentials a person fills in after signing up: what it calls them, and its voice. */
+export async function setAccountProfile(name: string, nickname: string, tone: number): Promise<void> {
+  await ensureAccountTable()
+  const clippedNickname = nickname.trim().slice(0, 40)
+  const clippedTone = Number.isFinite(tone) ? Math.max(0, Math.min(1, tone)) : 0.6
+  await runSql('UPDATE massai_accounts SET nickname = $2, tone = $3 WHERE name_key = $1',
+    [nameKeyOf(name), clippedNickname, clippedTone])
 }
