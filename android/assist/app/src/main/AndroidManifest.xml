@@ -34,5 +34,29 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+
+    <!-- The digital-assistant service. This is what puts Massai in the phone's
+         "Digital assistant app" list, so it can replace Google. -->
+    <service
+      android:name=".MassaiVoiceInteractionService"
+      android:exported="true"
+      android:permission="android.permission.BIND_VOICE_INTERACTION">
+      <meta-data
+        android:name="android.voice_interaction"
+        android:resource="@xml/voice_interaction_service" />
+      <intent-filter>
+        <action android:name="android.service.voice.VoiceInteractionService" />
+      </intent-filter>
+    </service>
+
+    <!-- The session that runs when the assistant gesture fires. -->
+    <service
+      android:name=".MassaiSessionService"
+      android:exported="true"
+      android:permission="android.permission.BIND_VOICE_INTERACTION">
+      <intent-filter>
+        <action android:name="android.service.voice.VoiceInteractionSessionService" />
+      </intent-filter>
+    </service>
   </application>
 </manifest>
