@@ -1485,9 +1485,6 @@ function offlineAnswer(question) {
       + 'flip a coin or roll a die, read the battery, open apps on this phone, tell riddles, and keep talking. '
       + 'answers that need the world resume when the line returns.';
   }
-  return undefined;
-}
-
   // media control: the phone's own mixer and transport buttons
   const media = /^(skip( this)?( song| track)?|next( song| track)?|previous( song| track)?|pause( music| the music)?|play( music| the music)?|resume( music)?|volume up|louder|turn it up|volume down|quieter|turn it down|mute)$/.exec(said);
   if (media !== null) {
@@ -1578,6 +1575,9 @@ function offlineAnswer(question) {
       if (host && typeof host.settings === 'function' && host.settings(panel)) return 'there.';
     } catch (error) { void error }
   }
+
+  return undefined;
+}
 
 /** Evaluate a simple arithmetic expression without eval. */
 function evaluateArithmetic(text) {
