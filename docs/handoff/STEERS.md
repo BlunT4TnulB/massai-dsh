@@ -660,3 +660,34 @@ answer. Fixes shipped:
 The ask path is now measured from end to end: accuracy 10/10, cost $0, latency dominated by network and the
 one lookup that *earns its keep*, citations filtered, failure path bounded and explained. Next remaining
 gains are not in the ask path: save-to-shelf, per-user build key, presence UI.
+
+## Assistant 2.0 — crash fixed, offline mind, notes, app opening (APK `ac0a5894`, deploy `667e90d`)
+
+### The crash on the Armor 22
+`SpeechRecognizer.createSpeechRecognizer(this)` returns **null** on phones without Google's speech service,
+and the next line called `setRecognitionListener` on it — a NullPointerException at launch. Pixel has the
+service; the rugged build does not. Fixes:
+- recognition is only created when `SpeechRecognizer.isRecognitionAvailable(this)`;
+- with no native ears, it falls back to the page's own microphone/box;
+- TTS is null-guarded; the whole launch is wrapped so a missing native piece cannot kill the app;
+- `onDestroy`, `listen`, `speak` and the bridge all tolerate absent services.
+
+### Offline
+- CI now downloads the live `/mind` (201,969 bytes) into APK assets before building;
+- if the phone is offline at launch, or the page fails to load, the app loads the bundled mind with
+  `loadDataWithBaseURL` — the visualiser turns with no connection, notes stay on the device;
+- when a question cannot reach the line, the mind says so instead of "the line went quiet".
+
+### Notes and app reach
+- `note milk`, `read my notes`, `clear my notes` — in the mind (verified: noted → read → cleared → empty)
+  and in the assistant page, stored on the phone;
+- `open spotify`, `open the camera`, `open maps`, `open youtube` — through a native bridge with a package
+  map; unknown names say they cannot be found; URLs open in the browser.
+
+### Honest limits
+- Offline **answers** still need the line: a 391 KB app cannot carry a language model;
+- filling inventory *inside* the Nest app needs an Android AccessibilityService — a real but larger build
+  (user-enabled, privacy-weighty);
+- APK grew 315 → 391 KB: the icons, the adaptive icon, the bundled mind and the hardening classes.
+
+Served `/install.apk` verified identical to the built APK; versionCode 2, versionName 2.0.
