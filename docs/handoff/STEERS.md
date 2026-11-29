@@ -306,3 +306,26 @@ Verified live:
 - profile (custom name, oracle, deep, ask landing, a question) → 303 `/ask`
 - `{"nickname":"Vanscoy's keeper","tone":0.95}`, `{"label":"Vanscoy's keeper","memberId":"m-ca27c708"}`
 - questions: `["what is the bean?"]`; sign-in → 303 `/ask`; test account and question deleted after.
+
+## Every corner by voice (owner: "at any point the guest should be able to tell Massai to bring forward the page they need") — deploy `ba2de9f`
+
+The mind, the ask box, and the assistant surface now all understand page names.
+
+Mind vocabulary (verified: `/keys`, `/keys`, `/install`, `/map`, `/guide`):
+- sign me up · create an account · new account → `/keys`
+- add my own api · bring my own key · my deepseek key → `/keys`
+- sign in · log in · my account → `/keys` (the account door that works, not the old Clerk page)
+- personalise · essentials · make it mine → `/onboarding`
+- security · my secret · my words · my questions → `/security`
+- install · get the app · replace my assistant → `/install`
+- providers · what models → `/providers` · rates · prices → `/rates`
+- the guide · how do i use → `/guide` · local models · offline → `/local`
+- the map · show me everything → `/map` · feedback · leave a note → `/feedback`
+- the shelf · starters → `/starters` · the ask box → `/ask` · the mind · home → `/mind`
+- plus everything that was already there: workshop, projects, log, limits, expand, riddle, claim/recovery
+  words, wake word, sleep, deeper/out/back/where, "call me X"
+
+Also added: **"what can i say"** speaks the list of doors.
+The ask box and assistant surface carry their own smaller map, so the same phrase works there too
+(verified: ask "sign me up" → `/keys`, "add my own api" → `/keys`, "the map" → `/map`;
+assist "install the app" → `/install`, "the guide" → `/guide`).
