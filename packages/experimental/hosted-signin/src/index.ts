@@ -2134,7 +2134,9 @@ Answer as much or as little as you like — every question has an option, and ev
 
   // A demo inventory app built into Massai itself, so the contract can be proven before
   // Nest or Spindle are wired. It obeys exactly the same protocol.
-  const mockInventory = async (req: Parameters<NonNullable<Parameters<typeof ctx.webServer.register>[0]['handler']>>[0], res: Parameters<NonNullable<Parameters<typeof ctx.webServer.register>[0]['handler']>>[1]): Promise<void> => {
+  // Shared by two paths: the canonical contract path and the local preview route.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mockInventory = async (req: any, res: any): Promise<void> => {
       if (req.method === 'GET') {
         const stock: Record<string, number> = {}
         for (const [item, qty] of DEMO_STOCK) stock[item] = qty
