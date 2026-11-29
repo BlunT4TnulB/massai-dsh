@@ -1489,9 +1489,7 @@ function offlineAnswer(question) {
 }
 
   // media control: the phone's own mixer and transport buttons
-  const media = /^(skip( this)?( song| track)?|next( song| track)?|previous( song| track)?|"
-    + "pause( music| the music)?|play( music| the music)?|resume( music)?|volume up|louder|turn it up|"
-    + "volume down|quieter|turn it down|mute)$/.exec(said);
+  const media = /^(skip( this)?( song| track)?|next( song| track)?|previous( song| track)?|pause( music| the music)?|play( music| the music)?|resume( music)?|volume up|louder|turn it up|volume down|quieter|turn it down|mute)$/.exec(said);
   if (media !== null) {
     const command = said.indexOf('skip') === 0 || said.indexOf('next') === 0 ? 'next'
       : said.indexOf('previous') === 0 ? 'prev'
