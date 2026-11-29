@@ -3243,7 +3243,10 @@ function greeting() {
     if (someGone) return 'the creator, again. i was starting to narrate the quiet.' + subject;
     return bank.greetOwner[0] + subject;
   }
-  if (VIEWER_NAME !== '') return namedGreeting(VIEWER_NAME);
+  if (VIEWER_NAME !== '') return 'the member returns. ' + namedGreeting(VIEWER_NAME);
+  // The opening check always names the standing it has established, so nobody has to ask
+  // what level they are talking to the mind as.
+  if (VIEWER === 'owner') return namedGreeting(myName());
   if (VIEWER === 'guest') {
     // Door one is a standing of its own: the mind should sound sure it has met them,
     // and equally sure they are still a guest.

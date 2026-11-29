@@ -1725,13 +1725,6 @@ Answer as much or as little as you like — every question has an option, and ev
     <label class="opt"><input type="radio" name="landing" value="mind"${pick('mind', account.landing)}> the mind</label>
     <label class="opt"><input type="radio" name="landing" value="ask"${pick('ask', account.landing)}> the ask box</label>
   </fieldset>
-  <fieldset><legend>Your standing — what should it consider you?</legend>
-    <label class="opt"><input type="radio" name="title" value="guest"${pick('guest', account.title)}> just a guest, for now</label>
-    <label class="opt"><input type="radio" name="title" value="the regular"${pick('the regular', account.title)}> the regular</label>
-    <label class="opt"><input type="radio" name="title" value="member"${pick('member', account.title)}> a member</label>
-    <label class="opt"><input type="radio" name="title" value="mastermind"${pick('mastermind', account.title)}> the mastermind</label>
-    <label class="opt"><input type="text" name="titleCustom" placeholder="or your own word for it" value="${account.title !== '' && ['guest','the regular','member','mastermind'].indexOf(account.title) === -1 ? account.title : ''}"></label>
-  </fieldset>
   <fieldset><legend>How the mind knows it is you</legend>
     <label>Identity phrase (the thing only you would say)
       <input type="text" name="identityPhrase" maxlength="120" value="${account.identityPhrase}" placeholder="is it that time?"></label>
@@ -1775,8 +1768,8 @@ Answer as much or as little as you like — every question has an option, and ev
       const style = String(fields.get('style') ?? 'balanced')
       const intent = String(fields.get('intent') ?? 'both')
       const landing = String(fields.get('landing') ?? 'mind')
-      const titleCustom = String(fields.get('titleCustom') ?? '').trim()
-      const title = (titleCustom !== '' ? titleCustom : String(fields.get('title') ?? '')).trim().slice(0, 40)
+      // Standing is not chosen at signup: it is decided by the mind's first check, every time.
+      const title = ''
       const identityPhrase = String(fields.get('identityPhrase') ?? '').trim().slice(0, 120)
       const claimWords = String(fields.get('claimWords') ?? '').split(',').map(word => word.trim()).filter(word => word !== '')
       const recoveryWords = String(fields.get('recoveryWords') ?? '').split(',').map(word => word.trim()).filter(word => word !== '')
