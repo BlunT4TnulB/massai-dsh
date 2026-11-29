@@ -1529,9 +1529,13 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
     kind: 'exact', path: '/api/mind/context', auth: 'anonymous',
     handler: async (req, res) => {
       // Who it belongs to: the operator marker, a signed creator, or this browser's device key.
-      const owner = String(req.headers['x-one-turn-token'] ?? '') !== '' && String(req.headers['x-one-turn-token']) === (process.env.DSH_WEB_TOKEN ?? '')
+      const existingDevice = deviceKeyOf(req)
+      const freshCookie = existingDevice === '' ? deviceCookieOf(req) : ''
+      const device = existingDevice !== '' ? existingDevice
+        : (/(?:^|;\s*)massai_device=([^;]+)/.exec(freshCookie)?.[1] ?? '')
+      const ownerKey = String(req.headers['x-one-turn-token'] ?? '') !== '' && String(req.headers['x-one-turn-token']) === (process.env.DSH_WEB_TOKEN ?? '')
         ? 'operator'
-        : (creatorFromRequest(req) !== '' ? `creator:${creatorFromRequest(req)}` : deviceKeyOf(req))
+        : (creatorFromRequest(req) !== '' ? `creator:${creatorFromRequest(req)}` : device)
       const url = new URL(req.url ?? '/', 'https://placeholder')
       if (req.method === 'POST') {
         try {
@@ -1545,9 +1549,8 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
               : []
           })
           if (name === '' || turns.length === 0) { respond(res, 400, { ok: false, error: 'a name and at least one turn' }); return }
-          const id = await saveContext(owner === 'device:' ? deviceKeyOf(req) : owner, name, turns)
-          const cookie = deviceCookieOf(req)
-          if (cookie !== '') res.setHeader('set-cookie', cookie)
+          const id = await saveContext(ownerKey, name, turns)
+          if (freshCookie !== '') res.setHeader('set-cookie', freshCookie)
           respond(res, 200, { ok: true, id, name, turns: turns.length })
         } catch (error) {
           respond(res, 400, { ok: false, error: error instanceof Error ? error.message : 'could not save' })
@@ -1560,7 +1563,7 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
         respond(res, 200, { ok: true, context: saved })
         return
       }
-      respond(res, 200, { ok: true, contexts: await listContexts(owner) })
+      respond(res, 200, { ok: true, contexts: await listContexts(ownerKey) })
     },
   })
 
