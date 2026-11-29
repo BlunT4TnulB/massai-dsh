@@ -1230,7 +1230,8 @@ function obey(raw) {
     'make', 'know', 'think', 'want', 'need', 'like', 'love', 'hate', 'keep', 'leave', 'come', 'goes',
     'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
     'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
-  if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && text.length >= 4) {
+  if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && text.length >= 4
+    && !/^(mass|massa|massi|massy)$/.test(text)) {
     claimWord(text, '');
     return text;
   }
