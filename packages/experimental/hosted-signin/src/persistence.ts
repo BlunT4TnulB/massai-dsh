@@ -584,3 +584,54 @@ export async function setCreatorClaimWords(name: string, words: readonly string[
   await runSql('UPDATE massai_creators SET claim_words = $2 WHERE lower(name) = lower($1)',
     [name, words.map(word => word.trim()).filter(word => word !== '').join(',')])
 }
+
+
+/** An app Massai may add to or remove from: Nest, Spindle, anything with the contract. */
+export interface LinkedApp {
+  readonly id: number
+  readonly name: string
+  /** https base URL that implements the inventory contract. */
+  readonly baseUrl: string
+  /** Bearer token the app expects, stored as given (it is the owner's own key). */
+  readonly token: string
+}
+
+/** Create the linked-app table. */
+async function ensureAppTable(): Promise<void> {
+  await runSql(`CREATE TABLE IF NOT EXISTS massai_apps (
+    id serial PRIMARY KEY,
+    name text NOT NULL UNIQUE,
+    base_url text NOT NULL,
+    token text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`)
+}
+
+/** Every app the owner has linked. */
+export async function readApps(): Promise<LinkedApp[]> {
+  if (!databaseConfigured()) return []
+  try {
+    await ensureAppTable()
+    const rows = await runSql('SELECT id, name, base_url, token FROM massai_apps ORDER BY id')
+    return rows.map(row => ({
+      id: Number(row['id'] ?? 0),
+      name: String(row['name'] ?? ''),
+      baseUrl: String(row['base_url'] ?? ''),
+      token: String(row['token'] ?? ''),
+    }))
+  } catch { return [] }
+}
+
+/** Link an app by name, base URL and token. */
+export async function addApp(name: string, baseUrl: string, token: string): Promise<void> {
+  await ensureAppTable()
+  await runSql(`INSERT INTO massai_apps (name, base_url, token) VALUES ($1, $2, $3)
+    ON CONFLICT (name) DO UPDATE SET base_url = $2, token = $3`,
+    [name.slice(0, 40), baseUrl.slice(0, 300), token.slice(0, 200)])
+}
+
+/** Unlink an app. */
+export async function removeApp(name: string): Promise<void> {
+  await ensureAppTable()
+  await runSql('DELETE FROM massai_apps WHERE lower(name) = lower($1)', [name.slice(0, 40)])
+}

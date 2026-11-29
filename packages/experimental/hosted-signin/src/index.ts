@@ -42,7 +42,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addChallenge, addCreator, setCreatorClaimWords, listContexts, readChallenges, removeChallenge, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addApp, addChallenge, addCreator, readApps, removeApp, setCreatorClaimWords, listContexts, readChallenges, removeChallenge, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -2091,6 +2091,168 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // The inventory bridge: a small, documented contract any of our apps can implement.
+  //   POST <baseUrl>/massai/inventory  { action: "add" | "remove", item, qty, note? }
+  //   Authorization: Bearer <token>
+  //   -> { ok: true, item, qty, stock? }
+  const DEMO_STOCK = new Map<string, number>()
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/apps', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!isOwnerRequest(req)) { respond(res, 403, { error: 'operator only' }); return }
+      if (req.method === 'POST') {
+        const fields = await readFields(req)
+        const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+        const baseUrl = String(fields.get('baseUrl') ?? '').trim().slice(0, 300)
+        const token = String(fields.get('token') ?? '').trim().slice(0, 200)
+        if (name === '' || !/^https:\/\//i.test(baseUrl)) {
+          respond(res, 400, { error: 'a name and an https base URL are required' }); return
+        }
+        await addApp(name, baseUrl, token)
+        res.writeHead(303, { location: '/apps?saved=1', 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      if (req.method === 'DELETE') {
+        const url = new URL(req.url ?? '/', 'https://placeholder')
+        await removeApp(String(url.searchParams.get('name') ?? ''))
+        respond(res, 200, { ok: true })
+        return
+      }
+      respond(res, 200, { apps: await readApps().catch(() => []) }, { 'cache-control': 'no-store' })
+    },
+  })
+
+  // Names the mind may act on. Names only — never tokens.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/apps/known', auth: 'anonymous',
+    handler: async (_req, res) => {
+      const apps = await readApps().catch(() => [])
+      respond(res, 200, { names: apps.map(app => app.name) }, { 'cache-control': 'no-store' })
+    },
+  })
+
+  // A demo inventory app built into Massai itself, so the contract can be proven before
+  // Nest or Spindle are wired. It obeys exactly the same protocol.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/inventory/mock', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      if (req.method === 'GET') {
+        const stock: Record<string, number> = {}
+        for (const [item, qty] of DEMO_STOCK) stock[item] = qty
+        respond(res, 200, { ok: true, stock }, { 'cache-control': 'no-store' })
+        return
+      }
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { action?: unknown; item?: unknown; qty?: unknown }
+        const action = String(body.action ?? '')
+        const item = String(body.item ?? '').trim().slice(0, 80).toLowerCase()
+        const qty = Math.max(1, Math.min(9999, Math.round(Number(body.qty ?? 1))))
+        if (item === '' || (action !== 'add' && action !== 'remove')) {
+          respond(res, 400, { error: 'action add|remove and an item are required' }); return
+        }
+        const current = DEMO_STOCK.get(item) ?? 0
+        const next = action === 'add' ? current + qty : Math.max(0, current - qty)
+        DEMO_STOCK.set(item, next)
+        respond(res, 200, { ok: true, item, qty, action, stock: next })
+      } catch (error) {
+        respond(res, 400, { error: error instanceof Error ? error.message : 'bad request' })
+      }
+    },
+  })
+
+  // Ask a linked app to add or remove something. The contract is a single POST.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/apps/invoke', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!isOwnerRequest(req)) { respond(res, 403, { error: 'operator only' }); return }
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as {
+          app?: unknown; action?: unknown; item?: unknown; qty?: unknown; note?: unknown
+        }
+        const name = String(body.app ?? '')
+        const action = String(body.action ?? '')
+        const item = String(body.item ?? '').trim().slice(0, 80)
+        const qty = Math.max(1, Math.min(9999, Math.round(Number(body.qty ?? 1))))
+        if (action !== 'add' && action !== 'remove') { respond(res, 400, { ok: false, error: 'action must be add or remove' }); return }
+        if (item === '') { respond(res, 400, { ok: false, error: 'an item is required' }); return }
+        const apps = await readApps().catch(() => [])
+        const app = apps.find(candidate => candidate.name.toLowerCase() === name.toLowerCase())
+        if (app === undefined) { respond(res, 404, { ok: false, error: 'no app called ' + name }); return }
+        // Only https, and never a private address: the owner controls this list, but a mistake
+        // should not become a probe of the deployment's own network.
+        const target = new URL('/massai/inventory', app.baseUrl)
+        if (target.protocol !== 'https:') { respond(res, 400, { ok: false, error: 'the app must be https' }); return }
+        if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/i.test(target.hostname)) {
+          respond(res, 400, { ok: false, error: 'that address is private' }); return
+        }
+        const response = await fetch(target, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(app.token === '' ? {} : { authorization: 'Bearer ' + app.token }),
+          },
+          body: JSON.stringify({ action, item, qty, ...(typeof body.note === 'string' ? { note: body.note } : {}) }),
+          signal: AbortSignal.timeout(12_000),
+        })
+        const text = await response.text()
+        let parsed: unknown = undefined
+        try { parsed = JSON.parse(text) } catch { parsed = undefined }
+        respond(res, response.ok ? 200 : 502, {
+          ok: response.ok,
+          app: app.name,
+          ...(parsed === undefined ? { raw: text.slice(0, 200) } : { result: parsed }),
+        })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'the app did not answer' })
+      }
+    },
+  })
+
+  // A small page to link apps and prove the bridge.
+  ctx.webServer.register({
+    kind: 'exact', path: '/apps', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!isOwnerRequest(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('operator only'); return }
+      const apps = await readApps().catch(() => [])
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Apps Massai may reach</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.3rem}p{color:#a49a86;font-size:.9rem}
+label{display:block;margin:.8rem 0 .25rem;font-size:.78em;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
+input{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;box-sizing:border-box}
+button{margin-top:1rem;width:100%;padding:.7rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;cursor:pointer}
+.card{border:1px solid #2a251f;border-radius:10px;padding:.7rem .9rem;margin:.7rem 0}
+code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem}</style></head><body><main>
+<h1>Apps Massai may reach</h1>
+<p>Any app of ours can implement one small endpoint and be reachable by voice. The contract is one POST:</p>
+<p><code>POST &lt;baseUrl&gt;/massai/inventory</code><br>
+<code>{"action":"add"|"remove","item":"bolts","qty":12}</code><br>
+with <code>Authorization: Bearer &lt;token&gt;</code>, answering <code>{"ok":true,"item":…,"stock":…}</code>.</p>
+${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class="card"><b>${app.name}</b><br><span class="tiny">${app.baseUrl}</span></div>`).join('')}
+<h1 style="font-size:1rem;margin-top:2rem">Link an app</h1>
+<form method="post" action="/api/apps">
+  <label for="name">Name (what you will say)</label>
+  <input id="name" name="name" maxlength="40" placeholder="spindle">
+  <label for="baseUrl">Base URL (https)</label>
+  <input id="baseUrl" name="baseUrl" maxlength="300" placeholder="https://spindle.example.com">
+  <label for="token">Token (optional)</label>
+  <input id="token" name="token" type="password" maxlength="200" placeholder="the bearer token the app expects">
+  <button type="submit">Link it</button>
+</form>
+<p style="margin-top:2rem;font-size:.8rem;color:#7d7364">Proof without your apps: link
+<code>https://massai-itu.ca</code> as an app named <code>mock</code>, then say
+"add 5 bolts to mock". The demo inventory lives at <code>/api/inventory/mock</code>.
+<a href="/limits">Every limit, printed →</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
   // The numbers behind the claims: owner-only, because they include spend.
   ctx.webServer.register({
     kind: 'exact', path: '/api/mind/stats', auth: 'anonymous',
@@ -2188,8 +2350,9 @@ Answer as much or as little as you like — every question has an option, and ev
         res.writeHead(200, {
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
-          'content-disposition': 'attachment; filename="massai-assist.apk"',
-          'cache-control': 'public, max-age=300',
+          // Versioned file name and no caching: a phone must never receive yesterday's build.
+          'content-disposition': 'attachment; filename="massai-assist-2.1.apk"',
+          'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
       } catch (error) {
@@ -2217,7 +2380,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk">Download Massai →</a>
+<a class="big" href="/install.apk?v=2.1">Download Massai 2.1 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
