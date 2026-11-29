@@ -492,7 +492,7 @@ costs anything until you choose to build.</p>
       clearInterval(seedTimer);
       $('seedline').style.opacity = '0';
       const lines = context.turns.map((turn) => (turn.role === 'user' ? 'asked: ' : 'answered: ') + turn.text);
-      $('goal').value = 'Carried over from a conversation (' + context.name + '):\n' + lines.join('\n') + '\n\nBuild the thing this conversation was about.';
+      $('goal').value = 'Carried over from a conversation (' + context.name + '):\\n' + lines.join('\\n') + '\\n\\nBuild the thing this conversation was about.';
       const note = document.createElement('p');
       note.className = 'hint';
       note.style.color = '#c9b389';
