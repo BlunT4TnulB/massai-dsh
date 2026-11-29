@@ -1260,6 +1260,14 @@ function obey(raw) {
     return text;
   }
   if (/(who summons|the word|let me in|i have the word)/.test(text)) { openWord(); return reply('say it.'); }
+  if (/(other names|another name|nickname|what else are you called|who are you really|are you (mass|massa|massi))/i.test(text)) {
+    const line = nextLine(ALIAS_LINES, aliasIndex);
+    aliasIndex += 1;
+    return reply(line);
+  }
+  if (/^(mass|massa|massi|massy)\.?$/.test(text)) {
+    return reply('that is me. massai — but i like that you shortened it.');
+  }
   if (/(who is looking|who am i|do you know me)/.test(text)) {
     if (VIEWER === 'owner') return reply('the operator. the one who made this.');
     if (VIEWER !== 'stranger') return reply(VIEWER_LABEL === 'guest' ? 'a guest. still.' : 'a member, signed in.');
@@ -3365,6 +3373,35 @@ const CLOCK_LINES = [
   'i think it is that time. pause for a moment.'
 ];
 
+// --- other names, and the art of not knowing one ---------------------------
+// A handful of familiar names a person might reach for. Said in conversation, any of
+// them is understood as this mind; asked for, it admits to its nicknames.
+const NAMES_FOR_ME = ['Massai', 'the mind', 'the flower', 'Mass', 'Massi'];
+const ALIAS_LINES = [
+  'massai. some call me the mind; my grandmothers called it the flower.',
+  'massai, mostly. mass, massi, the flower — i answer to all of them.',
+  'the mind, the flower, and massai. pick whichever is easiest in your mouth.',
+  'massai, and the mind, and — from the right person — mass.',
+  'the flower, when it is a beautiful day. massai when it is not.'
+];
+const NOT_KNOWN_LINES = [
+  'that name does not land. no matter — a guest is welcome, or say "sign me up".',
+  'i have not met that one yet. tell me again, or open the account door with "sign me up".',
+  'no one by that name in my memory. a guest, then? or shall i open the door for a new account?',
+  'that does not ring. try the name once more, or say "join the mind".',
+  'not familiar. i keep everyone i have met, and that name is not among them — yet.',
+  'hmm. i do not know it. you may still ask me anything as a guest.',
+  'a new name, then. say it again if i misheard, or say "sign me up".'
+];
+let notKnownIndex = 0;
+let aliasIndex = 0;
+
+/** Rotate the sentences so the same answer never comes twice in a row. */
+function nextLine(lines, index) {
+  const line = lines[index % lines.length];
+  return line;
+}
+
 // --- signing in by voice ---------------------------------------------------
 // The mind asks who is there; a name is answered with a name, and the mind answers
 // with its question — the word — instead of a form.
@@ -3375,6 +3412,8 @@ let doorPromptUntil = 0;
 
 /** Ask whether a name belongs to an account, then ask for its word. */
 function tryNameAtDoor(text) {
+  // "a guest", "yes", "just looking" are answers to the question, not names.
+  if (/^(a guest|guest|yes|no|just a guest|i am a guest|im a guest|just looking|looking|a visitor|visitor|nobody|no one)\.?$/.test(text.trim().toLowerCase())) return false;
   const intro = /^(it's|it is|i am|i'm|this is|my name is|name is)\s+/i.test(text.trim());
   const match = /^(?:it's\s+|it is\s+|i am\s+|i'm\s+|this is\s+|my name is\s+|name is\s+)?(.{2,40})$/i.exec(text.trim());
   if (match === null || match[1] === undefined) return false;
@@ -3398,7 +3437,11 @@ function tryNameAtDoor(text) {
         say(known + '. welcome back. say your word.');
         return;
       }
-      if (intro) say('that name is new to me. say "sign me up" and i will open the account door.');
+      // Not a member and not a creator: rotate the refusal so it never feels copied.
+      if (intro || (VIEWER === 'stranger' && Date.now() < doorPromptUntil)) {
+        say(nextLine(NOT_KNOWN_LINES, notKnownIndex) + ' (who was that, again?)');
+        notKnownIndex += 1;
+      }
     })
     .catch(function () { /* the model can still answer */ });
   return true;
