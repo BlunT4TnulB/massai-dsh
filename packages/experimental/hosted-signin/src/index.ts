@@ -2134,9 +2134,7 @@ Answer as much or as little as you like — every question has an option, and ev
 
   // A demo inventory app built into Massai itself, so the contract can be proven before
   // Nest or Spindle are wired. It obeys exactly the same protocol.
-  ctx.webServer.register({
-    kind: 'exact', path: '/api/inventory/mock', auth: 'anonymous',
-    handler: async (req, res) => {
+  const mockInventory = async (req: Parameters<NonNullable<Parameters<typeof ctx.webServer.register>[0]['handler']>>[0], res: Parameters<NonNullable<Parameters<typeof ctx.webServer.register>[0]['handler']>>[1]): Promise<void> => {
       if (req.method === 'GET') {
         const stock: Record<string, number> = {}
         for (const [item, qty] of DEMO_STOCK) stock[item] = qty
@@ -2159,8 +2157,12 @@ Answer as much or as little as you like — every question has an option, and ev
       } catch (error) {
         respond(res, 400, { error: error instanceof Error ? error.message : 'bad request' })
       }
-    },
-  })
+  }
+
+  // The demo app lives at the canonical contract path as well, so it can be linked
+  // with baseUrl https://massai-itu.ca and exercised exactly like Nest or Spindle.
+  ctx.webServer.register({ kind: 'exact', path: '/api/inventory/mock', auth: 'anonymous', handler: mockInventory })
+  ctx.webServer.register({ kind: 'exact', path: '/massai/inventory', auth: 'anonymous', handler: mockInventory })
 
   // Ask a linked app to add or remove something. The contract is a single POST.
   ctx.webServer.register({
@@ -2186,6 +2188,14 @@ Answer as much or as little as you like — every question has an option, and ev
         if (app === undefined) { respond(res, 404, { ok: false, error: 'no app called ' + name }); return }
         // Only https, and never a private address: the owner controls this list, but a mistake
         // should not become a probe of the deployment's own network.
+        // The built-in demo is answered in-process: a deployment must never fetch itself.
+        if (app.name.toLowerCase() === 'mock') {
+          const current = DEMO_STOCK.get(item.toLowerCase()) ?? 0
+          const next = action === 'add' ? current + qty : Math.max(0, current - qty)
+          DEMO_STOCK.set(item.toLowerCase(), next)
+          respond(res, 200, { ok: true, app: app.name, result: { ok: true, item, qty, action, stock: next } })
+          return
+        }
         const target = new URL('/massai/inventory', app.baseUrl)
         if (target.protocol !== 'https:') { respond(res, 400, { ok: false, error: 'the app must be https' }); return }
         if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/i.test(target.hostname)) {
