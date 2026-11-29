@@ -365,3 +365,28 @@ not by a form:
 Verified live: signup/onboarding has no standing field but still asks identity phrase, claim words,
 recovery words and up to three secret questions; a true guest's first check says *"who is there?"*;
 a signed-in member's first check says *"the member returns."*
+
+## The top hat's spin, evaluated and ported (deploy `e64e93e`)
+
+The buddy pointed at the workshop repo (`BlunT4TnulB/Crowbar-Workbench`, private): the top hat's 3D viewer
+in `artifacts/leather-vest-studio/src/components/hat-3d.tsx`.
+
+**What the hat does better**
+- `spin.rotation.x/y` are driven straight from the drag with **no clamp** — the hat tumbles over its own
+  poles and comes up the far side. The mind clamped `pitch` to ±1.5 rad, so rotation **stopped dead**
+  at the top and bottom. That was the fault.
+- A **flick is the average of the last six pointer moves**, not the last pixel; released with
+  `FLICK_FRICTION = 0.975` per frame and a `0.0004` threshold, then the ambient spin resumes.
+  The mind used only the final move delta, so one jittery frame could fling the sphere or kill a flick.
+- `paused → momentum = 0` is a full brake.
+
+**What was ported into the mind**
+- `wrapSpin(angle)` replaces every pitch clamp: the view passes over the poles and continues.
+- `dragSamples` (last six deltas) averaged on release into `velYaw`/`velPitch`.
+- A slow righting after nine seconds of quiet (never while handled), so free tumbling cannot leave the
+  body stuck upside down.
+- Kept the mind's own advantages the hat does not have: a roll axis, two-finger pinch depth and pan,
+  the octave zoom, and the drift/ambient spin.
+
+**Verified live**: the page carries `wrapSpin` and `dragSamples`; dragging far past the old pole limit
+changes the frame, a flick keeps turning across two frames 900 ms apart, and there are no page errors.
