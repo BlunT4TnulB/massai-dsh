@@ -113,3 +113,33 @@ Still to do for the full experience:
 1. the workshop UI must send `base` + `rev` on save and show the merge result ("Buddy changed X");
 2. the mind should be able to say who else is in the room (presence is served, not yet spoken);
 3. true real-time typing (CRDT) is not built — this is conflict-free saving, not live co-typing.
+
+### Front-door memory (owner, this batch) — fixed and verified
+The complaint: "the bot does not remember previous context in the current chat instance."
+Found three real causes:
+1. the page kept only **6 messages** (3 exchanges) and sent `slice(-6)`;
+2. the server **ignored history for strangers entirely** (`if (!stranger && …)`);
+3. nothing persisted across a reload, and there was no way to clear it.
+
+Now:
+- **Twelve exchanges (24 messages)** is the working memory — chosen because it is the largest
+  size that keeps a normal conversation coherent while staying cheap inside the free models'
+  windows; trimmed further to a **7000-character budget**, newest kept first.
+- It applies to **everyone**, guest or signed in. Nothing is stored server-side.
+- The thread lives in `sessionStorage`: **closing the tab forgets it**, and it **expires after
+  30 minutes** of quiet.
+- When the thirteenth exchange pushes the oldest out, the page says so:
+  "the earliest exchanges have scrolled out of my memory — i keep the last twelve."
+- **Start over** clears the memory and the storage immediately.
+
+Verified live (`9060359`):
+- "remember this: my favourite colour is green" → "what is my favourite colour?" → "green" ✓
+- reload → the exchange returns, hint "we were talking. carry on." ✓
+- Start over → 0 turns, storage null ✓
+- note: a stranger's second question within 20 s is refused by the **pace limit**, not memory.
+
+### Still to wire (the random question system)
+`massai_challenges` storage exists (creator, question, answer) and is settable per creator at /key
+and per person at /security — but the workshop door still asks the fixed word, not a random drawn
+challenge. Wiring it: draw a random question on "open the workshop", verify the answer server-side,
+fall back to the workshop word when no challenges exist.
