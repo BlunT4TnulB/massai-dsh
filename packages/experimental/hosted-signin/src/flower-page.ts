@@ -173,6 +173,12 @@ const MOTION = {
   aiming: { scale: 0.6 },
 };
 const FRICTION = 0.955;
+/** Keep an angle small without ever stopping it: the sphere may pass over its own poles. */
+function wrapSpin(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)) }
+/** When the hand last touched the glass, so idle behaviour can be gentle. */
+let lastTouch = 0;
+/** The last few drag deltas, averaged into a flick on release (as the top hat does). */
+let dragSamples = [];
 const LEVELS = ['dormant', 'stirring', 'working', 'busy', 'surging', 'at full stretch'];
 // Framing by intent. The app wants the mind filling the screen, because there is
 // no composer until the door is found; the welcome orb wants the whole sphere
@@ -2620,9 +2626,8 @@ function frame(now) {
 
   if (!dragging && spinning) {
     yaw += velYaw * dt;
-    pitch += velPitch * dt;
+    pitch = wrapSpin(pitch + velPitch * dt);
     roll += velRoll * dt;
-    pitch = Math.max(-1.5, Math.min(1.5, pitch));
     velYaw *= FRICTION;
     velPitch *= FRICTION;
     velRoll *= FRICTION;
@@ -2630,6 +2635,12 @@ function frame(now) {
     velYaw = 0;
     velPitch = 0;
     velRoll = 0;
+    // A body left upside down slowly rights itself after a while — not a snap, and never
+    // while it is being handled. This is what keeps free tumbling from feeling broken.
+    if (pointers.size === 0 && now - lastTouch > 9000) {
+      pitch += wrapSpin(-0.30 - pitch) * 0.004;
+      roll += wrapSpin(0 - roll) * 0.003;
+    }
     if (live) {
       // Attention steers the gaze, it never freezes the body: a slow turn and roll
       // continue underneath whatever it is looking at.
@@ -3851,9 +3862,14 @@ canvas.addEventListener('pointermove', function (event) {
     velRoll = dx * 0.0009;
   } else {
     yaw += dx * 0.005;
-    pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.004));
+    // No clamp: the top hat spins freely and the mind should too. Wrapping keeps the
+    // number small while letting the view pass over the poles and come up the far side.
+    pitch = wrapSpin(pitch + dy * 0.004);
     velYaw = dx * 0.0008;
     velPitch = dy * 0.0006;
+    dragSamples.push({ dx: dx, dy: dy });
+    if (dragSamples.length > 6) dragSamples.shift();
+    lastTouch = performance.now();
   }
   canvas.dataset.drag = event.clientX + ',' + event.clientY;
   if (hint) hint.style.opacity = '0';
@@ -4018,6 +4034,16 @@ canvas.addEventListener('pointerup', function (event) {
   if (!dragging) return;
   dragging = false;
   canvas.style.cursor = 'grab';
+  // A flick is an average of the last few moves — the top hat's trick. One stray frame
+  // cannot fling the sphere, and a real flick keeps its speed instead of losing it.
+  if (dragSamples.length >= 2) {
+    let sumX = 0;
+    let sumY = 0;
+    for (const sample of dragSamples) { sumX += sample.dx; sumY += sample.dy }
+    velYaw = (sumX / dragSamples.length) * 0.0011;
+    velPitch = (sumY / dragSamples.length) * 0.0009;
+    dragSamples.length = 0;
+  }
   // A tap is only a tap: a drag is a drag. Everything below assumes the pointer
   // barely moved, so a flick never counts as a double tap.
   const moved = Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y);
