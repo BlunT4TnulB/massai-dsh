@@ -91,6 +91,8 @@ Leave for half an hour and it forgets them. <b>Start over</b> forgets them now.<
   <a href="/expand"><button class="ghost" type="button">Make something instead →</button></a>
   <button id="fresh" class="ghost" type="button">Start over</button>
   <button id="save" class="ghost" type="button">Save this</button>
+  <label class="ghost" for="attach" style="cursor:pointer">Attach a text file</label>
+  <input id="attach" type="file" accept=".txt,.md,.json,.csv,.log,text/plain" style="display:none">
 </div>
 <p class="hint" id="hint"></p>
 <div class="thread" id="thread"></div>
@@ -115,6 +117,25 @@ check the source on anything that matters. Costs the operator about six hundredt
   const conversation = []
   /** Whether the oldest exchange has already been replaced this visit. */
   let warned = false
+  /** A text file the person attached: sent as context with the next question only. */
+  let attached = null
+
+  const attachInput = document.getElementById('attach')
+  if (attachInput !== null) {
+    attachInput.addEventListener('change', () => {
+      const file = attachInput.files?.[0]
+      if (file === undefined) return
+      const reader = new FileReader()
+      reader.onload = () => {
+        const text = String(reader.result ?? '').slice(0, 8000)
+        attached = { name: file.name, text }
+        hint.textContent = 'attached: ' + file.name + ' (' + text.length + ' characters). ask about it.'
+        attachInput.value = ''
+      }
+      reader.onerror = () => { hint.textContent = 'that file could not be read. plain text only.' }
+      reader.readAsText(file)
+    })
+  }
 
   const saveThread = () => {
     try { sessionStorage.setItem(STORE, JSON.stringify({ at: Date.now(), turns: conversation })) } catch (error) { void error }
@@ -257,6 +278,7 @@ check the source on anything that matters. Costs the operator about six hundredt
         headers: keyHeaders,
         body: JSON.stringify({
           text: question, style: 'balanced', lookup: true,
+          ...(attached === null ? {} : { context: 'Attached file ' + attached.name + ':\n' + attached.text.slice(0, 1800) }),
           history: conversation.slice(-MAX_MESSAGES).map(turn => ({ role: turn.role, text: turn.text })),
         }),
         signal: controller.signal,
@@ -267,6 +289,8 @@ check the source on anything that matters. Costs the operator about six hundredt
       }
       const body = await response.json()
       if (body !== null && body.ok === true && typeof body.answer === 'string') {
+        if (attached !== null) hint.textContent = 'answered from ' + attached.name + '.'
+        attached = null
         fill(turn, body.answer, body.source ?? null)
         conversation.push({ role: 'user', text: question })
         conversation.push({ role: 'assistant', text: body.answer })

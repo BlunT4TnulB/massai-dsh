@@ -2365,7 +2365,7 @@ settings page, choose Google.</p>
         respond(res, 200, { ok: true, answer: known, costUsd: 0, via: 'known' })
         return
       }
-      const context = String(body.context ?? '').slice(0, 300)
+      const context = String(body.context ?? '').slice(0, 2000)
       // How much it should say, and whether it should look the question up first.
       const accountStyle = member !== undefined && ['brief', 'balanced', 'deep'].includes(member.style) ? member.style : 'balanced'
       const style = stranger ? 'brief' : body.style === 'brief' ? 'brief' : body.style === 'deep' ? 'deep' : body.style === 'balanced' ? 'balanced' : accountStyle
@@ -2449,8 +2449,11 @@ settings page, choose Google.</p>
       // A short cache: the same question asked again costs nothing at all.
       // The cached answer belongs to a voice and a backbone as well as a question: a plain
       // answer and an oracle's answer are not the same answer.
-      const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|'
-        + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200)
+      // The cache belongs to the attachment too: the same question over a different file is a
+      // different question, and must never be answered from another file's entry.
+      const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
+      const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
+        + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 220)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
         noteAsk('cache', Date.now() - startedAt, 0)
@@ -2600,13 +2603,21 @@ settings page, choose Google.</p>
           input, output, cacheRead: 0, cacheWrite: 0,
         }).catch(() => { /* the ledger reports itself in /api/db/status */ })
         rememberAnswer(answer, reference === undefined ? undefined : { title: reference.title, url: reference.url })
-        const spent = Number(((input / 1_000_000) * 0.28 + (output / 1_000_000) * 0.42).toFixed(6))
+        // DeepSeek's off-peak window runs 16:30–00:30 UTC at half price, and the number the
+        // person sees should say so rather than pretend the clock does not matter.
+        const utc = new Date(now)
+        const hour = utc.getUTCHours()
+        const minute = utc.getUTCMinutes()
+        const offPeak = (hour === 16 && minute >= 30) || hour > 16 || (hour === 0 && minute <= 30)
+        const rate = offPeak ? 0.5 : 1
+        const spent = Number((((input / 1_000_000) * 0.28 + (output / 1_000_000) * 0.42) * rate).toFixed(6))
         noteAsk('deepseek', Date.now() - startedAt, spent)
         respond(res, 200, {
           ok: true,
           answer,
           costUsd: spent,
           via: 'deepseek',
+          rate: offPeak ? 'off-peak' : 'peak',
           backbone,
           ...(bringYourOwn === '' ? {} : { byok: bringYourOwn }),
           ...(reference === undefined ? {} : { source: { title: reference.title, url: reference.url } }),
