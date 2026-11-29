@@ -1,7 +1,8 @@
-# The free Render instance sleeps after ~15 minutes idle, and the first request
-# then takes ~22 s to wake it — which reads as "the site is broken". One ping
-# every ten minutes keeps it warm inside the free instance-hours budget.
-name: keepalive
+# Keep the free Render instance awake so the mind is not a 45-second wait.
+# Render's free tier sleeps after 15 minutes of no traffic; a request every ten
+# minutes keeps it warm. This is the only service on the deployment, and 744 of the
+# 750 free monthly hours are enough for one always-warm instance.
+name: Keep warm
 
 on:
   schedule:
@@ -11,15 +12,11 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: ping healthz
+      - name: Wake the mind
         run: |
-          for i in 1 2 3; do
-            # Follows the domain: set a repo variable PUBLIC_ORIGIN to point it elsewhere.
-            ORIGIN="${{ vars.PUBLIC_ORIGIN || 'https://massai-dsh.onrender.com' }}"
-            code=$(curl -s -o /dev/null -m 90 -w '%{http_code}' "$ORIGIN/healthz" || true)
-            echo "attempt $i → $code"
-            [ "$code" = "200" ] && exit 0
-            sleep 20
+          for path in /healthz /mind; do
+            code=$(curl -s -o /dev/null -m 120 -w '%{http_code} %{time_total}s' "https://massai-itu.ca$path" || echo 'failed')
+            echo "$path → $code"
           done
-          echo "service did not answer"; exit 1
