@@ -1223,6 +1223,7 @@ A phrase is enough if the second word is left empty.</p>
     known: 0,
     cacheHits: 0,
     byVia: {} as Record<string, number>,
+    failures: 0,
     costUsd: 0,
     refLookups: 0,
     refSkipped: 0,
@@ -1234,6 +1235,7 @@ A phrase is enough if the second word is left empty.</p>
     askStats.costUsd += costUsd
     if (via === 'known') askStats.known += 1
     if (via === 'cache') askStats.cacheHits += 1
+    if (via === 'failed') askStats.failures += 1
     askStats.latencies.push(ms)
     if (askStats.latencies.length > 200) askStats.latencies.shift()
   }
@@ -2102,6 +2104,7 @@ Answer as much or as little as you like — every question has an option, and ev
         cacheHits: askStats.cacheHits,
         byVia: askStats.byVia,
         costUsd: Number(askStats.costUsd.toFixed(6)),
+        failures: askStats.failures,
         refLookups: askStats.refLookups,
         refSkipped: askStats.refSkipped,
         cacheSize: answerCache.size,
@@ -2588,7 +2591,7 @@ settings page, choose Google.</p>
             max_tokens: stranger ? 120 : 240,
             temperature: 0.8,
           }),
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(12_000),
         })
         const payload = await response.json() as {
           choices?: Array<{ message?: { content?: string } }>
@@ -2596,6 +2599,7 @@ settings page, choose Google.</p>
           error?: { message?: string }
         }
         if (payload.error !== undefined) {
+          noteAsk('failed', Date.now() - startedAt, 0)
           respond(res, 200, {
             ok: false,
             reason: 'provider',
@@ -2606,7 +2610,11 @@ settings page, choose Google.</p>
           return
         }
         answer = (payload.choices?.[0]?.message?.content ?? '').trim().slice(0, 600)
-        if (answer === '') { respond(res, 200, { ok: false, reason: 'empty', say: 'i have nothing to add.' }); return }
+        if (answer === '') {
+          noteAsk('failed', Date.now() - startedAt, 0)
+          respond(res, 200, { ok: false, reason: 'empty', say: 'i have nothing to add.' })
+          return
+        }
         input = Number(payload.usage?.prompt_tokens ?? 0)
         output = Number(payload.usage?.completion_tokens ?? 0)
         void recordUsage({
@@ -2634,12 +2642,13 @@ settings page, choose Google.</p>
           ...(reference === undefined ? {} : { source: { title: reference.title, url: reference.url } }),
         })
       } catch (error) {
+        noteAsk('failed', Date.now() - startedAt, 0)
         respond(res, 200, {
           ok: false,
           reason: 'transport',
           say: bringYourOwn !== ''
             ? 'the line to your provider went quiet — check the key and its credit at /keys.'
-            : 'the line went quiet. ask me again.',
+            : 'the free tiers are busy and the slow line did not answer. ask me again in a moment — or bring your own key at /keys so your questions never queue.',
         })
         void error
       }
