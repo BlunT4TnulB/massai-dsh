@@ -1085,7 +1085,9 @@ export function apply(ctx: Context): void {
             const name = String(fields.get('name') ?? '').trim().slice(0, 40)
             const words = String(fields.get('claimWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
             if (name === '' || words.length === 0) throw new Error('a creator needs a name and at least one claim word')
-            await setCreatorClaimWords(name, words)
+            const strongClaim = words.filter(word => word.length >= 4)
+            if (strongClaim.length === 0) throw new Error('claim words need at least four letters')
+            await setCreatorClaimWords(name, strongClaim)
             res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
             res.end()
             return
@@ -1094,7 +1096,9 @@ export function apply(ctx: Context): void {
             const name = String(fields.get('name') ?? '').trim().slice(0, 40)
             const words = String(fields.get('recoveryWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
             if (name === '' || words.length === 0) throw new Error('a creator needs a name and at least one recovery word')
-            await setCreatorRecoveryWords(name, words)
+            const strong = words.filter(word => word.length >= 4)
+            if (strong.length === 0) throw new Error('recovery words need at least four letters')
+            await setCreatorRecoveryWords(name, strong)
             res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
             res.end()
             return
@@ -1256,9 +1260,12 @@ A phrase is enough if the second word is left empty.</p>
       // A creator's own phrase is checked by name, so the mind can greet the right person.
       // A claim word, said in the middle of a conversation, proves who this is without the
       // theatre of a passphrase. It may be the same word as a recovery word, or not.
-      const claimed = creators.find(entry => entry.claimWords.some(word => phraseMatchesAny(said, word)))
+      // A word of three letters is a language, not a password: only real words count.
+      const claimed = creators.find(entry => entry.claimWords.filter(word => word.length >= 4)
+        .some(word => phraseMatchesAny(said, word)))
       // A recovery word works at any time, and clears the lock: it is the "stop, it is me".
-      const recovered = claimed ?? creators.find(entry => entry.recoveryWords.some(word => phraseMatchesAny(said, word)))
+      const recovered = claimed ?? creators.find(entry => entry.recoveryWords.filter(word => word.length >= 4)
+        .some(word => phraseMatchesAny(said, word)))
       const matchedCreator = recovered ?? creators.find(entry => phraseMatchesAny(said, entry.phrase)
         || phraseLoose(said, normaliseWord(entry.phrase)))
       const isOwnerWord = matchedCreator !== undefined
@@ -1643,12 +1650,13 @@ not a model key. This page is the one for model keys. To use it, ask a question 
   })
   document.getElementById('save').addEventListener('click', () => {
     const keys = read()
+    const typed = key.value.trim()
     keys.provider = provider.value
-    keys[provider.value] = key.value.trim()
+    if (typed === '') delete keys[provider.value]
+    else keys[provider.value] = typed
     write(keys)
     key.value = ''
-    if (key.value === '' && (keys[provider.value] === '')) delete keys[provider.value]
-    write(keys)
+    key.placeholder = keys[provider.value] ? 'a key is saved for this provider' : 'paste the key here'
     state.textContent = keys[provider.value] ? 'saved in this browser. ask something and it will use it.' : 'cleared.'
   })
 })();
@@ -1730,10 +1738,22 @@ not a model key. This page is the one for model keys. To use it, ask a question 
         answer = normaliseWord(String(body.answer ?? ''))
       } catch { respond(res, 400, { ok: false, say: 'say the answer.' }); return }
       const all = await readChallenges(creator).catch(() => [])
+      const guard = wordGuard.get(guestKeyOf(req))
+      const fresh = guard === undefined || Date.now() - guard.at > 600_000
+      const tries = fresh ? 0 : guard.tries
+      if (tries >= 5) {
+        respond(res, 429, { ok: false, locked: true, say: 'this door is locked. say the recovery word.' })
+        return
+      }
       const entry = all.find(candidate => candidate.question === question)
-      if (entry === undefined || answer === '') { respond(res, 200, { ok: false, say: 'that is not the answer.' }); return }
-      const expected = normaliseWord(entry.answer)
-      if (phraseMatchesAny(answer, expected) || phraseLoose(answer, expected)) { respond(res, 200, { ok: true }); return }
+      const expected = entry === undefined ? '' : normaliseWord(entry.answer)
+      if (entry !== undefined && answer !== '' && expected !== ''
+        && (phraseMatchesAny(answer, expected) || phraseLoose(answer, expected))) {
+        wordGuard.delete(guestKeyOf(req))
+        respond(res, 200, { ok: true })
+        return
+      }
+      wordGuard.set(guestKeyOf(req), { at: fresh ? Date.now() : guard.at, tries: tries + 1 })
       respond(res, 200, { ok: false, say: 'that is not the answer.' })
     },
   })
@@ -1750,8 +1770,8 @@ not a model key. This page is the one for model keys. To use it, ask a question 
       const said = normaliseWord(word)
       if (said === '') { respond(res, 400, { ok: false, say: 'say the word.' }); return }
       const creators = await readCreators().catch(() => [])
-      const recovered = creators.find(entry => entry.recoveryWords.some(candidate => phraseMatchesAny(said, candidate)
-        || phraseLoose(said, normaliseWord(candidate))))
+      const recovered = creators.find(entry => entry.recoveryWords.filter(candidate => candidate.length >= 4)
+        .some(candidate => phraseMatchesAny(said, candidate) || phraseLoose(said, normaliseWord(candidate))))
       const key = guestKeyOf(req)
       if (recovered === undefined) {
         const guard = wordGuard.get(key)

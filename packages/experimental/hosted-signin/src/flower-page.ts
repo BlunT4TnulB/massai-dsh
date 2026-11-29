@@ -1185,9 +1185,21 @@ function obey(raw) {
       .catch(function () { say('i could not ask the door just now.'); });
     return 'workshop-word';
   }
-  // One bare word is a word attempt. Passphrases and recovery words are said that way, and
-  // this is what lets a recovery word work at any moment, mid-conversation.
-  if (/^[a-z][a-z'-]{2,23}$/.test(text) && !/^(yes|no|deeper|out|back|where|sleep|quiet|speak|log|help|riddle)$/.test(text)) {
+  // One bare word is a word attempt — passphrases, claims and recovery words are said that
+  // way — but ordinary conversation must never count against the lock. A stoplist and a
+  // four-letter floor keep "hello" and "thanks" out of the door's arithmetic.
+  const COMMON_WORDS = new Set(['hello', 'hallo', 'thanks', 'thank', 'please', 'sorry', 'okay',
+    'nice', 'cool', 'sure', 'good', 'great', 'yeah', 'yep', 'nope', 'well', 'just', 'what', 'when',
+    'where', 'which', 'who', 'whom', 'whose', 'why', 'how', 'that', 'this', 'these', 'those', 'there',
+    'then', 'than', 'them', 'they', 'your', 'yours', 'mine', 'ours', 'with', 'from', 'have', 'has',
+    'had', 'will', 'would', 'could', 'should', 'does', 'did', 'doing', 'done', 'been', 'being',
+    'were', 'was', 'are', 'ain', 'cant', 'dont', 'wont', 'isnt', 'wasnt', 'lots', 'much', 'many',
+    'more', 'most', 'some', 'very', 'really', 'quite', 'thing', 'things', 'stuff', 'again', 'still',
+    'wait', 'stop', 'start', 'open', 'close', 'show', 'hide', 'look', 'see', 'tell', 'give', 'take',
+    'make', 'know', 'think', 'want', 'need', 'like', 'love', 'hate', 'keep', 'leave', 'come', 'goes',
+    'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
+    'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
+  if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && text.length >= 4) {
     claimWord(text, '');
     return text;
   }
