@@ -691,3 +691,17 @@ service; the rugged build does not. Fixes:
 - APK grew 315 → 391 KB: the icons, the adaptive icon, the bundled mind and the hardening classes.
 
 Served `/install.apk` verified identical to the built APK; versionCode 2, versionName 2.0.
+
+## Offline to the maximum (APK `424b592f`, deploy `d993af1`)
+Bundled in the app (212,674-byte mind) — a local brain that needs no line:
+- notes (write/read/clear) · time and date · arithmetic (safe evaluator, no eval) · unit conversions
+  (C/F, km/mi, kg/lb, m/ft, L/gal, cups/ml) · coin · die · random number · riddles · the battery ·
+  opening other apps · "what can you do offline"
+- reminders: *"remind me to call the vet in 20 minutes"* → AlarmManager on the phone's own clock, fires
+  with the app closed and no network; POST_NOTIFICATIONS requested; ReminderReceiver declared
+- when a question truly needs the world and the line is out: *"i am offline, and that one needs the line."*
+Verified in a browser with the network switched off: time, `12 times 12` → 144, `20 c` → 68 fahrenheit,
+coin, note/read notes, "what can you do offline", random number — all local, no errors.
+Served `/install.apk` verified identical to the built APK (396,340 bytes, sha256 `424b592f…`).
+Honest limit: no language model offline (396 KB), and filling another app's fields still needs an
+AccessibilityService — the next real build.
