@@ -1488,6 +1488,99 @@ function offlineAnswer(question) {
   return undefined;
 }
 
+  // media control: the phone's own mixer and transport buttons
+  const media = /^(skip( this)?( song| track)?|next( song| track)?|previous( song| track)?|"
+    + "pause( music| the music)?|play( music| the music)?|resume( music)?|volume up|louder|turn it up|"
+    + "volume down|quieter|turn it down|mute)$/.exec(said);
+  if (media !== null) {
+    const command = said.indexOf('skip') === 0 || said.indexOf('next') === 0 ? 'next'
+      : said.indexOf('previous') === 0 ? 'prev'
+      : said.indexOf('pause') === 0 ? 'pause'
+      : said.indexOf('play') === 0 || said.indexOf('resume') === 0 ? 'play'
+      : said.indexOf('louder') >= 0 || said.indexOf('up') >= 0 ? 'volup'
+      : said.indexOf('quieter') >= 0 || said.indexOf('down') >= 0 ? 'voldown'
+      : 'mute';
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.media === 'function' && host.media(command)) {
+        return command === 'next' ? 'skipping.' : command === 'prev' ? 'back one.' : command === 'pause' ? 'paused.'
+          : command === 'play' ? 'playing.' : command === 'volup' ? 'louder.' : command === 'voldown' ? 'quieter.' : 'muted.';
+      }
+    } catch (error) { void error }
+    return 'i cannot reach the music from here — in the app i can skip, pause and change the volume.';
+  }
+  if (/like (this|that) song|favourite this song|save this song/.test(said)) {
+    return 'i can skip it, pause it or change the volume with no connection — but pressing "like" inside '
+      + 'another app needs the deeper reach i have not been given yet.';
+  }
+  // missed calls and recent texts
+  if (/missed calls|who called|any calls/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.missedCalls === 'function') {
+        const raw = String(host.missedCalls());
+        if (raw === 'permission') { if (host.requestInboxPermissions) host.requestInboxPermissions(); return 'allow call and message access, then ask me again.' }
+        if (raw === '' || raw === 'error') return 'no missed calls i can see.';
+        const calls = raw.split(';').filter(part => part !== '').map(part => part.split('|'));
+        return calls.slice(0, 4).map(function (call) {
+          const who = call[0] || 'someone';
+          const minutes = Number(call[2] || 0);
+          const when = minutes < 60 ? minutes + ' minutes ago' : Math.round(minutes / 60) + ' hours ago';
+          return who + ' (' + when + ')';
+        }).join(', ') + '.';
+      }
+    } catch (error) { void error }
+  }
+  if (/read my (texts|messages)|any (texts|messages)|missed texts/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.recentMessages === 'function') {
+        const raw = String(host.recentMessages());
+        if (raw === 'permission') { if (host.requestInboxPermissions) host.requestInboxPermissions(); return 'allow message access, then ask me again.' }
+        if (raw === '' || raw === 'error') return 'no messages i can see.';
+        const messages = raw.split(';').filter(part => part !== '').map(part => part.split('|'));
+        return messages.slice(0, 3).map(function (message) {
+          const minutes = Number(message[1] || 0);
+          const when = minutes < 60 ? minutes + ' minutes ago' : Math.round(minutes / 60) + ' hours ago';
+          return 'from ' + (message[0] || 'someone') + ' ' + when + ': ' + (message[2] || '');
+        }).join('. ');
+      }
+    } catch (error) { void error }
+  }
+  // clock alarm
+  const alarm = /(?:set an? alarm|wake me)(?: for)? (\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/.exec(said);
+  if (alarm !== null && alarm[1] !== undefined) {
+    let hour = Number(alarm[1]);
+    const minute = Number(alarm[2] ?? '0');
+    const suffix = alarm[3] ?? '';
+    if (suffix === 'pm' && hour < 12) hour += 12;
+    if (suffix === 'am' && hour === 12) hour = 0;
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.setAlarm === 'function' && host.setAlarm(hour, minute, 'Massai')) {
+        return 'alarm set for ' + String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + '.';
+      }
+    } catch (error) { void error }
+    return 'i cannot reach the clock from here — in the app i can set it.';
+  }
+  // torch
+  if (/flashlight|torch/.test(said)) {
+    const on = !/off|close/.test(said);
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.torch === 'function' && host.torch(on)) return on ? 'light on.' : 'light off.';
+    } catch (error) { void error }
+    return 'i have no torch in this browser — the app can do that.';
+  }
+  // the phone's own settings panels
+  if (/open (wifi|wi-fi|bluetooth|battery|notification|notifications) settings/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      const panel = said.replace(/.*open /, '').replace(' settings', '');
+      if (host && typeof host.settings === 'function' && host.settings(panel)) return 'there.';
+    } catch (error) { void error }
+  }
+
 /** Evaluate a simple arithmetic expression without eval. */
 function evaluateArithmetic(text) {
   let at = 0;
@@ -1562,17 +1655,18 @@ function askTheMind(question) {
     observations.lastStar === '' ? '' : 'they last looked at ' + observations.lastStar + '.',
     'they have visited ' + Math.max(1, observations.starts + 1) + ' times.',
   ].filter(part => part !== '').join(' ');
-  // Offline first: the local brain answers immediately when there is no line.
+  // The local brain answers first — instantly, with or without a line: time, sums, notes,
+  // media, calls, texts, alarms, torch, settings, battery, apps, riddles.
+  const localFirst = offlineAnswer(question);
+  if (localFirst !== undefined) {
+    rememberTurn('user', question);
+    rememberTurn('assistant', localFirst);
+    say(localFirst);
+    return;
+  }
   if (navigator.onLine === false) {
-    const local = offlineAnswer(question);
-    if (local !== undefined) {
-      rememberTurn('user', question);
-      rememberTurn('assistant', local);
-      say(local);
-      return;
-    }
     say('i am offline, and that one needs the line. ask me for the time, a sum, a conversion, '
-      + 'a note, a reminder, the battery, an app, or a riddle.');
+      + 'a note, a reminder, music, calls, texts, an alarm, the torch, the battery, an app, or a riddle.');
     return;
   }
   flashNote('thinking…');

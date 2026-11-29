@@ -2,6 +2,7 @@ package ca.massai.assist;
 
 import android.Manifest;
 import android.app.Activity;
+import android.provider.AlarmClock;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -9,6 +10,13 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.os.BatteryManager;
+import android.database.Cursor;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.provider.CallLog;
+import android.provider.Settings;
+import android.provider.Telephony;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -46,6 +54,7 @@ public class MainActivity extends Activity {
   private static final String HOME = "https://massai-itu.ca/assist?assist=1";
   private static final int MIC = 41;
   private static final int NOTIFICATIONS = 42;
+  private static final int INBOX = 43;
   private static final String REMINDER_CHANNEL = "massai-reminders";
 
   private WebView web;
@@ -111,7 +120,7 @@ public class MainActivity extends Activity {
 
     if (googleDescribe() && connected()) web.loadUrl(HOME);
     else loadOfflineMind();
-    if (connected()) listen();
+    listen();
   }
 
   /** Whether this phone has Google's speech recognition installed. */
@@ -174,6 +183,24 @@ public class MainActivity extends Activity {
     if (hasFocus) goImmersive();
   }
 
+  @Override protected void onResume() {
+    super.onResume();
+    earsOn = true;
+    if (recognizer != null && !listening) listen();
+  }
+
+  @Override protected void onPause() {
+    super.onPause();
+    earsOn = false;
+    if (recognizer != null) {
+      try { recognizer.cancel(); } catch (Throwable ignored) { }
+      listening = false;
+    }
+  }
+
+  /** Whether the app is in front and may listen. Never in the background. */
+  private boolean earsOn = false;
+
   /** Ask the system for one sentence. No wake word, no listening in the background. */
   private void listen() {
     if (recognizer == null) {
@@ -191,6 +218,8 @@ public class MainActivity extends Activity {
     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+    // Offline, ask the phone to use its on-device recogniser rather than the network.
+    if (!connected()) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
     try {
       listening = true;
       recognizer.startListening(intent);
@@ -217,6 +246,18 @@ public class MainActivity extends Activity {
     super.onNewIntent(intent);
     // The assist gesture fires again: ask again rather than reopen.
     listen();
+  }
+
+  /** Keep the ears on while the app is in front, half a second after each attempt. */
+  private void restartEars() {
+    if (!earsOn || recognizer == null) return;
+    new android.os.Handler(getMainLooper()).postDelayed(() -> { if (earsOn) listen(); }, 600);
+  }
+
+  /** Speak if there is a voice, without ever throwing. */
+  private void speakSafely(String text) {
+    if (voice == null) return;
+    try { voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "massai-answer"); } catch (Throwable ignored) { }
   }
 
   @Override protected void onDestroy() {
@@ -325,6 +366,148 @@ public class MainActivity extends Activity {
       } catch (Throwable error) { return -1; }
     }
 
+    /** Media control: the phone's own mixer, no network involved. */
+    @JavascriptInterface public boolean media(String what) {
+      try {
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio == null) return false;
+        String command = what == null ? "" : what.trim().toLowerCase(Locale.ROOT);
+        int key = 0;
+        if (command.equals("next")) key = KeyEvent.KEYCODE_MEDIA_NEXT;
+        else if (command.equals("prev") || command.equals("previous")) key = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+        else if (command.equals("pause") || command.equals("stop")) key = KeyEvent.KEYCODE_MEDIA_PAUSE;
+        else if (command.equals("play")) key = KeyEvent.KEYCODE_MEDIA_PLAY;
+        else if (command.equals("toggle") || command.equals("playpause")) key = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        if (key != 0) {
+          audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+          audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+          return true;
+        }
+        if (command.equals("volup") || command.equals("louder") || command.equals("volumeup")) {
+          audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+          return true;
+        }
+        if (command.equals("voldown") || command.equals("quieter") || command.equals("volumedown")) {
+          audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+          return true;
+        }
+        if (command.equals("mute")) {
+          audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+          return true;
+        }
+      } catch (Throwable ignored) { }
+      return false;
+    }
+
+    /** Ask the phone for the inbox permissions the first time they are actually needed. */
+    @JavascriptInterface public boolean requestInboxPermissions() {
+      try {
+        runOnUiThread(() -> requestPermissions(new String[]{
+            Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_SMS}, INBOX));
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Missed calls, newest first, as name|number|minutesAgo pairs. */
+    @JavascriptInterface public String missedCalls() {
+      try {
+        if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return "permission";
+        Cursor cursor = getContentResolver().query(CallLog.Calls.CONTENT_URI,
+            new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.DATE},
+            CallLog.Calls.TYPE + " = " + CallLog.Calls.MISSED_TYPE, null, CallLog.Calls.DATE + " DESC LIMIT 5");
+        if (cursor == null) return "";
+        StringBuilder out = new StringBuilder();
+        while (cursor.moveToNext() && out.length() < 600) {
+          String name = cursor.getString(1);
+          String number = cursor.getString(0);
+          long when = cursor.getLong(2);
+          long minutes = Math.max(0, (System.currentTimeMillis() - when) / 60000L);
+          if (out.length() > 0) out.append(';');
+          out.append(name == null || name.isEmpty() ? number : name).append('|')
+             .append(number == null ? "" : number).append('|').append(minutes);
+        }
+        cursor.close();
+        return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Recent text messages, newest first, as sender|minutesAgo|body triples. */
+    @JavascriptInterface public String recentMessages() {
+      try {
+        if (checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return "permission";
+        Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
+            new String[]{Telephony.Sms.ADDRESS, Telephony.Sms.DATE, Telephony.Sms.BODY}, null, null,
+            Telephony.Sms.DATE + " DESC LIMIT 5");
+        if (cursor == null) return "";
+        StringBuilder out = new StringBuilder();
+        while (cursor.moveToNext() && out.length() < 1200) {
+          String from = cursor.getString(0);
+          long when = cursor.getLong(1);
+          String body = cursor.getString(2);
+          if (body == null) body = "";
+          if (body.length() > 120) body = body.substring(0, 120) + "...";
+          long minutes = Math.max(0, (System.currentTimeMillis() - when) / 60000L);
+          if (out.length() > 0) out.append(';');
+          out.append(from == null ? "unknown" : from).append('|').append(minutes).append('|')
+             .append(body.replace(';', ','));
+        }
+        cursor.close();
+        return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Set a clock alarm through the system's own alarm screen. */
+    @JavascriptInterface public boolean setAlarm(int hour, int minute, String label) {
+      try {
+        Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, label == null ? "Massai" : label);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** The torch, for finding things in the dark with no signal. */
+    @JavascriptInterface public boolean torch(boolean on) {
+      try {
+        CameraManager cameras = getSystemService(CameraManager.class);
+        if (cameras == null) return false;
+        for (String id : cameras.getCameraIdList()) {
+          CameraCharacteristics info = cameras.getCameraCharacteristics(id);
+          Boolean flash = info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+          Integer facing = info.get(CameraCharacteristics.LENS_FACING);
+          if (flash != null && flash && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+            cameras.setTorchMode(id, on);
+            return true;
+          }
+        }
+      } catch (Throwable ignored) { }
+      return false;
+    }
+
+    /** Open the phone's own settings, by panel name. */
+    @JavascriptInterface public boolean settings(String panel) {
+      try {
+        String action = Settings.ACTION_SETTINGS;
+        String name = panel == null ? "" : panel.toLowerCase(Locale.ROOT);
+        if (name.contains("wifi")) action = Settings.ACTION_WIFI_SETTINGS;
+        else if (name.contains("bluetooth")) action = Settings.ACTION_BLUETOOTH_SETTINGS;
+        else if (name.contains("battery")) action = Settings.ACTION_BATTERY_SAVER_SETTINGS;
+        else if (name.contains("notif")) action = Settings.ACTION_NOTIFICATION_SETTINGS;
+        else if (name.contains("app") && name.contains("massai")) action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
+        Intent intent = new Intent(action);
+        if (action.equals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) {
+          intent.setData(Uri.parse("package:" + getPackageName()));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
     /** Open a URL in the phone's browser. */
     @JavascriptInterface public boolean openUrl(String url) {
       try {
@@ -341,11 +524,21 @@ public class MainActivity extends Activity {
     @Override public void onResults(Bundle results) {
       listening = false;
       ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-      if (heard == null || heard.isEmpty()) return;
+      if (heard == null || heard.isEmpty()) { restartEars(); return; }
+      String said = heard.get(0).toLowerCase(Locale.ROOT);
       String question = heard.get(0).replace("'", "\\'");
-      runOnUiThread(() -> web.evaluateJavascript("window.massai && window.massai.ask('" + question + "')", null));
+      // "massai, ..." is the summon: drop the name and act on the rest.
+      int summon = said.indexOf("massai");
+      if (summon >= 0) {
+        String rest = heard.get(0).substring(summon + 6).replaceAll("^[,.]?\\s*", "");
+        if (!rest.isEmpty()) question = rest.replace("'", "\\'");
+        else { speakSafely("yes?"); restartEars(); return; }
+      }
+      String command = question;
+      runOnUiThread(() -> web.evaluateJavascript("window.massai && window.massai.ask('" + command + "')", null));
+      restartEars();
     }
-    @Override public void onError(int error) { listening = false; }
+    @Override public void onError(int error) { listening = false; restartEars(); }
     @Override public void onReadyForSpeech(Bundle params) { }
     @Override public void onBeginningOfSpeech() { }
     @Override public void onRmsChanged(float rms) { }
