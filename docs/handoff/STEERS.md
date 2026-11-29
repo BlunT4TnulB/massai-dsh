@@ -613,3 +613,16 @@ with `lookup:false` counts no skip; one where a lookup *would* have run counts o
 ### Diminishing returns
 This closes the last structural waste in the ask path: free answers no longer pay network or pace. What
 remains cannot be won by reordering — it is the three builds: save-to-shelf, per-user build key, presence UI.
+
+### Round 6 continued — the real cold-start cost, and keep-warm (deploy `2e63589` + workflow)
+Measured: a sleeping free instance took **44.9 s** to answer `/mind` on the first request after a quiet
+period. That is the largest single UX cost in the product — bigger than any answer path.
+
+Added `.github/workflows/keepalive.yml`: every ten minutes it hits `/healthz` and `/mind`. Render's free tier
+sleeps after 15 minutes idle; ten-minute traffic keeps it awake. 744 of the 750 free monthly hours cover one
+always-warm instance. Verified the workflow is registered and its manual dispatch succeeded.
+
+Measurement caveat, checked rather than assumed: when warm, `HEAD /mind` TTFB is 0.30–1.72 s, but a full
+`GET` of the 200 KB page sometimes took 17–120 s **from this sandbox's network path** (curl sends no
+Accept-Encoding, so no compression); `/ask` (17 KB) stayed under 2.5 s. The server is not the slow part —
+the body download through this environment is. Browsers get compressed transfer from Cloudflare.
