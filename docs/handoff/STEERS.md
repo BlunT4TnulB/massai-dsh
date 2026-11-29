@@ -157,3 +157,42 @@ fall back to the workshop word when no challenges exist.
 Verified live (`cf5a6b1`): saved "garden page" from the ask page → link → builder brief filled with
 "Carried over from a conversation (carry probe): asked: … answered: …", no console errors.
 Working memory (30-minute, tab-scoped) is separate from saved conversations (kept until deleted).
+
+## Full-auto pass (owner: "continue all previous queues and steers") — 2026-11-29
+
+### Shipped and verified this pass
+1. **The dice is wired.** A creator's written questions are drawn at random at the workshop door.
+   - `GET /api/mind/challenges` hands over questions only (never answers) for a signed creator.
+   - `POST /api/owner/challenge` verifies the answer server-side (exact, variant, or loose match).
+   - The mind asks the drawn question instead of the fixed workshop word; the word is the fallback
+     when no questions exist.
+   - `/key` can now add and drop questions per creator.
+   - Verified live (`358c2de`): two questions written ("is it that time?" / "what is the dog's name?"),
+     correct answer `{"ok":true}`, wrong answer refused, and the door asked
+     *"what is the dog's name?"* in the mind.
+2. **Wake word, with an off switch.** Panel → "listen for massai".
+   - One word opens it, whatever follows is the command, `yes?` then a six-second follow-up window,
+     silence stops it, `stop listening` stops it, and the switch remembers across loads.
+   - Verified the copy and code are live (`e86c491`); a real microphone test needs a person.
+
+### Measured this pass (the current best, for the record)
+| bone | cost per answer | latency (basil / banana / six-letter colour) |
+|---|---|---|
+| groq | $0 | 0.97 s · 0.85 s · 0.89 s |
+| gemini | $0 | 5.1 s · 4.4 s · 8.6 s |
+| deepseek | $0.00009–0.00010 | 2.0 s · 1.6 s · 1.3 s |
+
+Everyday answers are free and sub-second on groq; deepseek costs a tenth of a cent and is not faster.
+
+### Still open (honest list)
+| item | state | what it needs |
+|---|---|---|
+| collaboration in the workshop UI | server ready, no caller | a save button that sends `base` + `rev` and shows the merge |
+| app-side "mind works" | not built | composer hides, work appears, it speaks, composer returns |
+| search provider (living web) | not built | a free Brave/Tavily key; slot is documented |
+| guest memory across devices | blocked | the 12 GB box |
+| buddy's entrance line | decision | his own "it is I", or just his name |
+| creator tag spelling | decision | `BlunTnTnulB` as typed, or `BlunT4TnulB` |
+| "id notification" | unclear | one sentence from the owner |
+| two-word pass level (A/B/C) | decision | guest-workshop vs operator |
+| per-project attribution UI | built in API/card | a save path that sends the person |
