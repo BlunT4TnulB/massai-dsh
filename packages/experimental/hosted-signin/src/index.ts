@@ -2035,25 +2035,44 @@ Answer as much or as little as you like — every question has an option, and ev
 <link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.65 system-ui,sans-serif;padding:2rem 1.2rem 4rem;
 background-image:radial-gradient(50rem 32rem at 50% -12%,rgba(193,68,14,.16),transparent 72%)}
-main{max-width:34rem;margin:0 auto}h1{font-size:1.45rem;margin:0 0 .3rem}p{color:#a49a86}
-a.big{display:block;text-align:center;margin:1.4rem 0;padding:1rem;border-radius:14px;background:linear-gradient(180deg,#c1440e,#96330a);
-color:#fff;text-decoration:none;font-weight:700;letter-spacing:.02em}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.45rem;margin:0 0 .3rem}h2{font-size:1rem;margin:1.6rem 0 .2rem;color:#c9b389}
+p{color:#a49a86}a.big{display:block;text-align:center;margin:1.4rem 0;padding:1rem;border-radius:14px;
+background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;text-decoration:none;font-weight:700;letter-spacing:.02em}
 ol{padding-left:1.2rem}li{margin:.55rem 0;color:#d6cbb6}b{color:#f3ecdf}
 code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 .note{font-size:.82rem;color:#7d7364;margin-top:1.6rem;border-top:1px solid #26221d;padding-top:.9rem}</style></head>
 <body><main><h1>Install Massai as your assistant</h1>
-<p>Ten seconds of tapping. Nothing to configure on a computer.</p>
-<a class="big" href="/install.apk">Download Massai (10 KB) →</a>
+<p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
+appear in the assistant list and replace Google — not just sit on your home screen.</p>
+<a class="big" href="/install.apk">Download Massai (12 KB) →</a>
+<h2>1 · Install it</h2>
 <ol>
-  <li>The download is an <b>.apk</b>. When the phone says <i>"For your security, your phone is not allowed to install unknown apps from this source"</i>, tap <b>Settings</b> on that message and turn on <b>Allow from this source</b>. Then go back and tap the file again.</li>
-  <li>When Play Protect asks, tap <b>Install anyway</b> — this is a self-signed build of our own app, not a store download.</li>
-  <li>Open <b>Massai</b> once. It will show the mind and ask you to allow the microphone. Allow it.</li>
-  <li>Make it the assistant: <b>Settings → Apps → Default apps → Assist &amp; voice input → Assist app → Massai</b>.
-      On Samsung: <b>Settings → Apps → Choose default apps → Digital assistant app → Massai</b>.</li>
-  <li>Hold the assistant button. The mind opens listening. Ask.</li>
+  <li>Tap the button. It downloads an <b>.apk</b>.</li>
+  <li>When the phone says <i>"your phone is not allowed to install unknown apps from this source"</i>,
+      tap <b>Settings</b> on that popup, turn on <b>Allow from this source</b>, go back, tap the file again.</li>
+  <li>When Play Protect warns, tap <b>Install anyway</b> — this is a self-signed build of our own app.</li>
+  <li>Open <b>Massai</b> once. Allow the microphone when asked.</li>
 </ol>
-<p class="note">If the assistant list still offers only Google, your phone wants a <code>VoiceInteractionService</code> — tell the operator and they will build it.
-You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in the browser and add it to your home screen — it behaves the same.</p>
+<h2>2 · Make it the assistant</h2>
+<ol>
+  <li><b>Pixel / stock Android:</b> Settings → Apps → Default apps → Assist &amp; voice input → Assist app → <b>Massai</b>.</li>
+  <li><b>Samsung:</b> Settings → Apps → Choose default apps → Digital assistant app → <b>Massai</b>.</li>
+  <li><b>Other phones:</b> Settings → Apps → Default apps → Digital assistant app (the wording
+      varies: <i>Assist app</i>, <i>Voice assistant</i>).</li>
+  <li>If Massai is missing from that list: <b>restart the phone</b> — Android caches the assistant
+      list at boot — then look again. On some phones you must first clear Google's default
+      (Settings → Apps → Default apps → Digital assistant app → choose Massai rather than Google).</li>
+  <li>Hold the assistant gesture. The mind opens listening. Ask.</li>
+</ol>
+<h2>3 · If the list still refuses it</h2>
+<p>Some manufacturer builds only accept Google. In that case open
+<a href="/assist" style="color:#c9b389">massai-itu.ca/assist</a> in Chrome, use
+<b>Add to Home screen</b>, and hold the phone's button while the shortcut is open — or use the shortcut
+instead. The app also handles the long-press <code>ACTION_ASSIST</code> intent on phones that route it.</p>
+<p class="note">10 KB is not a typo: no libraries, no tracking, no background listening. It is a WebView
+for the page everyone else uses, plus the microphone and voice the web cannot reach. Uninstall works
+like any app; nothing is lost, because the mind lives on the site. To put Google back: the same
+settings page, choose Google.</p>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
