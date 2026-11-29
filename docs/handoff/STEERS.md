@@ -277,3 +277,32 @@ Verified live:
 
 The account's key is encrypted at rest; the nickname and voice are what makes the front page feel like
 *his* Massai. `/keys` still signs him in on any device; `/security` is where he edits his own words later.
+
+## The missing link: after the key, a page of *his own* (deploy `ae6af43`)
+
+The owner: "that error page after putting in his API should have been the personalization of his
+private account page… pre-generated and answerable form style… with options… user id so Massai
+recognises at sign in when they don't say guest."
+
+Built:
+- `/keys` signup now lands on **`/onboarding` — "Make it yours"**, a form of pre-generated questions,
+  each with options plus a custom field:
+  * what it calls you: account name · buddy · mastermind · the regular · mango · or type your own
+  * how it sounds: plain · balanced · oracle
+  * how much it says: one line · a short answer · both barrels
+  * what you are here for: everyday questions · building things · both
+  * where a sign-in opens: the mind · the ask box
+  * one secret question and its answer (more later at `/security`)
+- The page shows the **account id** (`m-xxxxxxxx`), and it is returned by `/api/mind/who`
+  (`memberId`) so the mind recognises them by both name and id.
+- Sign-in now goes **straight into their chosen landing** (`/ask` or `/mind`), not back to settings.
+- **No more JSON error pages**: a bad signup/sign-in is a 303 back to `/keys` with one plain sentence
+  at the top of the page (`?error=…`).
+- The account's voice and answer length are stored and used as defaults for their questions.
+
+Verified live:
+- short word → 303 `/keys?error=a secret word of at least six characters, please`
+- signup → `/onboarding`, page shows `account id is m-ca27c708` and every option
+- profile (custom name, oracle, deep, ask landing, a question) → 303 `/ask`
+- `{"nickname":"Vanscoy's keeper","tone":0.95}`, `{"label":"Vanscoy's keeper","memberId":"m-ca27c708"}`
+- questions: `["what is the bean?"]`; sign-in → 303 `/ask`; test account and question deleted after.
