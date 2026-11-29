@@ -2010,6 +2010,30 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // Entering the workshop: a creator or the operator turns their proven cookie into a real
+  // browser session, because the workshop app is served behind one. Without this the mind
+  // could say "the workshop opens" and then hand the person a sign-in page — the fail point.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/enter', auth: 'anonymous',
+    handler: (req, res) => {
+      const creator = creatorFromRequest(req)
+      if (!isOwnerRequest(req) && creator === '') {
+        res.writeHead(303, { location: '/keys?error=' + encodeURIComponent('the workshop needs a creator word first — /key sets one'), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      const minter = ctx.get('browserAuth') as SessionMinter | undefined
+      if (minter === undefined) {
+        res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end('the session service is not available')
+        return
+      }
+      // One shared workshop identity: every creator works as "creator", so the two of you
+      // share the same projects and the same usage line, on purpose.
+      minter.mintSession(req, res, ctx.webServer.protocol === 'https:', 'creator', '/')
+    },
+  })
+
   // The recovery lane: when the door is locked, a recovery word — not the passphrase — releases it.
   ctx.webServer.register({
     kind: 'exact', path: '/api/owner/recover', auth: 'anonymous',

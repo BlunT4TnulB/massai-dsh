@@ -1066,7 +1066,7 @@ function obey(raw) {
       return 'workshop-question';
     }
     if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
-    else shrinkThen('/access');
+    else shrinkThen('/api/enter');
     return reply('opening the workshop.');
   }
   if (/(my projects|projects|what i built)/.test(text)) {
@@ -1175,7 +1175,7 @@ function obey(raw) {
         if (body !== null && body.ok === true) {
           workshopWordGiven = true;
           say('that is the answer. the workshop opens.');
-          shrinkThen('/access');
+          shrinkThen('/api/enter');
           return;
         }
         say('that is not the answer.');
@@ -1192,7 +1192,7 @@ function obey(raw) {
         if (body !== null && body.ok === true) {
           workshopWordGiven = true;
           say('the workshop opens.');
-          shrinkThen('/access');
+          shrinkThen('/api/enter');
           return;
         }
         if (body !== null && body.reason === 'not-set') { say('the workshop has no word yet. set one at /key first.'); return }
