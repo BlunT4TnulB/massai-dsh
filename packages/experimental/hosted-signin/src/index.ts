@@ -2137,7 +2137,6 @@ Answer as much or as little as you like — every question has an option, and ev
   ctx.webServer.register({
     kind: 'exact', path: '/api/inventory/mock', auth: 'anonymous',
     handler: async (req, res) => {
-      const url = new URL(req.url ?? '/', 'https://placeholder')
       if (req.method === 'GET') {
         const stock: Record<string, number> = {}
         for (const [item, qty] of DEMO_STOCK) stock[item] = qty
