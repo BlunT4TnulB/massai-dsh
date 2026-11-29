@@ -1,0 +1,188 @@
+/**
+ * Accounts: a person, their own model key, and a mind that knows them on any device.
+ *
+ * A guest talks to Massai with the operator's free tiers. A signed-up person brings their
+ * own provider key — which must not be a browser-local paste, or it is lost the moment they
+ * pick up another device. So the key lives with the account, encrypted at rest with a key
+ * derived from the deployment secret, and the browser only ever holds a signed name cookie.
+ *
+ * @module @deepseek-ai/dsh-hosted-signin/accounts
+ */
+
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { databaseConfigured, runSql } from './persistence.ts'
+
+/** One signed-up person. */
+export interface Account {
+  readonly name: string
+  readonly provider: string
+  /** The provider key, decrypted, for this request only. */
+  readonly apiKey: string
+  readonly createdAt: number
+}
+
+/** The providers a person may bring a key for. */
+export const ACCOUNT_PROVIDERS = ['deepseek', 'groq', 'gemini', 'openrouter'] as const
+
+/** Which table this module owns. */
+async function ensureAccountTable(): Promise<void> {
+  await runSql(`CREATE TABLE IF NOT EXISTS massai_accounts (
+    name_key text PRIMARY KEY,
+    name text NOT NULL,
+    word text NOT NULL,
+    provider text NOT NULL DEFAULT '',
+    api_key text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`)
+}
+
+/** The key used to seal provider keys at rest. Derived, never stored. */
+function sealingKey(): Buffer | undefined {
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  if (token === '') return undefined
+  return createHash('sha256').update(`massai-account:${token}`).digest()
+}
+
+/** Seal a provider key for storage. */
+function seal(plain: string): string {
+  const key = sealingKey()
+  if (key === undefined) return ''
+  const iv = randomBytes(12)
+  const cipher = createCipher(iv, key, plain)
+  return `${iv.toString('base64url')}.${cipher.toString('base64url')}`
+}
+
+/** Open a sealed provider key. */
+function unseal(sealed: string): string {
+  const key = sealingKey()
+  if (key === undefined || sealed === '') return ''
+  const [ivText, bodyText] = sealed.split('.')
+  if (ivText === undefined || bodyText === undefined) return ''
+  try {
+    return openCipher(Buffer.from(ivText, 'base64url'), key, Buffer.from(bodyText, 'base64url'))
+  } catch { return '' }
+}
+
+// AES-256-GCM with node's webcrypto-free primitives, kept local so the module stays small.
+import { createCipheriv, createDecipheriv } from 'node:crypto'
+function createCipher(iv: Buffer, key: Buffer, plain: string): Buffer {
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+  return Buffer.concat([encrypted, cipher.getAuthTag()])
+}
+function openCipher(iv: Buffer, key: Buffer, body: Buffer): string {
+  const tag = body.subarray(body.length - 16)
+  const data = body.subarray(0, body.length - 16)
+  const decipher = createDecipheriv('aes-256-gcm', key, iv)
+  decipher.setAuthTag(tag)
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+}
+
+/** A word, hashed with a per-account salt. */
+function hashWord(word: string): string {
+  const salt = randomBytes(16).toString('hex')
+  return `${salt}:${scryptSync(word, salt, 32).toString('hex')}`
+}
+
+/** Whether a word opens an account. */
+function wordMatches(word: string, stored: string): boolean {
+  const [salt, digest] = stored.split(':')
+  if (salt === undefined || digest === undefined) return false
+  try {
+    const expected = Buffer.from(digest, 'hex')
+    const actual = scryptSync(word, salt, 32)
+    return expected.byteLength === actual.byteLength && timingSafeEqual(expected, actual)
+  } catch { return false }
+}
+
+/** The normalised lookup key for a name. */
+function nameKeyOf(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Find an account by name. */
+export async function findAccount(name: string): Promise<Account | undefined> {
+  if (!databaseConfigured() || name.trim() === '') return undefined
+  try {
+    await ensureAccountTable()
+    const rows = await runSql('SELECT name, provider, api_key, created_at FROM massai_accounts WHERE name_key = $1',
+      [nameKeyOf(name)])
+    const row = rows[0]
+    if (row === undefined) return undefined
+    return {
+      name: String(row['name'] ?? ''),
+      provider: String(row['provider'] ?? ''),
+      apiKey: unseal(String(row['api_key'] ?? '')),
+      createdAt: new Date(String(row['created_at'] ?? '')).getTime(),
+    }
+  } catch { return undefined }
+}
+
+/** Create an account. */
+export async function createAccount(name: string, word: string, provider: string, apiKey: string): Promise<Account> {
+  await ensureAccountTable()
+  const finalProvider = (ACCOUNT_PROVIDERS as readonly string[]).includes(provider) ? provider : 'deepseek'
+  await runSql(`INSERT INTO massai_accounts (name_key, name, word, provider, api_key)
+    VALUES ($1, $2, $3, $4, $5)`,
+    [nameKeyOf(name), name.trim().slice(0, 40), hashWord(word), finalProvider, apiKey === '' ? '' : seal(apiKey)])
+  const created = await findAccount(name)
+  if (created === undefined) throw new Error('the account could not be read back')
+  return created
+}
+
+/** Whether a name already exists. */
+export async function accountExists(name: string): Promise<boolean> {
+  return (await findAccount(name)) !== undefined
+}
+
+/** Sign in by name and word. */
+export async function verifyAccount(name: string, word: string): Promise<Account | undefined> {
+  if (!databaseConfigured()) return undefined
+  try {
+    await ensureAccountTable()
+    const rows = await runSql('SELECT name, word FROM massai_accounts WHERE name_key = $1', [nameKeyOf(name)])
+    const row = rows[0]
+    if (row === undefined) return undefined
+    if (!wordMatches(word, String(row['word'] ?? ''))) return undefined
+    return await findAccount(String(row['name'] ?? name))
+  } catch { return undefined }
+}
+
+/** Replace the provider key on an account. */
+export async function setAccountKey(name: string, provider: string, apiKey: string): Promise<void> {
+  await ensureAccountTable()
+  const finalProvider = (ACCOUNT_PROVIDERS as readonly string[]).includes(provider) ? provider : 'deepseek'
+  await runSql('UPDATE massai_accounts SET provider = $2, api_key = $3 WHERE name_key = $1',
+    [nameKeyOf(name), finalProvider, apiKey === '' ? '' : seal(apiKey)])
+}
+
+/** How many people have signed up: a number for the owner, nothing about who. */
+export async function countAccounts(): Promise<number> {
+  if (!databaseConfigured()) return 0
+  try {
+    await ensureAccountTable()
+    const rows = await runSql('SELECT count(*)::int AS n FROM massai_accounts')
+    return Number(rows[0]?.['n'] ?? 0)
+  } catch { return 0 }
+}
+
+/** The signed member cookie for a name. */
+export function memberCookie(name: string): string {
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  const body = Buffer.from(name, 'utf8').toString('base64url')
+  const seal = createHmac('sha256', token).update(`member:${name}`).digest('hex').slice(0, 32)
+  return `dsh_member=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+}
+
+/** Which member this browser is signed in as, if any. */
+export function memberFromCookie(cookieHeader: string): string {
+  const match = /(?:^|;\s*)dsh_member=([^;]+)/.exec(cookieHeader)
+  if (match === null || match[1] === undefined) return ''
+  const [body, seal] = match[1].split('.')
+  if (body === undefined || seal === undefined) return ''
+  let name = ''
+  try { name = Buffer.from(body, 'base64url').toString('utf8') } catch { return '' }
+  const token = process.env.DSH_WEB_TOKEN ?? ''
+  const expected = createHmac('sha256', token).update(`member:${name}`).digest('hex').slice(0, 32)
+  return seal === expected ? name : ''
+}

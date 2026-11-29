@@ -1591,79 +1591,146 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
     },
   })
 
-  // Your own model key, in one place. This is the page the docs kept promising. The key is
-  // kept in the browser and sent per request; nothing is stored on the server.
+  // An account: a person, their own model key, and a mind that knows them on any device.
   ctx.webServer.register({
     kind: 'exact', path: '/keys', auth: 'anonymous',
-    handler: (req, res) => {
+    handler: async (req, res) => {
+      const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
+      const member = memberName === '' ? undefined : await findAccount(memberName)
+      const providerOptions = ACCOUNT_PROVIDERS.map(name => `<option value="${name}">${name}</option>`).join('')
+      const signedIn = member !== undefined
+        ? `<p class="ok">You are <b>${member.name}</b>. Provider: <b>${member.provider || 'none'}</b> ·
+           key: <b>${member.apiKey === '' ? 'not attached' : 'attached'}</b></p>
+           <form method="post" action="/api/account/key">
+             <label for="provider">Provider</label>
+             <select id="provider" name="provider">${providerOptions}</select>
+             <label for="key">Replace your key</label>
+             <input id="key" name="key" type="password" autocomplete="off" placeholder="paste a new key, or leave empty to remove it">
+             <button type="submit">Save</button>
+           </form>
+           <form method="post" action="/api/account/out" style="margin-top:.6rem">
+             <button type="submit" style="background:#1a1714;border:1px solid #3a332a;color:#a49a86">Sign out</button>
+           </form>`
+        : `<form method="post" action="/api/account/signup">
+             <h2 style="font-size:1rem;margin:1rem 0 .2rem">Create an account</h2>
+             <label for="name">Your name (what the mind will call you)</label>
+             <input id="name" name="name" type="text" maxlength="40" placeholder="e.g. the master of the blind bean">
+             <label for="word">Your secret word (how you sign in, at least six characters)</label>
+             <input id="word" name="word" type="password" autocomplete="new-password" placeholder="only you know it">
+             <label for="provider2">Your model provider</label>
+             <select id="provider2" name="provider">${providerOptions}</select>
+             <label for="key2">Your API key (optional — Massai's free tiers work without one)</label>
+             <input id="key2" name="key" type="password" autocomplete="off" placeholder="paste your key — kept for your account, not this browser">
+             <button type="submit">Create my account</button>
+           </form>
+           <h2 style="font-size:1rem;margin:1.6rem 0 .2rem">Sign in</h2>
+           <form method="post" action="/api/account/signin">
+             <label for="name3">Your name</label>
+             <input id="name3" name="name" type="text" maxlength="40">
+             <label for="word3">Your secret word</label>
+             <input id="word3" name="word" type="password" autocomplete="current-password">
+             <button type="submit">Sign in</button>
+           </form>`
       const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Your own model key — Massai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Your account — Massai</title>
 <link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem 4rem;
 background-image:radial-gradient(50rem 32rem at 50% -12%,rgba(193,68,14,.14),transparent 72%)}
 main{max-width:34rem;margin:0 auto}h1{font-size:1.4rem;margin:0 0 .3rem}p{color:#a49a86;font-size:.92rem}
-a{color:#c9b389}.card{border:1px solid #2a251f;border-radius:12px;padding:.9rem 1rem;margin:1rem 0;background:#12100e}
-label{display:block;margin:.7rem 0 .25rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
+a{color:#c9b389}label{display:block;margin:.8rem 0 .25rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#8a7c62}
 input,select{width:100%;padding:.55rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem;box-sizing:border-box}
 button{margin-top:1rem;width:100%;padding:.7rem;border:0;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;cursor:pointer}
-.ok{color:#8fae6a;font-size:.85rem}.tiny{font-size:.8rem;color:#7d7364}</style></head><body><main>
-<h1>Your own model key</h1>
-<p>Optional. Massai answers on its own free tiers by default, so you do not need this. If you want it to
-think with <b>your</b> key — your limits, your bill — paste it here. It is kept in this browser only and
-sent with your own questions; it is never stored on the server.</p>
-<div class="card">
-  <label for="provider">Which provider</label>
-  <select id="provider">
-    <option value="groq">Groq — free tier, fast</option>
-    <option value="gemini">Google Gemini — free tier</option>
-    <option value="openrouter">OpenRouter — one key, many models</option>
-    <option value="deepseek">DeepSeek — paid, careful</option>
-  </select>
-  <label for="key">Your key</label>
-  <input id="key" type="password" autocomplete="off" placeholder="paste the key here">
-  <button id="save">Save this key in this browser</button>
-  <p class="tiny" id="state"></p>
-</div>
-<p>Where to get one:
-<a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Groq</a> ·
-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Gemini</a> ·
-<a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">OpenRouter</a> ·
-<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">DeepSeek</a></p>
-<p class="tiny">Note: <a href="/access">/access</a> is for signing into an account — it wants a sign-in key,
-not a model key. This page is the one for model keys. To use it, ask a question in the mind
-(<a href="/ask">/ask</a>) with the key saved here.</p>
-<p class="tiny">Clear it any time by emptying the field and saving.</p>
-</main>
-<script>
-(() => {
-  const read = () => { try { return JSON.parse(localStorage.getItem('massai_keys') || '{}') || {} } catch { return {} } }
-  const write = (keys) => { try { localStorage.setItem('massai_keys', JSON.stringify(keys)) } catch {} }
-  const provider = document.getElementById('provider')
-  const key = document.getElementById('key')
-  const state = document.getElementById('state')
-  const saved = read()
-  if (saved.provider) provider.value = saved.provider
-  if (saved[provider.value]) key.placeholder = 'a key is saved for this provider'
-  provider.addEventListener('change', () => {
-    key.value = ''
-    key.placeholder = saved[provider.value] ? 'a key is saved for this provider' : 'paste the key here'
-  })
-  document.getElementById('save').addEventListener('click', () => {
-    const keys = read()
-    const typed = key.value.trim()
-    keys.provider = provider.value
-    if (typed === '') delete keys[provider.value]
-    else keys[provider.value] = typed
-    write(keys)
-    key.value = ''
-    key.placeholder = keys[provider.value] ? 'a key is saved for this provider' : 'paste the key here'
-    state.textContent = keys[provider.value] ? 'saved in this browser. ask something and it will use it.' : 'cleared.'
-  })
-})();
-</script>
-</body></html>`)
+.ok{color:#8fae6a}.tiny{font-size:.8rem;color:#7d7364}</style></head><body><main>
+<h1>Your own key, and your own name</h1>
+<p>Massai answers on its own free tiers without any account. An account is for when you want it thinking with
+<b>your</b> key — your provider, your limits, your bill — and when you want the mind to know it is <b>you</b>
+on any device, not just this browser.</p>
+${signedIn}
+<p class="tiny">Your key is encrypted at rest with a key derived from the deployment secret. It is never shown
+back to anyone, not even the operator. Your account name is what the mind will call you.
+<a href="/limits">Every limit, printed →</a></p>
+</main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  // Account actions. Small forms, no JavaScript, and a signed cookie at the end.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/signup', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const fields = await readFields(req)
+      const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+      const word = String(fields.get('word') ?? '')
+      const provider = String(fields.get('provider') ?? 'deepseek').toLowerCase()
+      const key = String(fields.get('key') ?? '').trim()
+      if (name.length < 3) { respond(res, 400, { error: 'a name of at least three characters' }); return }
+      if (word.length < 6) { respond(res, 400, { error: 'a secret word of at least six characters' }); return }
+      if (key !== '' && key.length < 8) { respond(res, 400, { error: 'that key looks too short' }); return }
+      if (await accountExists(name)) { respond(res, 409, { error: 'that name is taken — sign in instead' }); return }
+      try {
+        await createAccount(name, word, provider, key)
+        res.writeHead(303, { location: '/keys?signed=1', 'set-cookie': memberCookie(name), 'cache-control': 'no-store' })
+        res.end()
+      } catch (error) {
+        respond(res, 500, { error: error instanceof Error ? error.message : 'could not create the account' })
+      }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/signin', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const fields = await readFields(req)
+      const name = String(fields.get('name') ?? '').trim()
+      const word = String(fields.get('word') ?? '')
+      const account = await verifyAccount(name, word)
+      if (account === undefined) { respond(res, 401, { error: 'that name and word do not match' }); return }
+      res.writeHead(303, { location: '/keys?signed=1', 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
+      res.end()
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/key', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const name = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (name === '') { respond(res, 401, { error: 'sign in first' }); return }
+      const fields = await readFields(req)
+      const provider = String(fields.get('provider') ?? 'deepseek').toLowerCase()
+      const key = String(fields.get('key') ?? '').trim()
+      await setAccountKey(name, provider, key)
+      res.writeHead(303, { location: '/keys?signed=1', 'cache-control': 'no-store' })
+      res.end()
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account/out', auth: 'anonymous',
+    handler: (req, res) => {
+      res.writeHead(303, {
+        location: '/keys',
+        'set-cookie': 'dsh_member=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
+        'cache-control': 'no-store',
+      })
+      res.end()
+    },
+  })
+
+  // Who this browser is signed in as, and whether a key is attached. Never the key itself.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/account', auth: 'anonymous',
+    handler: async (req, res) => {
+      const name = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (name === '') { respond(res, 200, { signedIn: false, accounts: await countAccounts().catch(() => 0) }); return }
+      const account = await findAccount(name)
+      respond(res, 200, {
+        signedIn: account !== undefined,
+        ...(account === undefined ? {} : { name: account.name, provider: account.provider, hasKey: account.apiKey !== '' }),
+      }, { 'cache-control': 'no-store' })
     },
   })
 
@@ -1942,7 +2009,10 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         .update('massai-mind-guest').digest('hex')
       const isMindGuest = String(req.headers.cookie ?? '')
         .split(';').some(part => part.trim() === MIND_GUEST_COOKIE + '=' + guestDoor)
-      const stranger = !own && userId === undefined && !isMindGuest
+      // A signed-up account is a fourth standing: its own name, its own key, its own usage.
+      const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
+      const member = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
+      const stranger = !own && userId === undefined && !isMindGuest && member === undefined
       const key = guestKeyOf(req)
       const now = Date.now()
       const today = Math.floor(now / 86_400_000)
@@ -1960,8 +2030,13 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
       // Bring your own backbone: a key and a provider in the request are used for this one
       // answer and never stored. It lets anyone point the mind at their own provider.
       const knownProviders = ['groq', 'gemini', 'openrouter', 'deepseek']
-      const byokProvider = String(req.headers['x-llm-provider'] ?? '').toLowerCase()
-      const byokKey = String(req.headers['x-llm-key'] ?? '')
+      let byokProvider = String(req.headers['x-llm-provider'] ?? '').toLowerCase()
+      let byokKey = String(req.headers['x-llm-key'] ?? '')
+      // The account's stored key is the real one: it follows the person to any device.
+      if (member !== undefined && member.apiKey !== '' && knownProviders.includes(member.provider)) {
+        byokProvider = member.provider
+        byokKey = member.apiKey
+      }
       const bringYourOwn = knownProviders.includes(byokProvider) && byokKey.length >= 8 ? byokProvider : ''
       const apiKey = bringYourOwn === 'deepseek' ? byokKey : (process.env.DEEPSEEK_API_KEY ?? '')
       if (apiKey === '') { respond(res, 200, { ok: false, reason: 'nokey', say: 'i have no voice to think with here.' }); return }
@@ -2192,7 +2267,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         input = Number(payload.usage?.prompt_tokens ?? 0)
         output = Number(payload.usage?.completion_tokens ?? 0)
         void recordUsage({
-          at: now, session: 'mind-ask', userId: userId ?? 'operator', model: 'deepseek-chat',
+          at: now, session: 'mind-ask', userId: userId ?? (member !== undefined ? member.name : 'operator'), model: 'deepseek-chat',
           input, output, cacheRead: 0, cacheWrite: 0,
         }).catch(() => { /* the ledger reports itself in /api/db/status */ })
         rememberAnswer(answer, reference === undefined ? undefined : { title: reference.title, url: reference.url })
@@ -2232,11 +2307,14 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
         .update('massai-mind-guest').digest('hex')
       const isMindGuest = String(req.headers.cookie ?? '')
         .split(';').some(part => part.trim() === MIND_GUEST_COOKIE + '=' + guestDoor)
-      const label = own ? 'operator' : isMindGuest ? 'guest' : labelOf(userId)
+      const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
+      const member = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
+      const label = own ? 'operator' : member !== undefined ? member.name : isMindGuest ? 'guest' : labelOf(userId)
       const project = userId === undefined || own ? undefined : projectOf(userId)
       respond(res, 200, {
-        view: own ? 'owner' : isMindGuest ? 'signed' : userId === undefined ? 'stranger' : 'signed',
+        view: own ? 'owner' : member !== undefined ? 'signed' : isMindGuest ? 'signed' : userId === undefined ? 'stranger' : 'signed',
         label,
+        ...(member !== undefined ? { member: member.name, hasKey: member.apiKey !== '' } : {}),
         ...(isMindGuest ? { door: 'guest' } : {}),
         ...(project === undefined ? {} : { project }),
       }, { 'cache-control': 'no-store' })

@@ -875,6 +875,8 @@ function listenOnce() {
 
 /** Who the server says is looking: 'owner' | 'signed' | 'stranger'. */
 let VIEWER = 'stranger';
+/** The name a signed-in account says to use. */
+let VIEWER_NAME = '';
 /** The coarse label: operator, guest, member, stranger. */
 let VIEWER_LABEL = 'stranger';
 /** The project they were last in, when the server can say. */
@@ -894,6 +896,7 @@ function identify() {
     .then(function (body) {
       if (body === null) return;
       if (typeof body.view === 'string') VIEWER = body.view;
+      if (typeof body.member === 'string' && body.member !== '') VIEWER_NAME = body.member;
       // Door one is real standing for asking, but not for building: keep it separate.
       if (body.door === 'guest') VIEWER = 'guest';
       if (typeof body.label === 'string') VIEWER_LABEL = body.label;
@@ -3213,6 +3216,7 @@ function greeting() {
     if (someGone) return 'the creator, again. i was starting to narrate the quiet.' + subject;
     return bank.greetOwner[0] + subject;
   }
+  if (VIEWER_NAME !== '') return namedGreeting(VIEWER_NAME);
   if (VIEWER === 'guest') {
     // Door one is a standing of its own: the mind should sound sure it has met them,
     // and equally sure they are still a guest.
@@ -3396,8 +3400,8 @@ function anyName() {
 }
 
 /** A greeting that knows the name, and sometimes the hour. */
-function namedGreeting() {
-  const name = anyName();
+function namedGreeting(spoken) {
+  const name = typeof spoken === 'string' && spoken !== '' ? spoken : anyName();
   const line = SLOGANS[Math.floor(Math.random() * SLOGANS.length)].replace(/\{name\}/g, name);
   const now = new Date();
   const clock = (now.getHours() === 16 && now.getMinutes() >= 18 && now.getMinutes() <= 22) || Math.random() < 0.06
