@@ -172,6 +172,11 @@ export async function referenceFor(question: string): Promise<Reference | undefi
     const titleHits = queryWords.filter(word => titleWords.has(word)).length
     const needed = queryWords.length > 2 ? 2 : 1
     if (titleHits < needed) return remember(undefined)
+    // A "List of ..." page is a directory, not an answer: cite it only when the person
+    // actually asked for a list. This is what produced odd sources like "List of
+    // gravitationally rounded objects of the Solar System" for a size question.
+    const pageTitle = String(page.title ?? title)
+    if (/^list of\b/i.test(pageTitle) && !/\blist\b/i.test(query)) return remember(undefined)
     return remember({
       title: String(page.title ?? title),
       extract,
