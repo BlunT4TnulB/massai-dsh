@@ -1159,6 +1159,14 @@ function obey(raw) {
     reply(known + '. welcome back. the workshop wants your word — press L when you are ready.');
     return 'known';
   }
+  // Inventory, by voice or typing: "add 12 bolts to spindle", "remove 3 washers from nest".
+  const inventorySaid = parseInventory(text);
+  if (inventorySaid !== null) { doInventory(inventorySaid); return text; }
+  if (/(what apps|linked apps|which apps)/.test(text)) {
+    return reply(KNOWN_APPS.length === 0
+      ? 'no apps are linked yet. the operator can link one at /apps.'
+      : 'i can reach: ' + KNOWN_APPS.join(', ') + '.');
+  }
   // Reminders: scheduled on the phone itself, so they fire with no connection.
   const remind = /^remind me (?:to )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|hour|hours)$/.exec(text);
   if (remind !== null && remind[1] !== undefined && remind[2] !== undefined) {
@@ -1653,6 +1661,9 @@ function askTheMind(question) {
     observations.lastStar === '' ? '' : 'they last looked at ' + observations.lastStar + '.',
     'they have visited ' + Math.max(1, observations.starts + 1) + ' times.',
   ].filter(part => part !== '').join(' ');
+  // Inventory apps first: a linked app can be told to add or remove something, even offline.
+  const inventory = parseInventory(question ? String(question) : '');
+  if (inventory !== null) { doInventory(inventory); return; }
   // The local brain answers first — instantly, with or without a line: time, sums, notes,
   // media, calls, texts, alarms, torch, settings, battery, apps, riddles.
   const localFirst = offlineAnswer(question);
@@ -3671,6 +3682,83 @@ const CLOCK_LINES = [
   'is it that time yet?',
   'i think it is that time. pause for a moment.'
 ];
+
+// --- inventory apps: Nest, Spindle, and anything with the contract ----------
+/** Names the owner has linked; names only, never tokens. */
+let KNOWN_APPS = [];
+fetch('/api/apps/known', { headers: { accept: 'application/json' } })
+  .then(function (response) { return response.ok ? response.json() : null })
+  .then(function (body) { if (body !== null && Array.isArray(body.names)) KNOWN_APPS = body.names })
+  .catch(function () { /* no apps linked, or offline: the brain still works */ });
+
+/** Operations waiting for a line. They live on the phone, so nothing is lost. */
+function readOps() {
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_ops') ?? '[]'); return Array.isArray(saved) ? saved : [] }
+  catch (error) { void error; return [] }
+}
+function writeOps(list) {
+  try { window.localStorage.setItem('massai_ops', JSON.stringify(list.slice(-50))) } catch (error) { void error }
+}
+
+/** One sentence about an inventory operation, or null when it is not one. */
+function parseInventory(text) {
+  const said = text.toLowerCase().trim();
+  const match = /^(add|put|remove|take|use)\\s+(?:(\\d{1,4})\\s+)?(.{2,40}?)\\s+(?:to|into|from|out of|in)\\s+(.{2,40})$/.exec(said);
+  if (match === null) return null;
+  const app = (match[4] ?? '').trim().replace(/[.?!]+$/, '');
+  const known = KNOWN_APPS.find(function (name) { return name.toLowerCase() === app });
+  if (known === undefined) return null;
+  return {
+    action: (match[1] === 'add' || match[1] === 'put') ? 'add' : 'remove',
+    qty: Math.max(1, Math.min(9999, Number(match[2] ?? '1') || 1)),
+    item: (match[3] ?? '').trim(),
+    app: known,
+  };
+}
+
+/** Act now, or hold it until the line returns. */
+function doInventory(op) {
+  const pending = readOps();
+  pending.push({ at: Date.now(), ...op });
+  writeOps(pending);
+  if (navigator.onLine === false) {
+    say('queued: ' + op.action + ' ' + op.qty + ' ' + op.item + ' to ' + op.app + '. it will go as soon as there is a line.');
+    return;
+  }
+  flushOps();
+  say('sending to ' + op.app + ': ' + op.action + ' ' + op.qty + ' ' + op.item + '.');
+}
+
+/** Send everything queued, oldest first, and stop at the first failure. */
+function flushOps() {
+  const pending = readOps();
+  if (pending.length === 0) return;
+  const next = pending[0];
+  fetch('/api/apps/invoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ app: next.app, action: next.action, item: next.item, qty: next.qty }),
+  })
+    .then(function (response) { return response.ok ? response.json() : null })
+    .then(function (body) {
+      if (body === null || body.ok !== true) {
+        say('' + next.app + ' did not take it: ' + ((body && (body.error || body.result && body.result.error)) || 'no answer') + '. it stays queued.');
+        return;
+      }
+      const rest = readOps();
+      rest.shift();
+      writeOps(rest);
+      const stock = body.result && typeof body.result.stock === 'number' ? ', stock ' + body.result.stock : '';
+      say(next.action === 'add'
+        ? 'added ' + next.qty + ' ' + next.item + ' to ' + next.app + stock + '.'
+        : 'removed ' + next.qty + ' ' + next.item + ' from ' + next.app + stock + '.');
+      flushOps();
+    })
+    .catch(function () { say('' + next.app + ' is out of reach. it stays queued.'); });
+}
+
+/** Send anything left over when the line comes back. */
+addEventListener('online', function () { flushOps() });
 
 // --- other names, and the art of not knowing one ---------------------------
 // A handful of familiar names a person might reach for. Said in conversation, any of

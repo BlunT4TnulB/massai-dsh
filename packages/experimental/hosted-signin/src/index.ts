@@ -2166,7 +2166,10 @@ Answer as much or as little as you like — every question has an option, and ev
   ctx.webServer.register({
     kind: 'exact', path: '/api/apps/invoke', auth: 'anonymous',
     handler: async (req, res) => {
-      if (!isOwnerRequest(req)) { respond(res, 403, { error: 'operator only' }); return }
+      // The operator, or any creator: it is the same shared workshop identity.
+      if (!isOwnerRequest(req) && creatorFromRequest(req) === '') {
+        respond(res, 403, { error: 'operator or creator only' }); return
+      }
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
       try {
         const body = JSON.parse(await readBody(req)) as {
