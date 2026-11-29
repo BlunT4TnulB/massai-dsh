@@ -496,11 +496,14 @@ public class MainActivity extends Activity {
         if (name.contains("wifi")) action = Settings.ACTION_WIFI_SETTINGS;
         else if (name.contains("bluetooth")) action = Settings.ACTION_BLUETOOTH_SETTINGS;
         else if (name.contains("battery")) action = Settings.ACTION_BATTERY_SAVER_SETTINGS;
-        else if (name.contains("notif")) action = Settings.ACTION_NOTIFICATION_SETTINGS;
+        else if (name.contains("notif")) action = Settings.ACTION_APP_NOTIFICATION_SETTINGS;
         else if (name.contains("app") && name.contains("massai")) action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
         Intent intent = new Intent(action);
         if (action.equals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) {
           intent.setData(Uri.parse("package:" + getPackageName()));
+        }
+        if (action.equals(Settings.ACTION_APP_NOTIFICATION_SETTINGS)) {
+          intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(intent);
