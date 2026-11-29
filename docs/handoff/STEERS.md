@@ -253,3 +253,27 @@ Now there are four standings:
 2. On any device: /keys → sign in with the same name and word.
 3. The mind then calls him by that name and bills answers to his own key. The creator workshop stays the
    separate ceremony it was.
+
+## Essentials: signup now ends in a Massai that knows him (deploy `2f2efa5`)
+
+The page he used (`/keys`) is still the sign-up and sign-in door, but signup no longer dumps him back
+into settings. The journey is:
+
+```
+massai-itu.ca/keys        name · secret word · provider · their own API key
+        ↓  (303)
+/onboarding "Essentials" what the mind calls them · its voice (0 plain — 1 oracle) ·
+                          one secret question and its answer
+        ↓  "Enter Massai →"  (303 /mind)
+/mind                     greets them by nickname, answers on their own key, remembers the question
+```
+
+Verified live:
+- `{"view":"signed","label":"mango","member":"bean keeper two","hasKey":true}`
+- `{"questions":["is it that time?"]}` from the member cookie
+- `{"nickname":"mango","provider":"deepseek","hasKey":true,"tone":0.9}` kept on the account
+- creator workshop unchanged: still asks its drawn question, answer accepted
+- test accounts and their questions deleted afterwards
+
+The account's key is encrypted at rest; the nickname and voice are what makes the front page feel like
+*his* Massai. `/keys` still signs him in on any device; `/security` is where he edits his own words later.
