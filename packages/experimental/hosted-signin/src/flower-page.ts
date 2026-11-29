@@ -1159,6 +1159,21 @@ function obey(raw) {
     reply(known + '. welcome back. the workshop wants your word — press L when you are ready.');
     return 'known';
   }
+  // Reminders: scheduled on the phone itself, so they fire with no connection.
+  const remind = /^remind me (?:to )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|hour|hours)$/.exec(text);
+  if (remind !== null && remind[1] !== undefined && remind[2] !== undefined) {
+    const amount = Number(remind[2]);
+    const unit = remind[3] ?? 'minutes';
+    const minutes = unit.startsWith('hour') ? amount * 60 : amount;
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.scheduleReminder === 'function'
+        && host.scheduleReminder(remind[1].trim(), minutes * 60_000)) {
+        return reply('a reminder in ' + minutes + ' minute' + (minutes === 1 ? '' : 's') + ': ' + remind[1].trim() + '.');
+      }
+    } catch (error) { void error }
+    return reply('i can only set reminders inside the phone app — in the browser i have no clock to wake you.');
+  }
   // Notes: kept on the device, so they work with no connection at all.
   const noteMatch = /^note(?: that)?[\s:]+(.+)$/i.exec(text);
   if (noteMatch !== null && noteMatch[1] !== undefined) {
@@ -1396,6 +1411,150 @@ function rememberTurn(role, text) {
   try { window.localStorage.setItem('massai_chat', JSON.stringify(askHistory)) } catch (error) { void error; }
 }
 
+/** The offline brain: everything the mind can do with no line at all. */
+function offlineAnswer(question) {
+  const said = question.toLowerCase().replace(/[?!.]+$/g, '').trim();
+  const now = new Date();
+  // time and date
+  if (/^(what time is it|what'?s the time|the time)$/.test(said)) {
+    return 'it is ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+  }
+  if (/^(what'?s? the date|what day is it|what is today'?s date)$/.test(said)) {
+    return 'it is ' + now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '.';
+  }
+  // arithmetic, spoken or typed
+  const spoken = said.replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
+    .replace(/\btimes\b|\bmultiplied by\b/g, '*').replace(/\bdivided by\b|\bover\b/g, '/')
+    .replace(/\bpercent of\b/g, '/100*').replace(/[^0-9+\-*/%^(). ]+/g, ' ').trim();
+  if (/^[0-9+\-*/%^(). ]{1,60}$/.test(spoken) && /[0-9]/.test(spoken) && /[+\-*/%^]/.test(spoken)) {
+    const value = evaluateArithmetic(spoken);
+    if (value !== undefined) return 'that is ' + value + '.';
+  }
+  // unit conversions
+  const convert = /^([0-9.]+)\s*(c|celsius|f|fahrenheit|km|kilometres|kilometers|mi|miles|kg|kilos|lb|pounds|m|metres|meters|ft|feet|l|litres|liters|gal|gallons|cup|cups|ml)$/.test(said);
+  if (convert) {
+    const [from, to] = convertUnits(said);
+    if (from !== undefined) return from + ' ' + to + '.';
+  }
+  // random
+  if (/flip a coin|heads or tails/.test(said)) return Math.random() < 0.5 ? 'heads.' : 'tails.';
+  if (/roll (a|one|the)? ?(die|dice)/.test(said)) return 'a ' + (1 + Math.floor(Math.random() * 6)) + '.';
+  if (/pick a number/.test(said)) return String(1 + Math.floor(Math.random() * 100)) + '.';
+  // battery
+  if (/battery/.test(said)) {
+    try { const level = window.MassaiHost && window.MassaiHost.battery ? Number(window.MassaiHost.battery()) : NaN
+      if (Number.isFinite(level)) return 'the battery is at ' + level + '%.' } catch (error) { void error }
+  }
+  // open apps (offline-capable: it is a native intent, no internet needed)
+  const open = /^open (?:the )?(.{2,40})$/.exec(said);
+  if (open !== null && open[1] !== undefined) {
+    const name = open[1].trim();
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.openApp === 'function' && host.openApp(name)) return 'opening ' + name + '.';
+    } catch (error) { void error }
+    return 'i cannot find an app called ' + name + ' on this phone.';
+  }
+  // notes, kept on the device
+  const note = /^note(?: that)?[\s:]+(.+)$/.exec(said);
+  if (note !== null && note[1] !== undefined) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('massai_notes') ?? '[]');
+      const list = Array.isArray(saved) ? saved : [];
+      list.push({ at: Date.now(), text: note[1].trim() });
+      window.localStorage.setItem('massai_notes', JSON.stringify(list.slice(-200)));
+      rememberTurn('user', question);
+      rememberTurn('assistant', 'noted.');
+      return 'noted. ' + list.slice(-200).length + ' kept here, on this device.';
+    } catch (error) { void error; return 'i could not write that down.' }
+  }
+  if (/^(read|show|what are) my notes|^my notes$/.test(said)) {
+    let list = [];
+    try { const saved = JSON.parse(window.localStorage.getItem('massai_notes') ?? '[]'); list = Array.isArray(saved) ? saved : [] } catch (error) { void error }
+    if (list.length === 0) return 'no notes yet. say "note" and something to keep.';
+    return list.slice(-6).map(function (item) { return item.text + '.' }).join(' ');
+  }
+  // riddles are already local
+  if (/riddle/.test(said)) {
+    const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+    return pick.q;
+  }
+  // a spoken inventory of the local brain
+  if (/what can you do|what works offline|offline/.test(said)) {
+    return 'offline i can: keep and read notes, tell the time and date, do arithmetic, convert units, '
+      + 'flip a coin or roll a die, read the battery, open apps on this phone, tell riddles, and keep talking. '
+      + 'answers that need the world resume when the line returns.';
+  }
+  return undefined;
+}
+
+/** Evaluate a simple arithmetic expression without eval. */
+function evaluateArithmetic(text) {
+  let at = 0;
+  const clean = text.replace(/\s+/g, '');
+  const peek = function () { return clean[at] };
+  const number = function () {
+    const start = at;
+    while (at < clean.length && /[0-9.]/.test(clean[at])) at += 1;
+    const value = Number(clean.slice(start, at));
+    return Number.isFinite(value) ? value : NaN;
+  };
+  const primary = function () {
+    if (peek() === '(') { at += 1; const value = expression(); if (peek() === ')') at += 1; return value }
+    if (peek() === '-') { at += 1; return -primary() }
+    return number();
+  };
+  const power = function () {
+    const base = primary();
+    if (peek() === '^') { at += 1; return Math.pow(base, power()) }
+    return base;
+  };
+  const term = function () {
+    let value = power();
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = clean[at]; at += 1;
+      const right = power();
+      value = op === '*' ? value * right : op === '/' ? value / right : value % right;
+    }
+    return value;
+  };
+  const expression = function () {
+    let value = term();
+    while (peek() === '+' || peek() === '-') {
+      const op = clean[at]; at += 1;
+      const right = term();
+      value = op === '+' ? value + right : value - right;
+    }
+    return value;
+  };
+  try {
+    const result = expression();
+    if (at !== clean.length || !Number.isFinite(result)) return undefined;
+    return Math.round(result * 1e6) / 1e6;
+  } catch (error) { void error; return undefined }
+}
+
+/** A tiny unit table: enough for kitchens, roads and weather. */
+function convertUnits(said) {
+  const match = /^([0-9.]+)\s*(c|celsius|f|fahrenheit|km|kilometres|kilometers|mi|miles|kg|kilos|lb|pounds|m|metres|meters|ft|feet|l|litres|liters|gal|gallons|cup|cups|ml)$/.exec(said);
+  if (match === null || match[1] === undefined) return [undefined, ''];
+  const amount = Number(match[1]);
+  const unit = match[2] ?? '';
+  if (unit === 'c' || unit === 'celsius') return [Math.round((amount * 9 / 5 + 32) * 10) / 10, 'fahrenheit'];
+  if (unit === 'f' || unit === 'fahrenheit') return [Math.round(((amount - 32) * 5 / 9) * 10) / 10, 'celsius'];
+  if (unit === 'km' || unit.startsWith('kilomet')) return [Math.round(amount * 0.621371 * 100) / 100, 'miles'];
+  if (unit === 'mi' || unit === 'miles') return [Math.round(amount * 1.609344 * 100) / 100, 'kilometres'];
+  if (unit === 'kg' || unit === 'kilos') return [Math.round(amount * 2.20462 * 100) / 100, 'pounds'];
+  if (unit === 'lb' || unit === 'pounds') return [Math.round(amount * 0.453592 * 100) / 100, 'kilograms'];
+  if (unit === 'm' || unit.startsWith('metre') || unit.startsWith('meter')) return [Math.round(amount * 3.28084 * 100) / 100, 'feet'];
+  if (unit === 'ft' || unit === 'feet') return [Math.round(amount * 0.3048 * 100) / 100, 'metres'];
+  if (unit === 'l' || unit.startsWith('litre') || unit.startsWith('liter')) return [Math.round(amount * 0.264172 * 100) / 100, 'gallons'];
+  if (unit === 'gal' || unit === 'gallons') return [Math.round(amount * 3.78541 * 100) / 100, 'litres'];
+  if (unit === 'cup' || unit === 'cups') return [Math.round(amount * 236.588 * 10) / 10, 'millilitres'];
+  if (unit === 'ml') return [Math.round(amount / 236.588 * 100) / 100, 'cups'];
+  return [undefined, ''];
+}
+
 function askTheMind(question) {
   const context = [
     VIEWER === 'owner' ? 'they are the operator.' : VIEWER === 'stranger' ? 'they are a stranger.' : 'they are signed in.',
@@ -1403,6 +1562,19 @@ function askTheMind(question) {
     observations.lastStar === '' ? '' : 'they last looked at ' + observations.lastStar + '.',
     'they have visited ' + Math.max(1, observations.starts + 1) + ' times.',
   ].filter(part => part !== '').join(' ');
+  // Offline first: the local brain answers immediately when there is no line.
+  if (navigator.onLine === false) {
+    const local = offlineAnswer(question);
+    if (local !== undefined) {
+      rememberTurn('user', question);
+      rememberTurn('assistant', local);
+      say(local);
+      return;
+    }
+    say('i am offline, and that one needs the line. ask me for the time, a sum, a conversion, '
+      + 'a note, a reminder, the battery, an app, or a riddle.');
+    return;
+  }
   flashNote('thinking…');
   fetch('/api/mind/ask', {
     method: 'POST',
@@ -1427,7 +1599,12 @@ function askTheMind(question) {
       if (body !== null && typeof body.say === 'string') { say(body.say); return }
       say('the line went quiet. ask me again.');
     })
-    .catch(function () { say('the line went quiet. ask me again.'); });
+    .catch(function () {
+      const local = offlineAnswer(question);
+      if (local !== undefined) { rememberTurn('user', question); rememberTurn('assistant', local); say(local); return }
+      say('the line went quiet. i can still do notes, time, sums, conversions, the battery, '
+        + 'apps and riddles without it.');
+    });
 }
 
 /** Show the command line, and take the keyboard. */

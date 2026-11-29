@@ -3,6 +3,7 @@
 
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <queries>
     <intent>
@@ -50,6 +51,9 @@
         <action android:name="android.service.voice.VoiceInteractionService" />
       </intent-filter>
     </service>
+
+    <!-- Reminders fire from the phone's own clock, with no network and no app process. -->
+    <receiver android:name=".ReminderReceiver" android:exported="false" />
 
     <!-- The session that runs when the assistant gesture fires. -->
     <service

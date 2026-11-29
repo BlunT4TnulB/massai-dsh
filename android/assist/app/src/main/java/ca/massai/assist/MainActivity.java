@@ -2,6 +2,13 @@ package ca.massai.assist;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.os.BatteryManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -38,6 +45,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
   private static final String HOME = "https://massai-itu.ca/assist?assist=1";
   private static final int MIC = 41;
+  private static final int NOTIFICATIONS = 42;
+  private static final String REMINDER_CHANNEL = "massai-reminders";
 
   private WebView web;
   private SpeechRecognizer recognizer;
@@ -69,6 +78,20 @@ public class MainActivity extends Activity {
     });
     web.addJavascriptInterface(new Host(), "MassaiHost");
     setContentView(web);
+
+    try {
+      NotificationManager manager = getSystemService(NotificationManager.class);
+      if (manager != null) {
+        NotificationChannel channel = new NotificationChannel(REMINDER_CHANNEL, "Massai reminders",
+            NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription("Reminders Massai keeps for you, on this phone.");
+        manager.createNotificationChannel(channel);
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+          && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+      }
+    } catch (Throwable ignored) { }
 
     try {
       voice = new TextToSpeech(this, status -> {
@@ -254,6 +277,52 @@ public class MainActivity extends Activity {
         startActivity(intent);
         return true;
       } catch (Throwable error) { return false; }
+    }
+
+    /** Post a notification now. Works with no connection; it is the phone's own voice. */
+    @JavascriptInterface public boolean notifyNow(String title, String text) {
+      try {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return false;
+        PendingIntent open = PendingIntent.getActivity(MainActivity.this, 0,
+            new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification note = new Notification.Builder(MainActivity.this, REMINDER_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title == null || title.isEmpty() ? "Massai" : title)
+            .setContentText(text == null ? "" : text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build();
+        manager.notify((int) (System.currentTimeMillis() % 100000), note);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Schedule a reminder on the phone's own clock: fires offline, after the app is gone. */
+    @JavascriptInterface public boolean scheduleReminder(String text, long delayMillis) {
+      try {
+        if (delayMillis <= 0 || delayMillis > 1000L * 60 * 60 * 24 * 30) return false;
+        AlarmManager alarms = getSystemService(AlarmManager.class);
+        if (alarms == null) return false;
+        Intent fire = new Intent(MainActivity.this, ReminderReceiver.class)
+            .putExtra("text", text == null ? "" : text);
+        PendingIntent pending = PendingIntent.getBroadcast(MainActivity.this,
+            (int) (System.currentTimeMillis() % 100000), fire,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            android.os.SystemClock.elapsedRealtime() + delayMillis, pending);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** The battery, for when the mind wants to notice the phone itself. */
+    @JavascriptInterface public int battery() {
+      try {
+        BatteryManager manager = getSystemService(BatteryManager.class);
+        if (manager == null) return -1;
+        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+      } catch (Throwable error) { return -1; }
     }
 
     /** Open a URL in the phone's browser. */
