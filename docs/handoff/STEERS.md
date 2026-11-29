@@ -421,3 +421,29 @@ changes the frame, a flick keeps turning across two frames 900 ms apart, and the
 2. per-user provider key for workshop turns
 3. presence/merge surfacing in the workshop UI
 4. provider-error copy
+
+## Signing in by voice — the front door completes it (deploy `ea93b70`)
+
+The mind no longer only points at pages: it can carry a sign-in.
+
+- The door asks who is there; answering with a name (**"I am door tester"**, "it's X", or just X while
+  the mind is still asking) looks the name up (`/api/account/lookup`) and answers
+  **"a member, then. say your secret word."**
+- The next sentence is the word; on success it posts `/api/account/signin`, the browser gets the member
+  cookie, and the mind says **"welcome back, <name>."** Three wrong tries in a row and it offers
+  sign-up or an operator reset.
+- A creator's own names may be introduced: **"I am Blunt"** → *"the creator? welcome back. say your
+  word."* → the nose answer → **"the Creator. the workshop is yours."**
+- **"can I sign up" · "join the mind" · "create an account"** → the mind says *"the account door. your
+  name, a word, and your own key if you have one."* and opens `/keys`.
+- A name is only treated as a name when it introduces itself, or while the door is asking and the phrase
+  is short and name-shaped — so ordinary conversation is not mistaken for a username.
+
+Verified live: greeting "who is there?" → "I am door tester two" → "a member, then. say your secret word."
+→ "doorword2" → "welcome back, door tester two." with `/api/mind/who` label updated; and "I am Blunt" →
+creator challenge → nose answer → "the Creator. the workshop is yours."
+
+### Incident, honestly
+An insertion into `flower-page.ts` duplicated the file's tail (two definitions of `flowerPageHtml`), which
+the typecheck caught. Restored from `fefcaed` and re-applied once; verified exactly one definition before
+deploying. The broken build never reached the live site.
