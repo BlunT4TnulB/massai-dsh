@@ -758,3 +758,33 @@ Two incidents found by the tests, both fixed and redeployed:
 
 Honest limit: only the HTTP contract and deep links exist. Filling fields *inside* another app's UI
 (Nest's screens, Spindle's forms) still needs the AccessibilityService build.
+
+## Goal round 9 — the cache recognises the same question; the instrument is visible (deploy `1cff7a8`)
+
+### Cache-shape normalisation
+The same question in different clothes now shares one cache entry. Measured:
+
+| asked | via | wall |
+|---|---|---|
+| "what is the capital of Portugal" | groq | 854 ms |
+| "can you tell me the capital of Portugal please?" | **cache** | 871 ms |
+
+Honest reading: the cache saves provider quota and money, **not wall time** — wall latency is RTT-bound
+(~850 ms either way); the server-side saving shows as p50 0 ms on cache hits in `/vitals`.
+
+Normalisation is cache-key-only: the model still sees exactly what the person asked, and the key still
+carries style, tone, backbone and the attachment HMAC.
+
+### `/vitals` — the instrument, in front of the operator
+Owner-only page (anonymous → 403) showing: build commit · uptime · answers · known · cache hits ·
+failures · p50/p95 · lookups made vs skipped · cost to date · cache size · by-path split · provider health
+with age · budget spent/cap. Auto-refreshes every 30 s; linked from `/limits`.
+
+### Incidents
+- first deploy failed on `askStats.since` (it is `startedAt`) — caught by the typecheck gate, fixed.
+- the earlier handler-typing attempt also failed the gate; the demo handler is now plainly typed.
+
+### Diminishing returns
+The ask path is now: 10/10 accuracy, $0 on free providers, cache-shape hits, bounded failure path,
+honest citations, visible instrumentation. Remaining gains are not in this path — they are the three
+builds: local model (analysis given), AccessibilityService reach, NotificationListener reading.
