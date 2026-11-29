@@ -278,7 +278,7 @@ check the source on anything that matters. Costs the operator about six hundredt
         headers: keyHeaders,
         body: JSON.stringify({
           text: question, style: 'balanced', lookup: true,
-          ...(attached === null ? {} : { context: 'Attached file ' + attached.name + ':\n' + attached.text.slice(0, 1800) }),
+          ...(attached === null ? {} : { context: 'Attached file ' + attached.name + ':\\n' + attached.text.slice(0, 1800) }),
           history: conversation.slice(-MAX_MESSAGES).map(turn => ({ role: turn.role, text: turn.text })),
         }),
         signal: controller.signal,
