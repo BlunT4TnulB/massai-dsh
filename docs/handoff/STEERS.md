@@ -329,3 +329,26 @@ Also added: **"what can i say"** speaks the list of doors.
 The ask box and assistant surface carry their own smaller map, so the same phrase works there too
 (verified: ask "sign me up" → `/keys`, "add my own api" → `/keys`, "the map" → `/map`;
 assist "install the app" → `/install`, "the guide" → `/guide`).
+
+## The signup ceremony (owner: "get grilled with a variety of secret questions… three categories") — deploy `19e95bc`
+
+Signup is now a ceremony, not a form. After name + word + key, `/onboarding` asks:
+
+1. **Standing** — what the mind should consider you: guest · the regular · a member · the mastermind · or your own word
+2. **Personalisation** — what it calls you, its voice (plain/balanced/oracle), answer length, purpose, landing page
+3. **Identity phrase** — "the thing only you would say" (e.g. *is it that time?*)
+4. **Claim words** — said mid-conversation to prove it is you (*chipmunk, the bean*)
+5. **Recovery words** — the way back in if the sign-in word is forgotten (*vanscoy, mrs waldon's dog*)
+6. **Secret questions** — up to three question/answer pairs, drawn at random when proof is wanted
+
+Recovery became real: `/keys` has **"Forgot your word?"** — name + one recovery word + a new word.
+A wrong word is refused; the right one sets the new word and signs in.
+
+Verified live:
+- signup → ceremony 303; questions drawn: `["what is the dog's name?","is it that time?","which road?"]`
+- wrong recovery → `that recovery word does not match that account`
+- `vanscoy` → `your word is set`; signing in with the new word → 303 `/mind`
+- test account and its three questions deleted afterwards
+
+Categories the owner named, now all three in the account:
+**claim words** · **recovery words** · **name and standing** (plus identity phrase and secret questions).
