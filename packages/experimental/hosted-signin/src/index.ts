@@ -1224,6 +1224,8 @@ A phrase is enough if the second word is left empty.</p>
     cacheHits: 0,
     byVia: {} as Record<string, number>,
     costUsd: 0,
+    refLookups: 0,
+    refSkipped: 0,
     latencies: [] as number[],
   }
   const noteAsk = (via: string, ms: number, costUsd: number): void => {
@@ -2100,6 +2102,8 @@ Answer as much or as little as you like — every question has an option, and ev
         cacheHits: askStats.cacheHits,
         byVia: askStats.byVia,
         costUsd: Number(askStats.costUsd.toFixed(6)),
+        refLookups: askStats.refLookups,
+        refSkipped: askStats.refSkipped,
         cacheSize: answerCache.size,
         p50ms: pct(0.5),
         p95ms: pct(0.95),
@@ -2329,15 +2333,6 @@ settings page, choose Google.</p>
       const today = Math.floor(now / 86_400_000)
       const paceMs = own ? 3_500 : stranger ? 20_000 : 8_000
       const dailyCap = own ? 300 : stranger ? 8 : 60
-      const guard = askGuard.get(key)
-      if (guard !== undefined && (now - guard.at < paceMs || (guard.day === today && guard.count >= dailyCap))) {
-        respond(res, 200, { ok: false, reason: 'pace', say: stranger
-          ? 'that is enough from a stranger. sign in at /access for more.'
-          : own ? 'a second between thoughts, please.' : 'give it a moment. i am not a tap.' })
-        return
-      }
-      askGuard.set(key, { at: now, day: today, count: guard !== undefined && guard.day === today ? guard.count + 1 : 1 })
-
       // Bring your own backbone: a key and a provider in the request are used for this one
       // answer and never stored. It lets anyone point the mind at their own provider.
       const knownProviders = ['groq', 'gemini', 'openrouter', 'deepseek']
@@ -2376,7 +2371,41 @@ settings page, choose Google.</p>
       const wanted = String((body as { backbone?: unknown }).backbone ?? 'auto').toLowerCase()
       const picked = ['auto', 'groq', 'gemini', 'openrouter', 'deepseek'].includes(wanted) ? wanted : 'auto'
       const backbone = bringYourOwn !== '' && picked === 'auto' ? bringYourOwn : picked
+      // A short cache: the same question asked again costs nothing at all.
+      // The cached answer belongs to a voice and a backbone as well as a question: a plain
+      // answer and an oracle's answer are not the same answer.
+      // The cache belongs to the attachment too: the same question over a different file is a
+      // different question, and must never be answered from another file's entry.
+      const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
+      const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
+        + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 220)
+      const hit = answerCache.get(cacheKey)
+      if (hit !== undefined && Date.now() - hit.at < 600_000) {
+        // A cached answer is also a lookup never made.
+        askStats.refSkipped += 1
+        noteAsk('cache', Date.now() - startedAt, 0)
+        respond(res, 200, { ok: true, answer: hit.answer, costUsd: 0, via: 'cache', ...(hit.source === undefined ? {} : { source: hit.source }) })
+        return
+      }
+      const rememberAnswer = (answer: string, source?: { title: string; url: string }): void => {
+        answerCache.set(cacheKey, { at: Date.now(), answer, ...(source === undefined ? {} : { source }) })
+        if (answerCache.size > 300) { const first = answerCache.keys().next(); if (!first.done) answerCache.delete(first.value) }
+      }
+      // Free answers never pay the pace: a cache hit or an authored answer costs nothing, and
+      // making a person wait for one is the kind of tax that makes an assistant feel slow.
+      const guard = askGuard.get(key)
+      if (guard !== undefined && (guard.at !== 0 && (now - guard.at < paceMs
+        || (guard.day === today && guard.count >= dailyCap)))) {
+        respond(res, 200, { ok: false, reason: 'pace', say: stranger
+          ? 'that is enough from a stranger. sign in at /access for more.'
+          : own ? 'a second between thoughts, please.' : 'give it a moment. i am not a tap.' })
+        return
+      }
+      // The cache has already answered, so this request will reach a provider: count it,
+      // and only then spend the lookup.
+      askGuard.set(key, { at: now, day: today, count: guard !== undefined && guard.day === today ? guard.count + 1 : 1 })
       const wantsLookup = body.lookup !== false
+      if (wantsLookup) askStats.refLookups += 1
       const reference = wantsLookup ? await referenceFor(question) : undefined
       // A working memory for the conversation. Twelve exchanges — twenty-four messages —
       // is the size that keeps a real conversation flowing without making an everyday
@@ -2446,24 +2475,6 @@ settings page, choose Google.</p>
             + 'If it does not answer the question, ignore it completely and do not mention it. Reference text: '
             + reference.extract,
       ].filter(line => line !== '').join(' ')
-      // A short cache: the same question asked again costs nothing at all.
-      // The cached answer belongs to a voice and a backbone as well as a question: a plain
-      // answer and an oracle's answer are not the same answer.
-      // The cache belongs to the attachment too: the same question over a different file is a
-      // different question, and must never be answered from another file's entry.
-      const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
-      const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
-        + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 220)
-      const hit = answerCache.get(cacheKey)
-      if (hit !== undefined && Date.now() - hit.at < 600_000) {
-        noteAsk('cache', Date.now() - startedAt, 0)
-        respond(res, 200, { ok: true, answer: hit.answer, costUsd: 0, via: 'cache', ...(hit.source === undefined ? {} : { source: hit.source }) })
-        return
-      }
-      const rememberAnswer = (answer: string, source?: { title: string; url: string }): void => {
-        answerCache.set(cacheKey, { at: Date.now(), answer, ...(source === undefined ? {} : { source }) })
-        if (answerCache.size > 300) { const first = answerCache.keys().next(); if (!first.done) answerCache.delete(first.value) }
-      }
       const systemText = persona
       let answer = ''
       let via = 'deepseek'
