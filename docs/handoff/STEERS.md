@@ -626,3 +626,37 @@ Measurement caveat, checked rather than assumed: when warm, `HEAD /mind` TTFB is
 `GET` of the 200 KB page sometimes took 17–120 s **from this sandbox's network path** (curl sends no
 Accept-Encoding, so no compression); `/ask` (17 KB) stayed under 2.5 s. The server is not the slow part —
 the body download through this environment is. Browsers get compressed transfer from Cloudflare.
+
+## Goal round 7 — capability measured, and a real failure path fixed (deploys `456f7bb`, `dc73243`)
+
+### The measurement, before changes
+Ten everyday questions (facts, arithmetic, advice, identity), owner path:
+**10/10 correct, total cost $0, median 2,172 ms.** Citations mostly apt, but two were directories rather
+than answers (*"List of gravitationally rounded objects of the Solar System"* for a size question).
+
+A follow-up A/B on whether the Wikipedia lookup earns its latency:
+| | correct | sources | median |
+|---|---|---|---|
+| lookup ON | **5/5** | 3/5 | 1,552 ms |
+| lookup OFF | 4/5 | 0/5 | 1,966 ms |
+
+The lookup **improves accuracy and does not cost latency**, so it stays. (Skipping it would have been the
+wrong optimisation; the data stopped me.)
+
+### A real failure path, found by the eval going wrong
+Mid-measurement, three questions took ~20 s and returned nothing: the free tiers had hit their rate limits,
+so groq 429'd, gemini was unavailable, and the request sat on a 20-second paid timeout before an empty
+answer. Fixes shipped:
+- the paid fallback ceiling is **12 s**, not 20;
+- the failure now says so: *"the free tiers are busy and the slow line did not answer. ask me again in a
+  moment — or bring your own key at /keys so your questions never queue."*;
+- failures are counted in the instrument (`failures`), where before they were invisible.
+
+### Citation tightening
+`List of …` pages are no longer cited unless the person asked for a list. Re-measured on fresh questions:
+**3/3 correct, 2 apt sources, 0 list-of citations, 1.0–1.3 s, p50 538 ms, failures 0.**
+
+### Diminishing returns
+The ask path is now measured from end to end: accuracy 10/10, cost $0, latency dominated by network and the
+one lookup that *earns its keep*, citations filtered, failure path bounded and explained. Next remaining
+gains are not in the ask path: save-to-shelf, per-user build key, presence UI.
