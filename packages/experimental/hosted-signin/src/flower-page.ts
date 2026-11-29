@@ -3413,7 +3413,8 @@ let doorPromptUntil = 0;
 /** Ask whether a name belongs to an account, then ask for its word. */
 function tryNameAtDoor(text) {
   // "a guest", "yes", "just looking" are answers to the question, not names.
-  if (/^(a guest|guest|yes|no|just a guest|i am a guest|im a guest|just looking|looking|a visitor|visitor|nobody|no one)\.?$/.test(text.trim().toLowerCase())) return false;
+  // Guest answers, and the mind's own short names, are not other people's names.
+  if (/^(a guest|guest|yes|no|just a guest|i am a guest|im a guest|just looking|looking|a visitor|visitor|nobody|no one|mass|massa|massi|massy)\.?$/.test(text.trim().toLowerCase())) return false;
   const intro = /^(it's|it is|i am|i'm|this is|my name is|name is)\s+/i.test(text.trim());
   const match = /^(?:it's\s+|it is\s+|i am\s+|i'm\s+|this is\s+|my name is\s+|name is\s+)?(.{2,40})$/i.exec(text.trim());
   if (match === null || match[1] === undefined) return false;
