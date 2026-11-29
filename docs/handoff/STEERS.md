@@ -447,3 +447,21 @@ creator challenge → nose answer → "the Creator. the workshop is yours."
 An insertion into `flower-page.ts` duplicated the file's tail (two definitions of `flowerPageHtml`), which
 the typecheck caught. Restored from `fefcaed` and re-applied once; verified exactly one definition before
 deploying. The broken build never reached the live site.
+
+## The app wears the crest (deploy `aca6d9e`)
+
+The APK's launcher icon was Android's default because the project had no mipmaps. Fixed by generating the
+whole icon set from the PWA art itself (`assets/icons/massai-512.png`, the gold ring + flower of life):
+
+- legacy launcher PNGs at mdpi 48, hdpi 72, xhdpi 96, xxhdpi 144, xxxhdpi 192
+- adaptive icon `mipmap-anydpi-v26/ic_launcher.xml` with the crest as foreground at 62 % of the 108dp
+  safe canvas (so no launcher mask can clip the ring) on a `#050505` background
+- manifest now sets `android:icon` and `android:roundIcon`
+
+Built by the Android CI job and served: `/install.apk` is the crest build, 314,858 bytes,
+sha256 `0b7a3a5d…`, verified to contain the five launcher PNGs and the adaptive icon.
+
+**Update rule, now on `/install` and in INSTALL.md**: every CI build is signed separately, so an in-place
+update fails with "App not installed". Uninstall the old Massai first — the account, projects and
+conversations live on the site, not in the app, so nothing is lost. The launcher may cache the old icon;
+a restart of the phone refreshes it.
