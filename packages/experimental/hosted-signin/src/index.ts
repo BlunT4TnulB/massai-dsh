@@ -2283,7 +2283,7 @@ h2{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62;ma
 .os{color:#9a8e7a}.ok{color:#7fb069}.bad{color:#d05050}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem}
 a{color:#D9A05B}footer{margin-top:1.6rem;color:#776d5d;font-size:.78em}</style></head><body><main>
 <h1>Massai vitals</h1>
-<p class="sub">build <code>${commit}</code> · up ${Math.round(process.uptime() / 60)} min · since ${askStats.since}</p>
+<p class="sub">build <code>${commit}</code> · up ${Math.round(process.uptime() / 60)} min · since ${new Date(askStats.startedAt).toISOString().slice(0, 19).replace('T', ' ')}</p>
 <div class="grid">${stat('answers', String(askStats.answers))}${stat('known answers', String(askStats.known))}${stat('cache hits', String(askStats.cacheHits))}${stat('failures', String(askStats.failures))}${stat('p50', p50 + ' ms')}${stat('p95', p95 + ' ms')}${stat('lookups made', String(askStats.refLookups))}${stat('lookups skipped', String(askStats.refSkipped))}${stat('cost to date', '$' + Number(askStats.costUsd.toFixed(4)))}${stat('cache size', String(answerCache.size))}</div>
 <h2>by path</h2>
 ${byVia.length === 0 ? '<div class="os">nothing yet</div>' : byVia.map(([name, count]) => '<div class="row"><span>' + name + '</span><span>' + count + '</span></div>').join('')}
