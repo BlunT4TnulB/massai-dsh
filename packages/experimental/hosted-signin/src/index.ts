@@ -2371,6 +2371,7 @@ settings page, choose Google.</p>
       const wanted = String((body as { backbone?: unknown }).backbone ?? 'auto').toLowerCase()
       const picked = ['auto', 'groq', 'gemini', 'openrouter', 'deepseek'].includes(wanted) ? wanted : 'auto'
       const backbone = bringYourOwn !== '' && picked === 'auto' ? bringYourOwn : picked
+      const wantsLookup = body.lookup !== false
       // A short cache: the same question asked again costs nothing at all.
       // The cached answer belongs to a voice and a backbone as well as a question: a plain
       // answer and an oracle's answer are not the same answer.
@@ -2381,8 +2382,8 @@ settings page, choose Google.</p>
         + question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 220)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
-        // A cached answer is also a lookup never made.
-        askStats.refSkipped += 1
+        // A cached answer is also a lookup never made — when one would have been made.
+        if (wantsLookup) askStats.refSkipped += 1
         noteAsk('cache', Date.now() - startedAt, 0)
         respond(res, 200, { ok: true, answer: hit.answer, costUsd: 0, via: 'cache', ...(hit.source === undefined ? {} : { source: hit.source }) })
         return
@@ -2404,7 +2405,6 @@ settings page, choose Google.</p>
       // The cache has already answered, so this request will reach a provider: count it,
       // and only then spend the lookup.
       askGuard.set(key, { at: now, day: today, count: guard !== undefined && guard.day === today ? guard.count + 1 : 1 })
-      const wantsLookup = body.lookup !== false
       if (wantsLookup) askStats.refLookups += 1
       const reference = wantsLookup ? await referenceFor(question) : undefined
       // A working memory for the conversation. Twelve exchanges — twenty-four messages —
