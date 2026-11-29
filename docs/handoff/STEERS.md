@@ -390,3 +390,34 @@ in `artifacts/leather-vest-studio/src/components/hat-3d.tsx`.
 
 **Verified live**: the page carries `wrapSpin` and `dragSamples`; dragging far past the old pole limit
 changes the frame, a flick keeps turning across two frames 900 ms apart, and there are no page errors.
+
+## Build-readiness audit for the buddy (deploy `fefcaed`)
+
+### Fixed this pass
+1. **The workshop entrance was broken.** A proven creator with no app session got `/mind` from `/`, and the
+   mind's "the workshop opens" pointed at `/access` (a sign-in page). Added **`/api/enter`**: it turns a
+   proven creator/operator cookie into a real browser session for the shared identity `creator` and
+   redirects to the app. Verified: creator identity → `/api/enter` → 200 app HTML (43 KB) + session cookie;
+   anonymous → 303 `/keys` with "the workshop needs a creator word first".
+2. **A signed-up member asking for the workshop** was sent through the dice to a door that would bounce
+   them. Now they are told plainly: *"the workshop is the creators' room. ask the operator to add you at
+   /key — meanwhile every question you ask runs on your own key."* Verified with a real member cookie:
+   greeting "the member returns", workshop answer the honest sentence.
+
+### Fail points that remain, in the order he will meet them
+| # | where | what happens | severity | owner action or build needed |
+|---|---|---|---|---|
+| 1 | creator access | he is not a creator yet; the workshop is closed until added | **blocker** | owner: `/key` → add creator with name + phrase (+ optional workshop word, recovery, claim) |
+| 2 | build cost | workshop turns spend the **operator's** DeepSeek budget ($5/mo), not his own key | high | his key only powers mind questions today; per-user agent credentials are not built, or grant credit |
+| 3 | saving work | the workshop has **no save-to-shelf button**; work lives in the session, not in `/projects` | high | build: send the session's files through `/api/projects/save` with `base`+`rev` |
+| 4 | collaboration | merge/presence are proven server-side but **no UI sends base+rev** | medium | build: the save button above also does the merge display |
+| 5 | phone building | the workshop app is desktop-shaped; the phone is the mind/voice surface | medium | decide: build on desktop, talk on phone |
+| 6 | provider errors | a bad/empty provider key says "something in me did not answer" | low | copy: point at `/keys` and the provider's billing |
+| 7 | guest build | guests cannot build (guest sessions deliberately frozen) | by design | none — a signed-up account is the way |
+| 8 | budget ceiling | $5/mo shared; heavy months stop the workshop with the /limits message | by design | raise cap or grant credit |
+
+### Suggested next build order
+1. save-to-shelf in the workshop (with `base`+`rev`, which also lights up collaboration)
+2. per-user provider key for workshop turns
+3. presence/merge surfacing in the workshop UI
+4. provider-error copy
