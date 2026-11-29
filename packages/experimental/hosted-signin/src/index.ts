@@ -1711,7 +1711,7 @@ Three things and the mind will be yours.</p>
       const answer = String(fields.get('answer') ?? '').trim().slice(0, 200)
       try {
         await setAccountProfile(name, nickname, Number.isFinite(tone) ? tone : 0.6)
-        if (question !== '' && answer !== '') await addChallenge(nickname === '' ? name : nickname, question, answer)
+        if (question !== '' && answer !== '') await addChallenge(name, question, answer)
         res.writeHead(303, { location: '/mind', 'cache-control': 'no-store' })
         res.end()
       } catch (error) {
@@ -1794,7 +1794,10 @@ Three things and the mind will be yours.</p>
       const account = await findAccount(name)
       respond(res, 200, {
         signedIn: account !== undefined,
-        ...(account === undefined ? {} : { name: account.name, provider: account.provider, hasKey: account.apiKey !== '' }),
+        ...(account === undefined ? {} : {
+          name: account.name, nickname: account.nickname, provider: account.provider,
+          hasKey: account.apiKey !== '', tone: account.tone,
+        }),
       }, { 'cache-control': 'no-store' })
     },
   })
@@ -1847,10 +1850,14 @@ Three things and the mind will be yours.</p>
   ctx.webServer.register({
     kind: 'exact', path: '/api/mind/challenges', auth: 'anonymous',
     handler: async (_req, res) => {
-      const creator = creatorFromRequest(_req)
-      if (creator === '') { respond(res, 200, { questions: [] }, { 'cache-control': 'no-store' }); return }
-      const all = await readChallenges(creator).catch(() => [])
-      const questions = all.map(entry => entry.question)
+      // A creator proves it with their creator cookie; a signed-up account with its member cookie.
+      const memberName = memberFromCookie(String(_req.headers.cookie ?? ''))
+      const account = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
+      const identity = creatorFromRequest(_req) !== '' ? creatorFromRequest(_req) : (account?.name ?? '')
+      if (identity === '') { respond(res, 200, { questions: [] }, { 'cache-control': 'no-store' }); return }
+      const names = account === undefined ? [identity] : [identity, account.nickname].filter(name => name !== '')
+      const all = (await Promise.all(names.map(name => readChallenges(name).catch(() => [])))).flat()
+      const questions = [...new Set(all.map(entry => entry.question))]
       // Draw order is shuffled by the client; here we only hand over what may be asked.
       respond(res, 200, { questions }, { 'cache-control': 'no-store' })
     },
@@ -1930,9 +1937,10 @@ Three things and the mind will be yours.</p>
     kind: 'exact', path: '/api/owner/workshop', auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
-      const creator = creatorFromRequest(req)
+      const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
+      const account = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
+      const creator = creatorFromRequest(req) !== '' ? creatorFromRequest(req) : (account?.name ?? '')
       if (creator === '') { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
-      let word = ''
       try { word = String((JSON.parse(await readBody(req)) as { word?: unknown }).word ?? '') } catch { word = '' }
       if (word === '') { respond(res, 400, { ok: false, say: 'say the word.' }); return }
       const creators = await readCreators().catch(() => [])
