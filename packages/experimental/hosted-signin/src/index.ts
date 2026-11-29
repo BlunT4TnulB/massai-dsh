@@ -1248,7 +1248,7 @@ A phrase is enough if the second word is left empty.</p>
       return 'The Mind is the sphere you are standing in on Massai: every point is a piece of finished work. '
         + 'Describing its whole vastness would take longer than the fall.'
     }
-    if (/(who created you|who made you|who built you|who is your creator|who owns you|your creator)/.test(said)) {
+    if (/(who created you|who made you|who built you|who created massai|who made massai|who built massai|who is your creator|who owns you|your creator)/.test(said)) {
       return 'I was created by BlunTnTnulB.'
     }
     return undefined
