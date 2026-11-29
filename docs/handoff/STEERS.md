@@ -556,3 +556,34 @@ tweaks cannot measurably beat it. The remaining real gains are the three builds 
 1. save-to-shelf in the workshop (also lights up collaboration)
 2. per-user provider key for workshop turns
 3. presence/merge surfaced in the workshop UI
+
+## Goal round 5 — attachments, cache correctness, honest rate (deploy `2a03d5a`)
+
+### Shipped
+1. **Attachments on the front door.** `/ask` now has "Attach a text file" (txt/md/json/csv/log, read
+   client-side, capped at 8000 characters). The file rides as `context` on the next question only, and the
+   page confirms *"attached: pantry.txt (77 characters). ask about it."*
+2. **The cache is keyed by the attachment.** Same question over a different file is a different question:
+   the cache key now includes an HMAC of the context, so two files can never cross-answer.
+   Context budget raised 300 → 2000 characters.
+3. **Off-peak honesty.** DeepSeek cost now reports the rate window (`rate: peak | off-peak`) and applies
+   half price in the 16:30–00:30 UTC window, instead of pretending the clock does not matter.
+
+### Measured
+| test | result |
+|---|---|
+| file A (`garden.txt`) → "what is this file about?" | via groq, **$0**, 993 ms, gardening summary |
+| file B (`ledger.txt`) → same question | via groq, **$0**, 756 ms, ledger summary — **different answer** |
+| file A again | via **cache** — correct entry, not B's |
+| UI upload of `pantry.txt` | hint "attached: pantry.txt (77 characters)"; answer listed flour, rice, lentils, olive oil |
+| DeepSeek cost report | `rate: peak`, cost 9.5e-05 |
+
+### Incidents, honestly
+- A `\n` inside the page template literal emitted a real newline into the page script: two SyntaxErrors.
+  Fixed by doubling the escape; verified no page errors afterwards.
+- This round's testing used an older Puppeteer API (`setInputFiles`) — switched to `element.uploadFile`.
+
+### Diminishing returns / next
+Micro-cache and micro-routing are exhausted (groq free and sub-second; cache key correctness was the last
+real defect there). Remaining orders of magnitude are in: save-to-shelf (needs mapping a session's
+workspace to `/api/projects/save`), per-user provider key for workshop turns, presence/merge UI.
