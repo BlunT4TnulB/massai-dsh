@@ -2229,6 +2229,13 @@ appear in the assistant list and replace Google — not just sit on your home sc
 </ol>
 <p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
 just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
+<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (200 KB), so the
+visualiser turns offline; notes are kept on the phone. Answers need the line — bring it back and it is the
+same Massai as the site.</p>
+<p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
+<i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
+<p class="note"><b>Version 2.0 is crash-hardened</b>: on phones without Google's speech service (some rugged
+builds) it no longer falls over — it uses the page's own controls instead.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
 (Settings → Apps → Massai → Uninstall), then install this one. Every build is signed separately, and Android
 refuses to replace an app whose signature changed. Your account, projects and conversations are on the site,

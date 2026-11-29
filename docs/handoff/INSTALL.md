@@ -1,5 +1,10 @@
 # Massai on your phone — install it and replace your factory assistant
 
+**Version 2.0 opens without a connection**: the mind is bundled inside the app (the visualiser turns
+offline; notes are kept on the phone). Answers need the line. It can open other apps — say *"open spotify"*,
+*"open the camera"* — and keep notes: *"note milk"*, *"read my notes"*, *"clear my notes"*.
+It is also crash-hardened for phones without Google's speech service.
+
 **It opens immersive** — no status bar, no home bar; swipe from the edge if you need them.
 
 **It wears the crest**: the gold ring and the flower of life, the same art as the PWA.
