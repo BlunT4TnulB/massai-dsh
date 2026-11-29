@@ -1043,6 +1043,12 @@ export function apply(ctx: Context): void {
       if (!isOwnerRequest(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('operator only'); return }
       const current = await readSecret().catch(() => undefined)
       const creators = await readCreators().catch(() => [])
+      // The questions each creator wrote, so the page can show and edit them.
+      const challengesByCreator: Record<string, Array<{ id: number; question: string }>> = {}
+      for (const entry of creators) {
+        const written = await readChallenges(entry.name).catch(() => [])
+        challengesByCreator[entry.name] = written.map((item: { id: number; question: string }) => ({ id: item.id, question: item.question }))
+      }
       if (req.method === 'POST') {
         try {
           const fields = await readFields(req)
@@ -1141,7 +1147,7 @@ ${creators.length === 0 ? '' : creators.map(entry => {
   + '<div style="margin-top:6px;font-size:.8rem;color:#8a7c62">questions: '
   + (challengeList.length === 0 ? 'none — the door will ask the workshop word' : challengeList.length + ' written')
   + '</div>'
-  + challengeList.map(item => '<div style="display:flex;gap:6px;align-items:center;margin-top:3px">'
+  + challengeList.map((item: { id: number; question: string }) => '<div style="display:flex;gap:6px;align-items:center;margin-top:3px">'
       + '<span style="flex:1;font-size:.78rem;color:#a49a86">' + item.question + '</span>'
       + '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="dropchallenge">'
       + '<input type="hidden" name="id" value="' + item.id + '"><button type="submit" style="padding:2px 6px;font-size:.7rem">x</button></form>'
