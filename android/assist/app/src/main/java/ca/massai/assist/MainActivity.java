@@ -4,6 +4,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -41,28 +46,83 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
-    // The mind is the whole screen: no status bar, no home bar. Immersive-sticky hides both
-    // and brings them back as a temporary swipe, not as permanent furniture.
-    goImmersive();
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    // A crash on one aggressive OEM build must not mean a dead app: the WebView is built
+    // first, and every optional native piece (TTS, speech recognition, immersive mode) is
+    // guarded, so a phone without Google's speech service still opens the mind.
+    try {
+      goImmersive();
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    } catch (Throwable ignored) { }
     web = new WebView(this);
     WebSettings settings = web.getSettings();
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);
     settings.setMediaPlaybackRequiresUserGesture(false);
+    settings.setCacheMode(WebSettings.LOAD_DEFAULT);
     web.setBackgroundColor(0xFF0B0A09);
-    web.setWebViewClient(new WebViewClient());
+    web.setWebViewClient(new WebViewClient() {
+      @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+        super.onReceivedError(view, request, error);
+        // No line? The mind still turns: load the copy shipped inside the app.
+        if (request.isForMainFrame()) loadOfflineMind();
+      }
+    });
     web.addJavascriptInterface(new Host(), "MassaiHost");
     setContentView(web);
 
-    voice = new TextToSpeech(this, status -> {
-      if (status == TextToSpeech.SUCCESS) voice.setLanguage(Locale.getDefault());
-    });
-    recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-    recognizer.setRecognitionListener(new Listener());
+    try {
+      voice = new TextToSpeech(this, status -> {
+        if (status == TextToSpeech.SUCCESS && voice != null) {
+          try { voice.setLanguage(Locale.getDefault()); } catch (Throwable ignored) { }
+        }
+      });
+    } catch (Throwable ignored) { voice = null; }
 
-    web.loadUrl(HOME);
-    listen();
+    try {
+      // Not every phone ships a recognition service (this is what crashed one device).
+      if (SpeechRecognizer.isRecognitionAvailable(this)) {
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        if (recognizer != null) recognizer.setRecognitionListener(new Listener());
+      }
+    } catch (Throwable ignored) { recognizer = null; }
+
+    if (googleDescribe() && connected()) web.loadUrl(HOME);
+    else loadOfflineMind();
+    if (connected()) listen();
+  }
+
+  /** Whether this phone has Google's speech recognition installed. */
+  private boolean googleDescribe() {
+    try {
+      return PackageManager.PERMISSION_GRANTED == checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        && SpeechRecognizer.isRecognitionAvailable(this);
+    } catch (Throwable error) { return false; }
+  }
+
+  /** Whether the phone currently has a network. */
+  private boolean connected() {
+    try {
+      ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+      if (manager == null) return true;
+      NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
+      return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+          || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+          || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+    } catch (Throwable error) { return true; }
+  }
+
+  /** The mind as it ships inside the app: works with no connection at all. */
+  private void loadOfflineMind() {
+    try {
+      java.io.InputStream in = getAssets().open("mind.html");
+      byte[] buffer = new byte[(int) in.available()];
+      int read = in.read(buffer);
+      in.close();
+      String html = new String(buffer, 0, Math.max(read, 0), "UTF-8");
+      web.loadDataWithBaseURL("https://massai-itu.ca/", html, "text/html", "UTF-8", null);
+    } catch (Throwable error) {
+      web.loadUrl("about:blank");
+    }
   }
 
   /** Hide the system bars; on API 30 the modern controller, on older the legacy flags. */
@@ -93,6 +153,11 @@ public class MainActivity extends Activity {
 
   /** Ask the system for one sentence. No wake word, no listening in the background. */
   private void listen() {
+    if (recognizer == null) {
+      // No native ears: use the page's own microphone or its box.
+      web.evaluateJavascript("try { if (window.massai && window.massai.listen) window.massai.listen(); else if (window.massai) window.massai.focus(); } catch (e) { }", null);
+      return;
+    }
     if (listening) return;
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
@@ -103,8 +168,12 @@ public class MainActivity extends Activity {
     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-    listening = true;
-    recognizer.startListening(intent);
+    try {
+      listening = true;
+      recognizer.startListening(intent);
+    } catch (Throwable error) {
+      listening = false;
+    }
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
@@ -137,8 +206,64 @@ public class MainActivity extends Activity {
   /** The bridge the page reads: the answer comes back here to be spoken. */
   private final class Host {
     @JavascriptInterface public void speak(String text) {
-      if (text == null || text.isEmpty()) return;
-      runOnUiThread(() -> voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "massai-answer"));
+      if (text == null || text.isEmpty() || voice == null) return;
+      runOnUiThread(() -> {
+        try { voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "massai-answer"); } catch (Throwable ignored) { }
+      });
+    }
+
+    /** Open another app by a spoken name — the beginning of Massai reaching outward. */
+    @JavascriptInterface public boolean openApp(String spoken) {
+      String wanted = spoken == null ? "" : spoken.trim().toLowerCase(Locale.ROOT);
+      if (wanted.isEmpty()) return false;
+      String[] known = {
+        "com.spotify.music", "com.netflix.mediaclient", "com.google.android.youtube",
+        "com.google.android.apps.maps", "com.google.android.deskclock", "com.android.camera2",
+        "com.android.camera", "com.google.android.apps.nest", "com.nest.android",
+        "com.google.android.gm", "com.google.android.apps.photos", "com.whatsapp",
+        "com.android.settings", "com.google.android.dialer", "com.android.contacts"
+      };
+      try {
+        for (String pkg : known) {
+          String label = labelOf(pkg);
+          if (label == null) continue;
+          if (label.toLowerCase(Locale.ROOT).contains(wanted) || pkg.toLowerCase(Locale.ROOT).contains(wanted.replace(' ', '.'))) {
+            return launch(pkg);
+          }
+        }
+        // "open camera" style shorthands that are not package substrings.
+        if (wanted.contains("camera")) return launch("com.android.camera2") || launch("com.android.camera");
+        if (wanted.contains("map")) return launch("com.google.android.apps.maps");
+        if (wanted.contains("clock") || wanted.contains("alarm")) return launch("com.google.android.deskclock");
+      } catch (Throwable ignored) { }
+      return false;
+    }
+
+    private String labelOf(String pkg) {
+      try {
+        PackageManager pm = getPackageManager();
+        return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+      } catch (Throwable error) { return null; }
+    }
+
+    private boolean launch(String pkg) {
+      try {
+        Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent == null) return false;
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Open a URL in the phone's browser. */
+    @JavascriptInterface public boolean openUrl(String url) {
+      try {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        return true;
+      } catch (Throwable error) { return false; }
     }
   }
 

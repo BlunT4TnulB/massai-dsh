@@ -111,6 +111,16 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/android.keystore"
 
+      - name: Bundle the mind for offline use
+        run: |
+          mkdir -p android/assist/app/src/main/assets
+          if curl -fsS -m 60 https://massai-itu.ca/mind -o android/assist/app/src/main/assets/mind.html; then
+            echo "bundled the live mind ($(wc -c < android/assist/app/src/main/assets/mind.html) bytes)"
+          else
+            echo "could not fetch the mind; shipping a quiet placeholder"
+            printf '%s' '<!doctype html><meta charset="utf-8"><title>Massai</title><body style="margin:0;background:#0b0a09"></body>' > android/assist/app/src/main/assets/mind.html
+          fi
+
       - name: Build the assist APK
         working-directory: android/assist
         env:

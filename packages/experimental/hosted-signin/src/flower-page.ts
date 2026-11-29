@@ -1159,6 +1159,27 @@ function obey(raw) {
     reply(known + '. welcome back. the workshop wants your word — press L when you are ready.');
     return 'known';
   }
+  // Notes: kept on the device, so they work with no connection at all.
+  const noteMatch = /^note(?: that)?[\s:]+(.+)$/i.exec(text);
+  if (noteMatch !== null && noteMatch[1] !== undefined) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('massai_notes') ?? '[]');
+      const list = Array.isArray(saved) ? saved : [];
+      list.push({ at: Date.now(), text: noteMatch[1].trim() });
+      window.localStorage.setItem('massai_notes', JSON.stringify(list.slice(-200)));
+      return reply('noted. ' + list.slice(-200).length + ' kept here, on this device.');
+    } catch (error) { void error; return reply('i could not write that down.') }
+  }
+  if (/^(read|show|what are) my notes|^my notes$/i.test(text)) {
+    let list = [];
+    try { const saved = JSON.parse(window.localStorage.getItem('massai_notes') ?? '[]'); list = Array.isArray(saved) ? saved : [] } catch (error) { void error }
+    if (list.length === 0) return reply('no notes yet. say "note" and something to keep.');
+    return reply(list.slice(-6).map(function (item) { return item.text }).join('. ') + '.');
+  }
+  if (/^clear my notes$/i.test(text)) {
+    try { window.localStorage.removeItem('massai_notes') } catch (error) { void error }
+    return reply('cleared. nothing of yours is left on this glass.');
+  }
   // Joining, or a name given at the door — before the alias rule, so "I am door tester"
   // is a sign-in, not a nickname.
   if (/(join the mind|can i join|sign me up|sign up|create an account|get an account|register)/.test(text)) {
@@ -1195,7 +1216,11 @@ function obey(raw) {
         }
         say('that is not the answer.');
       })
-      .catch(function () { say('i could not ask the door just now.'); });
+      .catch(function () {
+      say(navigator.onLine === false
+        ? 'i am offline. the mind still turns, and your notes are still here — connect me for answers.'
+        : 'i could not ask the door just now.');
+    });
     return 'workshop-question';
   }
   // The workshop's own word: checked by the server against this creator's second phrase.
@@ -1213,7 +1238,11 @@ function obey(raw) {
         if (body !== null && body.reason === 'not-set') { say('the workshop has no word yet. set one at /key first.'); return }
         say('that is not the word.');
       })
-      .catch(function () { say('i could not ask the door just now.'); });
+      .catch(function () {
+      say(navigator.onLine === false
+        ? 'i am offline. the mind still turns, and your notes are still here — connect me for answers.'
+        : 'i could not ask the door just now.');
+    });
     return 'workshop-word';
   }
   // One bare word is a word attempt — passphrases, claims and recovery words are said that

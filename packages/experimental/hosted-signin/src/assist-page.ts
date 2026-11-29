@@ -125,7 +125,45 @@ export function assistPageHtml(signedIn: boolean): string {
     [/limits|the rules/i, '/limits'],
   ]
 
+  // Offline-capable, native-reaching commands: notes and opening other apps.
+  const NOTES = 'massai_notes'
+  const readNotes = () => { try { return JSON.parse(localStorage.getItem(NOTES) || '[]') } catch { return [] } }
+  const writeNotes = (list) => { try { localStorage.setItem(NOTES, JSON.stringify(list.slice(-200))) } catch {} }
+
   const ask = async (question) => {
+    const said = question.trim()
+    const note = /^note(?: that)?[\s:]+(.+)$/i.exec(said)
+    if (note !== null && note[1] !== undefined) {
+      const list = readNotes(); list.push({ at: Date.now(), text: note[1].trim() }); writeNotes(list)
+      hint.textContent = 'noted (' + list.length + ' notes kept on this phone).'
+      if (window.MassaiHost?.speak) window.MassaiHost.speak('noted.')
+      return
+    }
+    if (/^(read|show|what are) my notes|^my notes$/i.test(said)) {
+      const list = readNotes()
+      const text = list.length === 0 ? 'no notes yet.' : list.slice(-8).map((item, index) => (list.length - Math.min(8, list.length) + index + 1) + '. ' + item.text).join('. ')
+      hint.textContent = text
+      if (window.MassaiHost?.speak) window.MassaiHost.speak(text)
+      return
+    }
+    if (/^clear my notes$/i.test(said)) {
+      writeNotes([])
+      hint.textContent = 'notes cleared.'
+      if (window.MassaiHost?.speak) window.MassaiHost.speak('notes cleared.')
+      return
+    }
+    const open = /^open\s+(?:the\s+)?(.{2,40})$/i.exec(said)
+    if (open !== null && open[1] !== undefined) {
+      const target = open[1].trim()
+      // A URL opens in the browser; an app name goes through the bridge.
+      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(target) && window.MassaiHost?.openUrl) {
+        if (window.MassaiHost.openUrl(target.startsWith('http') ? target : 'https://' + target)) { hint.textContent = 'opening ' + target; return }
+      }
+      if (window.MassaiHost?.openApp && window.MassaiHost.openApp(target)) { hint.textContent = 'opening ' + target; return }
+      hint.textContent = 'i cannot find an app called ' + target + ' on this phone — yet.'
+      if (window.MassaiHost?.speak) window.MassaiHost.speak('i cannot find an app called ' + target + ' on this phone.')
+      return
+    }
     const nav = NAV.find(entry => entry[0].test(question))
     if (nav !== undefined) { location.href = nav[1]; return }
     if (question === '') return
