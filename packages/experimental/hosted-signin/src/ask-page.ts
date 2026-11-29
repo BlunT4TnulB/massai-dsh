@@ -209,8 +209,34 @@ check the source on anything that matters. Costs the operator about six hundredt
     body.textContent = message
   }
 
+  // Navigation by voice, the same vocabulary the mind uses: ask for a page and it opens.
+  const NAV = [
+    [/sign me up|sign up|create an account|new account/i, '/keys'],
+    [/add my (own )?(api|key)|bring my own key|api key|own key/i, '/keys'],
+    [/sign in|log in|my account/i, '/keys'],
+    [/personali[sz]e|essentials|make it mine/i, '/onboarding'],
+    [/security|my secret|my words|my questions/i, '/security'],
+    [/install|get the app|download the app|replace my assistant/i, '/install'],
+    [/providers?|what models/i, '/providers'],
+    [/rates|prices|what it costs/i, '/rates'],
+    [/the guide|how do i use|instructions/i, '/guide'],
+    [/(the )?map|everywhere|all the pages/i, '/map'],
+    [/feedback|leave a note/i, '/feedback'],
+    [/limits|the rules/i, '/limits'],
+    [/the shelf|starters|examples/i, '/starters'],
+    [/expand|new project|build something/i, '/expand'],
+    [/the mind|mind page|home/i, '/mind'],
+  ]
+
   const ask = async (question) => {
     if (question === '') return
+    const nav = NAV.find(entry => entry[0].test(question))
+    if (nav !== undefined) {
+      const target = nav[1]
+      hint.textContent = 'opening ' + target + '…'
+      location.href = target
+      return
+    }
     input.value = ''
     hint.textContent = ''
     const turn = addTurn(question)

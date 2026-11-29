@@ -113,7 +113,21 @@ export function assistPageHtml(signedIn: boolean): string {
     } catch (error) { void error }
   }
 
+  // Pages, by word: the assistant should open the thing that was asked for.
+  const NAV = [
+    [/sign me up|sign up|create an account|new account/i, '/keys'],
+    [/add my (own )?(api|key)|bring my own key|api key|own key/i, '/keys'],
+    [/sign in|log in|my account/i, '/keys'],
+    [/install|get the app|download the app|replace my assistant/i, '/install'],
+    [/the map|everywhere|all the pages/i, '/map'],
+    [/the guide|how do i use/i, '/guide'],
+    [/providers?|what models/i, '/providers'],
+    [/limits|the rules/i, '/limits'],
+  ]
+
   const ask = async (question) => {
+    const nav = NAV.find(entry => entry[0].test(question))
+    if (nav !== undefined) { location.href = nav[1]; return }
     if (question === '') return
     last = question
     input.value = ''
