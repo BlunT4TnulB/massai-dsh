@@ -482,3 +482,30 @@ header keeps its own corners.
 
 Verified live with a browser: brand rect **x 20, y 18** both before and after forcing the deep state; the
 ask bar sits centred at the bottom; screenshot shows the crest top-left and the bar at the bottom.
+
+## Other familiar names, and the art of not knowing one (deploys `dd8a00f` … `c02c066`)
+
+The mind now answers to a few familiar names, and admits to them when asked:
+- said alone: **massa · mass · massi · massy** → *"that is me. massai — but i like that you shortened it."*
+- asked *"what other names do you have?"* → a rotation of five lines, e.g.
+  *"massai. some call me the mind; my grandmothers called it the flower."*
+  *"the mind, the flower, and massai. pick whichever is easiest in your mouth."*
+
+And when someone answers the door with a name it does not know, it no longer repeats one sentence.
+Seven different refusals rotate, each one still showing the way in:
+
+```
+"that name does not land. no matter — a guest is welcome, or say \"sign me up\"."
+"i have not met that one yet. tell me again, or open the account door with \"sign me up\"."
+"no one by that name in my memory. a guest, then? or shall i open the door for a new account?"
+"that does not ring. try the name once more, or say \"join the mind\"."
+"not familiar. i keep everyone i have met, and that name is not among them — yet."
+"hmm. i do not know it. you may still ask me anything as a guest."
+"a new name, then. say it again if i misheard, or say \"sign me up\"."
+```
+
+Ordering rules learned the hard way: guest answers ("a guest", "yes", "just looking") and the mind's own
+short names are never treated as a stranger's name, and the mind's short names are never word attempts.
+
+Verified live: "massa" → "that is me…"; "what other names do you have" → an alias line;
+"I am nobody at all" → a refusal line; "a guest" → "the door opens. come in."
