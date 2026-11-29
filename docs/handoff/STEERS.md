@@ -224,3 +224,32 @@ and the lock all still work (verified in sequence).
 - app-side "mind works" (composer hides → work appears → it speaks) not built
 - living web (search key), guest memory (12 GB), buddy's entrance line, creator tag spelling,
   two-word pass level A/B/C, "id notification" wording
+
+## The account gap (owner: "he bought his own api tokens — how does he get access that knows it's him") — fixed, deploy `61a2557`
+
+Before: `/keys` only stored a provider key in the **browser's localStorage**. On another device the mind
+had no idea who he was, and there was no signed-up-user standing at all between guest and creator.
+
+Now there are four standings:
+
+| standing | how | what they get |
+|---|---|---|
+| guest | door one, or just asking | free tiers, 8/day (60 with the guest door) |
+| signed-up account | `/keys` → create an account with a name + secret word + own provider key | the mind calls them by name on any device, their own key answers their questions, usage under their account, 60/day |
+| creator | "it is I" + nose riddle, or their phrase | the workshop |
+| operator | the creator marker | everything |
+
+- Account key is stored **encrypted at rest** (AES-256-GCM, key derived from the deployment secret);
+  it is never shown back, not even to the operator.
+- `dsh_member` is a signed name cookie (30 days), so signing in once keeps them known.
+- Verified live: signup → `{"signedIn":true,"provider":"deepseek","hasKey":true}`;
+  `/api/mind/who` → `{"label":"the master of the blind bean","member":"...","hasKey":true}`;
+  an ask with `backbone: deepseek` returned `{"reason":"provider"}` because it really used his
+  (deliberately bogus) key; sign-in with wrong word 401, right word 303 from a fresh cookie jar.
+- Test account deleted afterwards so the name is free for him.
+
+### How he gets in, in plain words
+1. massai-itu.ca/keys → "Create an account": his name, a secret word (6+), provider DeepSeek, paste his key.
+2. On any device: /keys → sign in with the same name and word.
+3. The mind then calls him by that name and bills answers to his own key. The creator workshop stays the
+   separate ceremony it was.
