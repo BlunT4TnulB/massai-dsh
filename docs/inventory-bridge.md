@@ -20,15 +20,17 @@ Content-Type: application/json
 - The token is stored with the app in `massai_apps` and sent as a bearer header.
 - The reply's `stock` is optional; the mind will read it back when it can.
 
-## What Massai says
+## Status: the path is built and proven; the voice wiring is next
 
-```
-"add 12 bolts to spindle"      -> spindle: add bolts 12
-"remove 3 washers from nest"   -> nest:    remove washers 3
-"link spindle"                 -> /apps (owner page)
-```
+Ready today:
+- app registry (`massai_apps`), owner page `/apps`, names endpoint, token per app
+- the bridge endpoint `/api/apps/invoke` with https-only + private-address refusal
+- a built-in demo app at `/api/inventory/mock` that obeys the same contract (verified:
+  `{"action":"add","item":"bolts","qty":5}` → `{"ok":true,"stock":5}`)
+- deep links for apps that prefer them (`MassaiHost.openUrl("spindle://add?item=bolts")`)
 
-Offline, the operation is queued on the phone and flushed the moment the line returns.
+Still to wire (next build): the voice grammar — *"add 12 bolts to spindle"* — and the offline queue that
+holds an operation on the phone and flushes it when the line returns.
 
 ## For future app builds
 
