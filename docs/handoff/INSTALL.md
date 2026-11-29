@@ -4,7 +4,11 @@
 is complete — notes · time and date · arithmetic · unit conversions · a coin or a die · the battery ·
 opening apps · riddles · reminders. Answers about the world resume when the line does.
 Say *"remind me to call the vet in 20 minutes"* and the phone schedules the alarm itself: it fires with no
-network and with Massai closed. Allow notifications when asked — reminders need that permission. It can open other apps — say *"open spotify"*,
+network and with Massai closed. Allow notifications when asked — reminders need that permission.
+
+**It reaches the phone itself, offline:** *skip this song · pause · volume up · missed calls · read my
+texts* (it asks once for call/message access) *· set an alarm for 7:30 · flashlight on · open wifi settings ·
+battery*. Say its name — **"Massai, skip"** — while the app is open: it listens only in front of you. It can open other apps — say *"open spotify"*,
 *"open the camera"* — and keep notes: *"note milk"*, *"read my notes"*, *"clear my notes"*.
 It is also crash-hardened for phones without Google's speech service.
 

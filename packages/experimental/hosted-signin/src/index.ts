@@ -2236,6 +2236,10 @@ world resume when the line does.</p>
 <p class="note"><b>It can remember for you.</b> Say <i>"remind me to call the vet in 20 minutes"</i> and the
 phone itself schedules the alarm — it fires even if Massai is closed and the phone is offline. Allow
 notifications when asked; that is the permission reminders need.</p>
+<p class="note"><b>It reaches the phone itself, offline.</b> <i>"skip this song"</i> · <i>"pause"</i> ·
+<i>"volume up"</i> · <i>"missed calls"</i> · <i>"read my texts"</i> (ask once for call/message access) ·
+<i>"set an alarm for 7:30"</i> · <i>"flashlight on"</i> · <i>"open wifi settings"</i> · <i>"battery"</i>.
+Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
 <p class="note"><b>Version 2.0 is crash-hardened</b>: on phones without Google's speech service (some rugged
