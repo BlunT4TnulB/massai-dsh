@@ -1580,6 +1580,19 @@ Finishing Steer B: the last fix was the guest unlock being treated as an operato
 8. **Wake word / always-listening** — one word, then conversation, with an off switch.
 9. **Oracle / 12 GB** — still unclaimed; the lottery the owner planned to try.
 
+## The assistant APK can now replace Google (2026-11-29, `6fe6f21`)
+
+The old build only handled `ACTION_ASSIST`, which modern Android no longer offers in the assistant list.
+Added a real `VoiceInteractionService` + `VoiceInteractionSessionService` + session (which brings the
+WebView forward and hides itself), the `@xml/voice_interaction_service` metadata, and the
+BIND_VOICE_INTERACTION declarations. Built by the Android CI job (workflow_dispatch) and served:
+
+- artifact `massai-assist` → `app-debug.apk`, 12,692 bytes
+- `https://massai-itu.ca/install.apk` sha256 `d3f8f2d2…` — identical to the built APK
+- APK verified to contain `MassaiVoiceInteractionService`, `MassaiSessionService` and `res/xml/voice_interaction_service.xml`
+- `/install` rewritten with the replacement steps, the restart-the-phone rule, and the fallback
+- full walkthrough written at `INSTALL.md` (handoff copy in the repo)
+
 ## OPEN STEERS — never lose these (as at 2026-11-27)
 A running list, because the conversation is long and the asks keep coming.
 
