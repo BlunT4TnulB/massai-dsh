@@ -1711,7 +1711,7 @@ back to anyone, not even the operator. Your account name is what the mind will c
 
   ctx.webServer.register({
     kind: 'exact', path: '/api/account/out', auth: 'anonymous',
-    handler: (req, res) => {
+    handler: (_req, res) => {
       res.writeHead(303, {
         location: '/keys',
         'set-cookie': 'dsh_member=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
@@ -2293,7 +2293,7 @@ You can also just open <a href="/assist" style="color:#c9b389">/assist</a> in th
   // session is proven by the session cookie; everything else is a stranger.
   ctx.webServer.register({
     kind: 'exact', path: '/api/mind/who', auth: 'anonymous',
-    handler: (req, res) => {
+    handler: async (req, res) => {
       const own = isOwnerRequest(req)
       // A verified cookie, never a claim from the page. When the session service is not
       // present, a signed-looking cookie is still only a stranger.
