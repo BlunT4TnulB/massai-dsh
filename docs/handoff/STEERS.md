@@ -509,3 +509,14 @@ short names are never treated as a stranger's name, and the mind's short names a
 
 Verified live: "massa" → "that is me…"; "what other names do you have" → an alias line;
 "I am nobody at all" → a refusal line; "a guest" → "the door opens. come in."
+
+## Immersive on launch (deploy `dfdcd63`)
+
+The activity was fullscreen-themed but Android still drew the status bar and the gesture/home bar. Added a
+real immersive setup: on API 30+ `setDecorFitsSystemWindows(false)` plus `WindowInsetsController.hide(status
+and navigation bars)` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; on older APIs the legacy
+`IMMERSIVE_STICKY | HIDE_NAVIGATION | FULLSCREEN | LAYOUT_*` flags. `onWindowFocusChanged` re-applies it, so
+the bars stay away after the keyboard or a permission dialog. `FLAG_KEEP_SCREEN_ON` added as well.
+
+Built by CI and served: `/install.apk` 315,298 bytes, verified to contain `goImmersive`,
+`setDecorFitsSystemWindows` and `setSystemBarsBehavior`; `/install` and INSTALL.md now say it opens immersive.
