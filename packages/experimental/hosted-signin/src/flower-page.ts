@@ -1096,10 +1096,11 @@ function obey(raw) {
     location.href = '/projects';
     return reply('the last thing you built.');
   }
-  if (/(sign in|signin|log in|login|my account|switch account)/.test(text)) {
-    if (VIEWER === 'owner' || VIEWER === 'signed') { shrinkThen('/me'); return reply('your account.') }
-    shrinkThen('/access');
-    return reply('the door for accounts.');
+  // Signing in means the door that actually works now: an account is a name and a word.
+  if (/(sign in|signin|log in|login|switch account)/.test(text)) {
+    if (VIEWER === 'owner' || VIEWER === 'signed') { shrinkThen('/keys'); return reply('your account.') }
+    shrinkThen('/keys');
+    return reply('the account door. your name and your word.');
   }
   if (/(account|billing|spend|what have i spent)/.test(text)) { shrinkThen('/me'); return reply('your account.') }
   if (/(the log|what did i ask|my questions)/.test(text)) { openLog(); return reply('the log.') }
@@ -1108,6 +1109,12 @@ function obey(raw) {
     if (box !== null) { box.focus(); return reply('ask.') }
     openSay();
     return reply('ask.');
+  }
+  if (/(what can i say|what can you do|commands|voice commands|help me use)/.test(text)) {
+    return reply('say what you need: "sign me up", "add my own api", "personalise", "my account", '
+      + '"security", "install the app", "providers", "rates", "the guide", "the map", "feedback", '
+      + '"the shelf", "the ask box", "the mind", "open the workshop", "starters", "limits", '
+      + '"tell me a riddle", or "call me" and a name.');
   }
   if (/(stop listening|stop hearing|hide your ears)/.test(text)) { stopWakeWord(); return 'quiet'; }
   if (/(listen for|wake word|listen to me|ears on)/.test(text)) { startWakeWord(); return 'listening'; }
@@ -1206,6 +1213,26 @@ function obey(raw) {
     claimWord(text, '');
     return text;
   }
+  // Every corner of Massai, by name. A guest can ask for any of these at any moment and the
+  // mind brings the page forward — the shrink is the same one the workshop uses.
+  const VOICE_ROUTES = [
+    { match: /(sign me up|sign up|create an account|make me an account|new account|register)/, url: '/keys', say: 'the account door. a name, a word, and your own key if you have one.' },
+    { match: /(add my (own )?(api|key)|bring my own key|paste my key|api key|own key|my deepseek key)/, url: '/keys', say: 'your own key lives on this page.' },
+    { match: /(personali[sz]e|make it mine|essentials|set me up|my preferences)/, url: '/onboarding', say: 'make it yours.' },
+    { match: /(my security|security|my secret|secret questions|my questions|my words)/, url: '/security', say: 'your own words.' },
+    { match: /(install|get the app|download the app|replace my assistant|the apk|my phone)/, url: '/install', say: 'the phone.' },
+    { match: /(providers?|what models|the brains|other models)/, url: '/providers', say: 'the brains.' },
+    { match: /(rates|prices|what it costs|cost page)/, url: '/rates', say: 'the prices.' },
+    { match: /(the guide|guide|how do i use|instructions)/, url: '/guide', say: 'the guide.' },
+    { match: /(local models|run it here|my machine|offline)/, url: '/local', say: 'local models.' },
+    { match: /(the map|map|everywhere|all the pages|show me everything)/, url: '/map', say: 'the map.' },
+    { match: /(feedback|tell the operator|leave a note)/, url: '/feedback', say: 'the notes.' },
+    { match: /(the shelf|examples?|templates?)/, url: '/starters', say: 'the shelf.' },
+    { match: /(the ask|ask page|ask box|front door)/, url: '/ask', say: 'the ask box.' },
+    { match: /(the mind|mind page|home page|enter the mind)/, url: '/mind', say: 'the mind.' },
+  ];
+  const route = VOICE_ROUTES.find(entry => entry.match.test(text));
+  if (route !== undefined) { shrinkThen(route.url); return reply(route.say) }
   // The question at the door is a real question: answering it opens door one.
   if (/^(a guest|guest|yes|just a guest|i am a guest|im a guest|just looking|a visitor|visitor)\.?$/.test(text)) {
     claimWord(text.replace(/\.$/, ''), '');
