@@ -41,7 +41,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addCreator, listContexts, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addChallenge, addCreator, listContexts, readChallenges, removeChallenge, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -1059,6 +1059,22 @@ export function apply(ctx: Context): void {
             res.end()
             return
           }
+          if (String(fields.get('action') ?? '') === 'challenge') {
+            const name = String(fields.get('name') ?? '').trim().slice(0, 40)
+            const question = String(fields.get('question') ?? '').trim().slice(0, 200)
+            const answer = String(fields.get('answer') ?? '').trim().slice(0, 200)
+            if (name === '' || question === '' || answer === '') throw new Error('a question needs an author, a question and an answer')
+            await addChallenge(name, question, answer)
+            res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
+          if (String(fields.get('action') ?? '') === 'dropchallenge') {
+            await removeChallenge(Number(fields.get('id') ?? 0))
+            res.writeHead(303, { location: '/key?saved=1', 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
           if (String(fields.get('action') ?? '') === 'recovery') {
             const name = String(fields.get('name') ?? '').trim().slice(0, 40)
             const words = String(fields.get('recoveryWords') ?? '').split(',').map(word => normaliseWord(word)).filter(word => word !== '')
@@ -1108,7 +1124,9 @@ button{margin-top:1.2rem;border:1px solid #c1440e;background:#c1440e;color:#fff;
 It is stored in the database, never shown here, and never written to a log.</p>
 <p class="state">Set now: ${current === undefined ? 'nothing yet' : 'a phrase' + (current.second === undefined ? '' : ', and a second word')}</p>
 <p class="state">Creators: ${creators.length === 0 ? 'none yet' : creators.map(entry => entry.name).join(', ')}</p>
-${creators.length === 0 ? '' : creators.map(entry => '<div style="margin:6px 0;padding:8px;border:1px solid #2a251f;border-radius:8px">'
+${creators.length === 0 ? '' : creators.map(entry => {
+  const challengeList = challengesByCreator[entry.name] ?? [];
+  return '<div style="margin:6px 0;padding:8px;border:1px solid #2a251f;border-radius:8px">'
   + '<div style="color:#c9b389">' + entry.name + ' · workshop word: '
   + (entry.workshopPhrase === '' ? 'not set' : 'set') + ' · recovery words: '
   + (entry.recoveryWords.length === 0 ? 'none' : String(entry.recoveryWords.length)) + '</div>'
@@ -1120,8 +1138,21 @@ ${creators.length === 0 ? '' : creators.map(entry => '<div style="margin:6px 0;p
   + '<input type="hidden" name="action" value="recovery"><input type="hidden" name="name" value="' + entry.name + '">'
   + '<input name="recoveryWords" type="text" placeholder="recovery words, comma separated" style="flex:1">'
   + '<button type="submit">set</button></form>'
+  + '<div style="margin-top:6px;font-size:.8rem;color:#8a7c62">questions: '
+  + (challengeList.length === 0 ? 'none — the door will ask the workshop word' : challengeList.length + ' written')
+  + '</div>'
+  + challengeList.map(item => '<div style="display:flex;gap:6px;align-items:center;margin-top:3px">'
+      + '<span style="flex:1;font-size:.78rem;color:#a49a86">' + item.question + '</span>'
+      + '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="dropchallenge">'
+      + '<input type="hidden" name="id" value="' + item.id + '"><button type="submit" style="padding:2px 6px;font-size:.7rem">x</button></form>'
+      + '</div>').join('')
+  + '<form method="post" action="/key" style="display:flex;gap:6px;margin-top:6px">'
+  + '<input type="hidden" name="action" value="challenge"><input type="hidden" name="name" value="' + entry.name + '">'
+  + '<input name="question" type="text" placeholder="a question only they can answer" style="flex:2">'
+  + '<input name="answer" type="text" placeholder="the answer" style="flex:1">'
+  + '<button type="submit">add</button></form>'
   + '<form method="post" action="/key" style="display:inline"><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="' + entry.id + '"><button type="submit" style="background:#1a1714;border-color:#3a332a;color:#8a7c62;margin-top:4px">forget ' + entry.name + '</button></form>'
-  + '</div>').join('')}
+  + '</div>' }).join('')}
 <h2 style="font-size:.9rem;margin:1.4rem 0 .2rem">Add a creator</h2>
 <p style="color:#7d7364;font-size:.82rem">Each creator gets their own phrase and is greeted by name. All creators share the workshop.</p>
 <form method="post" action="/key">
@@ -1639,6 +1670,42 @@ not a model key. This page is the one for model keys. To use it, ask a question 
         return
       }
       respond(res, 200, { ok: true, contexts: await listContexts(ownerKey) })
+    },
+  })
+
+  // The dice: the questions a person wrote for themselves, asked at random, one at a time.
+  // Answers are never sent to the browser — only the questions are.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/mind/challenges', auth: 'anonymous',
+    handler: async (_req, res) => {
+      const creator = creatorFromRequest(_req)
+      if (creator === '') { respond(res, 200, { questions: [] }, { 'cache-control': 'no-store' }); return }
+      const all = await readChallenges(creator).catch(() => [])
+      const questions = all.map(entry => entry.question)
+      // Draw order is shuffled by the client; here we only hand over what may be asked.
+      respond(res, 200, { questions }, { 'cache-control': 'no-store' })
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/owner/challenge', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
+      const creator = creatorFromRequest(req)
+      if (creator === '') { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
+      let question = ''
+      let answer = ''
+      try {
+        const body = JSON.parse(await readBody(req)) as { question?: unknown; answer?: unknown }
+        question = String(body.question ?? '')
+        answer = normaliseWord(String(body.answer ?? ''))
+      } catch { respond(res, 400, { ok: false, say: 'say the answer.' }); return }
+      const all = await readChallenges(creator).catch(() => [])
+      const entry = all.find(candidate => candidate.question === question)
+      if (entry === undefined || answer === '') { respond(res, 200, { ok: false, say: 'that is not the answer.' }); return }
+      const expected = normaliseWord(entry.answer)
+      if (phraseMatchesAny(answer, expected) || phraseLoose(answer, expected)) { respond(res, 200, { ok: true }); return }
+      respond(res, 200, { ok: false, say: 'that is not the answer.' })
     },
   })
 

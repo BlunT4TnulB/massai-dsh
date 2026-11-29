@@ -1033,12 +1033,28 @@ function obey(raw) {
   }
   if (/(workshop|chat|compose|build here|the door)/.test(text)) {
     if (!signedIn) return gate();
-    // Knowing who you are is not the same as being let into the room: the workshop has
-    // its own word, and even the creator says it.
+    // Knowing who you are is not the same as being let into the room: the workshop draws
+    // one of the questions this person wrote for themselves. If they wrote none, it falls
+    // back to the workshop word.
     if (!workshopWordGiven && VIEWER === 'owner') {
-      awaitingWorkshopWord = true;
-      say('the workshop wants its own word. say it — or set one at /key if you have not yet.');
-      return 'workshop-word';
+      fetch('/api/mind/challenges', { headers: { accept: 'application/json' } })
+        .then(function (response) { return response.ok ? response.json() : null })
+        .then(function (body) {
+          const questions = body !== null && Array.isArray(body.questions) ? body.questions : [];
+          if (questions.length === 0) {
+            awaitingWorkshopWord = true;
+            say('the workshop wants its own word. say it — or set one at /key if you have not yet.');
+            return;
+          }
+          const picked = questions[Math.floor(Math.random() * questions.length)];
+          awaitingQuestion = String(picked);
+          say(String(picked));
+        })
+        .catch(function () {
+          awaitingWorkshopWord = true;
+          say('the workshop wants its own word. say it.');
+        });
+      return 'workshop-question';
     }
     if (window.parent !== window) window.parent.postMessage({ type: 'massai:enter', thought: '' }, '*');
     else shrinkThen('/access');
@@ -1126,6 +1142,28 @@ function obey(raw) {
   if (/(what do you call me|my name|who am i to you)/.test(text)) {
     const mine = myName();
     return reply(mine === '' ? 'i have not been told. say "call me" and a name, and i will use it.' : mine + '. that is what i call you.');
+  }
+  // The drawn question: verified against the answer its author stored.
+  if (awaitingQuestion !== '') {
+    const standing = awaitingQuestion;
+    awaitingQuestion = '';
+    fetch('/api/owner/challenge', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question: standing, answer: text }),
+    })
+      .then(function (response) { return response.ok ? response.json() : null })
+      .then(function (body) {
+        if (body !== null && body.ok === true) {
+          workshopWordGiven = true;
+          say('that is the answer. the workshop opens.');
+          shrinkThen('/access');
+          return;
+        }
+        say('that is not the answer.');
+      })
+      .catch(function () { say('i could not ask the door just now.'); });
+    return 'workshop-question';
   }
   // The workshop's own word: checked by the server against this creator's second phrase.
   if (awaitingWorkshopWord) {
@@ -3432,6 +3470,8 @@ let creatorChallenge = false;
 let workshopWordGiven = false;
 /** Whether the mind is waiting for the workshop's own word. */
 let awaitingWorkshopWord = false;
+/** The written question currently standing between this person and the room. */
+let awaitingQuestion = '';
 fetch('/api/mind/known', { headers: { accept: 'application/json' } })
   .then(function (response) { return response.ok ? response.json() : null })
   .then(function (body) {
