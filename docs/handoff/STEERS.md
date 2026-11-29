@@ -520,3 +520,39 @@ the bars stay away after the keyboard or a permission dialog. `FLAG_KEEP_SCREEN_
 
 Built by CI and served: `/install.apk` 315,298 bytes, verified to contain `goImmersive`,
 `setDecorFitsSystemWindows` and `setSystemBarsBehavior`; `/install` and INSTALL.md now say it opens immersive.
+
+## Goal round 4 — measured improvement: authored answers, and an instrument (deploys `d174d06`, `f4c219d`)
+
+Identity questions used to be a provider call plus a Wikipedia lookup. They are now authored answers,
+returned before any provider or lookup:
+
+```
+"what is your name?" / "who are you?"     → "My name is Massai."
+"where are we?" / "where is this?"        → "We are inside the Mind on Massai — a sphere made of finished work."
+"what is the mind?"                        → the sphere answer, with the vastness joke
+"who created/made/built you|Massai?"       → "I was created by BlunTnTnulB."
+```
+
+Measured on the deployment (owner path, wall-clock includes network RTT from the test box):
+
+| path | via | cost | wall |
+|---|---|---|---|
+| identity (4 phrasings) | `known` | **$0** | 534–627 ms |
+| general question, fresh | `groq` | $0 | 764 ms |
+| same question again | `cache` | $0 | 817 ms |
+| identity, with a **broken personal key** attached | `known` | **$0** | 542 ms |
+
+Server-side the known path is **p50 0–1 ms** (the instrument's own measure); the wall-clock is dominated by
+the ~500 ms round trip to Render from the test location, so the visible saving is small. The real gains:
+**one provider call and one lookup saved per identity question**, deterministic wording, and **identity
+still answers when every provider is rate-limited, down, or the person's own key is broken.**
+
+Instrument: `GET /api/mind/stats` (owner only) returns answers, known, cacheHits, byVia, costUsd, cacheSize,
+p50/p95, since. It is in memory and resets on deploy — an instrument, not a ledger.
+
+### Honest diminishing returns
+Micro-routing is now exhausted: groq is already free, sub-second, and first in the chain, so further routing
+tweaks cannot measurably beat it. The remaining real gains are the three builds from the audit:
+1. save-to-shelf in the workshop (also lights up collaboration)
+2. per-user provider key for workshop turns
+3. presence/merge surfaced in the workshop UI
