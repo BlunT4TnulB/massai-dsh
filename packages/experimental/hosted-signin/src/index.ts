@@ -1867,7 +1867,9 @@ Three things and the mind will be yours.</p>
     kind: 'exact', path: '/api/owner/challenge', auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'POST') { respond(res, 405, { error: 'method not allowed' }); return }
-      const creator = creatorFromRequest(req)
+      const memberName = memberFromCookie(String(req.headers.cookie ?? ''))
+      const account = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
+      const creator = creatorFromRequest(req) !== '' ? creatorFromRequest(req) : (account?.name ?? '')
       if (creator === '') { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
       let question = ''
       let answer = ''
@@ -1876,7 +1878,8 @@ Three things and the mind will be yours.</p>
         question = String(body.question ?? '')
         answer = normaliseWord(String(body.answer ?? ''))
       } catch { respond(res, 400, { ok: false, say: 'say the answer.' }); return }
-      const all = await readChallenges(creator).catch(() => [])
+      const names = account === undefined ? [creator] : [creator, account.nickname].filter(name => name !== '')
+      const all = (await Promise.all(names.map(name => readChallenges(name).catch(() => [])))).flat()
       const guard = wordGuard.get(guestKeyOf(req))
       const fresh = guard === undefined || Date.now() - guard.at > 600_000
       const tries = fresh ? 0 : guard.tries
@@ -1941,6 +1944,7 @@ Three things and the mind will be yours.</p>
       const account = memberName === '' ? undefined : await findAccount(memberName).catch(() => undefined)
       const creator = creatorFromRequest(req) !== '' ? creatorFromRequest(req) : (account?.name ?? '')
       if (creator === '') { respond(res, 403, { ok: false, say: 'the mind does not know who you are yet.' }); return }
+      let word = ''
       try { word = String((JSON.parse(await readBody(req)) as { word?: unknown }).word ?? '') } catch { word = '' }
       if (word === '') { respond(res, 400, { ok: false, say: 'say the word.' }); return }
       const creators = await readCreators().catch(() => [])
