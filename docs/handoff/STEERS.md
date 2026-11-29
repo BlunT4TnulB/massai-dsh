@@ -196,3 +196,31 @@ Everyday answers are free and sub-second on groq; deepseek costs a tenth of a ce
 | "id notification" | unclear | one sentence from the owner |
 | two-word pass level (A/B/C) | decision | guest-workshop vs operator |
 | per-project attribution UI | built in API/card | a save path that sends the person |
+
+## Fail-point pass (owner: "tweak fail points") — verified live, deploy `0cb6f40`
+
+Five real holes found by re-reading my own recent code, and closed:
+
+1. **A three-letter recovery word would open the door to anyone.** Setting `no` as recovery/claim
+   was accepted; now refused with "at least four letters" (verified 400 for both), and matching
+   ignores anything shorter than four.
+2. **A drawn question could be brute-forced.** Wrong answers to `/api/owner/challenge` now count
+   toward the lock; after five, the door refuses even the right answer until the recovery word.
+   Verified: 5 wrong → `{"locked":true}`, correct answer refused while locked, `vanscoy` releases.
+3. **Casual conversation could lock the creator out.** Every bare word was a word attempt, so
+   *hello*, *thanks*, *nice* counted toward the five-failure lock. A ~90-word stoplist and a
+   four-letter floor now keep conversation out of the door's arithmetic. Verified the stoplist is
+   served, and that a real claim word still works.
+4. **The wake word opened the microphone on page load**, without a gesture — browsers block that.
+   It now starts on the first touch or key of the visit.
+5. **Clearing a key left an empty string behind.** `/keys` now removes the entry properly and
+   restores the placeholder.
+
+Also re-checked after all changes: creator identity, claim word, recovery word, drawn question,
+and the lock all still work (verified in sequence).
+
+### Remaining fail points that need the owner
+- the workshop save path in the UI does not send `base`+`rev` (server merge ready, no caller)
+- app-side "mind works" (composer hides → work appears → it speaks) not built
+- living web (search key), guest memory (12 GB), buddy's entrance line, creator tag spelling,
+  two-word pass level A/B/C, "id notification" wording
