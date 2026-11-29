@@ -20,17 +20,22 @@ Content-Type: application/json
 - The token is stored with the app in `massai_apps` and sent as a bearer header.
 - The reply's `stock` is optional; the mind will read it back when it can.
 
-## Status: the path is built and proven; the voice wiring is next
+## Status: wired, spoken, and queued offline
 
-Ready today:
+Ready today (all verified end to end):
 - app registry (`massai_apps`), owner page `/apps`, names endpoint, token per app
 - the bridge endpoint `/api/apps/invoke` with https-only + private-address refusal
-- a built-in demo app at `/api/inventory/mock` that obeys the same contract (verified:
-  `{"action":"add","item":"bolts","qty":5}` → `{"ok":true,"stock":5}`)
+- a demo app answering on the canonical contract path `/massai/inventory`, and in-process at
+  `/api/inventory/mock` (so the deployment never fetches itself)
+- **voice grammar**: *"add 5 bolts to mock"* → `added 5 bolts to mock, stock 10.`;
+  *"remove 2 bolts from mock"* → `removed 2 bolts from mock, stock 8.`
+- **offline queue**: while offline, *"add 4 washers to mock"* answers
+  `queued: add 4 washers to mock. it will go as soon as there is a line.` — then flushes on `online`
+  (`added 4 washers to mock, stock 4`) and the queue empties.
 - deep links for apps that prefer them (`MassaiHost.openUrl("spindle://add?item=bolts")`)
 
-Still to wire (next build): the voice grammar — *"add 12 bolts to spindle"* — and the offline queue that
-holds an operation on the phone and flushes it when the line returns.
+Note for integrators: the page script is written in `String.raw`, so regexes use single backslashes —
+a doubled escape shipped once and made every inventory sentence fall through to the model.
 
 ## For future app builds
 

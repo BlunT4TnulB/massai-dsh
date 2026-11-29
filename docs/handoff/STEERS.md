@@ -729,3 +729,32 @@ outside its function — were found by that test and fixed).
 
 Remaining honest limits: reading notifications (NotificationListenerService) and filling fields inside other
 apps (AccessibilityService) are the next two permission-heavy builds.
+
+
+## Goal round 8 — the inventory bridge is spoken and queued (deploy `97cef92`)
+
+Wired the mind to linked apps:
+- `/api/apps` (owner: list/link/unlink), `/api/apps/known` (names only), `/api/apps/invoke`
+  (owner or creator; https-only; refuses private addresses), demo app at `/massai/inventory`
+  and `/api/inventory/mock` answered **in-process**.
+- Voice grammar: `add N <item> to <app>` · `remove N <item> from <app>` · "linked apps".
+- Offline queue in `localStorage` (`massai_ops`), flushed on the `online` event, one at a time,
+  stopping at the first failure and saying so.
+
+Measured end to end (headless browser, owner cookie, mock linked as `mock`):
+| step | answer | state |
+|---|---|---|
+| "linked apps" | i can reach: mock. | — |
+| "add 5 bolts to mock" | added 5 bolts to mock, stock 10. | stock +5 |
+| "remove 2 bolts from mock" | removed 2 bolts from mock, stock 8. | stock −2 |
+| offline "add 4 washers to mock" | queued: add 4 washers to mock… | queue 1 |
+| back online | added 4 washers to mock, stock 4 | queue 0, stock +4 |
+
+Two incidents found by the tests, both fixed and redeployed:
+1. **`String.raw` escapes** — the page script is a `String.raw` template, so `\s` stayed doubled and the
+   grammar silently never matched (every sentence fell through to the model). Correct form: single `\`.
+2. **self-fetch 502** — the demo app pointed at our own deployment, and the handler's self-fetch failed;
+   the demo is now answered in-process and also lives on the canonical `/massai/inventory` path.
+
+Honest limit: only the HTTP contract and deep links exist. Filling fields *inside* another app's UI
+(Nest's screens, Spindle's forms) still needs the AccessibilityService build.
