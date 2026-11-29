@@ -2489,7 +2489,9 @@ phone itself schedules the alarm — it fires even if Massai is closed and the p
 notifications when asked; that is the permission reminders need.</p>
 <p class="note"><b>It reaches the phone itself, offline.</b> <i>"skip this song"</i> · <i>"pause"</i> ·
 <i>"volume up"</i> · <i>"missed calls"</i> · <i>"read my texts"</i> (ask once for call/message access) ·
-<i>"set an alarm for 7:30"</i> · <i>"flashlight on"</i> · <i>"open wifi settings"</i> · <i>"battery"</i>.
+<i>"set an alarm for 7:30"</i> · <i>"flashlight on"</i> · <i>"open wifi settings"</i> · <i>"battery"</i> ·
+<i>"call mom"</i> (ask once for contacts) · <i>"what did i miss"</i> / <i>"read my notifications"</i>
+(allow notification access once — it keeps the last few only in memory, never uploads them).
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>

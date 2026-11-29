@@ -1482,6 +1482,46 @@ function offlineAnswer(question) {
     if (list.length === 0) return 'no notes yet. say "note" and something to keep.';
     return list.slice(-6).map(function (item) { return item.text + '.' }).join(' ');
   }
+  // what arrived while the phone was in the pocket
+  if (/what did i miss|read my notifications|any notifications|notifications/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.recentNotifications === 'function') {
+        const access = host.notificationsAccess ? String(host.notificationsAccess()) : 'granted';
+        if (access !== 'granted') {
+          return 'allow notification access for Massai in the screen that just opened, then ask me again.';
+        }
+        const raw = String(host.recentNotifications());
+        if (raw === '' || raw === 'error') return 'nothing has arrived that i can see.';
+        const notes = raw.split('\u0001').filter(function (part) { return part !== '' }).map(function (part) { return part.split('|') });
+        const kept = notes.filter(function (note) { return note[0] !== 'ca.massai.assist' }).slice(0, 5);
+        if (kept.length === 0) return 'nothing new from anyone else.';
+        return kept.map(function (note) {
+          const who = (note[1] || '').trim();
+          const what = (note[2] || '').trim();
+          const source = who !== '' ? who : (note[0] || '').split('.').pop();
+          return source + (what === '' ? '' : ': ' + what);
+        }).join('. ') + '.';
+      }
+    } catch (error) { void error }
+  }
+  // calling someone by the name they are saved under
+  const call = /^(?:call|phone|ring)\s+(.{2,30})$/.exec(said);
+  if (call !== null && call[1] !== undefined) {
+    const who = call[1].trim().replace(/[.?!]+$/, '');
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.callContact === 'function') {
+        const result = String(host.callContact(who));
+        if (result === 'permission') { if (host.requestContactsPermissions) host.requestContactsPermissions(); return 'allow contacts and calls, then ask me again.' }
+        if (result === 'notfound') return 'i cannot find ' + who + ' in your contacts.';
+        if (result === 'nonumber') return who + ' has no number saved.';
+        if (result === 'error') return 'i could not dial just now.';
+        return 'calling ' + result + '.';
+      }
+    } catch (error) { void error }
+    return 'i cannot dial from here — in the app i can call your contacts.';
+  }
   // riddles are already local
   if (/riddle/.test(said)) {
     const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];

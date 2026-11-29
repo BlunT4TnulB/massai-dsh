@@ -16,6 +16,7 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.provider.CallLog;
 import android.provider.Settings;
+import android.provider.ContactsContract;
 import android.provider.Telephony;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -55,6 +56,7 @@ public class MainActivity extends Activity {
   private static final int MIC = 41;
   private static final int NOTIFICATIONS = 42;
   private static final int INBOX = 43;
+  private static final int CONTACTS = 44;
   private static final String REMINDER_CHANNEL = "massai-reminders";
 
   private WebView web;
@@ -428,6 +430,77 @@ public class MainActivity extends Activity {
         }
         cursor.close();
         return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Whether Massai may read notifications, and what it must do to be allowed. */
+    @JavascriptInterface public String notificationsAccess() {
+      if (MassaiNotificationListener.granted(MainActivity.this)) return "granted";
+      MassaiNotificationListener.openAccess(MainActivity.this);
+      return "open";
+    }
+
+    /** The last few notifications, newest first, as package|title|text|millis. */
+    @JavascriptInterface public String recentNotifications() {
+      try {
+        StringBuilder out = new StringBuilder();
+        for (String[] row : MassaiNotificationListener.recent()) {
+          if (out.length() > 0) out.append('\u0001');
+          String text = row.length > 2 ? row[2].replace('\u0001', ' ') : "";
+          String title = row.length > 1 ? row[1].replace('\u0001', ' ') : "";
+          if (title.isEmpty() && text.isEmpty()) continue;
+          out.append(row[0]).append('|').append(title).append('|').append(text).append('|').append(row[3]);
+        }
+        return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Ask the phone for the permissions a call needs, the first time it is asked for. */
+    @JavascriptInterface public boolean requestContactsPermissions() {
+      try {
+        runOnUiThread(() -> requestPermissions(new String[]{
+            Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, CONTACTS));
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Call someone by the name they are saved under: look up, then dial. */
+    @JavascriptInterface public String callContact(String spoken) {
+      if (spoken == null || spoken.trim().isEmpty()) return "";
+      try {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "permission";
+        String wanted = spoken.trim().toLowerCase(Locale.ROOT);
+        String[] projection = new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME};
+        android.database.Cursor cursor = getContentResolver().query(
+            ContactsContract.Contacts.CONTENT_URI, projection,
+            ContactsContract.Contacts.DISPLAY_NAME + " LIKE ?", new String[]{"%" + wanted + "%"},
+            ContactsContract.Contacts.DISPLAY_NAME + " ASC LIMIT 1");
+        if (cursor == null) return "notfound";
+        String contactId = null;
+        String name = null;
+        if (cursor.moveToFirst()) {
+          contactId = cursor.getString(0);
+          name = cursor.getString(1);
+        }
+        cursor.close();
+        if (contactId == null) return "notfound";
+        android.database.Cursor phones = getContentResolver().query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER},
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?", new String[]{contactId}, null);
+        String number = null;
+        if (phones != null) {
+          if (phones.moveToFirst()) number = phones.getString(0);
+          phones.close();
+        }
+        if (number == null) return "nonumber";
+        Intent dial = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + number));
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+          dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number));
+        }
+        dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(dial);
+        return name == null ? number : name;
       } catch (Throwable error) { return "error"; }
     }
 

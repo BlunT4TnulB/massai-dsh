@@ -8,7 +8,9 @@ network and with Massai closed. Allow notifications when asked — reminders nee
 
 **It reaches the phone itself, offline:** *skip this song · pause · volume up · missed calls · read my
 texts* (it asks once for call/message access) *· set an alarm for 7:30 · flashlight on · open wifi settings ·
-battery*. Say its name — **"Massai, skip"** — while the app is open: it listens only in front of you. It can open other apps — say *"open spotify"*,
+battery · call mom (ask once for contacts) · what did i miss / read my notifications (allow notification
+access once; the last few are kept in memory only, never uploaded)*. Say its name — **"Massai, skip"** —
+while the app is open: it listens only in front of you. It can open other apps — say *"open spotify"*,
 *"open the camera"* — and keep notes: *"note milk"*, *"read my notes"*, *"clear my notes"*.
 It is also crash-hardened for phones without Google's speech service.
 
