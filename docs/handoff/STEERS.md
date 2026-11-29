@@ -143,3 +143,17 @@ Verified live (`9060359`):
 and per person at /security — but the workshop door still asks the fixed word, not a random drawn
 challenge. Wiring it: draw a random question on "open the workshop", verify the answer server-side,
 fall back to the workshop word when no challenges exist.
+
+### Named conversations, carried into the builder (owner, this batch) — built and verified
+- **Save this** at `/ask`: prompts for a name, stores the turns server-side (`massai_contexts`),
+  and prints a link: *"kept as <name> (N turns). take it to the builder →"*.
+- Ownership: operator marker → operator-wide; signed creator → `creator:<name>`; everyone else →
+  a `massai_device` cookie minted on first save, so a guest's saved conversation is found again
+  in that browser.
+- `GET /api/mind/context` lists them; `GET /api/mind/context?id=` returns one.
+- **Carry to the builder**: `/expand?ctx=<id>` fetches the conversation, says
+  *"carrying your conversation: <name> (N turns)"*, and fills the brief with the turns
+  (`asked: … / answered: …`), editable, then starts the expander.
+Verified live (`cf5a6b1`): saved "garden page" from the ask page → link → builder brief filled with
+"Carried over from a conversation (carry probe): asked: … answered: …", no console errors.
+Working memory (30-minute, tab-scoped) is separate from saved conversations (kept until deleted).
