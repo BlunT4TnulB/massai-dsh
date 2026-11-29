@@ -41,7 +41,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addCreator, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addCreator, listContexts, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -208,6 +208,20 @@ function phraseMatches(said: string, expected: string): boolean {
 
 function ownerMarker(token: string): string {
   return createHmac('sha256', token).update('massai-owner').digest('hex')
+}
+
+/** This browser's key for saved conversations; minted on first use. */
+function deviceKeyOf(req: IncomingMessage): string {
+  const raw = String(req.headers.cookie ?? '')
+  const match = /(?:^|;\s*)massai_device=([A-Za-z0-9-]{8,64})/.exec(raw)
+  return match !== null && match[1] !== undefined ? match[1] : ''
+}
+
+/** The Set-Cookie line that gives this browser its device key, when it has none. */
+function deviceCookieOf(req: IncomingMessage): string {
+  if (deviceKeyOf(req) !== '') return ''
+  const key = `d${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`
+  return `massai_device=${key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`
 }
 
 /** The signed name of the creator who unlocked this browser. */
@@ -1507,6 +1521,46 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  // A conversation can be named and kept, and carried into the builder.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/mind/context', auth: 'anonymous',
+    handler: async (req, res) => {
+      // Who it belongs to: the operator marker, a signed creator, or this browser's device key.
+      const owner = String(req.headers['x-one-turn-token'] ?? '') !== '' && String(req.headers['x-one-turn-token']) === (process.env.DSH_WEB_TOKEN ?? '')
+        ? 'operator'
+        : (creatorFromRequest(req) !== '' ? `creator:${creatorFromRequest(req)}` : deviceKeyOf(req))
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      if (req.method === 'POST') {
+        try {
+          const body = JSON.parse(await readBody(req)) as { name?: unknown; turns?: unknown }
+          const name = String(body.name ?? '').trim().slice(0, 60)
+          const rawTurns = Array.isArray(body.turns) ? body.turns : []
+          const turns = rawTurns.flatMap((item) => {
+            const turn = item as { role?: unknown; text?: unknown }
+            return (turn.role === 'user' || turn.role === 'assistant') && typeof turn.text === 'string'
+              ? [{ role: turn.role, text: turn.text.slice(0, 600) }]
+              : []
+          })
+          if (name === '' || turns.length === 0) { respond(res, 400, { ok: false, error: 'a name and at least one turn' }); return }
+          const id = await saveContext(owner === 'device:' ? deviceKeyOf(req) : owner, name, turns)
+          const cookie = deviceCookieOf(req)
+          if (cookie !== '') res.setHeader('set-cookie', cookie)
+          respond(res, 200, { ok: true, id, name, turns: turns.length })
+        } catch (error) {
+          respond(res, 400, { ok: false, error: error instanceof Error ? error.message : 'could not save' })
+        }
+        return
+      }
+      if (url.searchParams.get('id') !== null) {
+        const saved = await readContext(String(url.searchParams.get('id')))
+        if (saved === undefined) { respond(res, 404, { ok: false, error: 'no such conversation' }); return }
+        respond(res, 200, { ok: true, context: saved })
+        return
+      }
+      respond(res, 200, { ok: true, contexts: await listContexts(owner) })
     },
   })
 

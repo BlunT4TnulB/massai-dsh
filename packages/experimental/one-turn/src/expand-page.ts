@@ -478,6 +478,30 @@ costs anything until you choose to build.</p>
 
   $('goal').addEventListener('blur', () => { if ($('goal').value.trim().length >= 8) void begin(true); });
 
+  // Carry a conversation in from the front door: /expand?ctx=<id>.
+  // The turns become the brief, so what was discussed is not retyped.
+  void (async () => {
+    const carried = new URLSearchParams(location.search).get('ctx');
+    if (carried === null || carried === '') return;
+    try {
+      const response = await fetch('/api/mind/context?id=' + encodeURIComponent(carried));
+      if (!response.ok) return;
+      const data = await response.json();
+      const context = data.context;
+      if (context === undefined || !Array.isArray(context.turns) || context.turns.length === 0) return;
+      clearInterval(seedTimer);
+      $('seedline').style.opacity = '0';
+      const lines = context.turns.map((turn) => (turn.role === 'user' ? 'asked: ' : 'answered: ') + turn.text);
+      $('goal').value = 'Carried over from a conversation (' + context.name + '):\n' + lines.join('\n') + '\n\nBuild the thing this conversation was about.';
+      const note = document.createElement('p');
+      note.className = 'hint';
+      note.style.color = '#c9b389';
+      note.textContent = 'carrying your conversation: ' + context.name + ' (' + context.turns.length + ' turns). Edit the brief if you want.';
+      $('goal').parentElement?.insertBefore(note, $('goal'));
+      void begin(true);
+    } catch (error) { void error }
+  })();
+
   // The interview and the shapes come from the server, so they cannot drift from the build.
   void (async () => {
     try {

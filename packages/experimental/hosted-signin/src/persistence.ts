@@ -499,3 +499,76 @@ export async function setCreatorRecoveryWords(name: string, words: readonly stri
   await runSql('UPDATE massai_creators SET recovery_words = $2 WHERE lower(name) = lower($1)',
     [name, words.map(word => word.trim()).filter(word => word !== '').join(',')])
 }
+
+
+/** A named conversation a person saved, to carry into the builder or keep. */
+export interface SavedContext {
+  readonly id: string
+  readonly name: string
+  readonly turns: readonly { role: string; text: string }[]
+  readonly at: number
+}
+
+/** Create the saved-conversation table. */
+async function ensureContextTable(): Promise<void> {
+  await runSql(`CREATE TABLE IF NOT EXISTS massai_contexts (
+    id text PRIMARY KEY,
+    owner_key text NOT NULL,
+    name text NOT NULL,
+    turns jsonb NOT NULL DEFAULT '[]',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`)
+}
+
+/**
+ * Save a conversation under a name.
+ * @param ownerKey - who it belongs to (a device key, a creator name, or the operator).
+ * @param name - what the person called it.
+ * @param turns - the exchanges, already trimmed by the caller.
+ * @returns the id of the saved conversation.
+ */
+export async function saveContext(ownerKey: string, name: string, turns: readonly { role: string; text: string }[]): Promise<string> {
+  await ensureContextTable()
+  const id = `ctx-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`
+  await runSql('INSERT INTO massai_contexts (id, owner_key, name, turns) VALUES ($1, $2, $3, $4::jsonb)',
+    [id, ownerKey, name.slice(0, 60), JSON.stringify(turns.slice(-24))])
+  return id
+}
+
+/** The conversations this person has saved, newest first. */
+export async function listContexts(ownerKey: string): Promise<Array<{ id: string; name: string; turns: number; at: number }>> {
+  if (!databaseConfigured()) return []
+  try {
+    await ensureContextTable()
+    const rows = await runSql('SELECT id, name, turns, created_at FROM massai_contexts WHERE owner_key = $1 ORDER BY created_at DESC LIMIT 50', [ownerKey])
+    return rows.map(row => ({
+      id: String(row['id'] ?? ''),
+      name: String(row['name'] ?? ''),
+      turns: Array.isArray(row['turns']) ? (row['turns'] as unknown[]).length : 0,
+      at: new Date(String(row['created_at'] ?? '')).getTime(),
+    }))
+  } catch { return [] }
+}
+
+/** Read one saved conversation. */
+export async function readContext(id: string): Promise<SavedContext | undefined> {
+  if (!databaseConfigured()) return undefined
+  try {
+    await ensureContextTable()
+    const rows = await runSql('SELECT id, name, turns, created_at FROM massai_contexts WHERE id = $1', [id])
+    const row = rows[0]
+    if (row === undefined) return undefined
+    const turns = Array.isArray(row['turns']) ? (row['turns'] as unknown[]) : []
+    return {
+      id: String(row['id'] ?? ''),
+      name: String(row['name'] ?? ''),
+      turns: turns.flatMap((item) => {
+        const turn = item as { role?: unknown; text?: unknown }
+        return typeof turn.role === 'string' && typeof turn.text === 'string'
+          ? [{ role: turn.role, text: turn.text.slice(0, 600) }]
+          : []
+      }),
+      at: new Date(String(row['created_at'] ?? '')).getTime(),
+    }
+  } catch { return undefined }
+}
