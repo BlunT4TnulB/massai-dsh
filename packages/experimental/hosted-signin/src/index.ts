@@ -2229,9 +2229,13 @@ appear in the assistant list and replace Google — not just sit on your home sc
 </ol>
 <p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
 just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
-<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (200 KB), so the
-visualiser turns offline; notes are kept on the phone. Answers need the line — bring it back and it is the
-same Massai as the site.</p>
+<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (210 KB), so the
+visualiser turns offline. This is the offline assistant, in full: notes · time and date · arithmetic ·
+unit conversions · a coin or a die · the battery · opening apps · riddles · reminders. Answers about the
+world resume when the line does.</p>
+<p class="note"><b>It can remember for you.</b> Say <i>"remind me to call the vet in 20 minutes"</i> and the
+phone itself schedules the alarm — it fires even if Massai is closed and the phone is offline. Allow
+notifications when asked; that is the permission reminders need.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
 <p class="note"><b>Version 2.0 is crash-hardened</b>: on phones without Google's speech service (some rugged
