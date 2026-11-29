@@ -352,3 +352,16 @@ Verified live:
 
 Categories the owner named, now all three in the account:
 **claim words** · **recovery words** · **name and standing** (plus identity phrase and secret questions).
+
+### Standing is not a signup field (owner's correction) — deploy `95a32ee`
+Removed the "Your standing" section from the ceremony. Standing is decided by **the mind's first check**,
+not by a form:
+- stranger → the check asks *"who is there?"* (or "another new guest?")
+- guest door → greeted as a guest
+- member (account cookie) → *"the member returns. <their name>."*
+- creator → greeted by name, the workshop behind the drawn question
+- operator → the creator's own greeting
+
+Verified live: signup/onboarding has no standing field but still asks identity phrase, claim words,
+recovery words and up to three secret questions; a true guest's first check says *"who is there?"*;
+a signed-in member's first check says *"the member returns."*
