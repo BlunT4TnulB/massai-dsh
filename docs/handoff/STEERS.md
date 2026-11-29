@@ -705,3 +705,27 @@ coin, note/read notes, "what can you do offline", random number — all local, n
 Served `/install.apk` verified identical to the built APK (396,340 bytes, sha256 `424b592f…`).
 Honest limit: no language model offline (396 KB), and filling another app's fields still needs an
 AccessibilityService — the next real build.
+
+## Offline to the phone's edges (APK `8f09ce21`, deploy `8e1b075`)
+
+Added while the line is out — and while it is in, since these are instant and local:
+- **media**: skip · previous · pause · play · volume up/down · mute (AudioManager transport keys)
+- **missed calls**: reads the call log (READ_CALL_LOG, asked only when first used)
+- **recent texts**: reads the inbox (READ_SMS, same rule) — sender, how long ago, first 120 chars
+- **alarm**: opens the system alarm screen preset for the time asked
+- **torch** on/off (camera torch API, no camera permission)
+- **settings panels**: wifi · bluetooth · battery · notifications · this app
+- **wake word while the app is in front**: native `SpeechRecognizer` loop restarts after every attempt,
+  `EXTRA_PREFER_OFFLINE` when there is no line, and "massai, skip" drops the name and acts on the rest.
+  Ears are on only while the Activity is resumed — never in the background.
+- **"like this song"** is answered honestly: it can skip, pause and change volume, but pressing *like*
+  inside another app needs the AccessibilityService that is not built yet.
+
+Verified: served `/install.apk` byte-identical to the build (401,708 bytes, sha256 `8f09ce21…`), with
+`missedCalls`, `recentMessages`, `setAlarm`, `torch`, `media`, `restartEars` in the dex and the device verbs
+inside the bundled 217,767-byte page. Browser-with-network-off test: every device verb degrades with an
+honest sentence and **no page errors** (two syntax incidents — a stray quote in a regex and a block placed
+outside its function — were found by that test and fixed).
+
+Remaining honest limits: reading notifications (NotificationListenerService) and filling fields inside other
+apps (AccessibilityService) are the next two permission-heavy builds.
