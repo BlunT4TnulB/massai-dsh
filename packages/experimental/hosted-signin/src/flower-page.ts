@@ -2085,6 +2085,16 @@ function offlineAnswer(question) {
       return 'i answer to "' + bridgeWord + '" — and to massai, always.';
     } catch (error) { void error }
   }
+  // ambience the mind makes itself
+  if (/^play (rain|ocean|waves|space|the rain|the ocean)$/.test(said) || /^ambience( rain| ocean| space)?$/.test(said)) {
+    const which = /rain/.test(said) ? 'rain' : /ocean|waves/.test(said) ? 'ocean' : 'space';
+    if (startAmbience(which)) return 'playing ' + which + '. it is made here, so it works offline. say "stop the sound" to end it.';
+    return 'this browser has no sound to give.';
+  }
+  if (/^(stop|end) (the )?(sound|ambience|music)$/.test(said)) {
+    stopAmbience(0.6);
+    return 'the room is quiet again.';
+  }
   // riddles are already local
   if (/riddle/.test(said)) {
     const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
@@ -3754,6 +3764,121 @@ function drawBolts(now) {
     }
   }
   ctx.restore();
+}
+
+// --- ambience: sound the mind makes itself, with no files and no network ---------
+// Rain, an ocean swell, or a low space drone, synthesised in the browser. Useful with a
+// head unit, a truck cab, or a quiet room — and it costs nothing and works offline.
+let ambienceCtx = null;
+let ambienceGain = null;
+let ambienceNodes = [];
+let ambienceKind = '';
+
+function noiseBuffer(ctx, seconds) {
+  const frames = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < frames; i += 1) {
+    // brown-ish noise reads as rain/ocean better than white
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.02 * white) / 1.02;
+    data[i] = last * 3.5;
+  }
+  return buffer;
+}
+
+function stopAmbience(fade) {
+  if (ambienceCtx === null || ambienceGain === null) return;
+  const ctx = ambienceCtx;
+  const gain = ambienceGain;
+  const nodes = ambienceNodes;
+  ambienceGain = null;
+  ambienceNodes = [];
+  ambienceKind = '';
+  try { gain.gain.cancelScheduledValues(ctx.currentTime) } catch (error) { void error }
+  try { gain.gain.setTargetAtTime(0, ctx.currentTime, Math.max(0.05, (fade === undefined ? 0.6 : fade) / 3)) } catch (error) { void error }
+  setTimeout(function () {
+    for (const node of nodes) { try { node.stop() } catch (error) { void error } try { node.disconnect() } catch (error) { void error } }
+    try { gain.disconnect() } catch (error) { void error }
+  }, 1800);
+}
+
+function startAmbience(kind) {
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (typeof Ctor !== 'function') return false;
+  stopAmbience(0.3);
+  try {
+    if (ambienceCtx === null) ambienceCtx = new Ctor();
+    const ctx = ambienceCtx;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(ctx.destination);
+    const nodes = [];
+    if (kind === 'rain') {
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(ctx, 5);
+      source.loop = true;
+      const high = ctx.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.value = 700;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 7000;
+      source.connect(high).connect(low).connect(gain);
+      source.start();
+      nodes.push(source);
+    } else if (kind === 'ocean') {
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(ctx, 7);
+      source.loop = true;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 600;
+      const swell = ctx.createGain();
+      swell.gain.value = 0.55;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.09;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.4;
+      lfo.connect(lfoGain).connect(swell.gain);
+      source.connect(low).connect(swell).connect(gain);
+      source.start();
+      lfo.start();
+      nodes.push(source, lfo);
+    } else {
+      // space: two low sine drones and a breath of filtered noise
+      for (const frequency of [55, 82.5, 110]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = frequency;
+        const oscGain = ctx.createGain();
+        oscGain.gain.value = 0.16;
+        osc.connect(oscGain).connect(gain);
+        osc.start();
+        nodes.push(osc);
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(ctx, 6);
+      source.loop = true;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 240;
+      source.connect(low).connect(gain);
+      source.start();
+      nodes.push(source);
+    }
+    gain.gain.setTargetAtTime(0.09, ctx.currentTime, 1.2);
+    ambienceGain = gain;
+    ambienceNodes = nodes;
+    ambienceKind = kind;
+    return true;
+  } catch (error) {
+    void error;
+    stopAmbience(0.2);
+    return false;
+  }
 }
 
 // --- the room: an optional microphone that makes the body move with sound ---
@@ -5865,7 +5990,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
