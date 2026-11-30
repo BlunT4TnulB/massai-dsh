@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
     if (earFailures >= 5) {
       earsPaused = true;
       try {
-        web.evaluateJavascript("try { flashNote('the microphone is resting — say "massai" or tap to try again.'); } catch (e) { }", null);
+        web.evaluateJavascript("try { flashNote('the microphone is resting - say massai or tap to try again.'); } catch (e) { }", null);
       } catch (Throwable ignored) { }
     }
   }
