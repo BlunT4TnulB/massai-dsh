@@ -1021,7 +1021,7 @@ public class MainActivity extends Activity {
           String[] parts = entry.split("\\|", 2);
           if (parts.length < 2) continue;
           long id;
-          try { id = Long.parseLong(parts[0]); } catch (Throwable error) { continue }
+          try { id = Long.parseLong(parts[0]); } catch (Throwable error) { continue; }
           android.database.Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id));
           if (cursor == null) continue;
           if (cursor.moveToFirst()) {
