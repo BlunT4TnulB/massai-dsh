@@ -1058,12 +1058,6 @@ function zoomBy(octaves) {
  * @returns the reply, already spoken.
  */
 function obey(raw) {
-  if (pendingSignIn !== '') { trySignInWord(String(raw ?? '').trim()); return String(raw ?? ''); }
-  const text = String(raw).toLowerCase().trim();
-  if (text === '') return;
-  observations.commands += 1;
-  const reply = function (line) { say(line); return line };
-
   // ---------------------------------------------------------------- automation
   // Macros are lists of small steps kept on this device. They only run when asked for by
   // name, and only through Android's accessibility service, which the person grants.
@@ -1760,6 +1754,13 @@ function offlineAnswer(question) {
     trainWakeWord();
     return reply('three times, one at a time.');
   }
+
+  if (pendingSignIn !== '') { trySignInWord(String(raw ?? '').trim()); return String(raw ?? ''); }
+  const text = String(raw).toLowerCase().trim();
+  if (text === '') return;
+  observations.commands += 1;
+  const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
+
   if (/lite mode|low power mode|low cpu mode|light mode/.test(said)) {
     try {
       const on = window.localStorage.getItem('massai_lite') === '1';
