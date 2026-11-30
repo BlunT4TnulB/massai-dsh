@@ -1064,6 +1064,131 @@ function obey(raw) {
   observations.commands += 1;
   const reply = function (line) { say(line); return line };
 
+  // ---------------------------------------------------------------- automation
+  // Macros are lists of small steps kept on this device. They only run when asked for by
+  // name, and only through Android's accessibility service, which the person grants.
+  const macroStore = function () {
+    try { const saved = JSON.parse(window.localStorage.getItem('massai_macros') || '{}'); return saved && typeof saved === 'object' ? saved : {} }
+    catch (error) { return {} }
+  };
+  const macroSave = function (store) {
+    try { window.localStorage.setItem('massai_macros', JSON.stringify(store)) } catch (error) { void error }
+  };
+  const automationReady = function () {
+    try { return !!(window.MassaiHost && window.MassaiHost.automationGranted && window.MassaiHost.automationGranted()) }
+    catch (error) { return false }
+  };
+  const parseStep = function (phrase) {
+    const said2 = phrase.trim().toLowerCase();
+    const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
+    if (wait !== null) return { action: 'wait', ms: Math.min(15000, Number(wait[1]) * 1000) };
+    const openApp = /^open (?:the )?(.{2,30})$/.exec(said2);
+    if (openApp !== null) return { action: 'app', name: openApp[1] };
+    if (/^(volume up|louder|turn it up)$/.test(said2)) return { action: 'media', what: 'volup' };
+    if (/^(volume down|quieter|turn it down)$/.test(said2)) return { action: 'media', what: 'voldown' };
+    if (/^mute$/.test(said2)) return { action: 'media', what: 'mute' };
+    if (/^(play|resume)( music)?$/.test(said2)) return { action: 'media', what: 'play' };
+    if (/^pause( music)?$/.test(said2)) return { action: 'media', what: 'pause' };
+    if (/^(skip|next)( song| track)?$/.test(said2)) return { action: 'media', what: 'next' };
+    if (/^(previous|prev)( song| track)?$/.test(said2)) return { action: 'media', what: 'prev' };
+    const torch = /^torch (on|off)$/.exec(said2);
+    if (torch !== null) return { action: 'torch', on: torch[1] === 'on' };
+    const click = /^click (?:on )?(.+)$/.exec(said2);
+    if (click !== null) return { action: 'click', text: click[1] };
+    const type = /^(?:type|write) (.+)$/.exec(said2);
+    if (type !== null) return { action: 'type', text: type[1] };
+    if (/^(scroll )?down$/.test(said2)) return { action: 'scroll', down: true };
+    if (/^(scroll )?up$/.test(said2)) return { action: 'scroll', down: false };
+    if (/^(press )?back$/.test(said2)) return { action: 'back' };
+    if (/^(press )?home$/.test(said2)) return { action: 'home' };
+    if (/^(press )?(recent|recents)$/.test(said2)) return { action: 'recents' };
+    if (/notifications/.test(said2)) return { action: 'notifications' };
+    return undefined;
+  };
+  const runMacro = function (name) {
+    const store = macroStore();
+    const key = Object.keys(store).find(function (item) { return item.toLowerCase() === name.toLowerCase() });
+    if (key === undefined) return 'no macro called ' + name + '.';
+    const steps = store[key];
+    if (!automationReady()) {
+      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+      return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
+    }
+    const runnable = steps.filter(function (step) {
+      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'app', 'media', 'torch'].includes(step.action);
+    });
+    if (runnable.length === 0) return 'that macro has no steps i can perform.';
+    // Apps, music and torch are native intents; clicks and typing need the accessibility
+    // service. Both are run in order, with a small pause between, never in parallel.
+    const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms) }) };
+    let chain = Promise.resolve();
+    runnable.forEach(function (step) {
+      chain = chain.then(function () {
+        try {
+          if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { window.MassaiHost.openApp(step.name); return wait(1200) }
+          if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { window.MassaiHost.media(step.what); return wait(400) }
+          if (step.action === 'torch' && window.MassaiHost && window.MassaiHost.torch) { window.MassaiHost.torch(step.on); return wait(300) }
+          if (step.action === 'wait') return wait(step.ms);
+          if (window.MassaiHost && window.MassaiHost.automate) { window.MassaiHost.automate(JSON.stringify([step])); return wait(900) }
+        } catch (error) { void error }
+        return wait(100);
+      });
+    });
+    void chain;
+    return 'running "' + key + '" — ' + runnable.length + ' steps.';
+  };
+  const saidLower = text;
+  if (/^(enable |turn on )?automation$|tasker|macro/.test(saidLower) || /^(click|type|scroll|press)\b/.test(saidLower)) {
+    // create
+    const made = /^create (?:a )?macro (?:called |named )?([a-z0-9 ]{2,30}?)[:,]\s*(.+)$/.exec(saidLower);
+    if (made !== null && made[1] !== undefined && made[2] !== undefined) {
+      const name = made[1].trim();
+      const steps = made[2].split(/\s+then\s+/).map(parseStep).filter(function (step) { return step !== undefined });
+      if (steps.length === 0) return 'i could not understand the steps. try: open spotify then click search then type jazz.';
+      const store = macroStore();
+      store[name] = steps;
+      macroSave(store);
+      return 'macro "' + name + '" saved with ' + steps.length + ' steps: ' + steps.map(function (step) {
+        return step.action + (step.text === undefined ? '' : ' ' + step.text);
+      }).join(', ') + '.';
+    }
+    // run
+    const ran = /^(?:run|do|play) (?:my )?macro (?:called |named )?(.+)$/.exec(saidLower) || /^run (?:my )?(.+?) macro$/.exec(saidLower);
+    if (ran !== null && ran[1] !== undefined) return runMacro(ran[1].trim());
+    // list / delete
+    if (/^(list |my |show )?macros$/.test(saidLower)) {
+      const names = Object.keys(macroStore());
+      return names.length === 0 ? 'no macros yet. say "create a macro called morning: open spotify then volume up".' : 'your macros: ' + names.join(', ') + '.';
+    }
+    const deleted = /^delete macro (.+)$/.exec(saidLower);
+    if (deleted !== null && deleted[1] !== undefined) {
+      const store = macroStore();
+      const key = Object.keys(store).find(function (item) { return item.toLowerCase() === deleted[1].trim().toLowerCase() });
+      if (key === undefined) return 'no macro called ' + deleted[1].trim() + '.';
+      delete store[key];
+      macroSave(store);
+      return 'deleted "' + key + '".';
+    }
+    // one-off actions
+    if (/^enable automation|^turn on automation|^let me automate/.test(saidLower)) {
+      if (automationReady()) return 'automation is already on — say "click search" or run a macro.';
+      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+      return 'turn Massai on in the accessibility screen, then ask again.';
+    }
+    if (/^click |^type |^scroll (up|down)|^press (back|home|recents)|^notifications$/.test(saidLower)) {
+      const step = parseStep(saidLower);
+      if (step !== undefined) {
+        if (!automationReady()) {
+          if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+          return 'automation is off — turn Massai on in the accessibility screen, then say it again.';
+        }
+        if (!Object.is(step.action, 'wait')) {
+          try { if (window.MassaiHost.automate(JSON.stringify([step]))) return 'done.' } catch (error) { void error }
+        }
+      }
+    }
+  }
+
   // Opening things. What it will open depends on who is standing there: a stranger gets
   // the public rooms, a signed-in person gets their own, and only the operator gets the
   // workshop — the same rule the rest of the site follows.
@@ -1634,105 +1759,6 @@ function offlineAnswer(question) {
   if (/train (my )?wake word|train (your|my) name|learn how i say it/.test(said)) {
     trainWakeWord();
     return reply('three times, one at a time.');
-  }
-  // ---------------------------------------------------------------- automation
-  // Macros are lists of small steps kept on this device. They only run when asked for by
-  // name, and only through Android's accessibility service, which the person grants.
-  const macroStore = function () {
-    try { const saved = JSON.parse(window.localStorage.getItem('massai_macros') || '{}'); return saved && typeof saved === 'object' ? saved : {} }
-    catch (error) { return {} }
-  };
-  const macroSave = function (store) {
-    try { window.localStorage.setItem('massai_macros', JSON.stringify(store)) } catch (error) { void error }
-  };
-  const automationReady = function () {
-    try { return !!(window.MassaiHost && window.MassaiHost.automationGranted && window.MassaiHost.automationGranted()) }
-    catch (error) { return false }
-  };
-  const parseStep = function (phrase) {
-    const said2 = phrase.trim().toLowerCase();
-    const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
-    if (wait !== null) return { action: 'wait', ms: Math.min(15000, Number(wait[1]) * 1000) };
-    const click = /^click (?:on )?(.+)$/.exec(said2);
-    if (click !== null) return { action: 'click', text: click[1] };
-    const type = /^(?:type|write) (.+)$/.exec(said2);
-    if (type !== null) return { action: 'type', text: type[1] };
-    if (/^(scroll )?down$/.test(said2)) return { action: 'scroll', down: true };
-    if (/^(scroll )?up$/.test(said2)) return { action: 'scroll', down: false };
-    if (/^(press )?back$/.test(said2)) return { action: 'back' };
-    if (/^(press )?home$/.test(said2)) return { action: 'home' };
-    if (/^(press )?(recent|recents)$/.test(said2)) return { action: 'recents' };
-    if (/notifications/.test(said2)) return { action: 'notifications' };
-    return undefined;
-  };
-  const runMacro = function (name) {
-    const store = macroStore();
-    const key = Object.keys(store).find(function (item) { return item.toLowerCase() === name.toLowerCase() });
-    if (key === undefined) return 'no macro called ' + name + '.';
-    const steps = store[key];
-    if (!automationReady()) {
-      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
-      return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
-    }
-    const runnable = steps.filter(function (step) {
-      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait'].includes(step.action);
-    });
-    if (runnable.length === 0) return 'that macro has no steps i can perform.';
-    try {
-      if (window.MassaiHost.automate(JSON.stringify(runnable))) return 'running "' + key + '" — ' + runnable.length + ' steps.';
-    } catch (error) { void error }
-    return 'i could not start that macro.';
-  };
-  const saidLower = said;
-  if (/^(enable |turn on )?automation$|tasker|macro/.test(saidLower) || /^(click|type|scroll|press)\b/.test(saidLower)) {
-    // create
-    const made = /^create (?:a )?macro (?:called |named )?([a-z0-9 ]{2,30}?)[:,]\s*(.+)$/.exec(saidLower);
-    if (made !== null && made[1] !== undefined && made[2] !== undefined) {
-      const name = made[1].trim();
-      const steps = made[2].split(/\s+then\s+/).map(parseStep).filter(function (step) { return step !== undefined });
-      if (steps.length === 0) return 'i could not understand the steps. try: open spotify then click search then type jazz.';
-      const store = macroStore();
-      store[name] = steps;
-      macroSave(store);
-      return 'macro "' + name + '" saved with ' + steps.length + ' steps: ' + steps.map(function (step) {
-        return step.action + (step.text === undefined ? '' : ' ' + step.text);
-      }).join(', ') + '.';
-    }
-    // run
-    const ran = /^(?:run|do|play) (?:my )?macro (?:called |named )?(.+)$/.exec(saidLower) || /^run (?:my )?(.+?) macro$/.exec(saidLower);
-    if (ran !== null && ran[1] !== undefined) return runMacro(ran[1].trim());
-    // list / delete
-    if (/^(list |my )?macros$/.test(saidLower)) {
-      const names = Object.keys(macroStore());
-      return names.length === 0 ? 'no macros yet. say "create a macro called morning: open spotify then volume up".' : 'your macros: ' + names.join(', ') + '.';
-    }
-    const deleted = /^delete macro (.+)$/.exec(saidLower);
-    if (deleted !== null && deleted[1] !== undefined) {
-      const store = macroStore();
-      const key = Object.keys(store).find(function (item) { return item.toLowerCase() === deleted[1].trim().toLowerCase() });
-      if (key === undefined) return 'no macro called ' + deleted[1].trim() + '.';
-      delete store[key];
-      macroSave(store);
-      return 'deleted "' + key + '".';
-    }
-    // one-off actions
-    if (/^enable automation|^turn on automation|^let me automate/.test(saidLower)) {
-      if (automationReady()) return 'automation is already on — say "click search" or run a macro.';
-      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
-      return 'turn Massai on in the accessibility screen, then ask again.';
-    }
-    if (/^click |^type |^scroll (up|down)|^press (back|home|recents)|^notifications$/.test(saidLower)) {
-      const step = parseStep(saidLower);
-      if (step !== undefined) {
-        if (!automationReady()) {
-          if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
-          return 'automation is off — turn Massai on in the accessibility screen, then say it again.';
-        }
-        if (!Object.is(step.action, 'wait')) {
-          try { if (window.MassaiHost.automate(JSON.stringify([step]))) return 'done.' } catch (error) { void error }
-        }
-      }
-    }
   }
   if (/lite mode|low power mode|low cpu mode|light mode/.test(said)) {
     try {
