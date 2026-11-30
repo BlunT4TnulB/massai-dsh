@@ -956,3 +956,26 @@ person connects their own library/Drive.
 
 Verified: `/local-models`, `/permissions`, `/spotify`, `/drive` all 200; mind page carries
 `runMacro`/`parseStep`/`automationGranted`; APK contains the service class and `res/xml/massai_automation.xml`.
+
+## Hands verified — macros run (deploy `3d0bac0`)
+
+The macro engine is now handled before names and the door, and reads its own sentence correctly.
+Verified by return values in the live page (no page errors):
+
+| command | result |
+|---|---|
+| `create a macro called drive home: open maps then wait 3 seconds then volume up` | `macro "drive home" saved with 3 steps: app, wait, media.` |
+| `my macros` | `your macros: drive home.` |
+| `run macro drive home` | `turn on Massai automation in the screen that just opened, then run "drive home" again.` (correct in a browser: no hands) |
+| `delete macro drive home` | `deleted "drive home".` · list empty · `{}` stored |
+
+Steps: `app` (native intent), `media` (volume/transport), `torch`, `wait`, and accessibility actions
+`click`, `type`, `scroll`, `back`, `home`, `recents`, `notifications` — run in order, never in parallel.
+
+Earlier bugs fixed in this batch: the block sat after the door prompt (commands eaten as a name),
+then before `text` was defined (`ReferenceError: text is not defined`). Both found by the tests.
+
+Local units: `/local-models` recommends the largest fit from the device profile bridge
+(cores · memory · SDK · ABI · model), with the pack table and download links; the inference core is the
+next build. APK 2.8 = 431,279 bytes, sha256 `611070b4…`, contains `MassaiAutomationService` and
+`res/xml/massai_automation.xml`.
