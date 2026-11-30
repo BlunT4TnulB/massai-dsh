@@ -1038,3 +1038,20 @@ Now:
   dismissal is remembered;
 - verified: served `/install.apk?v=2.12` = built (435,395 bytes, sha `a175fb93…`); `/enter?next=/assist`
   shows both doors; the mind carries the guest chip.
+
+## 2.13 — packs that actually download, and a connections page (APK `01e91eb7`, deploy `bc8e5a0`)
+
+- `/local-models` now downloads a real GGUF into the app's own storage via Android's DownloadManager:
+  verified pack list (paths checked against the Hugging Face API today) — Qwen2.5-0.5B (0.46 GiB),
+  Llama-3.2-1B and Gemma-3-1B (0.75 GiB), Qwen2.5-1.5B (1.04 GiB), Qwen2.5-3B (1.96 GiB). The app
+  reports core count and free RAM, recommends the largest pack that fits, shows progress, lists what is on
+  the phone, and deletes a pack in one tap (`startModelDownload` / `modelDownloads` / `installedModels` /
+  `deleteModel`; `/api/models` serves the manifest). The inference core is the next build.
+- `/setup` — the snag list, live: Google sign-in ✔ (env set), Spotify ✖ (no credentials yet), with the exact
+  redirect URIs to register and a five-minute walkthrough. Status is read from the deployment environment,
+  so it cannot lie.
+- `my models` / `local models` by voice; install page documents both pages.
+
+Verified: served `/install.apk?v=2.13` = built (437,375 bytes, sha256 `01e91eb7…`); `/local-models`,
+`/setup`, `/permissions`, `/spotify`, `/drive` all 200; `/api/models` returns the five packs with real
+filenames; `/setup` reads Google "ready", Spotify "not configured".
