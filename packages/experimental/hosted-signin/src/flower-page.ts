@@ -5216,6 +5216,7 @@ body.screensaver .voice.speaking { opacity: .9; }
   <button id="mindMic" type="button" title="Speak to it (V)">🎙<span>speak</span></button>
   <button id="mindMenuBtn" type="button" title="Every path (M)">☰<span>menu</span></button>
 </div>
+<button id="mindTalk" type="button" aria-label="Talk to Massai" title="Talk to Massai">✎</button>
 <div id="mindMenu" hidden>
   <div class="mm-head">every path</div>
   <div class="mm-groups"></div>
@@ -5226,6 +5227,10 @@ body.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importan
 #mindBar{position:fixed;top:8px;right:8px;z-index:64;display:flex;gap:.4rem;
   opacity:0;pointer-events:none;transition:opacity .3s ease}
 body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
+#mindTalk{position:fixed;left:10px;bottom:1.2vh;z-index:63;width:42px;height:42px;border-radius:50%;
+  border:1px solid rgba(247,205,140,.22);background:rgba(10,9,8,.7);color:#EDE7DA;font-size:16px;
+  opacity:.38;cursor:pointer}
+#mindTalk:hover,#mindTalk:focus{opacity:1}
 #mindBar:hover{opacity:1}
 #mindBar button{display:flex;align-items:center;gap:.3rem;padding:.42rem .62rem;border-radius:999px;
   border:1px solid rgba(247,205,140,.24);background:rgba(10,9,8,.78);color:#EDE7DA;font:12px system-ui,sans-serif;
@@ -5280,6 +5285,9 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');
   });
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
+  document.getElementById('mindTalk').addEventListener('click', function () {
+    try { openSay() } catch (error) { void error }
+  });
   document.getElementById('mindMic').addEventListener('click', function () {
     try { if (typeof startWakeWord === 'function') startWakeWord(); else openSay() } catch (error) { void error }
   });
