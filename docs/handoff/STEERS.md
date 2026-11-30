@@ -1069,3 +1069,19 @@ Now:
   microphone for its moment, which is inherent to any recogniser, but it ends instead of looping.
 - Served `/install.apk?v=2.14` = built (437,407 bytes, sha256 `bf04e636…`); install page says wake word off
   by default and "nothing pauses your music".
+
+## 2.15 — music mode: mic on, music still playing (APK `1fb580d8`, deploy `a975adb`)
+
+Root does not help here: audio focus is requested by the system speech recogniser, not enforced by a
+permission. The way around it is to not use the system recogniser.
+
+- **`musicListenStart` / `musicListenStop`**: a plain `AudioRecord` at 16 kHz mono with
+  `VOICE_COMMUNICATION`, enabling **AcousticEchoCanceler** and **NoiseSuppressor** when the phone offers them.
+  No audio-focus request, so playback continues. Stop returns a WAV; the page posts it to `/api/transcribe`
+  (Gemini audio) and feeds the words to the mind.
+- **Chat-bar `music mode` button** (and "music mode on/off"): while on, holding the mind records over the
+  music; answers are shown but **not spoken**, so TTS never ducks the song. `musicModeSupported()` reports
+  whether the phone has echo cancellation.
+- Trade-offs, stated: transcription needs a line; speaker music can still bleed if the phone lacks AEC;
+  spoken answers resume when music mode is off. Served `/install.apk?v=2.15` = built (440,219 bytes,
+  sha256 `1fb580d8…`); install page explains that root would not help.
