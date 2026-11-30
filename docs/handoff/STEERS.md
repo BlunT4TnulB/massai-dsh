@@ -937,3 +937,22 @@ the door when signed out; installer 423,112 bytes = APK 2.7.
 Pending on operator, not code: Spotify Client ID/Secret; Google redirect URIs
 (`/auth/google/callback` + `/auth/google/drive/callback`) and publishing the consent screen; then each
 person connects their own library/Drive.
+
+## Hands and local units — assistant 2.8 (APK `611070b4`, deploy `14f6005`)
+
+- **Automation (AccessibilityService)**: `MassaiAutomationService` runs small JSON scripts —
+  click by text/description, set text in the focused/editable field, scroll, back/home/recents/notifications,
+  wait. Flow: the person enables Massai under Accessibility; scripts run only when named. New manifest
+  service + `res/xml/massai_automation.xml`; verified in the APK (resource + dex).
+- **Macros, Tasker-style**: created by voice and kept on the device —
+  *"create a macro called morning: open spotify then volume up then wait 2 seconds"* → stored;
+  *"my macros"* → listed; *"run macro morning"* → run (asks for accessibility first if absent).
+  One-off: *"click search"*, *"type hello"*, *"scroll down"*, *"press back"*.
+- **Device profile** bridge: cores, total/free memory, SDK, ABI, model — used by `/local-models` to
+  recommend the largest GGUF pack that fits (0.5B → 4B), with download links and the honest note that the
+  inference core is the next build.
+- **Version 2.8** served = built: 431,279 bytes, sha256 `611070b4…`; install page says 2.8 and describes
+  hands + local units.
+
+Verified: `/local-models`, `/permissions`, `/spotify`, `/drive` all 200; mind page carries
+`runMacro`/`parseStep`/`automationGranted`; APK contains the service class and `res/xml/massai_automation.xml`.
