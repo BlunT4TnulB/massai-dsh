@@ -1011,3 +1011,16 @@ Now:
   Three silent turns and it turns itself off and says so — no endless blinking.
 - Verified: served `/install.apk?v=2.10` = built (433,407 bytes, sha256 `1f12cab5…`), install page says 2.10
   and explains that staring uses no microphone; mind page carries `beginHold` and the live-conversation switch.
+
+## 2.11 — three separate ways to talk (APK `b6da030e`, deploy `572aaf5`)
+
+- **Turning and zooming never engage the microphone.** A hold only begins when the finger has stayed
+  within 10 px for 700 ms; movement cancels it. Once engaged, the mic stays on until release
+  (`holdTalkStart` / `holdTalkEnd`) — walkie-talkie, send on let-go.
+- **The chat bar now has two mode buttons**: `wake word` (say "Massai") and `live chat` (free conversation).
+  Both reflect the phone's real state, and voices can toggle them: "wake word on/off", "live chat on/off".
+- **Wake word is its own switch**, default on, restarting calmly (1.5 s after a silence) so the privacy
+  indicator settles into a rhythm instead of a flicker. Live chat restarts quickly; three quiet turns and
+  it switches itself off.
+- **The mic button and "Massai" do the same thing**: one turn.
+- Served `/install.apk?v=2.11` = built (434,843 bytes, sha256 `b6da030e…`); install page lists the four ways.
