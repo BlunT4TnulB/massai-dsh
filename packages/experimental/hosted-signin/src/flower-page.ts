@@ -1062,15 +1062,24 @@ function obey(raw) {
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
 
-  // Hands-free is a switch, not a default: push-to-talk does not blink the microphone.
-  if (/^(hands[- ]?free|live conversation|live talk|conversation mode) (on|off)$/.test(text) || /^stop listening$/.test(text)) {
+  // Three switches, three meanings: the speech button (one turn), the wake word, live chat.
+  if (/^(hands[- ]?free|live chat|live conversation|live talk|conversation mode) (on|off)$/.test(text) || /^stop listening$/.test(text)) {
     const on = /on$/.test(text) && !/stop listening/.test(text);
     try {
-      if (window.MassaiHost && window.MassaiHost.setHandsFree) window.MassaiHost.setHandsFree(on);
+      if (window.MassaiHost && window.MassaiHost.setLiveChat) window.MassaiHost.setLiveChat(on);
     } catch (error) { void error }
+    updateModes();
     return reply(on
-      ? 'live conversation is on. the microphone stays on while this screen is open; say "live conversation off" to end it.'
-      : 'live conversation is off. the microphone is quiet - press talk, hold the mind, or hold the assistant button.');
+      ? 'live chat is on. we can talk freely while this screen is open; say "live chat off" or stay quiet and it ends.'
+      : 'live chat is off. tap the mic, hold the mind, or say "massai" for one turn.');
+  }
+  if (/^wake word (on|off)$/.test(text)) {
+    const on = /on$/.test(text);
+    try {
+      if (window.MassaiHost && window.MassaiHost.setWakeWordOn) window.MassaiHost.setWakeWordOn(on);
+    } catch (error) { void error }
+    updateModes();
+    return reply(on ? 'the wake word is on - say "massai".' : 'the wake word is off - use the mic or hold the mind.');
   }
 
   // ---------------------------------------------------------------- automation
@@ -2276,28 +2285,56 @@ function askTheMind(question) {
 }
 
 /** Show the command line, and take the keyboard. */
-// Holding the sphere is the other way to talk: one turn, no blinking, no mode to find.
+// Holding the sphere is walkie-talkie: still for a moment, then talk, release to send.
+// Moving is turning and pinching is depth — a hold only begins when the finger has stayed
+// put, so spinning and zooming never open the microphone.
 let holdTimer = 0;
-let holdAt = 0;
+let holdEngaged = false;
+let holdStartX = 0;
+let holdStartY = 0;
+let holdSpoke = false;
 function beginHold(event) {
   if (event === undefined || event.button === 2) return;
-  holdAt = Date.now();
+  holdEngaged = false;
+  holdSpoke = false;
+  holdStartX = Number(event.clientX || 0);
+  holdStartY = Number(event.clientY || 0);
+  clearTimeout(holdTimer);
   holdTimer = setTimeout(function () {
+    // Only if the finger has not wandered: movement means the person is turning the body.
+    holdEngaged = true;
+    holdSpoke = false;
     try {
-      if (window.MassaiHost && window.MassaiHost.listenNow && window.MassaiHost.listenNow()) {
-        flashNote('listening - one turn.');
+      if (window.MassaiHost && window.MassaiHost.holdTalkStart) {
+        if (window.MassaiHost.holdTalkStart()) flashNote('listening — release to send.');
+        else flashNote('the microphone is not available.');
         return;
       }
     } catch (error) { void error }
-    try {
-      openSay();
-    } catch (error) { void error }
-  }, 620);
+  }, 700);
+}
+function moveHold(event) {
+  if (holdEngaged) {
+    // Once engaged, movement no longer matters: the person is talking, not turning.
+    return;
+  }
+  if (holdTimer === 0) return;
+  const dx = Number(event.clientX || 0) - holdStartX;
+  const dy = Number(event.clientY || 0) - holdStartY;
+  if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
 }
 function endHold() {
   clearTimeout(holdTimer);
   holdTimer = 0;
-  void holdAt;
+  if (holdEngaged) {
+    holdEngaged = false;
+    try {
+      if (window.MassaiHost && window.MassaiHost.holdTalkEnd) window.MassaiHost.holdTalkEnd();
+    } catch (error) { void error }
+  }
 }
 
 function openSay() {
@@ -5181,9 +5218,7 @@ function wake() {
 canvas.addEventListener('pointerdown', function (event) { beginHold(event); });
 canvas.addEventListener('pointerup', function () { endHold(); });
 canvas.addEventListener('pointercancel', function () { endHold(); });
-canvas.addEventListener('pointermove', function (event) {
-  if (holdTimer !== 0 && (Math.abs(event.movementX) > 6 || Math.abs(event.movementY) > 6)) endHold();
-});
+canvas.addEventListener('pointermove', function (event) { moveHold(event); });
 canvas.addEventListener('pointerdown', function (event) {
   wake();
   goFullscreen();
@@ -5608,6 +5643,11 @@ export function flowerPageHtml(embed = false, visualizer = false): string {
 body.screensaver .askbar { opacity: 0; pointer-events: none }
 body.screensaver .askbar input { backdrop-filter: none }
 
+.askbar-modes { display: flex; gap: .35rem; justify-content: center; margin-top: .35rem }
+.askbar-modes .mode { padding: .28rem .6rem; border-radius: 999px; font: 10px system-ui, sans-serif;
+  letter-spacing: .07em; text-transform: uppercase; color: #a49a86; background: rgba(12,11,10,.6);
+  border: 1px solid rgba(247,205,140,.18); cursor: pointer }
+.askbar-modes .mode.on { color: #06150d; background: #7ee2a8; border-color: #7ee2a8; font-weight: 700 }
 .voice { position: fixed; left: 50%; bottom: 12.5vh; transform: translateX(-50%);
   max-width: min(30rem, 84vw); margin: 0; text-align: center; pointer-events: none;
   font: italic 400 clamp(14px, 2.1vw, 19px)/1.5 Georgia, 'Times New Roman', serif;
@@ -5657,6 +5697,10 @@ body.screensaver .voice.speaking { opacity: .9; }
 <p class="voice" id="mindVoice" aria-live="polite"></p>
 <form class="askbar" id="mindAsk" autocomplete="off">
   <input id="mindAskInput" type="text" placeholder="ask it anything…" aria-label="ask the mind anything">
+  <div class="askbar-modes">
+    <button type="button" id="modeWake" class="mode">wake word</button>
+    <button type="button" id="modeLive" class="mode">live chat</button>
+  </div>
 </form>
 <p class="node-name" id="nodeName"></p>
 <p class="still" id="still"></p>
@@ -5713,7 +5757,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Live conversation on', 'live conversation on'], ['Live conversation off', 'live conversation off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
@@ -5743,6 +5787,33 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');
   });
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
+  var modeWake = document.getElementById('modeWake');
+  var modeLive = document.getElementById('modeLive');
+  function updateModes() {
+    try {
+      if (!modeWake || !modeLive) return;
+      var hasBridge = !!(window.MassaiHost && window.MassaiHost.wakeWordOn);
+      modeWake.className = 'mode' + (hasBridge && window.MassaiHost.wakeWordOn() ? ' on' : '');
+      modeLive.className = 'mode' + (hasBridge && window.MassaiHost.liveChat && window.MassaiHost.liveChat() ? ' on' : '');
+      modeWake.title = hasBridge ? 'say "massai" while the mind is open' : 'open the app to use the wake word';
+    } catch (error) { void error }
+  }
+  window.updateModes = updateModes;
+  if (modeWake) modeWake.addEventListener('click', function () {
+    try {
+      if (!(window.MassaiHost && window.MassaiHost.setWakeWordOn)) { flashNote('open the app to use the wake word.'); return }
+      window.MassaiHost.setWakeWordOn(!window.MassaiHost.wakeWordOn());
+      updateModes();
+    } catch (error) { void error }
+  });
+  if (modeLive) modeLive.addEventListener('click', function () {
+    try {
+      if (!(window.MassaiHost && window.MassaiHost.setLiveChat)) { flashNote('open the app for live chat.'); return }
+      window.MassaiHost.setLiveChat(!window.MassaiHost.liveChat());
+      updateModes();
+    } catch (error) { void error }
+  });
+  setTimeout(updateModes, 800);
   document.getElementById('mindTalk').addEventListener('click', function () {
     try { openSay() } catch (error) { void error }
   });

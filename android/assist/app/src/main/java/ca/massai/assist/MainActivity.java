@@ -214,8 +214,10 @@ public class MainActivity extends Activity {
     earFailures = 0;
     earBackoffUntil = 0;
     handsFree = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("hands_free", false);
-    // Push-to-talk: opening the mind does not grab the microphone. Hands-free is opt-in.
-    if (handsFree && recognizer != null && !listening) listen();
+    wakeWordOn = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("wake_word_on", true);
+    // Staring at the mind does not open the microphone. A tap, a hold, the assist gesture,
+    // live chat, or the wake-word switch do.
+    if ((handsFree || wakeWordOn) && recognizer != null && !listening) listen();
   }
 
   @Override protected void onPause() {
@@ -239,6 +241,10 @@ public class MainActivity extends Activity {
   private boolean handsFree = false;
   /** Consecutive silent turns while hands-free, so a quiet room stops the blinking. */
   private int silentTurns = 0;
+  /** Wake-word listening: on by default, so saying "Massai" engages the microphone. */
+  private boolean wakeWordOn = true;
+  /** True while the person is holding to talk, so release ends the turn. */
+  private boolean holdTalking = false;
   /** True while the phone is speaking: the ears must not hear their own voice. */
   private boolean speakingAloud = false;
   /** The voice memo in progress, and where it is being written. */
@@ -307,15 +313,17 @@ public class MainActivity extends Activity {
    */
   private void restartEars() {
     if (!earsOn || recognizer == null || earsPaused) return;
-    // Push-to-talk: one turn per gesture. The ears close until the next tap.
-    if (!handsFree && !speakingAloud) return;
+    // Push-to-talk only: one turn per gesture, and the ears close until the next tap.
+    if (!handsFree && !wakeWordOn && !speakingAloud) return;
     if (speakingAloud) {
       // The answer is being spoken; listening to our own voice is how an assistant ends up
       // interrupting itself and blinking the microphone.
       new android.os.Handler(getMainLooper()).postDelayed(() -> { if (earsOn && !speakingAloud) listen(); }, 900);
       return;
     }
-    long delay = 600L << Math.min(4, earFailures);
+    // Live chat restarts quickly (a conversation); wake-word listening restarts slowly, so
+    // the privacy indicator settles into a calm rhythm instead of a flicker.
+    long delay = (handsFree ? 600L : 1500L) << Math.min(3, earFailures);
     new android.os.Handler(getMainLooper()).postDelayed(() -> {
       if (earsOn && !earsPaused && System.currentTimeMillis() >= earBackoffUntil) listen();
     }, delay);
@@ -736,6 +744,45 @@ public class MainActivity extends Activity {
       return handsFree;
     }
 
+    /** Press and keep holding: the microphone stays on until release. */
+    @JavascriptInterface public boolean holdTalkStart() {
+      earsPaused = false;
+      earFailures = 0;
+      earBackoffUntil = 0;
+      holdTalking = true;
+      if (recognizer == null) return false;
+      try { if (listening) recognizer.cancel(); } catch (Throwable ignored) { }
+      listening = false;
+      listen();
+      return true;
+    }
+
+    /** Release: finish this turn and go quiet (unless live chat or the wake word is on). */
+    @JavascriptInterface public void holdTalkEnd() {
+      holdTalking = false;
+      try { if (listening && recognizer != null) recognizer.stopListening(); } catch (Throwable ignored) { }
+    }
+
+    /** Live chat: continuous conversation, on or off. */
+    @JavascriptInterface public void setLiveChat(boolean on) { setHandsFreeState(on); }
+    @JavascriptInterface public boolean liveChat() { return handsFree; }
+
+    /** Wake word: whether saying "Massai" is heard while the mind is on screen. */
+    @JavascriptInterface public void setWakeWordOn(boolean on) {
+      wakeWordOn = on;
+      try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wake_word_on", on).apply(); } catch (Throwable ignored) { }
+      if (on) {
+        earsPaused = false;
+        earFailures = 0;
+        earBackoffUntil = 0;
+        if (recognizer != null && !listening) listen();
+      } else if (!handsFree) {
+        try { if (recognizer != null) recognizer.cancel(); } catch (Throwable ignored) { }
+        listening = false;
+      }
+    }
+    @JavascriptInterface public boolean wakeWordOn() { return wakeWordOn; }
+
     /** One turn, now: this is what the mic button and the assist gesture do. */
     @JavascriptInterface public boolean listenNow() {
       earsPaused = false;
@@ -994,7 +1041,7 @@ public class MainActivity extends Activity {
         if (silentTurns >= 3) {
           silentTurns = 0;
           setHandsFreeState(false);
-          try { web.evaluateJavascript("try { flashNote('hands-free is off - tap the mic when you want to talk.'); } catch (e) { }", null); } catch (Throwable ignored) { }
+          try { web.evaluateJavascript("try { flashNote('live chat is off - say massai or tap the mic.'); } catch (e) { }", null); } catch (Throwable ignored) { }
           return;
         }
       }

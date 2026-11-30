@@ -3213,7 +3213,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.10.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.11.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -3242,7 +3242,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.10">Download Massai 2.10 →</a>
+<a class="big" href="/install.apk?v=2.11">Download Massai 2.11 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -3266,11 +3266,13 @@ notifications when asked; that is the permission reminders need.</p>
 <i>"set an alarm for 7:30"</i> · <i>"flashlight on"</i> · <i>"open wifi settings"</i> · <i>"battery"</i> ·
 <i>"call mom"</i> (ask once for contacts) · <i>"storage"</i> · <i>"clean the cache"</i> · <i>"open drive"</i> · <i>"what's playing"</i> · <i>"device health"</i> · <i>"am i rooted"</i> (rooted phones get heavier tools, only when named) · <i>"what did i miss"</i> / <i>"read my notifications"</i>
 (allow notification access once — it keeps the last few only in memory, never uploads them).
-<b>Opening Massai uses no microphone at all.</b> To speak: press <b>talk</b>, hold the sphere for a moment,
-or hold the assistant button — one turn each. Want it listening continuously? Say
-<b>"live conversation on"</b>; say <b>"live conversation off"</b> (or stay silent for three turns) and the
-microphone goes quiet. Just staring at the mind never wakes the microphone, so the privacy indicator
-stays dark.</p>
+<b>Four ways to talk, and turning the mind is not one of them.</b>
+<br>· <b>Say "Massai"</b> — the wake word; switch it on or off in the chat bar.
+<br>· <b>Tap the mic</b> — one question, then it goes quiet.
+<br>· <b>Hold the sphere still</b> — walkie-talkie: the mic stays on while you hold and sends when you let
+go. Moving or pinching is turning and zooming; a hold only begins when the finger has stayed put.
+<br>· <b>Live chat</b> in the chat bar — a free conversation until you switch it off (or three quiet turns).
+<br>Nothing is listening while you simply look at the mind.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
 <p class="note"><b>It has hands, if you grant them.</b> Settings → Accessibility → Massai on. Then
@@ -3280,7 +3282,7 @@ Only a script you asked for runs; nothing is read in the background.</p>
 <p class="note"><b>Local model units</b> are listed at <a href="/local-models">/local-models</a>: the app
 reads the phone's memory and cores, recommends the largest pack that fits, and will run it on-device
 when the inference core lands. No cloud, no cost, no audience.</p>
-<p class="note"><b>Version 2.10 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.11 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button
