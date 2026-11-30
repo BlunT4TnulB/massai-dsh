@@ -1080,6 +1080,16 @@ function obey(raw) {
       ? 'live chat is on. we can talk freely while this screen is open; say "live chat off" or stay quiet and it ends.'
       : 'live chat is off. tap the mic, hold the mind, or say "massai" for one turn.');
   }
+  // Sound the mind makes itself works as a command too, not only inside a question.
+  if (/^play (rain|ocean|waves|space|the rain|the ocean)$/.test(text) || /^ambience( rain| ocean| space)?$/.test(text)) {
+    const which = /rain/.test(text) ? 'rain' : /ocean|waves/.test(text) ? 'ocean' : 'space';
+    if (startAmbience(which)) return reply('playing ' + which + '. say "stop the sound" to end it.');
+    return reply('this browser has no sound to give.');
+  }
+  if (/^(stop|end) (the )?(sound|ambience)$/.test(text)) {
+    stopAmbience(0.6);
+    return reply('the room is quiet again.');
+  }
   if (/^music mode (on|off)$/.test(text)) {
     MUSIC_MODE = /on$/.test(text);
     try { window.localStorage.setItem('massai_music_mode', MUSIC_MODE ? '1' : '0') } catch (error) { void error }
