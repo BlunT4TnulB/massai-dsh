@@ -1613,9 +1613,13 @@ function cacheShape(question: string): string {
         if (!info.ok || typeof user.email !== 'string' || user.email === '' || user.email_verified === false) { fail('profile'); return }
         const accountName = await upsertGoogleAccount(user.email, user.sub ?? '', user.name ?? '')
         if (accountName === undefined) { fail('account'); return }
+        // First time: ask what the mind should call them, and give them a user id.
+        const known = await findAccount(accountName).catch(() => undefined)
+        const firstVisit = known !== undefined && (known.nickname === '' || known.nickname === accountName)
+        const destination = firstVisit && next === '/mind' ? '/onboarding?first=1' : next
         // Remembered on this device for a year; the mind greets them by this name.
         res.writeHead(303, {
-          location: next,
+          location: destination,
           'set-cookie': [memberCookie(accountName), `${oauthCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`],
           'cache-control': 'no-store',
         })
@@ -1652,83 +1656,37 @@ function cacheShape(question: string): string {
         : googleCode === 'profile' ? 'Google did not confirm an email address. Try another account.'
         : 'Google sign-in failed. Try again, or use your name and word below.'
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai — one door</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai</title>
 <link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:1.4rem;
 background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,-apple-system,sans-serif;
 background-image:radial-gradient(46rem 30rem at 50% -14%,rgba(193,68,14,.16),transparent 70%)}
-main{width:100%;max-width:23rem}
-.crest{width:74px;height:74px;margin:0 auto 1rem;display:block}
-h1{font-size:1.18rem;margin:0 0 .35rem;text-align:center;font-weight:650}
-p{color:#a49a86;font-size:.86rem;margin:.2rem 0 .9rem;text-align:center}
-.google{display:flex;align-items:center;justify-content:center;gap:.6rem;margin:.9rem 0 .35rem;padding:.9rem;border-radius:14px;
+main{width:100%;max-width:21rem;text-align:center}
+.crest{width:84px;height:84px;margin:0 auto 1.2rem;display:block}
+h1{font-size:1.25rem;margin:0 0 .3rem;font-weight:650}
+p{color:#a49a86;font-size:.84rem;margin:0 0 1.6rem}
+.google{display:flex;align-items:center;justify-content:center;gap:.6rem;margin:.5rem 0;padding:.95rem;border-radius:14px;
 text-decoration:none;background:#f4efe6;color:#1c1a16;font-weight:700;font-size:1rem;border:1px solid #d8cfc0}
 .google svg{width:20px;height:20px;flex:0 0 auto}
-.or{text-align:center;font-size:.74rem;color:#776d5d;margin:.2rem 0 .55rem}
-.open{display:block;margin:.7rem 0 1.3rem;padding:.95rem;border-radius:14px;text-align:center;text-decoration:none;
-background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;letter-spacing:.02em}
-.open small{display:block;font-weight:400;font-size:.72rem;color:#f6ddc4;margin-top:.15rem;letter-spacing:0}
-hr{border:0;border-top:1px solid #241f19;margin:1.2rem 0}
-label{display:block;font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;color:#8a7c62;margin:.75rem 0 .25rem}
-input{width:100%;padding:.62rem .65rem;border-radius:10px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem}
-button{margin-top:.9rem;width:100%;padding:.75rem;border:0;border-radius:12px;background:#1d1914;color:#EDE7DA;
-border:1px solid #3a332a;font-weight:600;font-size:.95rem;cursor:pointer}
-button.creator{background:#141210}
-a{color:#D9A05B}.tiny{font-size:.74rem;color:#776d5d;text-align:center;margin-top:1.2rem}
-.err{color:#e8a58f;font-size:.82rem;min-height:1.2em;text-align:center}
+.guest{display:block;margin:.5rem 0;padding:.95rem;border-radius:14px;text-decoration:none;
+background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700}
+.guest small{display:block;font-weight:400;font-size:.72rem;color:#f6ddc4;margin-top:.15rem}
+.tiny{font-size:.72rem;color:#776d5d;margin-top:1.6rem}
+.tiny a{color:#D9A05B}
+.note{color:#e8a58f;font-size:.82rem;margin-top:1rem}
 </style></head><body><main>
 <img class="crest" src="/massai-crest.svg" alt="">
-<h1>One door</h1>
-<p>Open it. Nothing to explain.</p>
-${('' as string)}
+<h1>Massai</h1>
+<p>One tap and it opens.</p>
 <a class="google" href="/auth/google?next=${encodeURIComponent(escaped)}">
   <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.2 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.1 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.6c-.3 2-1.7 5-4.8 7l7.5 5.8c4.4-4.1 6.8-10.1 6.8-16.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.2 0 20 0 24s1 7.8 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.5-5.8c-2 1.4-4.7 2.4-7.7 2.4-6.3 0-11.7-3.6-13.6-8.6l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
   Continue with Google
 </a>
-${googleConfigured ? '' : '<p class="tiny" style="margin:-.4rem 0 .9rem">Google sign-in is wired but not configured: the operator must add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. See <a href="/google">the setup steps</a>.</p>'}
-${googleNotice === '' ? '' : '<p class="err">' + googleNotice + '</p>'}
-<p class="or">or open it without an account</p>
-<a class="open" href="/enter?go=guest&next=${encodeURIComponent(escaped)}">Open Massai<small>no account · twelve words a day</small></a>
-<hr>
-<h1 style="font-size:.95rem;text-align:left">Sign in</h1>
-<p style="text-align:left;margin-bottom:.2rem;font-size:.8rem">Your name and your word. This device remembers you afterwards.</p>
-<form method="post" action="/api/account/signin">
-  <input type="hidden" name="next" value="${escaped}">
-  <label for="name">Your name</label>
-  <input id="name" name="name" type="text" maxlength="40" autocomplete="username" placeholder="the name you gave Massai">
-  <label for="word">Your word</label>
-  <input id="word" name="word" type="password" autocomplete="current-password" placeholder="only you know it">
-  <button type="submit">Sign in</button>
-</form>
-<hr>
-<h1 style="font-size:.95rem;text-align:left">If you are the creator</h1>
-<p style="text-align:left;margin-bottom:.2rem;font-size:.8rem">Say your word once on this device. It will not ask again.</p>
-<div class="err" id="err"></div>
-<form id="creatorForm">
-  <label for="cword">Your creator word</label>
-  <input id="cword" name="cword" type="password" autocomplete="off" placeholder="the word that stops the world">
-  <button class="creator" type="submit">This is me</button>
-</form>
-<p class="tiny">No account yet? <a href="/keys#create">Create one →</a> &nbsp;·&nbsp; <a href="/limits">every limit</a></p>
-<script>
-document.getElementById('creatorForm').addEventListener('submit', function (event) {
-  event.preventDefault()
-  var word = document.getElementById('cword').value.trim()
-  var err = document.getElementById('err')
-  if (word === '') { err.textContent = 'say the word.'; return }
-  err.textContent = '…'
-  fetch('/api/owner/word', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ word: word }) })
-    .then(function (response) { return response.json() })
-    .then(function (body) {
-      if (body && body.ok === true) { location.href = '${escaped}' }
-      else { err.textContent = (body && (body.say || body.error)) || 'that is not the word.' }
-    })
-    .catch(function () { err.textContent = 'i could not reach the door. try again.' })
-})
-</script>
+<a class="guest" href="/enter?go=guest&next=${encodeURIComponent(escaped)}">Enter as guest<small>no account · twelve words a day</small></a>
+${googleNotice === '' ? '' : '<p class="note">' + googleNotice + '</p>'}
+<p class="tiny">older accounts <a href="/keys">sign in with a name and word</a> · <a href="/limits">limits</a></p>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : html)
@@ -2724,7 +2682,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.5.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.6.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -2753,7 +2711,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.5">Download Massai 2.5 →</a>
+<a class="big" href="/install.apk?v=2.6">Download Massai 2.6 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -2780,7 +2738,7 @@ notifications when asked; that is the permission reminders need.</p>
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.5 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.6 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button

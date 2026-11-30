@@ -631,6 +631,9 @@ public class MainActivity extends Activity {
         else if (name.contains("bluetooth")) action = Settings.ACTION_BLUETOOTH_SETTINGS;
         else if (name.contains("battery")) action = Settings.ACTION_BATTERY_SAVER_SETTINGS;
         else if (name.contains("storage")) action = Settings.ACTION_INTERNAL_STORAGE_SETTINGS;
+        else if (name.contains("accessibility")) action = Settings.ACTION_ACCESSIBILITY_SETTINGS;
+        else if (name.contains("notification access")) action = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS;
+        else if (name.contains("battery optim")) action = Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS;
         else if (name.contains("notif")) action = Settings.ACTION_APP_NOTIFICATION_SETTINGS;
         else if (name.contains("app") && name.contains("massai")) action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
         Intent intent = new Intent(action);

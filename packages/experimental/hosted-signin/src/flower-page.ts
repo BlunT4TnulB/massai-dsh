@@ -897,6 +897,8 @@ function listenOnce() {
 let VIEWER = 'stranger';
 /** The name a signed-in account says to use. */
 let VIEWER_NAME = '';
+/** The stable id the account carries, so the mind can say it back. */
+let MEMBER_ID = '';
 /** The coarse label: operator, guest, member, stranger. */
 let VIEWER_LABEL = 'stranger';
 /** The project they were last in, when the server can say. */
@@ -917,6 +919,8 @@ function identify() {
       if (body === null) return;
       if (typeof body.view === 'string') VIEWER = body.view;
       if (typeof body.member === 'string' && body.member !== '') VIEWER_NAME = body.member;
+      if (typeof body.label === 'string' && body.label !== '' && body.label !== 'guest') VIEWER_NAME = body.label;
+      if (typeof body.memberId === 'string' && body.memberId !== '') MEMBER_ID = body.memberId;
       // Door one is real standing for asking, but not for building: keep it separate.
       if (body.door === 'guest') VIEWER = 'guest';
       if (typeof body.label === 'string') VIEWER_LABEL = body.label;
@@ -1525,6 +1529,20 @@ function offlineAnswer(question) {
     try { const saved = JSON.parse(window.localStorage.getItem('massai_notes') ?? '[]'); list = Array.isArray(saved) ? saved : [] } catch (error) { void error }
     if (list.length === 0) return 'no notes yet. say "note" and something to keep.';
     return list.slice(-6).map(function (item) { return item.text + '.' }).join(' ');
+  }
+  if (/my user id|what is my user id|who am i/.test(said)) {
+    if (MEMBER_ID !== '') return 'your user id is ' + MEMBER_ID + ' — the mind keeps it with your name.';
+    if (VIEWER_NAME !== '' && VIEWER_NAME !== 'guest') return 'you are ' + VIEWER_NAME + ' to me.';
+    return 'i know you as a guest here. sign in and i will keep your name and a user id for you.';
+  }
+  // any settings panel, by name
+  const panel = /^open (.{2,30}) settings$/.exec(said);
+  if (panel !== null && panel[1] !== undefined) {
+    const name = panel[1].trim();
+    try {
+      if (window.MassaiHost && window.MassaiHost.settings && window.MassaiHost.settings(name)) return 'there.';
+    } catch (error) { void error }
+    return 'i can open that inside the app — in a browser the phone keeps its own settings.';
   }
   // storage: the phone's own numbers, and the one thing Massai may clean itself
   if (/storage|space (left|free)|how much space|free up space/.test(said)) {
@@ -5182,7 +5200,8 @@ body.screensaver .voice.speaking { opacity: .9; }
 </div>
 <style>
 #mindBar{position:fixed;left:50%;transform:translateX(-50%);bottom:1.1vh;z-index:64;display:flex;gap:.5rem;
-  opacity:.42;transition:opacity .25s ease}
+  opacity:0;pointer-events:none;transition:opacity .35s ease}
+body.awake #mindBar{opacity:.5;pointer-events:auto}
 #mindBar:hover,#mindBar:focus-within{opacity:1}
 #mindBar button{display:flex;align-items:center;gap:.35rem;padding:.5rem .8rem;border-radius:999px;
   border:1px solid rgba(247,205,140,.26);background:rgba(10,9,8,.72);color:#EDE7DA;font:12px system-ui,sans-serif;
@@ -5207,6 +5226,13 @@ body.screensaver .voice.speaking { opacity: .9; }
     ['Personalise', 'personalise'], ['Providers', 'providers'], ['Rates', 'rates'],
     ['Guide', 'guide'], ['Local guide', 'local'], ['Map', 'map'],
     ['Feedback', 'feedback'], ['Install', 'install'], ['What can I say', 'what can I say'],
+    ['Notification access', 'open notification access settings'],
+    ['Accessibility', 'open accessibility settings'],
+    ['Battery settings', 'open battery settings'],
+    ['Storage settings', 'open storage settings'],
+    ['Wi-Fi settings', 'open wifi settings'],
+    ['Bluetooth settings', 'open bluetooth settings'],
+    ['App settings', 'open app settings'],
     ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'],
     ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man']
   ];
@@ -5224,7 +5250,19 @@ body.screensaver .voice.speaking { opacity: .9; }
     });
     grid.appendChild(button);
   });
-  document.getElementById('mindMenuBtn').addEventListener('click', function () { menu.hidden = !menu.hidden });
+  // The bar belongs to the moment, not to the wallpaper: it appears when a hand moves,
+  // stays while the menu is open, and fades again after a while.
+  var hideAt = 0;
+  function wake() {
+    document.body.classList.add('awake');
+    hideAt = Date.now() + 7000;
+  }
+  ['pointerdown', 'keydown', 'touchstart', 'mousemove'].forEach(function (event) {
+    document.addEventListener(event, function () { wake() }, { passive: true });
+  });
+  setInterval(function () { if (Date.now() > hideAt && menu.hidden) document.body.classList.remove('awake') }, 1200);
+  wake();
+  document.getElementById('mindMenuBtn').addEventListener('click', function () { wake(); menu.hidden = !menu.hidden });
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
   document.getElementById('mindMic').addEventListener('click', function () {
     try {
