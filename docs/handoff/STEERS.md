@@ -1085,3 +1085,18 @@ permission. The way around it is to not use the system recogniser.
 - Trade-offs, stated: transcription needs a line; speaker music can still bleed if the phone lacks AEC;
   spoken answers resume when music mode is off. Served `/install.apk?v=2.15` = built (440,219 bytes,
   sha256 `1fb580d8…`); install page explains that root would not help.
+
+## Spotify armed + in-app player + ambience (deploys `e6e843a`, `9b7f9f8`)
+
+- **Credentials live**: `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` set on Render (33 env vars), service
+  restarted. Verified: `/spotify` shows **Connect Spotify**; as a signed-in creator `/auth/spotify` hands off
+  to `accounts.spotify.com` with the exact `redirect_uri=https://massai-itu.ca/auth/spotify/callback`, the
+  full scope list (now including **streaming**), and an HttpOnly state cookie.
+- **The player** (`/player`, menu → Info → The player, "open the player"): Spotify's Web Playback SDK runs as a
+  device named **Massai** with play/pause/prev/next/volume; `/api/spotify/token` hands out short-lived tokens
+  only to a signed-in account (401 otherwise); `/api/spotify/device` transfers playback to the page's device.
+  Requires Spotify Premium + Widevine; when unavailable it says so and points at `/spotify` device control.
+- **Ambience**: rain, ocean and space synthesised in the page with WebAudio — no files, no network, works
+  offline; commands "play rain/ocean/space", "stop the sound"; menu entries. Verified returns.
+- **Chat bar cleanup live**: wake word, live chat, music mode moved into the dials panel; chat bar is a bare
+  input again (page has `voiceModeState` / `refreshVoicePanel` / `data-voice`, no mode buttons).
