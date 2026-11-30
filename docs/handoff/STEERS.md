@@ -788,3 +788,22 @@ with age · budget spent/cap. Auto-refreshes every 30 s; linked from `/limits`.
 The ask path is now: 10/10 accuracy, $0 on free providers, cache-shape hits, bounded failure path,
 honest citations, visible instrumentation. Remaining gains are not in this path — they are the three
 builds: local model (analysis given), AccessibilityService reach, NotificationListener reading.
+
+## Assistant 2.2 — what you missed, and calling by name (APK `62d0fbde`, deploy `c3f55e2`)
+
+Added, all offline and on-device:
+- **notifications**: `MassaiNotificationListener` (NotificationListenerService) keeps the last 40
+  notifications in memory only — no disk, no upload. The mind answers *"what did i miss"* / *"read my
+  notifications"* with the newest few. First use opens the system notification-access screen and says so.
+- **calling**: *"call mom"* — READ_CONTACTS lookup by saved name, then ACTION_CALL (or ACTION_DIAL if the
+  call permission is absent); says the matched name back. Permissions asked only when first used.
+- versionName **2.2** / versionCode 4, so the installed build is identifiable.
+- APK 396,340 → **406,484 bytes** for both capabilities (the page grew 212,674 → 224,131 raw).
+- served `/install.apk?v=2.2` verified byte-identical (sha256 `62d0fbde…`), `no-store`,
+  filename `massai-assist-2.2.apk`; page now says "Download Massai 2.2".
+
+Verified: page still parses with no errors; in a browser without the bridge, *"call mom"* and
+*"what did i miss"* degrade honestly instead of pretending. In the app they use the bridge.
+
+Honest limits: notification access is a system grant (Settings → Notification access), not a runtime
+permission; reading *other* apps' fields (Nest inventory screens) still needs the AccessibilityService build.
