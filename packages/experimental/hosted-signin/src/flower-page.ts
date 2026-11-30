@@ -1062,6 +1062,17 @@ function obey(raw) {
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
 
+  // Hands-free is a switch, not a default: push-to-talk does not blink the microphone.
+  if (/^hands[- ]?free (on|off)$/.test(text) || /^stop listening$/.test(text) || /^listen hands[- ]?free$/.test(text)) {
+    const on = /on$/.test(text) && !/stop listening/.test(text);
+    try {
+      if (window.MassaiHost && window.MassaiHost.setHandsFree) window.MassaiHost.setHandsFree(on);
+    } catch (error) { void error }
+    return reply(on
+      ? 'hands-free is on. the microphone stays on while this screen is open.'
+      : 'hands-free is off. tap the mic when you want to talk - the microphone stays quiet otherwise.');
+  }
+
   // ---------------------------------------------------------------- automation
   // Macros are lists of small steps kept on this device. They only run when asked for by
   // name, and only through Android's accessibility service, which the person grants.
@@ -4719,7 +4730,15 @@ function startWakeWord() {
   // Inside the phone app, the phone already holds the microphone. Two listeners fighting
   // for it is what makes a microphone indicator blink on and off.
   if (/[?&]native=1/.test(location.search)) {
-    flashNote('the phone is already listening — just say it.');
+    // The phone owns the microphone in the app: ask it for one turn instead of opening a
+    // second recogniser (which is exactly what makes the mic indicator blink).
+    try {
+      if (window.MassaiHost && window.MassaiHost.listenNow && window.MassaiHost.listenNow()) {
+        flashNote('listening - one turn.');
+        return true;
+      }
+    } catch (error) { void error }
+    flashNote('the phone is already listening - just say it.');
     return false;
   }
   const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -5664,7 +5683,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Hands-free on', 'hands-free on'], ['Hands-free off', 'hands-free off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');

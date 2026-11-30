@@ -211,7 +211,9 @@ public class MainActivity extends Activity {
     earsPaused = false;
     earFailures = 0;
     earBackoffUntil = 0;
-    if (recognizer != null && !listening) listen();
+    handsFree = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("hands_free", false);
+    // Push-to-talk: opening the mind does not grab the microphone. Hands-free is opt-in.
+    if (handsFree && recognizer != null && !listening) listen();
   }
 
   @Override protected void onPause() {
@@ -231,6 +233,10 @@ public class MainActivity extends Activity {
   private long earBackoffUntil = 0;
   /** After too many failures, listening pauses until the person asks again. */
   private boolean earsPaused = false;
+  /** Hands-free listening is opt-in; by default a tap or the assist gesture starts one turn. */
+  private boolean handsFree = false;
+  /** Consecutive silent turns while hands-free, so a quiet room stops the blinking. */
+  private int silentTurns = 0;
   /** True while the phone is speaking: the ears must not hear their own voice. */
   private boolean speakingAloud = false;
   /** The voice memo in progress, and where it is being written. */
@@ -299,6 +305,8 @@ public class MainActivity extends Activity {
    */
   private void restartEars() {
     if (!earsOn || recognizer == null || earsPaused) return;
+    // Push-to-talk: one turn per gesture. The ears close until the next tap.
+    if (!handsFree && !speakingAloud) return;
     if (speakingAloud) {
       // The answer is being spoken; listening to our own voice is how an assistant ends up
       // interrupting itself and blinking the microphone.
@@ -309,6 +317,22 @@ public class MainActivity extends Activity {
     new android.os.Handler(getMainLooper()).postDelayed(() -> {
       if (earsOn && !earsPaused && System.currentTimeMillis() >= earBackoffUntil) listen();
     }, delay);
+  }
+
+  /** Turn hands-free on or off, from the bridge or from the silence guard itself. */
+  private void setHandsFreeState(boolean on) {
+    handsFree = on;
+    try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("hands_free", on).apply(); } catch (Throwable ignored) { }
+    if (on) {
+      earsPaused = false;
+      earFailures = 0;
+      earBackoffUntil = 0;
+      silentTurns = 0;
+      if (recognizer != null && !listening) listen();
+    } else {
+      try { if (recognizer != null) recognizer.cancel(); } catch (Throwable ignored) { }
+      listening = false;
+    }
   }
 
   /** A failed attempt: count it, back off, and pause if it keeps failing. */
@@ -701,6 +725,27 @@ public class MainActivity extends Activity {
       file.delete();
     }
 
+    /** Hands-free on or off. Off means one turn per tap; on means it keeps listening. */
+    @JavascriptInterface public void setHandsFree(boolean on) {
+      setHandsFreeState(on);
+    }
+
+    @JavascriptInterface public boolean handsFree() {
+      return handsFree;
+    }
+
+    /** One turn, now: this is what the mic button and the assist gesture do. */
+    @JavascriptInterface public boolean listenNow() {
+      earsPaused = false;
+      earFailures = 0;
+      earBackoffUntil = 0;
+      if (recognizer == null) return false;
+      try { if (listening) recognizer.cancel(); } catch (Throwable ignored) { }
+      listening = false;
+      listen();
+      return true;
+    }
+
     /** The chosen wake word, so the page and the phone agree. */
     @JavascriptInterface public void setWakeWord(String word) {
       try {
@@ -930,6 +975,7 @@ public class MainActivity extends Activity {
         else { speakSafely("yes?"); restartEars(); return; }
       }
       earFailures = 0;
+      silentTurns = 0;
       earBackoffUntil = 0;
       String command = question;
       runOnUiThread(() -> web.evaluateJavascript("window.massai && window.massai.ask('" + command + "')", null));
@@ -939,7 +985,17 @@ public class MainActivity extends Activity {
       listening = false;
       // ERROR_NO_MATCH and ERROR_SPEECH_TIMEOUT mean silence, not a broken microphone: do
       // not let them count toward the pause, but still wait a beat before asking again.
-      if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) noteEarFailure();
+      boolean silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+      if (!silence) noteEarFailure();
+      if (silence && handsFree) {
+        silentTurns += 1;
+        if (silentTurns >= 3) {
+          silentTurns = 0;
+          setHandsFreeState(false);
+          try { web.evaluateJavascript("try { flashNote('hands-free is off - tap the mic when you want to talk.'); } catch (e) { }", null); } catch (Throwable ignored) { }
+          return;
+        }
+      }
       restartEars();
     }
     @Override public void onReadyForSpeech(Bundle params) { }
