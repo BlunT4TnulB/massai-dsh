@@ -909,3 +909,31 @@ with redirect URI `https://massai-itu.ca/auth/google/callback`; its ID ends `.ap
 and its secret starts `GOCSPX-`. Service accounts are for server-to-server APIs (Drive/Cloud Storage), not
 for "Sign in with Google". The earlier `GOOG…` access keys are **Cloud Storage HMAC keys** (S3-compatible),
 useful for backups, not for sign-in and not for Drive.
+
+## Full auto night — Spotify, Drive, memos, training, lite (deploy `7aaf98d`, APK 2.7 `bced6c00`)
+
+Shipped and verified:
+- **Spotify, per person** (`spotify.ts`): OAuth with state guard, tokens sealed with the deployment key in
+  `massai_links`, favourites (paginated), duplicate removal, playlist creation from favourites, playlists
+  list, now-playing, play-on-active-device (Premium). Routes: `/auth/spotify`, `/auth/spotify/callback`,
+  `/api/spotify/{library,playlists,dedupe,playlist,playing,play}`, page `/spotify`.
+  Without credentials it says *"Not configured yet"*; `/auth/spotify` → `/spotify?error=missing`.
+- **Google Drive, per person** (`drive.ts`): narrow `drive.file` scope, offline refresh token sealed,
+  list Massai files, back up notes/memos as text files. Routes `/auth/google/drive*`, `/api/drive/{files,note,api}`,
+  page `/drive`. Same OAuth client; the operator must add `/auth/google/drive/callback` as a redirect URI.
+- **Voice memos**: MediaRecorder on the phone → Gemini audio transcription → memo kept on device; commands
+  record/stop/read; timers; `/permissions` catalogue of every permission.
+- **Wake-word training** beside the activation word: three tries, letter-normalised variants stored on
+  page and phone (`setWakeVariants`), matching by letters so accent and spacing stop mattering.
+- **Lite mode** for weak hardware (head unit): DPR 1, weather off, quality capped; `?lite=1` or by voice.
+- **Menu** categorised (Ask/Build/You/Phone/Mind/Info), appears with the chat bar; quiet ✎ opens the chat bar.
+- **Door** reduced to Google + guest (older accounts link kept), first sign-in → onboarding for the name
+  and a user id; greeting uses the nickname.
+
+Verified tonight: pages 200 (`/spotify`, `/drive`, `/permissions`); Spotify/Drive APIs 401 without a link
+(no silent success); `/auth/spotify` fails honestly without credentials; `/auth/google/drive` routes through
+the door when signed out; installer 423,112 bytes = APK 2.7.
+
+Pending on operator, not code: Spotify Client ID/Secret; Google redirect URIs
+(`/auth/google/callback` + `/auth/google/drive/callback`) and publishing the consent screen; then each
+person connects their own library/Drive.
