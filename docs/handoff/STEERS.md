@@ -995,3 +995,19 @@ cannot stay open across utterances, so continuous listening necessarily blinks. 
 Verified: APK 2.9 = 432,983 bytes, sha256 `f4cb51d3…`, dex contains `setHandsFreeState`, `listenNow`,
 `hands_free`, `silentTurns`; served `/install.apk?v=2.9` byte-identical; install page says 2.9 and explains
 push-to-talk.
+
+## 2.10 — staring at the mind uses no microphone (APK `1f12cab5`, deploy `962a72e`)
+
+Cause of the blinking: the app opened the recogniser at launch and restarted it after every silence timeout;
+Android cannot keep one recognition session open across utterances, so any "always listening" loop blinks
+the privacy indicator.
+
+Now:
+- **launch touches no microphone at all** (`onCreate` no longer calls listen; the ears are marked paused
+  unless live conversation was explicitly enabled before).
+- **three ways to talk, all one-turn**: the mic button; **holding the sphere** for ~0.6 s; the assistant
+  gesture/button. Each is a single listen (`listenNow`), then the microphone is quiet again.
+- **live conversation is opt-in**: "live conversation on" / "live conversation off" (menu → Mind).
+  Three silent turns and it turns itself off and says so — no endless blinking.
+- Verified: served `/install.apk?v=2.10` = built (433,407 bytes, sha256 `1f12cab5…`), install page says 2.10
+  and explains that staring uses no microphone; mind page carries `beginHold` and the live-conversation switch.
