@@ -1024,3 +1024,17 @@ Now:
   it switches itself off.
 - **The mic button and "Massai" do the same thing**: one turn.
 - Served `/install.apk?v=2.11` = built (434,843 bytes, sha256 `b6da030e…`); install page lists the four ways.
+
+## 2.12 — first launch shows the door (APK `a175fb93`, deploy `eeef27d`)
+
+Why 2.8 opened straight into the mind: `/assist` only redirects when the device has **no** identity cookie,
+and the app's WebView can already carry a guest cookie (from an earlier build or an earlier "open it" tap);
+guests are remembered for a year by design.
+
+Now:
+- the app's **first launch on a fresh install loads `/enter?next=/assist`** — Continue with Google or Enter
+  as guest — and records `seen_door`, so later launches go straight to the mind;
+- guests who land in the mind see a dismissible chip: *"guest — sign in so i remember your name"*, and the
+  dismissal is remembered;
+- verified: served `/install.apk?v=2.12` = built (435,395 bytes, sha `a175fb93…`); `/enter?next=/assist`
+  shows both doors; the mind carries the guest chip.
