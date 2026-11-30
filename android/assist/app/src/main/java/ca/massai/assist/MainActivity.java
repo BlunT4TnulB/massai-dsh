@@ -12,6 +12,7 @@ import android.content.Context;
 import android.os.BatteryManager;
 import android.os.StatFs;
 import java.io.File;
+import java.io.FileInputStream;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
