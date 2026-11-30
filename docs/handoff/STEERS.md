@@ -827,3 +827,31 @@ Database truth at the time of asking: `massai_creators` has one row named **the 
 is **empty** — so no account name or nickname exists yet. The mind treats the browser holding the owner
 marker as the operator and otherwise greets by rotation. An account created at `/keys` would store the name,
 the nickname the mind calls them, the word (scrypt) and the sealed key; sign-in matches name + word.
+
+## One door — the entrance is three taps at most (deploy `3b2ad7e`)
+
+The complaint: even the creator was struggling to get in, and sign-in did not stick.
+
+Built a single entrance page `/enter`, and made it so a device never asks twice:
+- `/` → `/mind` if any identity cookie is present, otherwise → `/enter`.
+- `/assist` (the app's home) → `/enter?next=/assist?assist=1` on a fresh device.
+- `/enter` has exactly: **Open Massai** (guest, one tap) · **Sign in** (name + word) ·
+  **If you are the creator** (your word) · link to create an account.
+- Guest, member and creator cookies now last **a year** (were 30 days); sign-in carries the destination.
+
+Verified live:
+| request | result |
+|---|---|
+| `/` with no cookies | 302 → `/enter` |
+| `/assist?assist=1` with no cookies | 302 → `/enter?next=%2Fassist%3Fassist%3D1` |
+| `/enter?go=guest` | 303 → `/mind` + `dsh_mind_guest` (Max-Age 31536000) |
+| `/` with that guest cookie | 302 → `/mind` (not asked again) |
+| `/` with owner cookie | 302 → `/mind`; `/assist` with owner cookie → 200 (no door) |
+| `/enter` page | "One door", "Open Massai", Sign in, "If you are the creator" (curl-checked) |
+| wrong name/word | 303 → `/keys?error=…` (still honest) |
+
+### What Massai knows the login as
+`massai_creators` has one row: **"the Creator"**. `massai_accounts` is **empty**. So she knows you by the
+creator record and the cookies on the device — **not** by a Google email, and **not** by the GitHub name
+(`BlunT4TnulB` exists only in CI configuration, never in the app's database). A GitHub name or email would
+have to be added to the account record (or Google OAuth); nothing is read from either today.
