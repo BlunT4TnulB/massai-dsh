@@ -1647,7 +1647,6 @@ function cacheShape(question: string): string {
       }
       if (hasIdentity(req)) { res.writeHead(303, { location: next, 'cache-control': 'no-store' }); res.end(); return }
       const escaped = next.replace(/[<>&"]/g, '')
-      const googleConfigured = (process.env.GOOGLE_CLIENT_ID ?? '') !== '' && (process.env.GOOGLE_CLIENT_SECRET ?? '') !== ''
       const googleCode = url.searchParams.get('google') ?? ''
       const googleNotice = googleCode === '' ? ''
         : googleCode === 'missing' ? 'Google sign-in is not configured on this deployment yet.'
