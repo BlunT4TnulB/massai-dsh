@@ -72,6 +72,8 @@ async function ensureAccountTable(): Promise<void> {
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS landing text NOT NULL DEFAULT 'mind'`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS member_id text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT ''`)
+  await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS google_sub text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS identity_phrase text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS claim_words text NOT NULL DEFAULT ''`)
   await runSql(`ALTER TABLE massai_accounts ADD COLUMN IF NOT EXISTS recovery_words text NOT NULL DEFAULT ''`)
@@ -279,4 +281,45 @@ export async function verifyRecoveryWord(name: string, word: string): Promise<bo
   if (account === undefined) return false
   const said = word.trim().toLowerCase()
   return account.recoveryWords.some(candidate => candidate.toLowerCase() === said)
+}
+
+
+/** Create or find the account that a Google identity owns. */
+export async function findAccountByEmail(email: string): Promise<{ name: string; email: string; nickname: string } | undefined> {
+  if (!databaseConfigured() || email === '') return undefined
+  try {
+    await ensureAccountTable()
+    const rows = await runSql(`SELECT name, email, nickname FROM massai_accounts WHERE lower(email) = lower($1) LIMIT 1`, [email])
+    const row = rows[0]
+    return row === undefined ? undefined : {
+      name: String(row['name'] ?? ''),
+      email: String(row['email'] ?? ''),
+      nickname: String(row['nickname'] ?? ''),
+    }
+  } catch { return undefined }
+}
+
+/** Link the Google identity to an account row, creating a name when needed. */
+export async function upsertGoogleAccount(email: string, subject: string, displayName: string): Promise<string | undefined> {
+  if (!databaseConfigured() || email === '') return undefined
+  try {
+    await ensureAccountTable()
+    const existing = await findAccountByEmail(email)
+    if (existing !== undefined) {
+      await runSql(`UPDATE massai_accounts SET google_sub = $2 WHERE lower(email) = lower($1)`, [email, subject])
+      return existing.name
+    }
+    // A name the mind can speak: first word of the Google display name, made unique.
+    const base = (displayName.trim().split(/\s+/)[0] || email.split('@')[0] || 'friend').slice(0, 24)
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const candidate = attempt === 0 ? base : base + ' ' + (attempt + 1)
+      const taken = await runSql('SELECT 1 FROM massai_accounts WHERE lower(name) = lower($1)', [candidate])
+      if (taken.length > 0) continue
+      await runSql(`INSERT INTO massai_accounts (name_key, name, email, google_sub, nickname, word, provider, api_key, member_id)
+        VALUES (lower($1), $1, $2, $3, $1, '', '', '', $4)`,
+        [candidate, email, subject, 'm-' + Math.random().toString(16).slice(2, 10)])
+      return candidate
+    }
+    return undefined
+  } catch { return undefined }
 }

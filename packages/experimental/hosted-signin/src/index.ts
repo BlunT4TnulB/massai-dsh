@@ -8,7 +8,7 @@
  */
 
 import { createHmac, randomUUID } from 'node:crypto'
-import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
+import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, findAccountByEmail, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -1530,6 +1530,103 @@ function cacheShape(question: string): string {
       res.end()
     },
   })
+  // Google sign-in: one tap at the front door, then a year of being recognised.
+  // Configured with GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; redirect URI is
+  // <the site>/auth/google/callback. Scopes are only openid, email, profile.
+  const googleBase = (req: import('node:http').IncomingMessage): string => {
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'https').split(',')[0] ?? 'https'
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'massai-itu.ca').split(',')[0]
+    return proto + '://' + host
+  }
+  const oauthCookie = 'dsh_oauth_state'
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/google', auth: 'anonymous',
+    handler: (req, res) => {
+      const clientId = process.env.GOOGLE_CLIENT_ID ?? ''
+      const secret = process.env.GOOGLE_CLIENT_SECRET ?? ''
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const next = safeNext(url.searchParams.get('next'))
+      if (clientId === '' || secret === '') {
+        res.writeHead(302, { location: '/enter?google=missing&next=' + encodeURIComponent(next), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      const state = randomBytes(24).toString('hex')
+      const redirectUri = googleBase(req) + '/auth/google/callback'
+      const target = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state,
+        prompt: 'select_account',
+        access_type: 'online',
+      }).toString()
+      res.writeHead(302, {
+        location: target,
+        'set-cookie': `${oauthCookie}=${state}|${Buffer.from(next).toString('base64url')}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`,
+        'cache-control': 'no-store',
+      })
+      res.end()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/google/callback', auth: 'anonymous',
+    handler: async (req, res) => {
+      const clientId = process.env.GOOGLE_CLIENT_ID ?? ''
+      const secret = process.env.GOOGLE_CLIENT_SECRET ?? ''
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const cookie = String(req.headers.cookie ?? '')
+      const stateCookie = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(oauthCookie + '='))
+      const cookieValue = stateCookie === undefined ? '' : stateCookie.slice(oauthCookie.length + 1)
+      const [savedState, encodedNext] = cookieValue.split('|')
+      const next = (() => { try { return safeNext(Buffer.from(encodedNext ?? '', 'base64url').toString() || null) } catch { return '/mind' } })()
+      const fail = (reason: string): void => {
+        res.writeHead(302, { location: '/enter?google=' + encodeURIComponent(reason) + '&next=' + encodeURIComponent(next), 'cache-control': 'no-store' })
+        res.end()
+      }
+      if (url.searchParams.get('error') !== null) { fail('cancelled'); return }
+      const code = url.searchParams.get('code') ?? ''
+      const state = url.searchParams.get('state') ?? ''
+      if (code === '' || savedState === undefined || state === '' || state !== savedState) { fail('state'); return }
+      if (clientId === '' || secret === '') { fail('missing'); return }
+      try {
+        const exchange = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code,
+            client_id: clientId,
+            client_secret: secret,
+            redirect_uri: googleBase(req) + '/auth/google/callback',
+            grant_type: 'authorization_code',
+          }).toString(),
+          signal: AbortSignal.timeout(15_000),
+        })
+        const tokens = JSON.parse(await exchange.text()) as { access_token?: string }
+        if (!exchange.ok || typeof tokens.access_token !== 'string') { fail('exchange'); return }
+        const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { authorization: 'Bearer ' + tokens.access_token },
+          signal: AbortSignal.timeout(15_000),
+        })
+        const user = JSON.parse(await info.text()) as { email?: string; sub?: string; name?: string; email_verified?: boolean }
+        if (!info.ok || typeof user.email !== 'string' || user.email === '' || user.email_verified === false) { fail('profile'); return }
+        const accountName = await upsertGoogleAccount(user.email, user.sub ?? '', user.name ?? '')
+        if (accountName === undefined) { fail('account'); return }
+        // Remembered on this device for a year; the mind greets them by this name.
+        res.writeHead(303, {
+          location: next,
+          'set-cookie': [memberCookie(accountName), `${oauthCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`],
+          'cache-control': 'no-store',
+        })
+        res.end()
+      } catch (error) {
+        void error
+        fail('network')
+      }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/enter', auth: 'anonymous',
     handler: async (req, res) => {
@@ -1546,6 +1643,14 @@ function cacheShape(question: string): string {
       }
       if (hasIdentity(req)) { res.writeHead(303, { location: next, 'cache-control': 'no-store' }); res.end(); return }
       const escaped = next.replace(/[<>&"]/g, '')
+      const googleConfigured = (process.env.GOOGLE_CLIENT_ID ?? '') !== '' && (process.env.GOOGLE_CLIENT_SECRET ?? '') !== ''
+      const googleCode = url.searchParams.get('google') ?? ''
+      const googleNotice = googleCode === '' ? ''
+        : googleCode === 'missing' ? 'Google sign-in is not configured on this deployment yet.'
+        : googleCode === 'cancelled' ? 'Google sign-in was cancelled. Nothing changed.'
+        : googleCode === 'state' ? 'That sign-in took too long or came from elsewhere. Try again.'
+        : googleCode === 'profile' ? 'Google did not confirm an email address. Try another account.'
+        : 'Google sign-in failed. Try again, or use your name and word below.'
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai — one door</title>
 <link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
@@ -1558,6 +1663,10 @@ main{width:100%;max-width:23rem}
 .crest{width:74px;height:74px;margin:0 auto 1rem;display:block}
 h1{font-size:1.18rem;margin:0 0 .35rem;text-align:center;font-weight:650}
 p{color:#a49a86;font-size:.86rem;margin:.2rem 0 .9rem;text-align:center}
+.google{display:flex;align-items:center;justify-content:center;gap:.6rem;margin:.9rem 0 .35rem;padding:.9rem;border-radius:14px;
+text-decoration:none;background:#f4efe6;color:#1c1a16;font-weight:700;font-size:1rem;border:1px solid #d8cfc0}
+.google svg{width:20px;height:20px;flex:0 0 auto}
+.or{text-align:center;font-size:.74rem;color:#776d5d;margin:.2rem 0 .55rem}
 .open{display:block;margin:.7rem 0 1.3rem;padding:.95rem;border-radius:14px;text-align:center;text-decoration:none;
 background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;letter-spacing:.02em}
 .open small{display:block;font-weight:400;font-size:.72rem;color:#f6ddc4;margin-top:.15rem;letter-spacing:0}
@@ -1573,6 +1682,14 @@ a{color:#D9A05B}.tiny{font-size:.74rem;color:#776d5d;text-align:center;margin-to
 <img class="crest" src="/massai-crest.svg" alt="">
 <h1>One door</h1>
 <p>Open it. Nothing to explain.</p>
+${('' as string)}
+<a class="google" href="/auth/google?next=${encodeURIComponent(escaped)}">
+  <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.2 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.1 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.6c-.3 2-1.7 5-4.8 7l7.5 5.8c4.4-4.1 6.8-10.1 6.8-16.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.2 0 20 0 24s1 7.8 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.5-5.8c-2 1.4-4.7 2.4-7.7 2.4-6.3 0-11.7-3.6-13.6-8.6l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+  Continue with Google
+</a>
+${googleConfigured ? '' : '<p class="tiny" style="margin:-.4rem 0 .9rem">Google sign-in is wired but not configured: the operator must add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. See <a href="/google">the setup steps</a>.</p>'}
+${googleNotice === '' ? '' : '<p class="err">' + googleNotice + '</p>'}
+<p class="or">or open it without an account</p>
 <a class="open" href="/enter?go=guest&next=${encodeURIComponent(escaped)}">Open Massai<small>no account · twelve words a day</small></a>
 <hr>
 <h1 style="font-size:.95rem;text-align:left">Sign in</h1>
@@ -1615,6 +1732,40 @@ document.getElementById('creatorForm').addEventListener('submit', function (even
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // The exact steps to switch on the Google button, for the operator only.
+  ctx.webServer.register({
+    kind: 'exact', path: '/google', auth: 'anonymous',
+    handler: (_req, res) => {
+      const configured = (process.env.GOOGLE_CLIENT_ID ?? '') !== '' && (process.env.GOOGLE_CLIENT_SECRET ?? '') !== ''
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Turn on Google sign-in — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif;padding:2rem 1.2rem 4rem}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.25rem}ol{padding-left:1.2rem}li{margin:.65rem 0}
+code{background:#1c1c23;padding:.12rem .35rem;border-radius:.3rem;font-size:.86em;word-break:break-all}
+a{color:#D9A05B}p.note{color:#a49a86;font-size:.9rem}.ok{color:#8fae6a}.bad{color:#d98a6a}</style></head><body><main>
+<h1>Turn on Google sign-in</h1>
+<p class="note">Status: <b class="${configured ? 'ok' : 'bad'}">${configured ? 'configured' : 'not configured yet'}</b>.
+The button already sits at the front door; this is the switch behind it.</p>
+<ol>
+<li>Open <code>console.cloud.google.com</code> → create (or pick) a project.</li>
+<li><b>APIs &amp; Services → OAuth consent screen</b>: External · app name <b>Massai</b> · your email ·
+scopes <code>openid</code>, <code>email</code>, <code>profile</code> · publish (or leave in Testing and add your
+own Google account as a test user).</li>
+<li><b>APIs &amp; Services → Credentials → Create credentials → OAuth client ID → Web application</b>.</li>
+<li>Authorised redirect URI: <code>https://massai-itu.ca/auth/google/callback</code> (exact, https).</li>
+<li>Copy the <b>Client ID</b> and <b>Client secret</b> into the deployment's environment:
+<code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (Render → Environment), then redeploy.</li>
+</ol>
+<p class="note">Then the front door reads <b>Continue with Google</b> and a first tap lands in the mind for a
+year. No email is ever shown publicly; the account is created under your first name, and the cookie is
+Massai's own — Google is only asked once.</p>
+<p><a href="/enter">← the door</a> · <a href="/limits">every limit</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
     },
   })
 
