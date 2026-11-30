@@ -1578,6 +1578,7 @@ a{color:#D9A05B}.tiny{font-size:.74rem;color:#776d5d;text-align:center;margin-to
 <h1 style="font-size:.95rem;text-align:left">Sign in</h1>
 <p style="text-align:left;margin-bottom:.2rem;font-size:.8rem">Your name and your word. This device remembers you afterwards.</p>
 <form method="post" action="/api/account/signin">
+  <input type="hidden" name="next" value="${escaped}">
   <label for="name">Your name</label>
   <input id="name" name="name" type="text" maxlength="40" autocomplete="username" placeholder="the name you gave Massai">
   <label for="word">Your word</label>
