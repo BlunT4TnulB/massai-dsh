@@ -604,7 +604,20 @@ for (let i = 0; i < 70; i += 1) {
   dust.push({ x: Math.sin(b) * Math.cos(a) * r, y: Math.sin(b) * Math.sin(a) * r, z: Math.cos(b) * r, s: 0.4 + Math.random() * 0.7 });
 }
 
-const DPR = Math.min((EMBEDDED || VW < 700) ? 1.4 : 2, window.devicePixelRatio || 1);
+// A 2019 truck head unit and a flagship phone should not draw the same sky.
+// Lite mode keeps the sphere, the breath and the voice, and drops everything that
+// costs frames: nebula, dust, meteors, weather, and the extra render resolution.
+const LITE = (function () {
+  try {
+    if (window.localStorage.getItem('massai_lite') === '1') return true;
+    const params = new URLSearchParams(location.search);
+    if (params.get('lite') === '1') { window.localStorage.setItem('massai_lite', '1'); return true }
+    const cores = Number(navigator.hardwareConcurrency || 8);
+    const memory = Number((navigator).deviceMemory || 8);
+    return cores <= 2 || memory <= 2;
+  } catch (error) { return false }
+})();
+const DPR = LITE ? 1 : Math.min((EMBEDDED || VW < 700) ? 1.4 : 2, window.devicePixelRatio || 1);
 function resize() {
   measureViewport();
   canvas.width = Math.floor(VW * DPR);
@@ -669,6 +682,7 @@ function stepBreath(now) {
   // A readout, so the breath can be observed rather than argued about: any test can
   // sample this attribute over time and see the body swell and settle.
   document.documentElement.dataset.breath = breathScale.toFixed(4);
+  if (LITE && !document.body.classList.contains('lite')) document.body.classList.add('lite');
 }
 
 function project(x, y, z) {
@@ -1544,6 +1558,15 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i can open that inside the app — in a browser the phone keeps its own settings.';
   }
+  if (/lite mode|low power mode|low cpu mode|light mode/.test(said)) {
+    try {
+      const on = window.localStorage.getItem('massai_lite') === '1';
+      window.localStorage.setItem('massai_lite', on ? '0' : '1');
+      return on
+        ? 'lite mode off — the sky comes back on the next breath.'
+        : 'lite mode on. the sphere, the breath and the voice stay; the weather goes. reload and it is lighter.';
+    } catch (error) { void error }
+  }
   // storage: the phone's own numbers, and the one thing Massai may clean itself
   if (/storage|space (left|free)|how much space|free up space/.test(said)) {
     try {
@@ -1612,7 +1635,7 @@ function offlineAnswer(question) {
     return 'i cannot dial from here — in the app i can call your contacts.';
   }
   // what is playing on this phone (needs notification access, like Shazam's cousin)
-  if (/what('?s| is) playing|what song|which song|now playing/.test(said)) {
+  if (/what('?s| is| was) (that|this) song|what song|which song|now playing|name that tune/.test(said)) {
     try {
       const host = window.MassaiHost;
       if (host && typeof host.nowPlaying === 'function') {
@@ -1939,10 +1962,11 @@ function openSay() {
         obey(input.value);
         input.value = '';
       }
-      if (event.key === 'Escape') { input.remove(); return }
+      if (event.key === 'Escape') { input.remove(); document.body.classList.remove('chatting'); return }
       event.stopPropagation();
     });
     document.body.appendChild(input);
+    document.body.classList.add('chatting');
   }
   input.focus();
 }
@@ -3247,7 +3271,7 @@ let lastBoltAt = 0;
 function frame(now) {
   const dt = Math.min(64, now - last);
   last = now;
-  roomStep(now);
+  if (!LITE) roomStep(now);
   // weather on its own clock, and more of it when the workshop is working
   if (now - lastShockAt > 11000 + Math.random() * 7000) { lastShockAt = now; spawnShock(1) }
   if (now - lastBoltAt > 9000 + Math.random() * 11000) {
@@ -3260,7 +3284,7 @@ function frame(now) {
   qualityTick += 1;
   if (qualityTick % 90 === 0) {
     if (frameAvg > 23) quality = Math.max(0.3, quality - 0.15);
-    else if (frameAvg < 14) quality = Math.min(1, quality + 0.06);
+    else if (frameAvg < 14) quality = Math.min(LITE ? 0.6 : 1, quality + 0.06);
   }
   if (document.visibilityState === 'hidden') {
     requestAnimationFrame(frame);
@@ -3436,8 +3460,8 @@ function frame(now) {
     lookY += (0 - lookY) * (MIND.notice ? 0.004 : 0.02);
   }
   document.body.classList.toggle('deep', zoom > 2.2);
-  drawNebula(now);
-  drawDust(now);
+  if (!LITE) drawNebula(now);
+  if (!LITE) drawDust(now);
   drawHalo(now);
   drawTrail(now);
 
@@ -3478,10 +3502,9 @@ function frame(now) {
   drawPathways(now);
   drawAgents();
   drawRipples(now);
-  drawShocks(now);
-  drawBolts(now);
+  if (!LITE) { drawShocks(now); drawBolts(now); }
   drawVoice(now);
-  drawMeteors(now);
+  if (!LITE) drawMeteors(now);
   drawMood();
   drawVignette();
   requestAnimationFrame(frame);
@@ -4443,7 +4466,7 @@ function openWord() {
       + 'background:rgba(12,11,10,.95);color:#F2E8D5;font:14px system-ui,sans-serif;text-align:center;outline:none';
     input.addEventListener('keydown', function (event) {
       event.stopPropagation();
-      if (event.key === 'Escape') { input.remove(); return }
+      if (event.key === 'Escape') { input.remove(); document.body.classList.remove('chatting'); return }
       if (event.key !== 'Enter') return;
       const word = input.value;
       input.value = '';
@@ -5195,86 +5218,74 @@ body.screensaver .voice.speaking { opacity: .9; }
 </div>
 <div id="mindMenu" hidden>
   <div class="mm-head">every path</div>
-  <div class="mm-grid"></div>
+  <div class="mm-groups"></div>
   <p class="mm-foot">the workshop asks for its phrase. everything else is one tap.</p>
 </div>
 <style>
-#mindBar{position:fixed;left:50%;transform:translateX(-50%);bottom:1.1vh;z-index:64;display:flex;gap:.5rem;
-  opacity:0;pointer-events:none;transition:opacity .35s ease}
-body.awake #mindBar{opacity:.5;pointer-events:auto}
-#mindBar:hover,#mindBar:focus-within{opacity:1}
-#mindBar button{display:flex;align-items:center;gap:.35rem;padding:.5rem .8rem;border-radius:999px;
-  border:1px solid rgba(247,205,140,.26);background:rgba(10,9,8,.72);color:#EDE7DA;font:12px system-ui,sans-serif;
-  backdrop-filter:blur(10px);cursor:pointer}
-#mindBar button span{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#bdb09a}
-#mindMenu{position:fixed;inset:0;z-index:66;background:rgba(6,5,4,.72);backdrop-filter:blur(14px);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.2rem}
+body.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#mindBar{position:fixed;top:8px;right:8px;z-index:64;display:flex;gap:.4rem;
+  opacity:0;pointer-events:none;transition:opacity .3s ease}
+body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
+#mindBar:hover{opacity:1}
+#mindBar button{display:flex;align-items:center;gap:.3rem;padding:.42rem .62rem;border-radius:999px;
+  border:1px solid rgba(247,205,140,.24);background:rgba(10,9,8,.78);color:#EDE7DA;font:12px system-ui,sans-serif;
+  cursor:pointer}
+#mindBar button span{font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:#bdb09a}
+#mindMenu{position:fixed;inset:0;z-index:66;background:rgba(6,5,4,.74);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem}
 #mindMenu[hidden]{display:none}
-.mm-head{font:11px system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#b7a684;margin-bottom:.9rem}
-.mm-grid{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;width:min(24rem,92vw);max-height:66vh;overflow:auto}
-.mm-grid button{padding:.62rem .5rem;border-radius:10px;border:1px solid rgba(247,205,140,.18);
-  background:rgba(18,16,13,.9);color:#EDE7DA;font:12px system-ui,sans-serif;cursor:pointer;text-align:left}
-.mm-grid button:hover{border-color:rgba(247,205,140,.5)}
-.mm-foot{margin-top:.9rem;font:11px system-ui,sans-serif;color:#8d8270;text-align:center;max-width:20rem}
+.mm-head{font:11px system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#b7a684;margin-bottom:.7rem}
+.mm-groups{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;width:min(26rem,94vw);max-height:70vh;overflow:auto;padding:.2rem}
+.mm-group{border:1px solid rgba(247,205,140,.16);border-radius:12px;padding:.45rem;background:rgba(18,16,13,.9)}
+.mm-group h3{font:10px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a2927a;margin:.1rem .2rem .35rem}
+.mm-group button{display:block;width:100%;text-align:left;padding:.4rem .35rem;border:0;border-radius:7px;
+  background:transparent;color:#EDE7DA;font:12px system-ui,sans-serif;cursor:pointer}
+.mm-group button:hover{background:rgba(247,205,140,.10)}
+.mm-foot{margin-top:.8rem;font:11px system-ui,sans-serif;color:#8d8270;text-align:center;max-width:22rem}
 </style>
 <script>
 (function () {
-  var MENU = [
-    ['Ask it', 'ask'], ['The workshop', 'open the workshop'], ['Projects', 'projects'],
-    ['Last chat', 'last chat'], ['My shelf', 'shelf'], ['My notes', 'read my notes'],
-    ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'],
-    ['Personalise', 'personalise'], ['Providers', 'providers'], ['Rates', 'rates'],
-    ['Guide', 'guide'], ['Local guide', 'local'], ['Map', 'map'],
-    ['Feedback', 'feedback'], ['Install', 'install'], ['What can I say', 'what can I say'],
-    ['Notification access', 'open notification access settings'],
-    ['Accessibility', 'open accessibility settings'],
-    ['Battery settings', 'open battery settings'],
-    ['Storage settings', 'open storage settings'],
-    ['Wi-Fi settings', 'open wifi settings'],
-    ['Bluetooth settings', 'open bluetooth settings'],
-    ['App settings', 'open app settings'],
-    ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'],
-    ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man']
+  var GROUPS = [
+    ['Ask', [['Ask it', 'ask'], ['What can I say', 'what can I say'], ['My notes', 'read my notes'], ['Map', 'map']]],
+    ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
+    ['Phone', [['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
+    ['Mind', [['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Info', [['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
-  var bar = document.getElementById('mindBar');
   var menu = document.getElementById('mindMenu');
-  var grid = menu.querySelector('.mm-grid');
-  function close() { menu.hidden = true }
-  MENU.forEach(function (item) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = item[0];
-    button.addEventListener('click', function () {
-      close();
-      try { obey(item[1]) } catch (error) { void error }
+  var groups = menu.querySelector('.mm-groups');
+  var bar = document.getElementById('mindBar');
+  function close() { menu.hidden = true; bar.classList.remove('open') }
+  GROUPS.forEach(function (group) {
+    var box = document.createElement('section');
+    box.className = 'mm-group';
+    var title = document.createElement('h3');
+    title.textContent = group[0];
+    box.appendChild(title);
+    group[1].forEach(function (item) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item[0];
+      button.addEventListener('click', function () {
+        close();
+        try { obey(item[1]) } catch (error) { void error }
+      });
+      box.appendChild(button);
     });
-    grid.appendChild(button);
+    groups.appendChild(box);
   });
-  // The bar belongs to the moment, not to the wallpaper: it appears when a hand moves,
-  // stays while the menu is open, and fades again after a while.
-  var hideAt = 0;
-  function wake() {
-    document.body.classList.add('awake');
-    hideAt = Date.now() + 7000;
-  }
-  ['pointerdown', 'keydown', 'touchstart', 'mousemove'].forEach(function (event) {
-    document.addEventListener(event, function () { wake() }, { passive: true });
+  document.getElementById('mindMenuBtn').addEventListener('click', function () {
+    menu.hidden = !menu.hidden;
+    if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');
   });
-  setInterval(function () { if (Date.now() > hideAt && menu.hidden) document.body.classList.remove('awake') }, 1200);
-  wake();
-  document.getElementById('mindMenuBtn').addEventListener('click', function () { wake(); menu.hidden = !menu.hidden });
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
   document.getElementById('mindMic').addEventListener('click', function () {
-    try {
-      if (typeof startWakeWord === 'function') { startWakeWord() }
-      else { openSay() }
-    } catch (error) { void error }
+    try { if (typeof startWakeWord === 'function') startWakeWord(); else openSay() } catch (error) { void error }
   });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'm' || event.key === 'M') { menu.hidden = !menu.hidden }
-    if (event.key === 'v' || event.key === 'V') {
-      try { if (typeof startWakeWord === 'function') startWakeWord() } catch (error) { void error }
-    }
+    if (event.key === 'm' || event.key === 'M') { menu.hidden = !menu.hidden; if (!menu.hidden) bar.classList.add('open') }
+    if (event.key === 'v' || event.key === 'V') { try { if (typeof startWakeWord === 'function') startWakeWord() } catch (error) { void error } }
     if (event.key === 'Escape') close();
   });
 })();
