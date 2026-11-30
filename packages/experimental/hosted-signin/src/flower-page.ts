@@ -1707,8 +1707,125 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i cannot dial from here — in the app i can call your contacts.';
   }
+  // Google Drive: your files, your account, only what Massai itself creates.
+  if (/drive|my files|back ?up my notes|back ?up my memos/.test(said)) {
+    if (/connect|link|sign in/.test(said)) { shrinkThen('/drive'); return reply('the drive door.') }
+    if (/back ?up|save|upload/.test(said)) {
+      const what = /memo/.test(said) ? 'massai_memos' : 'massai_notes';
+      let text = '';
+      try {
+        const list = JSON.parse(window.localStorage.getItem(what) || '[]');
+        text = (Array.isArray(list) ? list : []).map(function (item) {
+          return (item.text || item.summary || '') + (item.at ? ' (' + new Date(item.at).toISOString().slice(0, 16) + ')' : '');
+        }).join('\n');
+      } catch (error) { void error }
+      if (text.trim() === '') return 'there is nothing saved on this device to back up yet.';
+      fetch('/api/drive/note', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: (what === 'massai_memos' ? 'Massai memos.txt' : 'Massai notes.txt'), text: text }),
+      })
+        .then(function (response) { return response.json() })
+        .then(function (body) {
+          say(body && body.ok === true ? 'saved to your drive.' : 'drive said: ' + ((body && body.error) || 'no answer') + '.');
+        })
+        .catch(function () { say('i could not reach drive.'); });
+      return 'backing it up.';
+    }
+    fetch('/api/drive/files')
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        say(body && body.ok === true
+          ? ((body.files || []).slice(0, 6).map(function (file) { return file.name; }).join(', ') || 'no files i made yet.')
+          : 'your drive is not connected. open /drive.');
+      })
+      .catch(function () { say('i could not reach drive.'); });
+    return 'your drive:';
+  }
+  // Spotify: the person's own library, through their own consent.
+  if (/spotify/.test(said) || /my spotify|connect spotify|link spotify|clean up my favourites|duplicates in my favourites/.test(said)) {
+    if (/connect|link|sign in/.test(said)) { shrinkThen('/spotify'); return reply('the spotify door.') }
+    if (/duplicate|clean|tidy/.test(said)) {
+      fetch('/api/spotify/dedupe', { method: 'POST' })
+        .then(function (response) { return response.json() })
+        .then(function (body) {
+          say(body && body.ok === true
+            ? (body.removed === 0 ? 'no duplicates in your favourites.' : 'removed ' + body.removed + ' duplicates from your favourites.')
+            : 'spotify said: ' + ((body && body.error) || 'no answer') + '. connect it at /spotify.');
+        })
+        .catch(function () { say('i could not reach spotify.') });
+      return 'looking for duplicates.';
+    }
+    if (/playlist/.test(said)) {
+      const making = /make|create|build|new/.test(said);
+      if (making) {
+        const nameSaid = /(?:called|named) (.+)$/.exec(said);
+        const name = nameSaid !== null && nameSaid[1] !== undefined ? nameSaid[1].trim() : 'Massai favourites';
+        fetch('/api/spotify/playlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name }) })
+          .then(function (response) { return response.json() })
+          .then(function (body) {
+            say(body && body.ok === true
+              ? 'made "' + name + '" with ' + body.tracks + ' tracks.'
+              : 'spotify said: ' + ((body && body.error) || 'no answer') + '.');
+          })
+          .catch(function () { say('i could not reach spotify.'); });
+        return 'making it.';
+      }
+      const playSaid = /play (?:my )?(?:playlist )?(?:called )?(.+)$/.exec(said);
+      if (/play/.test(said) && playSaid !== null && playSaid[1] !== undefined) {
+        const wanted = playSaid[1].trim();
+        fetch('/api/spotify/playlists')
+          .then(function (response) { return response.json() })
+          .then(function (body) {
+            if (!body || body.ok !== true) { say('spotify is not connected. open /spotify.'); return }
+            const match = (body.playlists || []).find(function (item) {
+              return item.name.toLowerCase().indexOf(wanted.toLowerCase()) !== -1;
+            });
+            if (match === undefined) { say('no playlist called ' + wanted + '.'); return }
+            return fetch('/api/spotify/play', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: match.id }) })
+              .then(function (response) { return response.json() })
+              .then(function (played) {
+                say(played && played.ok === true ? 'playing ' + match.name + '.' : 'spotify refused: ' + ((played && played.error) || 'premium or no active device') + '.');
+              });
+          })
+          .catch(function () { say('i could not reach spotify.'); });
+        return 'looking for it.';
+      }
+    }
+    if (/playlists|list/.test(said)) {
+      fetch('/api/spotify/playlists')
+        .then(function (response) { return response.json() })
+        .then(function (body) {
+          say(body && body.ok === true
+            ? ((body.playlists || []).slice(0, 8).map(function (item) { return item.name; }).join(', ') || 'no playlists.')
+            : 'spotify is not connected. open /spotify.');
+        })
+        .catch(function () { say('i could not reach spotify.'); });
+      return 'your playlists:';
+    }
+    // the default: read the favourites
+    fetch('/api/spotify/library')
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        say(body && body.ok === true
+          ? body.count + ' saved tracks. ' + (body.tracks || []).slice(0, 5).map(function (track) { return track.name; }).join(', ') + '.'
+          : 'spotify is not connected. open /spotify.');
+      })
+      .catch(function () { say('i could not reach spotify.'); });
+    return 'reading your favourites.';
+  }
   // what is playing on this phone (needs notification access, like Shazam's cousin)
   if (/what('?s| is| was) (that|this) song|what song|which song|now playing|name that tune/.test(said)) {
+    // If Spotify is connected, ask Spotify first: it knows its own playback.
+    let spotifyAnswered = false;
+    fetch('/api/spotify/playing')
+      .then(function (response) { return response.ok ? response.json() : null })
+      .then(function (body) {
+        if (body === null || body.ok !== true || body.playing === null) return;
+        spotifyAnswered = true;
+        say('"' + body.playing.title + '" by ' + body.playing.artist + ', on spotify.');
+      })
+      .catch(function () { return });
+    if (spotifyAnswered) return undefined;
     try {
       const host = window.MassaiHost;
       if (host && typeof host.nowPlaying === 'function') {
@@ -5417,7 +5534,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

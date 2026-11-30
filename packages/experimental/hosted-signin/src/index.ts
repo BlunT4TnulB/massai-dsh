@@ -9,6 +9,11 @@
 
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
+import {
+  dedupeSaved, exchangeCode, nowPlaying as spotifyNowPlaying, playPlaylist, playlistFromSaved, playlists as spotifyPlaylists,
+  readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyApi, spotifyAuthUrl, spotifyConfigured, spotifyRedirect,
+} from './spotify.ts'
+import { driveApi, driveAuthUrl, driveConfigured, exchangeDriveCode, listFiles as driveListFiles, readDriveTokens, saveDriveTokens, saveNote as driveSaveNote } from './drive.ts'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -1692,6 +1697,235 @@ ${googleNotice === '' ? '' : '<p class="note">' + googleNotice + '</p>'}
     },
   })
 
+  // ---------------------------------------------------------------------------
+  // Google Drive, per person: each account connects its own Drive with drive.file.
+  // ---------------------------------------------------------------------------
+  const driveAccount = (req: import('node:http').IncomingMessage): string => spotifyAccount(req)
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/google/drive', auth: 'anonymous',
+    handler: (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const next = safeNext(url.searchParams.get('next'))
+      if (!driveConfigured()) { res.writeHead(302, { location: '/drive?error=missing', 'cache-control': 'no-store' }); res.end(); return }
+      if (driveAccount(req) === '') { res.writeHead(302, { location: '/enter?next=' + encodeURIComponent('/auth/google/drive'), 'cache-control': 'no-store' }); res.end(); return }
+      const state = randomBytes(24).toString('hex')
+      res.writeHead(302, {
+        location: driveAuthUrl(googleBase(req), state),
+        'set-cookie': `dsh_drive_state=${state}|${Buffer.from(next).toString('base64url')}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`,
+        'cache-control': 'no-store',
+      })
+      res.end()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/google/drive/callback', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const cookie = String(req.headers.cookie ?? '')
+      const raw = cookie.split(';').map(part => part.trim()).find(part => part.startsWith('dsh_drive_state='))
+      const value = raw === undefined ? '' : raw.slice('dsh_drive_state='.length)
+      const [saved, encoded] = value.split('|')
+      let next = '/drive'
+      try {
+        const decoded = Buffer.from(encoded ?? '', 'base64url').toString()
+        if (decoded.startsWith('/')) next = decoded
+      } catch { next = '/drive' }
+      const fail = (reason: string): void => { res.writeHead(302, { location: '/drive?error=' + encodeURIComponent(reason), 'cache-control': 'no-store' }); res.end() }
+      if (url.searchParams.get('error') !== null) { fail('cancelled'); return }
+      const code = url.searchParams.get('code') ?? ''
+      const state = url.searchParams.get('state') ?? ''
+      if (code === '' || saved === undefined || state === '' || state !== saved) { fail('state'); return }
+      const account = driveAccount(req)
+      if (account === '') { fail('signin'); return }
+      try {
+        const tokens = await exchangeDriveCode(code, googleBase(req))
+        await saveDriveTokens(account, tokens)
+        res.writeHead(303, { location: next, 'set-cookie': 'dsh_drive_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0', 'cache-control': 'no-store' })
+        res.end()
+      } catch { fail('exchange') }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/drive/files', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = driveAccount(req)
+      const tokens = account === '' ? undefined : await readDriveTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect your Drive first at /drive' }); return }
+      try { respond(res, 200, { ok: true, files: await driveListFiles(account, tokens) }, { 'cache-control': 'no-store' }) }
+      catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'drive did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/drive/note', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const account = driveAccount(req)
+      const tokens = account === '' ? undefined : await readDriveTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect your Drive first at /drive' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { name?: unknown; text?: unknown }
+        const name = String(body.name ?? 'Massai note').slice(0, 120)
+        const text = String(body.text ?? '').slice(0, 200_000)
+        if (text === '') { respond(res, 400, { ok: false, error: 'nothing to save' }); return }
+        respond(res, 200, { ok: true, ...(await driveSaveNote(account, tokens, name, text)) }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'drive did not save it' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/drive/api', auth: 'anonymous',
+    handler: async (req, res) => {
+      // A narrow pass-through for future Massai screen and file work: GET only, files list.
+      const account = driveAccount(req)
+      const tokens = account === '' ? undefined : await readDriveTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect your Drive first' }); return }
+      try {
+        const url = new URL(req.url ?? '/', 'https://placeholder')
+        const path = url.searchParams.get('path') ?? '/about'
+        if (!path.startsWith('/')) { respond(res, 400, { ok: false, error: 'bad path' }); return }
+        const result = await driveApi(account, tokens, 'GET', path)
+        respond(res, 200, { ok: true, result: result.json }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'drive did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/drive', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = driveAccount(req)
+      const tokens = account === '' ? undefined : await readDriveTokens(account)
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const errorLine = url.searchParams.get('error') ?? ''
+      const configured = driveConfigured()
+      const connect = configured
+        ? '<a class="act" href="/auth/google/drive">' + (tokens === undefined ? 'Connect my Drive' : 'Reconnect my Drive') + '</a>'
+        : '<p class="note">Not configured yet: the operator must add '
+          + '<code>https://massai-itu.ca/auth/google/drive/callback</code> to the same Google OAuth client.</p>'
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Drive — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.2rem}h2{font-size:.92rem;margin:1.4rem 0 .4rem;color:#c9b389}
+p{color:#a49a86;font-size:.9rem}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem;font-size:.85em}
+a.act{display:inline-block;margin:.4rem 0;padding:.7rem 1rem;border-radius:12px;background:#f4efe6;color:#1c1a16;font-weight:700;text-decoration:none}
+button{margin:.3rem .3rem .3rem 0;padding:.55rem .8rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}
+#out{margin-top:.8rem;padding:.6rem .7rem;border:1px solid #2a251f;border-radius:10px;font-size:.86rem;color:#cfc4b0;min-height:1.4rem;white-space:pre-wrap}
+.note{font-size:.82rem;color:#8d8270}.err{color:#e8a58f}</style></head><body><main>
+<h1>Your Drive, your files</h1>
+<p>Massai asks Google for the narrow <b>drive.file</b> permission: it sees files it creates and only those.
+Your other files stay invisible to it, and nothing is shared between accounts.</p>
+${errorLine === '' ? '' : '<p class="err">' + errorLine.replace(/[<>&]/g, '') + '</p>'}
+<p>${tokens === undefined ? 'Not connected on this account yet.' : 'Connected on this account.'}</p>
+${connect}
+<ol><li>In the same Google Cloud project, open the OAuth client (Web application).</li>
+<li>Add redirect URI: <code>${googleBase(req)}/auth/google/drive/callback</code></li>
+<li>That is all — the same Client ID and secret are reused. Each person connects their own Drive.</li></ol>
+${tokens === undefined ? '' : `<h2>Do something</h2>
+<button data-do="files">List my Massai files</button>
+<button data-do="notes">Back up my notes</button>
+<button data-do="memos">Back up my memos</button>
+<div id="out"></div>`}
+<p class="note">Nothing is uploaded unless you press a button or ask the mind. Files are text only for now.
+<a href="/mind">the mind</a> · <a href="/permissions">permissions</a></p>
+<script>
+var out = document.getElementById('out');
+function read(key) { try { return JSON.parse(localStorage.getItem(key) || '[]') } catch (e) { return [] } }
+document.querySelectorAll('[data-do]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var what = button.getAttribute('data-do');
+    if (what === 'files') {
+      out.textContent = 'looking…';
+      fetch('/api/drive/files').then(function (r) { return r.json() }).then(function (b) {
+        out.textContent = b.ok ? ((b.files || []).map(function (f) { return f.name + '  ' + f.modified; }).join('\n') || 'no files yet.') : (b.error || 'no');
+      }).catch(function () { out.textContent = 'no answer.' });
+      return;
+    }
+    var list = what === 'notes' ? read('massai_notes') : read('massai_memos');
+    var text = list.map(function (item) { return (item.text || item.summary || '') + (item.at ? '  (' + new Date(item.at).toISOString().slice(0, 16) + ')' : ''); }).join('\n');
+    if (text.trim() === '') { out.textContent = 'nothing saved on this device yet.'; return }
+    out.textContent = 'uploading…';
+    fetch('/api/drive/note', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: what === 'notes' ? 'Massai notes.txt' : 'Massai memos.txt', text: text }) })
+      .then(function (r) { return r.json() }).then(function (b) { out.textContent = b.ok ? ('saved ' + b.name + ' to your Drive.') : (b.error || 'no'); })
+      .catch(function () { out.textContent = 'no answer.' });
+  });
+});
+</script>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
+  // The Spotify door: setup for the operator, connection and actions for each person.
+  ctx.webServer.register({
+    kind: 'exact', path: '/spotify', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const errorLine = url.searchParams.get('error') ?? ''
+      const configured = spotifyConfigured()
+      const connect = configured
+        ? '<a class="act" href="/auth/spotify">' + (tokens === undefined ? 'Connect Spotify' : 'Reconnect Spotify') + '</a>'
+        : '<p class="note">Not configured yet. The operator must create a Spotify app and set '
+          + '<code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code>.</p>'
+      const body = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Spotify — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:34rem;margin:0 auto}h1{font-size:1.2rem}h2{font-size:.9rem;margin:1.5rem 0 .4rem;color:#c9b389}
+p{color:#a49a86;font-size:.9rem}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem;font-size:.85em}
+a.act{display:inline-block;margin:.4rem 0;padding:.7rem 1rem;border-radius:12px;background:linear-gradient(180deg,#1DB954,#169c46);
+color:#04150a;font-weight:700;text-decoration:none}
+a.act.ghost{background:#1a1714;color:#EDE7DA;border:1px solid #3a332a;font-weight:500}
+button.act{margin:.3rem .3rem .3rem 0;padding:.55rem .8rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}
+ul{padding-left:1.1rem}li{font-size:.86rem;color:#c8bdaa}.note{color:#8d8270;font-size:.85rem}.err{color:#e8a58f}
+#out{margin-top:.8rem;padding:.6rem .7rem;border:1px solid #2a251f;border-radius:10px;font-size:.86rem;color:#cfc4b0;min-height:1.4rem}
+</style></head><body><main>
+<h1>Spotify, for you only</h1>
+<p>Massai reads only <b>your</b> library, with your consent. Nothing is shared between accounts.</p>
+${errorLine === '' ? '' : '<p class="err">' + errorLine.replace(/[<>&]/g, '') + '</p>'}
+<p>${tokens === undefined ? 'Not connected on this account yet.' : 'Connected on this account.'}</p>
+${connect}
+<ol><li>Create an app at <code>developer.spotify.com/dashboard</code> (free).</li>
+<li>Redirect URI: <code>${googleBase(req)}/auth/spotify/callback</code></li>
+<li>Copy Client ID + Secret into the deployment: <code>SPOTIFY_CLIENT_ID</code>, <code>SPOTIFY_CLIENT_SECRET</code>.</li></ol>
+${tokens === undefined ? '' : `<h2>What it can do now</h2>
+<button class="act" data-do="library">Read my favourites</button>
+<button class="act" data-do="dedupe">Remove duplicates</button>
+<button class="act" data-do="playlists">List my playlists</button>
+<button class="act" data-do="playlist">Make a playlist of favourites</button>
+<button class="act" data-do="playing">What is playing</button>
+<div id="out"></div>`}
+<p class="note">Playback control needs Spotify Premium; library edits and playlists do not.
+<a href="/mind">the mind</a> · <a href="/permissions">permissions</a></p>
+<script>
+var out = document.getElementById('out');
+document.querySelectorAll('[data-do]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var what = button.getAttribute('data-do');
+    out.textContent = 'working…';
+    if (what === 'library') fetch('/api/spotify/library').then(function (r) { return r.json() }).then(function (b) {
+      out.textContent = b.ok ? (b.count + ' saved tracks. ' + (b.tracks || []).slice(0, 5).map(function (t) { return t.name; }).join(' · ')) : (b.error || 'no');
+    }).catch(function () { out.textContent = 'no answer.' });
+    if (what === 'dedupe') fetch('/api/spotify/dedupe', { method: 'POST' }).then(function (r) { return r.json() }).then(function (b) {
+      out.textContent = b.ok ? (b.removed + ' duplicate tracks removed.') : (b.error || 'no');
+    }).catch(function () { out.textContent = 'no answer.' });
+    if (what === 'playlists') fetch('/api/spotify/playlists').then(function (r) { return r.json() }).then(function (b) {
+      out.textContent = b.ok ? (b.playlists || []).slice(0, 8).map(function (p) { return p.name + ' (' + p.tracks + ')'; }).join(' · ') : (b.error || 'no');
+    }).catch(function () { out.textContent = 'no answer.' });
+    if (what === 'playlist') fetch('/api/spotify/playlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Massai favourites' }) })
+      .then(function (r) { return r.json() }).then(function (b) { out.textContent = b.ok ? ('made a playlist with ' + b.tracks + ' tracks.') : (b.error || 'no'); })
+      .catch(function () { out.textContent = 'no answer.' });
+    if (what === 'playing') fetch('/api/spotify/playing').then(function (r) { return r.json() }).then(function (b) {
+      out.textContent = !b.ok ? (b.error || 'no') : (b.playing === null ? 'nothing playing on spotify.' : (b.playing.title + ' by ' + b.playing.artist));
+    }).catch(function () { out.textContent = 'no answer.' });
+  });
+});
+</script>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
   // Every permission Massai can ask for, what it unlocks, and where it is granted.
   ctx.webServer.register({
     kind: 'exact', path: '/permissions', auth: 'anonymous',
@@ -2377,6 +2611,151 @@ Answer as much or as little as you like — every question has an option, and ev
       // One shared workshop identity: every creator works as "creator", so the two of you
       // share the same projects and the same usage line, on purpose.
       minter.mintSession(req, res, ctx.webServer.protocol === 'https:', 'creator', '/')
+    },
+  })
+
+  // ---------------------------------------------------------------------------
+  // Spotify: each person signs in with their own account; nothing is shared.
+  // ---------------------------------------------------------------------------
+  const spotifyAccount = (req: import('node:http').IncomingMessage): string => {
+    const member = memberFromCookie(String(req.headers.cookie ?? ''))
+    if (member !== '') return member
+    if (isOwnerRequest(req) || creatorFromRequest(req) !== '') return 'creator'
+    return ''
+  }
+  const spotifyOrigin = (req: import('node:http').IncomingMessage): string => googleBase(req)
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/spotify', auth: 'anonymous',
+    handler: (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const next = safeNext(url.searchParams.get('next'))
+      if (!spotifyConfigured()) {
+        res.writeHead(302, { location: '/spotify?error=missing&next=' + encodeURIComponent(next), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      if (spotifyAccount(req) === '') {
+        res.writeHead(302, { location: '/enter?next=' + encodeURIComponent('/auth/spotify'), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      const state = randomBytes(24).toString('hex')
+      res.writeHead(302, {
+        location: spotifyAuthUrl(spotifyOrigin(req), state),
+        'set-cookie': `dsh_spotify_state=${state}|${Buffer.from(next).toString('base64url')}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`,
+        'cache-control': 'no-store',
+      })
+      res.end()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/auth/spotify/callback', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const cookie = String(req.headers.cookie ?? '')
+      const raw = cookie.split(';').map(part => part.trim()).find(part => part.startsWith('dsh_spotify_state='))
+      const value = raw === undefined ? '' : raw.slice('dsh_spotify_state='.length)
+      const [saved, encoded] = value.split('|')
+      let next = '/spotify'
+      try {
+        const decoded = Buffer.from(encoded ?? '', 'base64url').toString()
+        if (decoded.startsWith('/')) next = decoded
+      } catch { next = '/spotify' }
+      const fail = (reason: string): void => {
+        res.writeHead(302, { location: '/spotify?error=' + encodeURIComponent(reason), 'cache-control': 'no-store' })
+        res.end()
+      }
+      if (url.searchParams.get('error') !== null) { fail('cancelled'); return }
+      const code = url.searchParams.get('code') ?? ''
+      const state = url.searchParams.get('state') ?? ''
+      if (code === '' || saved === undefined || state === '' || state !== saved) { fail('state'); return }
+      const account = spotifyAccount(req)
+      if (account === '') { fail('signin'); return }
+      try {
+        const tokens = await exchangeCode(code, spotifyOrigin(req))
+        await saveSpotifyTokens(account, tokens)
+        res.writeHead(303, { location: next, 'set-cookie': 'dsh_spotify_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0', 'cache-control': 'no-store' })
+        res.end()
+      } catch { fail('exchange') }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/library', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try {
+        const tracks = await savedTracks(account, tokens, 2)
+        respond(res, 200, { ok: true, count: tracks.length, tracks: tracks.slice(0, 60) }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/playlists', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try { respond(res, 200, { ok: true, playlists: await spotifyPlaylists(account, tokens) }, { 'cache-control': 'no-store' }) }
+      catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/dedupe', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try {
+        const result = await dedupeSaved(account, tokens)
+        respond(res, 200, { ok: true, ...result }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/playlist', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { name?: unknown }
+        const name = String(body.name ?? 'Massai mix').slice(0, 90)
+        const result = await playlistFromSaved(account, tokens, name)
+        respond(res, 200, { ok: true, ...result }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/playing', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try { respond(res, 200, { ok: true, playing: (await spotifyNowPlaying(account, tokens)) ?? null }, { 'cache-control': 'no-store' }) }
+      catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/play', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { id?: unknown }
+        const id = String(body.id ?? '')
+        if (id === '') { respond(res, 400, { ok: false, error: 'which playlist?' }); return }
+        await playPlaylist(account, tokens, id)
+        respond(res, 200, { ok: true, playing: id }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'spotify did not answer'
+        respond(res, 502, { ok: false, error: message })
+      }
     },
   })
 
