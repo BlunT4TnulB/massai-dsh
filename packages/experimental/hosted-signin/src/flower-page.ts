@@ -1080,10 +1080,118 @@ function obey(raw) {
       ? 'live chat is on. we can talk freely while this screen is open; say "live chat off" or stay quiet and it ends.'
       : 'live chat is off. tap the mic, hold the mind, or say "massai" for one turn.');
   }
+  // Music through Spotify's own API when it is connected; media keys are the fallback.
+  const spotifyCall = function (path, body) {
+    return fetch(path, body === undefined ? {} : {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }).then(function (response) { return response.json() }).catch(function () { return { ok: false } });
+  };
+  const musicFallback = function (what) {
+    try { if (window.MassaiHost && window.MassaiHost.media) window.MassaiHost.media(what) } catch (error) { void error }
+  };
+  if (/^(play|resume)$/.test(text)) {
+    void spotifyCall('/api/spotify/control', { action: 'play' }).then(function (body) {
+      if (body && body.ok !== true) { musicFallback('play'); reply('spotify is not connected; i asked the phone instead.'); }
+    });
+    return reply('playing.');
+  }
+  if (/^pause$/.test(text)) {
+    void spotifyCall('/api/spotify/control', { action: 'pause' }).then(function (body) {
+      if (body && body.ok !== true) musicFallback('pause');
+    });
+    return reply('paused.');
+  }
+  if (/^(next|next song|next track|skip)$/.test(text)) {
+    void spotifyCall('/api/spotify/control', { action: 'next' }).then(function (body) {
+      if (body && body.ok !== true) musicFallback('next');
+    });
+    return reply('next.');
+  }
+  if (/^(previous|prev|previous song|back one)$/.test(text)) {
+    void spotifyCall('/api/spotify/control', { action: 'previous' }).then(function (body) {
+      if (body && body.ok !== true) musicFallback('prev');
+    });
+    return reply('back one.');
+  }
+  const volumeSaid = /^volume (\d{1,3})$|^set (?:the )?volume to (\d{1,3})$/.exec(text);
+  if (volumeSaid !== null) {
+    const level = Number(volumeSaid[1] ?? volumeSaid[2] ?? 50);
+    void spotifyCall('/api/spotify/control', { action: 'volume', value: level });
+    return reply('volume ' + Math.max(0, Math.min(100, level)) + '.');
+  }
+  if (/^shuffle (on|off)$/.test(text)) {
+    void spotifyCall('/api/spotify/control', { action: 'shuffle', value: text.endsWith('on') ? 1 : 0 });
+    return reply('shuffle ' + (text.endsWith('on') ? 'on' : 'off') + '.');
+  }
+  if (/^repeat (one|all|off|track|everything)$/.test(text)) {
+    const mode = /one|track/.test(text) ? 1 : /off/.test(text) ? 0 : 2;
+    void spotifyCall('/api/spotify/control', { action: 'repeat', value: mode });
+    return reply('repeat ' + (mode === 1 ? 'one' : mode === 2 ? 'all' : 'off') + '.');
+  }
+  const seekSaid = /^(?:seek to|skip to|jump to) (\d{1,2}):(\d{2})$/.exec(text);
+  if (seekSaid !== null && seekSaid[1] !== undefined && seekSaid[2] !== undefined) {
+    const ms = (Number(seekSaid[1]) * 60 + Number(seekSaid[2])) * 1000;
+    void spotifyCall('/api/spotify/control', { action: 'seek', value: ms });
+    return reply('jumping to ' + seekSaid[1] + ':' + seekSaid[2] + '.');
+  }
+  if (/^(save|like) this song$/.test(text)) {
+    void spotifyCall('/api/spotify/save', {}).then(function (body) {
+      if (body && body.ok === true) reply('saved ' + (body.saved && body.saved.name ? body.saved.name : 'it') + ' to your favourites.');
+      else reply('spotify is not connected, or nothing is playing.');
+    });
+    return reply('saving it.');
+  }
+  const addTo = /^add this to (?:my )?playlist (.+)$/.exec(text);
+  if (addTo !== null && addTo[1] !== undefined) {
+    void spotifyCall('/api/spotify/add', { playlist: addTo[1].trim() }).then(function (body) {
+      reply(body && body.ok === true ? 'added it to ' + body.playlist + '.' : 'i could not find that playlist, or nothing is playing.');
+    });
+    return reply('adding it.');
+  }
+  const playWhat = /^play (.+)$/.exec(text);
+  if (playWhat !== null && playWhat[1] !== undefined) {
+    const query = playWhat[1].trim();
+    // not an app name and not a scene: ask Spotify to find it
+    if (!/(spotify|youtube|maps|camera|drive|netflix)/.test(query)) {
+      void spotifyCall('/api/spotify/play', { query: query }).then(function (body) {
+        reply(body && body.ok === true ? 'playing ' + query + '.' : 'spotify is not connected. open /spotify.');
+      });
+      return reply('finding ' + query + '.');
+    }
+  }
+
   // Sound the mind makes itself works as a command too, not only inside a question.
   if (/^play (rain|ocean|waves|space|the rain|the ocean)$/.test(text) || /^ambience( rain| ocean| space)?$/.test(text)) {
     const which = /rain/.test(text) ? 'rain' : /ocean|waves/.test(text) ? 'ocean' : 'space';
     if (startAmbience(which)) return reply('playing ' + which + '. say "stop the sound" to end it.');
+    return reply('this browser has no sound to give.');
+  }
+  // scenes: environments and pure tones, all synthesised here
+  const sceneWord = /(fire|fireplace|campfire)/.test(text) ? ['fire', 'a fire']
+    : /(metal roof|roof)/.test(text) ? ['roof', 'rain on a metal roof']
+    : /(forest|birds|woods)/.test(text) ? ['forest', 'a forest']
+    : /(night|crickets|cicadas)/.test(text) ? ['night', 'a summer night']
+    : /(wind|breeze)/.test(text) ? ['wind', 'wind']
+    : /(ocean|waves|sea|surf)/.test(text) ? ['ocean', 'the ocean']
+    : /(rain|storm|downpour)/.test(text) ? ['rain', 'rain']
+    : null;
+  if (sceneWord !== null && /play|make|sound|hear|put on|set the mood|mood/.test(text)) {
+    if (startAmbience(sceneWord[0])) return reply('playing ' + sceneWord[1] + '. say "stop the sound" to end it.');
+    return reply('this browser has no sound to give.');
+  }
+  if (/healing|solfeggio|frequency|hz|tone/.test(text) && /play|give|make|hear/.test(text)) {
+    const found = /(\d{2,4})/.exec(text);
+    const hz = found !== null && found[1] !== undefined ? Number(found[1]) : 528;
+    const safe = Math.max(40, Math.min(1200, hz));
+    if (startAmbience('tone', safe)) {
+      return reply('playing ' + safe + ' hertz, with a soft fifth above it. say "stop the sound" to end it.');
+    }
+    return reply('this browser has no sound to give.');
+  }
+  if (/random (chill|scene|environment)|surprise me with sound|something soothing|chill sound/.test(text)) {
+    const scenes = ['rain', 'roof', 'fire', 'forest', 'night', 'wind', 'ocean'];
+    const pick = scenes[Math.floor(Math.random() * scenes.length)];
+    if (startAmbience(pick)) return reply('as it happens: ' + pick + '. the mind chose it.');
     return reply('this browser has no sound to give.');
   }
   if (/^(stop|end) (the )?(sound|ambience)$/.test(text)) {
@@ -2420,6 +2528,87 @@ function stopMusicCapture() {
     })
     .catch(function () { flashNote('the transcriber is out of reach.'); });
 }
+
+// --- the music hud: what is playing, its controls, and the scene button --------
+let spotifyPlaying = false;
+let spotifyTitle = '';
+let spotifyArtist = '';
+let hudTimer = 0;
+let hudSpark = 0;
+const HUD_SCENES = ['rain', 'roof', 'fire', 'forest', 'night', 'wind', 'ocean', 'space'];
+function hudUpdate() {
+  const hud = document.getElementById('musicHud');
+  if (hud === null) return;
+  const track = document.getElementById('mhTrack');
+  const artist = document.getElementById('mhArtist');
+  const toggle = document.getElementById('mhToggle');
+  if (spotifyTitle !== '') {
+    hud.hidden = false;
+    if (track !== null) track.textContent = spotifyTitle;
+    if (artist !== null) artist.textContent = spotifyArtist;
+    if (toggle !== null) toggle.textContent = spotifyPlaying ? '❚❚' : '▶';
+    return;
+  }
+  if (ambienceKind !== '' && ambienceGain !== null) {
+    hud.hidden = false;
+    if (track !== null) track.textContent = ambienceKind === 'tone' ? (ambienceTone + ' Hz') : ambienceKind;
+    if (artist !== null) artist.textContent = 'made by the mind';
+    if (toggle !== null) toggle.textContent = '❚❚';
+    return;
+  }
+  hud.hidden = true;
+}
+function hudControl(action) {
+  return fetch('/api/spotify/control', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: action }),
+  }).then(function (response) { return response.json() }).then(function (body) {
+    if (body && body.ok === true) { if (action === 'play' || action === 'pause') { spotifyPlaying = action === 'play'; hudUpdate() } return true }
+    return false;
+  }).catch(function () { return false });
+}
+function hudPoll() {
+  if (document.visibilityState === 'hidden') return;
+  fetch('/api/spotify/state', { headers: { accept: 'application/json' } })
+    .then(function (response) { return response.ok ? response.json() : null })
+    .then(function (body) {
+      if (body === null || body.ok !== true || body.state === null || body.state === undefined) {
+        spotifyPlaying = false;
+        spotifyTitle = '';
+        spotifyArtist = '';
+        hudUpdate();
+        return;
+      }
+      spotifyPlaying = body.state.playing === true;
+      spotifyTitle = body.state.track && body.state.track.name ? body.state.track.name : '';
+      spotifyArtist = body.state.track && body.state.track.artist ? body.state.track.artist : '';
+      if (spotifyPlaying && Date.now() - hudSpark > 2600) { hudSpark = Date.now(); spawnShock(0.5); }
+      hudUpdate();
+    })
+    .catch(function () { hudUpdate() });
+}
+function cycleScene() {
+  const current = HUD_SCENES.indexOf(ambienceKind);
+  const next = HUD_SCENES[(current + 1) % HUD_SCENES.length];
+  startAmbience(next);
+  flashNote(next + ' — the mind set the backdrop.');
+  hudUpdate();
+}
+function startHud() {
+  const hud = document.getElementById('musicHud');
+  if (hud === null) return;
+  document.getElementById('mhPrev').addEventListener('click', function () { void hudControl('previous') });
+  document.getElementById('mhNext').addEventListener('click', function () { void hudControl('next') });
+  document.getElementById('mhToggle').addEventListener('click', function () {
+    if (ambienceGain !== null && spotifyTitle === '') { stopAmbience(0.5); hudUpdate(); return }
+    void hudControl(spotifyPlaying ? 'pause' : 'play');
+  });
+  document.getElementById('mhScene').addEventListener('click', function () { cycleScene() });
+  hudTimer = setInterval(hudPoll, 5000);
+  setTimeout(hudPoll, 1200);
+  hudUpdate();
+}
+setTimeout(startHud, 1500);
 
 function openSay() {
   let input = document.getElementById('mindSay');
@@ -3776,13 +3965,18 @@ function drawBolts(now) {
   ctx.restore();
 }
 
-// --- ambience: sound the mind makes itself, with no files and no network ---------
-// Rain, an ocean swell, or a low space drone, synthesised in the browser. Useful with a
-// head unit, a truck cab, or a quiet room — and it costs nothing and works offline.
+// --- scenes: sound the mind makes itself, with no files and no network ---------
+// Rain, a fire, rain on a metal roof, a forest at night, wind, an ocean swell, a low
+// space drone, and pure healing tones. Every one is synthesised here, so it works with
+// no connection and costs nothing — and the mind draws its own spectrum while it plays.
 let ambienceCtx = null;
 let ambienceGain = null;
 let ambienceNodes = [];
 let ambienceKind = '';
+let ambienceAnalyser = null;
+let ambienceData = null;
+let ambienceSpark = 0;
+let ambienceTone = null;
 
 function noiseBuffer(ctx, seconds) {
   const frames = Math.floor(ctx.sampleRate * seconds);
@@ -3790,7 +3984,6 @@ function noiseBuffer(ctx, seconds) {
   const data = buffer.getChannelData(0);
   let last = 0;
   for (let i = 0; i < frames; i += 1) {
-    // brown-ish noise reads as rain/ocean better than white
     const white = Math.random() * 2 - 1;
     last = (last + 0.02 * white) / 1.02;
     data[i] = last * 3.5;
@@ -3806,6 +3999,7 @@ function stopAmbience(fade) {
   ambienceGain = null;
   ambienceNodes = [];
   ambienceKind = '';
+  ambienceTone = null;
   try { gain.gain.cancelScheduledValues(ctx.currentTime) } catch (error) { void error }
   try { gain.gain.setTargetAtTime(0, ctx.currentTime, Math.max(0.05, (fade === undefined ? 0.6 : fade) / 3)) } catch (error) { void error }
   setTimeout(function () {
@@ -3814,81 +4008,219 @@ function stopAmbience(fade) {
   }, 1800);
 }
 
-function startAmbience(kind) {
+/** Layered scenes: a master gain, a shared analyser so the body can draw the spectrum. */
+function startAmbience(kind, frequency) {
   const Ctor = window.AudioContext || window.webkitAudioContext;
   if (typeof Ctor !== 'function') return false;
-  stopAmbience(0.3);
+  stopAmbience(0.25);
   try {
     if (ambienceCtx === null) ambienceCtx = new Ctor();
     const ctx = ambienceCtx;
     if (ctx.state === 'suspended') void ctx.resume();
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.connect(ctx.destination);
+    if (ambienceAnalyser === null) {
+      ambienceAnalyser = ctx.createAnalyser();
+      ambienceAnalyser.fftSize = 128;
+      ambienceData = new Uint8Array(ambienceAnalyser.frequencyBinCount);
+    }
+    gain.connect(ambienceAnalyser);
+    ambienceAnalyser.connect(ctx.destination);
     const nodes = [];
-    if (kind === 'rain') {
-      const source = ctx.createBufferSource();
-      source.buffer = noiseBuffer(ctx, 5);
-      source.loop = true;
-      const high = ctx.createBiquadFilter();
-      high.type = 'highpass';
-      high.frequency.value = 700;
-      const low = ctx.createBiquadFilter();
-      low.type = 'lowpass';
-      low.frequency.value = 7000;
-      source.connect(high).connect(low).connect(gain);
-      source.start();
-      nodes.push(source);
-    } else if (kind === 'ocean') {
-      const source = ctx.createBufferSource();
-      source.buffer = noiseBuffer(ctx, 7);
-      source.loop = true;
-      const low = ctx.createBiquadFilter();
-      low.type = 'lowpass';
-      low.frequency.value = 600;
-      const swell = ctx.createGain();
-      swell.gain.value = 0.55;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.09;
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 0.4;
-      lfo.connect(lfoGain).connect(swell.gain);
-      source.connect(low).connect(swell).connect(gain);
-      source.start();
-      lfo.start();
-      nodes.push(source, lfo);
-    } else {
-      // space: two low sine drones and a breath of filtered noise
-      for (const frequency of [55, 82.5, 110]) {
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = frequency;
-        const oscGain = ctx.createGain();
-        oscGain.gain.value = 0.16;
-        osc.connect(oscGain).connect(gain);
-        osc.start();
-        nodes.push(osc);
-      }
+    const addNoise = function (filterType, cutoff, level) {
       const source = ctx.createBufferSource();
       source.buffer = noiseBuffer(ctx, 6);
       source.loop = true;
-      const low = ctx.createBiquadFilter();
-      low.type = 'lowpass';
-      low.frequency.value = 240;
-      source.connect(low).connect(gain);
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.value = cutoff;
+      const levelGain = ctx.createGain();
+      levelGain.gain.value = level;
+      source.connect(filter).connect(levelGain).connect(gain);
       source.start();
       nodes.push(source);
+      return source;
+    };
+    const addDrone = function (hz, level) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      const oscGain = ctx.createGain();
+      oscGain.gain.value = level;
+      osc.connect(oscGain).connect(gain);
+      osc.start();
+      nodes.push(osc);
+    };
+    if (kind === 'rain') {
+      addNoise('highpass', 900, 0.55);
+      addNoise('lowpass', 400, 0.35);
+      addDrone(70, 0.05);
+    } else if (kind === 'roof') {
+      // rain on a metal roof: the rain, plus a resonant metal ping that never quite repeats
+      addNoise('highpass', 1200, 0.5);
+      addNoise('lowpass', 300, 0.25);
+      const metal = ctx.createOscillator();
+      metal.type = 'triangle';
+      metal.frequency.value = 420;
+      const tremolo = ctx.createGain();
+      tremolo.gain.value = 0.02;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.7;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.02;
+      lfo.connect(lfoGain).connect(tremolo.gain);
+      metal.connect(tremolo).connect(gain);
+      metal.start();
+      lfo.start();
+      nodes.push(metal, lfo);
+    } else if (kind === 'fire') {
+      // a fire: low rumble, a breath of hiss, and irregular crackles
+      addNoise('lowpass', 180, 0.5);
+      addNoise('bandpass', 2400, 0.08);
+      for (let crackle = 0; crackle < 40; crackle += 1) {
+        const at = ctx.currentTime + 1.2 + Math.random() * 9;
+        const pop = ctx.createOscillator();
+        pop.type = 'square';
+        pop.frequency.value = 900 + Math.random() * 2600;
+        const popGain = ctx.createGain();
+        popGain.gain.setValueAtTime(0.0001, at);
+        popGain.gain.exponentialRampToValueAtTime(0.06 + Math.random() * 0.08, at + 0.006);
+        popGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.05 + Math.random() * 0.08);
+        pop.connect(popGain).connect(gain);
+        pop.start(at);
+        pop.stop(at + 0.2);
+        nodes.push(pop);
+      }
+    } else if (kind === 'forest') {
+      addNoise('lowpass', 500, 0.16);
+      addNoise('highpass', 3000, 0.05);
+      for (let chirp = 0; chirp < 14; chirp += 1) {
+        const at = ctx.currentTime + 1 + Math.random() * 10;
+        const bird = ctx.createOscillator();
+        bird.type = 'sine';
+        bird.frequency.setValueAtTime(2200 + Math.random() * 900, at);
+        bird.frequency.exponentialRampToValueAtTime(3200 + Math.random() * 800, at + 0.18);
+        const birdGain = ctx.createGain();
+        birdGain.gain.setValueAtTime(0.0001, at);
+        birdGain.gain.exponentialRampToValueAtTime(0.03, at + 0.03);
+        birdGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+        bird.connect(birdGain).connect(gain);
+        bird.start(at);
+        bird.stop(at + 0.3);
+        nodes.push(bird);
+      }
+    } else if (kind === 'night') {
+      addNoise('lowpass', 300, 0.12);
+      // crickets: short high pulses in a slow loose rhythm
+      const cricket = ctx.createOscillator();
+      cricket.type = 'sine';
+      cricket.frequency.value = 4200;
+      const gate = ctx.createGain();
+      gate.gain.value = 0.0001;
+      const gateLfo = ctx.createOscillator();
+      gateLfo.type = 'square';
+      gateLfo.frequency.value = 3.2;
+      const gateDepth = ctx.createGain();
+      gateDepth.gain.value = 0.02;
+      gateLfo.connect(gateDepth).connect(gate.gain);
+      cricket.connect(gate).connect(gain);
+      cricket.start();
+      gateLfo.start();
+      nodes.push(cricket, gateLfo);
+    } else if (kind === 'wind') {
+      addNoise('bandpass', 500, 0.55);
+      addNoise('lowpass', 200, 0.25);
+    } else if (kind === 'ocean') {
+      addNoise('lowpass', 600, 0.5);
+      const swell = ctx.createGain();
+      swell.gain.value = 0.55;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.08;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.4;
+      lfo.connect(lfoGain).connect(swell.gain);
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(ctx, 8);
+      source.loop = true;
+      source.connect(swell).connect(gain);
+      source.start();
+      lfo.start();
+      nodes.push(source, lfo);
+    } else if (kind === 'tone' || kind === 'healing') {
+      const hz = Number(frequency || 528);
+      ambienceTone = hz;
+      // a pure tone with a soft fifth above, faded in, and a slow tremolo so it breathes
+      const root = ctx.createOscillator();
+      root.type = 'sine';
+      root.frequency.value = hz;
+      const fifth = ctx.createOscillator();
+      fifth.type = 'sine';
+      fifth.frequency.value = hz * 1.5;
+      const fifthGain = ctx.createGain();
+      fifthGain.gain.value = 0.12;
+      const body = ctx.createGain();
+      body.gain.value = 0.14;
+      const breath = ctx.createGain();
+      breath.gain.value = 0.8;
+      const breathLfo = ctx.createOscillator();
+      breathLfo.frequency.value = 0.12;
+      const breathDepth = ctx.createGain();
+      breathDepth.gain.value = 0.2;
+      breathLfo.connect(breathDepth).connect(breath.gain);
+      root.connect(body).connect(breath).connect(gain);
+      fifth.connect(fifthGain).connect(body);
+      root.start();
+      fifth.start();
+      breathLfo.start();
+      nodes.push(root, fifth, breathLfo);
+    } else {
+      for (const hz of [55, 82.5, 110]) addDrone(hz, 0.14);
+      addNoise('lowpass', 240, 0.12);
+      ambienceTone = null;
     }
     gain.gain.setTargetAtTime(0.09, ctx.currentTime, 1.2);
     ambienceGain = gain;
     ambienceNodes = nodes;
     ambienceKind = kind;
+    ambienceSpark = 0;
     return true;
   } catch (error) {
     void error;
     stopAmbience(0.2);
     return false;
   }
+}
+
+/** The mind's own spectrum: radial bars around the core, drawn from its own sound. */
+function drawSpectrum(now) {
+  if (ambienceAnalyser === null || ambienceGain === null || ambienceData === null) return;
+  try { ambienceAnalyser.getByteFrequencyData(ambienceData) } catch (error) { return }
+  const cx = (canvas.clientWidth || innerWidth) / 2;
+  const cy = (canvas.clientHeight || innerHeight) / 2;
+  const base = Math.min(VW, VH) * 0.115 * (MIND.breathe ? breathScale : 1);
+  const bars = 48;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < bars; i += 1) {
+    const value = ambienceData[i % ambienceData.length] / 255;
+    const angle = (i / bars) * Math.PI * 2 + now * 0.00012;
+    const length = 6 + value * Math.min(VW, VH) * 0.14;
+    const inner = base + 8;
+    const x1 = cx + Math.cos(angle) * inner;
+    const y1 = cy + Math.sin(angle) * inner;
+    const x2 = cx + Math.cos(angle) * (inner + length);
+    const y2 = cy + Math.sin(angle) * (inner + length);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    const alpha = 0.06 + value * 0.22;
+    ctx.strokeStyle = 'rgba(126,226,168,' + alpha.toFixed(3) + ')';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+  // a quiet shockwave now and then, so the body participates
+  if (now - ambienceSpark > 2800) { ambienceSpark = now; spawnShock(0.55); }
 }
 
 // --- the room: an optional microphone that makes the body move with sound ---
@@ -4175,6 +4507,7 @@ function frame(now) {
   drawAgents();
   drawRipples(now);
   if (!LITE) { drawShocks(now); drawBolts(now); }
+  drawSpectrum(now);
   drawVoice(now);
   if (!LITE) drawMeteors(now);
   drawMood();
@@ -5958,6 +6291,15 @@ body.screensaver .voice.speaking { opacity: .9; }
 </div>
 <button id="mindTalk" type="button" aria-label="Talk to Massai" title="Talk to Massai">✎</button>
 <a id="guestChip" href="/enter?next=%2Fmind" hidden>guest — sign in so i remember your name</a>
+<div id="musicHud" hidden>
+  <div class="mh-text"><span id="mhTrack">—</span><small id="mhArtist"></small></div>
+  <div class="mh-buttons">
+    <button id="mhPrev" type="button" aria-label="previous">⏮</button>
+    <button id="mhToggle" type="button" aria-label="play or pause">▶</button>
+    <button id="mhNext" type="button" aria-label="next">⏭</button>
+    <button id="mhScene" type="button" title="change the backdrop sound">✦</button>
+  </div>
+</div>
 <div id="mindMenu" hidden>
   <div class="mm-head">every path</div>
   <div class="mm-groups"></div>
@@ -5976,6 +6318,17 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   padding:.35rem .6rem;border-radius:999px;border:1px solid rgba(247,205,140,.3);background:rgba(10,9,8,.8);
   color:#EFDCA4;text-decoration:none;opacity:.85}
 #guestChip:hover{opacity:1}
+#musicHud{position:fixed;right:10px;bottom:calc(5.2vh + 44px);z-index:63;display:flex;align-items:center;gap:.5rem;
+  max-width:min(20rem,86vw);padding:.35rem .5rem .35rem .7rem;border-radius:14px;
+  border:1px solid rgba(247,205,140,.22);background:rgba(10,9,8,.78);backdrop-filter:blur(8px)}
+#musicHud[hidden]{display:none}
+#musicHud .mh-text{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+#musicHud #mhTrack{font-size:12px;color:#EDE7DA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#musicHud #mhArtist{font-size:10px;color:#9a8e7a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#musicHud .mh-buttons{display:flex;gap:.1rem}
+#musicHud button{width:28px;height:28px;border-radius:50%;border:1px solid rgba(247,205,140,.2);
+  background:rgba(20,17,13,.9);color:#EDE7DA;font-size:12px;cursor:pointer;line-height:1}
+#musicHud button:hover{border-color:rgba(247,205,140,.55)}
 #mindBar:hover{opacity:1}
 #mindBar button{display:flex;align-items:center;gap:.3rem;padding:.42rem .62rem;border-radius:999px;
   border:1px solid rgba(247,205,140,.24);background:rgba(10,9,8,.78);color:#EDE7DA;font:12px system-ui,sans-serif;
