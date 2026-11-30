@@ -881,3 +881,31 @@ Verified live (without credentials, so the flow stops exactly where it should):
 **What is still needed from the operator:** a Google Cloud OAuth *Web* client (5 minutes, free) with
 redirect URI `https://massai-itu.ca/auth/google/callback`; then `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`
 in Render. The flow cannot be exercised end-to-end before that — no credentials exist in this workspace.
+
+## Assistant 2.4 — media sessions, health, root; the mind gets a menu and a voice (APK `cb6645b1`, deploy `365296c`)
+
+Shipped this wave:
+- **speech no longer stutters**: the breath envelope decays per millisecond, not per frame; words arrive on
+  rAF at a steady cadence. Measured: character-gap jitter 36.5 ms → **12.2 ms**.
+- **shockwaves born at a node** (linked to speech, activity, and beats), **lightning** that flickers between
+  two nodes, and an optional **room microphone** that makes the body move with music/speech (`listenToRoom`).
+- **a menu of every path** (☰, 23 entries, workshop still gated) and a **mic button** in the mind; verified:
+  23 items, opens, no page errors.
+- **wake word of your choosing** (`call yourself max`), stored on the page and in the app; **persona**:
+  `be fluid` / `speak like a woman` / `speak like a man` — carried into the prompt and the cache.
+- **assistant 2.4**: `what's playing` from the phone's own MediaSessionManager (needs notification access),
+  memory/device health, **root detection**, heaviest processes with root, stop an explicitly named process
+  with root, wake word shared with the app. Verified in the dex; served APK byte-identical (416,636 bytes).
+- **creator identity seeded** (`massai_identity`): Venables Waldon (Venie → Ven), emails
+  vwaldon689@gmail.com and venables@atg.net, public personas ahalfablunt/BlunTnTnulB/BlunT4TnulB.
+  `/api/mind/self` returns public facts to creators, everything to the operator only; the model is told to
+  keep private names/emails for the person, never volunteers them to guests.
+
+## Google access — what the operator actually created, and what is needed
+
+From the screenshots: an OAuth *configuration* and a **service account** (massai@massai-516302.iam...).
+Neither is a Google **Sign-In** credential. Sign-in needs an OAuth **client ID of type "Web application"**
+with redirect URI `https://massai-itu.ca/auth/google/callback`; its ID ends `.apps.googleusercontent.com`
+and its secret starts `GOCSPX-`. Service accounts are for server-to-server APIs (Drive/Cloud Storage), not
+for "Sign in with Google". The earlier `GOOG…` access keys are **Cloud Storage HMAC keys** (S3-compatible),
+useful for backups, not for sign-in and not for Drive.
