@@ -855,3 +855,29 @@ Verified live:
 creator record and the cookies on the device — **not** by a Google email, and **not** by the GitHub name
 (`BlunT4TnulB` exists only in CI configuration, never in the app's database). A GitHub name or email would
 have to be added to the account record (or Google OAuth); nothing is read from either today.
+
+## Google sign-in at the front door (deploy `28f43f6`)
+
+The button is first on `/enter`: **Continue with Google** → single tap → the mind, for a year.
+
+Built and deployed:
+- `/auth/google` — CSRF `state` cookie (10 min, HttpOnly), redirect URI <site>/auth/google/callback,
+  scopes only `openid email profile`, `prompt=select_account`.
+- `/auth/google/callback` — code exchange, userinfo check (`email_verified`), account found/created by
+  email (`massai_accounts.email`, `google_sub`), name taken from the Google first name made unique,
+  Massai's own `dsh_member` cookie for **365 days**, then the destination they wanted.
+- `/google` — the exact five setup steps for the operator.
+- Honest fallbacks: `google=missing|cancelled|state|profile|network` each land on `/enter` with a sentence.
+
+Verified live (without credentials, so the flow stops exactly where it should):
+| request | result |
+|---|---|
+| `/enter` | "Continue with Google" + "not configured" note + "Open Massai" |
+| `/auth/google` | 302 → `/enter?google=missing&next=%2Fmind` |
+| `/auth/google/callback` (no code) | 302 → `/enter?google=state` (CSRF guard) |
+| `/google` | renders: not configured yet, GOOGLE_CLIENT_ID, redirect URI |
+| `/` with identity | 302 → `/mind` (door skipped) |
+
+**What is still needed from the operator:** a Google Cloud OAuth *Web* client (5 minutes, free) with
+redirect URI `https://massai-itu.ca/auth/google/callback`; then `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`
+in Render. The flow cannot be exercised end-to-end before that — no credentials exist in this workspace.
