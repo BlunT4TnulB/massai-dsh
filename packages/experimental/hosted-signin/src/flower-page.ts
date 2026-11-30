@@ -1558,6 +1558,79 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i can open that inside the app — in a browser the phone keeps its own settings.';
   }
+  // Voice memos: record, transcribe, keep. The audio never leaves the phone except as text.
+  if (/^(record|start) (a )?(memo|note|recording)|^remember this out loud/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.startMemo === 'function') {
+        if (host.startMemo()) return 'recording. say "stop recording" and i will write it down.';
+        return 'i could not start the recorder — the microphone may be busy.';
+      }
+    } catch (error) { void error }
+    return 'i can record memos in the app; in a browser i can only keep what you type.';
+  }
+  if (/^(stop|finish) (the )?(memo|recording)|^stop recording/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.stopMemo === 'function') {
+        const audio = String(host.stopMemo());
+        if (audio === 'none' || audio === 'error') return 'there was no memo running.';
+        flashNote('writing it down…');
+        fetch('/api/transcribe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ audio, mime: 'audio/mp4' }),
+        })
+          .then(function (response) { return response.json() })
+          .then(function (body) {
+            if (body === null || body.ok !== true) { say('i could not transcribe that one.'); return }
+            const text = String(body.transcript || '').trim();
+            const summary = String(body.summary || '').trim();
+            try {
+              const saved = JSON.parse(window.localStorage.getItem('massai_memos') || '[]');
+              const list = Array.isArray(saved) ? saved : [];
+              list.push({ at: Date.now(), text: text, summary: summary });
+              window.localStorage.setItem('massai_memos', JSON.stringify(list.slice(-100)));
+            } catch (error) { void error }
+            say(summary !== '' ? 'kept. ' + summary : 'kept: ' + (text === '' ? 'nothing spoken.' : text));
+          })
+          .catch(function () { say('i could not reach the transcriber. the memo stayed on the phone only.'); });
+        return 'stopped. writing it down.';
+      }
+    } catch (error) { void error }
+    return 'there is no recorder here.';
+  }
+  if (/^(read|show|list) my memos|^my memos$/.test(said)) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('massai_memos') || '[]');
+      const list = Array.isArray(saved) ? saved : [];
+      if (list.length === 0) return 'no memos kept yet. say "record a memo".';
+      return list.slice(-5).map(function (memo, index) {
+        return (list.length - Math.min(5, list.length) + index + 1) + '. ' + (memo.summary || memo.text || '');
+      }).join(' ');
+    } catch (error) { void error }
+  }
+  // timers are reminders with a clock
+  const timer = /^set (?:a )?timer for (\d{1,3}) (minute|minutes|hour|hours)$/.exec(said);
+  if (timer !== null && timer[1] !== undefined) {
+    const amount = Number(timer[1]);
+    const minutes = String(timer[2]).startsWith('hour') ? amount * 60 : amount;
+    try {
+      const host = window.MassaiHost;
+      if (host && host.scheduleReminder && host.scheduleReminder('timer', minutes * 60_000)) {
+        return 'timer set for ' + minutes + ' minute' + (minutes === 1 ? '' : 's') + '.';
+      }
+    } catch (error) { void error }
+    return 'i can only set timers in the phone app.';
+  }
+  if (/^permissions$|what (permissions|access) do you (need|have)/.test(said)) {
+    shrinkThen('/permissions');
+    return reply('everything i may ask for, printed.');
+  }
+  if (/train (my )?wake word|train (your|my) name|learn how i say it/.test(said)) {
+    trainWakeWord();
+    return reply('three times, one at a time.');
+  }
   if (/lite mode|low power mode|low cpu mode|light mode/.test(said)) {
     try {
       const on = window.localStorage.getItem('massai_lite') === '1';
@@ -2092,6 +2165,78 @@ let speaking = false;
 let WAKE_WORD = (function () {
   try { return (window.localStorage.getItem('massai_wake') || 'massai').toLowerCase() } catch (error) { return 'massai' }
 })();
+/** The way this voice actually says the wake word, learned from three attempts. */
+let WAKE_VARIANTS = (function () {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem('massai_wake_variants') || '[]');
+    return Array.isArray(saved) ? saved.filter(function (item) { return typeof item === 'string' }) : [];
+  } catch (error) { return [] }
+})();
+
+function saveWakeVariants(list) {
+  WAKE_VARIANTS = list.slice(0, 8);
+  try { window.localStorage.setItem('massai_wake_variants', JSON.stringify(WAKE_VARIANTS)) } catch (error) { void error }
+  try {
+    if (window.MassaiHost && window.MassaiHost.setWakeVariants) {
+      window.MassaiHost.setWakeVariants(WAKE_VARIANTS.join('|'));
+    }
+  } catch (error) { void error }
+}
+
+/** Find the wake word anywhere in a heard sentence, by its letters. */
+function findWake(heard) {
+  const candidates = [WAKE_WORD, 'massai', 'masai'].concat(WAKE_VARIANTS);
+  let normalised = '';
+  const positions = [];
+  for (let i = 0; i < heard.length; i += 1) {
+    const ch = heard.charAt(i).toLowerCase();
+    if (/[a-z0-9]/.test(ch)) { normalised += ch; positions.push(i) }
+  }
+  for (const candidate of candidates) {
+    const letters = String(candidate).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (letters.length < 3) continue;
+    const at = normalised.indexOf(letters);
+    if (at === -1) continue;
+    const end = positions[at + letters.length - 1];
+    return { rest: heard.slice((end === undefined ? heard.length : end) + 1).replace(/^[,.]?\s*/, '').trim() };
+  }
+  return null;
+}
+
+/** Three tries, then the mind knows how this mouth says its name. */
+function trainWakeWord() {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (typeof Ctor !== 'function') { flashNote('this browser has no ears to train.'); return }
+  if (/[?&]native=1/.test(location.search)) { flashNote('say it to the phone; the phone learns it with the app.'); return }
+  const heard = [];
+  say('say my name three times, one at a time.');
+  const round = function () {
+    if (heard.length >= 3) {
+      const variants = heard.map(function (item) { return item.trim() }).filter(function (item) { return item.length > 1 });
+      if (variants.length === 0) { say('i heard nothing. try again when you are ready.'); return }
+      saveWakeVariants(Array.from(new Set(variants)));
+      say('i will answer to: ' + WAKE_VARIANTS.join(', ') + '. and massai, always.');
+      return;
+    }
+    say(heard.length === 0 ? 'say it now.' : 'again.');
+    try {
+      const recognition = new Ctor();
+      recognition.lang = navigator.language || 'en-US';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 3;
+      recognition.onresult = function (event) {
+        const transcript = String(event.results?.[0]?.[0]?.transcript ?? '').trim();
+        if (transcript !== '') heard.push(transcript);
+        setTimeout(round, 500);
+      };
+      recognition.onerror = function () { setTimeout(round, 700) };
+      recognition.start();
+    } catch (error) { void error }
+  };
+  setTimeout(round, 1200);
+}
+
 /** fluid · feminine · masculine — how the mind speaks of itself, not what it is. */
 let PERSONA = (function () {
   try {
@@ -3847,6 +3992,15 @@ function togglePanel() {
     + 'background:#1a1714;color:#E7DCC6;cursor:pointer">talk to it</button>';
   html += '<button data-listen="1" style="margin:4px 0 4px 6px;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
     + 'background:#1a1714;color:#8a7c62;cursor:pointer">listen once</button>';
+  html += head('the door');
+  html += '<label style="display:block;margin:4px 0;color:#9a8f7c;font-size:11px">activation word'
+    + '<input data-wakeword="1" value="' + WAKE_WORD.replace(/"/g, '') + '" maxlength="24" '
+    + 'style="display:block;width:100%;margin-top:2px;padding:4px 6px;border-radius:6px;border:1px solid #3a332a;'
+    + 'background:#141210;color:#E7DCC6"></label>'
+    + '<button data-train="1" style="margin:2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+    + 'background:#1a1714;color:#E7DCC6;cursor:pointer">train it — say it three times</button>'
+    + '<p style="margin:2px 0 0;font-size:10px;color:#6f6553;line-height:1.5">Whatever the microphone '
+    + 'hears is learned as a variant. It also answers to \"massai\", always.</p>';
   html += head('the world');
   html += '<label style="display:flex;align-items:center;gap:8px;margin:4px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">activity</span>'
@@ -3875,6 +4029,7 @@ function togglePanel() {
 
   panel.addEventListener('click', function (event) {
     const target = event.target;
+    if (target !== null && target.getAttribute('data-train') === '1') { trainWakeWord(); return }
     if (target === null || target.getAttribute('data-wake') === null) return;
     toggleWakeWord();
     // Re-render the switch state without rebuilding the room.
@@ -3884,6 +4039,18 @@ function togglePanel() {
   panel.addEventListener('input', function (event) {
     const el = event.target;
     // own keys are separate from the settings: saved here, sent per request, never in MIND
+    if (el.getAttribute('data-wakeword') === '1') {
+      const word = String(el.value || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+      if (word.length > 1) {
+        WAKE_WORD = word;
+        try { window.localStorage.setItem('massai_wake', word) } catch (error) { void error }
+        try {
+          if (window.MassaiHost && window.MassaiHost.setWakeWord) window.MassaiHost.setWakeWord(word);
+        } catch (error) { void error }
+        saveWakeVariants([word]);
+      }
+      return;
+    }
     if (el.getAttribute('data-alias') === '1') {
       try { window.localStorage.setItem('massai_alias', el.value) } catch (error) { void error; }
       return;
@@ -4325,16 +4492,10 @@ function startWakeWord() {
         obey(heard);
         return;
       }
-      // The chosen word, or massai — either wakes it.
-      const candidates = [WAKE_WORD, 'massai', 'masai'];
-      let at = -1;
-      let used = '';
-      for (const candidate of candidates) {
-        const found = candidate === '' ? -1 : lower.indexOf(candidate);
-        if (found !== -1 && (at === -1 || found < at)) { at = found; used = candidate }
-      }
-      if (at === -1) return;
-      const rest = heard.slice(at + used.length).replace(/^[,.]?\s*/, '').trim();
+      // The chosen word, its learned pronunciations, or massai — any of them wakes it.
+      const found = findWake(heard);
+      if (found === null) return;
+      const rest = found.rest;
       if (rest !== '') { obey(rest); return }
       say('yes?');
       wakeFollowUp = Date.now() + 6000;
@@ -5254,8 +5415,8 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Ask', [['Ask it', 'ask'], ['What can I say', 'what can I say'], ['My notes', 'read my notes'], ['Map', 'map']]],
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
-    ['Phone', [['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Phone', [['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
+    ['Mind', [['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');

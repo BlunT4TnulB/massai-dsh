@@ -1692,6 +1692,46 @@ ${googleNotice === '' ? '' : '<p class="note">' + googleNotice + '</p>'}
     },
   })
 
+  // Every permission Massai can ask for, what it unlocks, and where it is granted.
+  ctx.webServer.register({
+    kind: 'exact', path: '/permissions', auth: 'anonymous',
+    handler: (_req, res) => {
+      const rows: Array<[string, string, string]> = [
+        ['Microphone', 'spoken commands, wake word, voice memos', 'asked at first use'],
+        ['Notifications (send)', 'reminders, timers, alerts', 'asked at first launch'],
+        ['Notification access', 'read what you missed; what is playing', 'Settings → Apps → Massai → Notifications → Notification access'],
+        ['Contacts', 'call someone by name', 'asked when you first say "call …"'],
+        ['Phone', 'place the call rather than open the dialler', 'asked with contacts'],
+        ['Call log', 'missed calls', 'asked when you first ask for them'],
+        ['SMS', 'read recent texts', 'asked when you first ask for them'],
+        ['Photos/Media/Files', 'save a memo or a note to your own storage', 'granted per app when needed'],
+        ['Accessibility (future)', 'fill fields inside other apps — Nest, Spindle', 'Settings → Accessibility → Massai'],
+        ['Root (optional)', 'see heavy processes and stop one you name', 'the phone must already be rooted'],
+        ['Google account', 'one-tap sign-in, a name and a user id', 'the Google button at the door'],
+        ['Spotify (planned)', 'favourites, playlists, playback', 'a Spotify app credential, then sign in'],
+      ]
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Permissions — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:38rem;margin:0 auto}h1{font-size:1.2rem}p{color:#a49a86;font-size:.9rem}
+table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{text-align:left;padding:.55rem .4rem;border-bottom:1px solid #241f19;vertical-align:top;font-size:.86rem}
+th{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62}
+a{color:#D9A05B}code{background:#1c1c23;padding:.08rem .3rem;border-radius:.25rem;font-size:.82em}
+.tiny{font-size:.76rem;color:#776d5d;margin-top:1.4rem}</style></head><body><main>
+<h1>Everything Massai may ask you for</h1>
+<p>Nothing here is silent: every row is a permission the phone will show you, or a setting you can
+revoke. The app asks only when a feature is used, except microphone and notifications at first launch.</p>
+<table><thead><tr><th>What</th><th>Unlocks</th><th>Where it is granted</th></tr></thead><tbody>
+${rows.map(row => '<tr><td><b>' + row[0] + '</b></td><td>' + row[1] + '</td><td>' + row[2] + '</td></tr>').join('')}
+</tbody></table>
+<p class="tiny">In the app the menu has a <b>Phone</b> group that opens each settings panel directly.
+<a href="/enter">the door</a> · <a href="/limits">limits</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
   // The exact steps to switch on the Google button, for the operator only.
   ctx.webServer.register({
     kind: 'exact', path: '/google', auth: 'anonymous',
@@ -2340,6 +2380,55 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // Voice memos: the phone records, this transcribes with Gemini's audio input, and the
+  // words come back to be kept as a note. Audio is not stored on the server.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/transcribe', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const own = isOwnerRequest(req)
+      const member = memberFromCookie(String(req.headers.cookie ?? ''))
+      const creator = creatorFromRequest(req) !== ''
+      if (!own && member === '' && !creator) { respond(res, 403, { ok: false, error: 'sign in to record memos' }); return }
+      const key = process.env.GEMINI_API_KEY ?? ''
+      if (key === '') { respond(res, 503, { ok: false, error: 'no transcription service is configured' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { audio?: unknown; mime?: unknown }
+        const audio = String(body.audio ?? '')
+        const mime = String(body.mime ?? 'audio/mp4')
+        if (audio.length < 64) { respond(res, 400, { ok: false, error: 'no audio' }); return }
+        if (audio.length > 6_000_000) { respond(res, 413, { ok: false, error: 'that memo is too long' }); return }
+        const model = process.env.GEMINI_MODEL ?? 'gemini-flash-latest'
+        const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: 'Transcribe this audio verbatim. Then, on a new line beginning "SUMMARY:", write one short sentence naming what it is about. If nothing is spoken, say "SUMMARY: silence".' },
+                { inline_data: { mime_type: mime, data: audio } },
+              ],
+            }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        })
+        const text = await gemini.text()
+        if (!gemini.ok) { respond(res, 502, { ok: false, error: 'the transcription line did not answer' }); return }
+        let parsed: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } = {}
+        try { parsed = JSON.parse(text) } catch { respond(res, 502, { ok: false, error: 'unreadable answer' }); return }
+        const said = (parsed.candidates?.[0]?.content?.parts ?? []).map(part => String(part.text ?? '')).join(' ').trim()
+        const split = said.indexOf('SUMMARY:')
+        const transcript = (split === -1 ? said : said.slice(0, split)).trim()
+        const summary = (split === -1 ? '' : said.slice(split + 8).trim()).slice(0, 240)
+        respond(res, 200, { ok: true, transcript: transcript.slice(0, 4000), summary }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'transcription failed' })
+      }
+    },
+  })
+
   // The inventory bridge: a small, documented contract any of our apps can implement.
   //   POST <baseUrl>/massai/inventory  { action: "add" | "remove", item, qty, note? }
   //   Authorization: Bearer <token>
@@ -2681,7 +2770,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.6.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.7.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -2710,7 +2799,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.6">Download Massai 2.6 →</a>
+<a class="big" href="/install.apk?v=2.7">Download Massai 2.7 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -2737,7 +2826,7 @@ notifications when asked; that is the permission reminders need.</p>
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.6 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.7 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button

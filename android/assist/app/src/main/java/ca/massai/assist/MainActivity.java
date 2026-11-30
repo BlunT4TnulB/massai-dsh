@@ -17,6 +17,8 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.app.ActivityManager;
 import android.media.AudioManager;
+import android.media.MediaRecorder;
+import android.util.Base64;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.content.ComponentName;
@@ -230,6 +232,9 @@ public class MainActivity extends Activity {
   private boolean earsPaused = false;
   /** True while the phone is speaking: the ears must not hear their own voice. */
   private boolean speakingAloud = false;
+  /** The voice memo in progress, and where it is being written. */
+  private MediaRecorder recorder = null;
+  private File memoFile = null;
 
   /** Ask the system for one sentence. No wake word, no listening in the background. */
   private void listen() {
@@ -709,6 +714,61 @@ public class MainActivity extends Activity {
       catch (Throwable error) { return "massai"; }
     }
 
+    /** The transcriptions of the chosen word, learned from the person saying it. */
+    @JavascriptInterface public void setWakeVariants(String variants) {
+      try {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("wake_variants", variants == null ? "" : variants).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    /** Start a memo. The file lives in the app's cache until it is transcribed. */
+    @JavascriptInterface public boolean startMemo() {
+      try {
+        if (recorder != null) return false;
+        File file = new File(getCacheDir(), "memo-" + System.currentTimeMillis() + ".m4a");
+        MediaRecorder next = new MediaRecorder();
+        next.setAudioSource(MediaRecorder.AudioSource.MIC);
+        next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+        next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+        next.setAudioEncodingBitRate(64000);
+        next.setAudioSamplingRate(16000);
+        next.setMaxDuration(90_000);
+        next.setOutputFile(file.getAbsolutePath());
+        next.prepare();
+        next.start();
+        recorder = next;
+        memoFile = file;
+        return true;
+      } catch (Throwable error) {
+        recorder = null;
+        memoFile = null;
+        return false;
+      }
+    }
+
+    /** Stop the memo and hand the audio back as base64, for transcription. */
+    @JavascriptInterface public String stopMemo() {
+      try {
+        if (recorder == null || memoFile == null) return "none";
+        try { recorder.stop(); } catch (Throwable ignored) { }
+        try { recorder.release(); } catch (Throwable ignored) { }
+        recorder = null;
+        File file = memoFile;
+        memoFile = null;
+        if (!file.exists()) return "none";
+        byte[] audio = new byte[(int) file.length()];
+        FileInputStream in = new FileInputStream(file);
+        int read = in.read(audio);
+        in.close();
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+        if (read <= 0) return "none";
+        return Base64.encodeToString(audio, Base64.NO_WRAP);
+      } catch (Throwable error) {
+        return "error";
+      }
+    }
+
     /** What is playing, from the phone's own media sessions (needs notification access). */
     @JavascriptInterface public String nowPlaying() {
       try {
@@ -809,9 +869,23 @@ public class MainActivity extends Activity {
       String question = heard.get(0).replace("'", "\\'");
       // The chosen wake word, or massai: either summons.
       String custom = getSharedPreferences(PREFS, MODE_PRIVATE).getString("wake_word", "massai");
-      int customAt = custom == null || custom.isEmpty() ? -1 : said.indexOf(custom.toLowerCase(Locale.ROOT));
-      int summon = customAt >= 0 ? customAt : said.indexOf("massai");
-      int summonLength = customAt >= 0 ? custom.length() : 6;
+      String variantList = getSharedPreferences(PREFS, MODE_PRIVATE).getString("wake_variants", "");
+      java.util.List<String> candidates = new java.util.ArrayList<>();
+      if (custom != null && !custom.isEmpty()) candidates.add(custom.toLowerCase(Locale.ROOT));
+      if (variantList != null) {
+        for (String variant : variantList.split("\\|")) {
+          if (!variant.trim().isEmpty()) candidates.add(variant.trim().toLowerCase(Locale.ROOT));
+        }
+      }
+      candidates.add("massai");
+      candidates.add("masai");
+      int summon = -1;
+      String usedWord = "";
+      for (String candidate : candidates) {
+        int found = said.indexOf(candidate);
+        if (found != -1 && (summon == -1 || found < summon)) { summon = found; usedWord = candidate; }
+      }
+      int summonLength = usedWord.length();
       if (summon >= 0) {
         String rest = heard.get(0).substring(Math.min(heard.get(0).length(), summon + summonLength)).replaceAll("^[,.]?\\s*", "");
         if (!rest.isEmpty()) question = rest.replace("'", "\\'");
