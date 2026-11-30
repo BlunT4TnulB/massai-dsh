@@ -4260,6 +4260,12 @@ function stopWakeWord() {
  * @returns true when the microphone is listening.
  */
 function startWakeWord() {
+  // Inside the phone app, the phone already holds the microphone. Two listeners fighting
+  // for it is what makes a microphone indicator blink on and off.
+  if (/[?&]native=1/.test(location.search)) {
+    flashNote('the phone is already listening — just say it.');
+    return false;
+  }
   const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (typeof Ctor !== 'function') { say('this browser has no ears. type with T instead.'); return false }
   try {

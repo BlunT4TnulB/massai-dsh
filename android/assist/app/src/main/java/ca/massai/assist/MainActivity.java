@@ -117,7 +117,14 @@ public class MainActivity extends Activity {
     try {
       voice = new TextToSpeech(this, status -> {
         if (status == TextToSpeech.SUCCESS && voice != null) {
-          try { voice.setLanguage(Locale.getDefault()); } catch (Throwable ignored) { }
+          try {
+            voice.setLanguage(Locale.getDefault());
+            voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+              @Override public void onStart(String id) { speakingAloud = true; }
+              @Override public void onDone(String id) { speakingAloud = false; restartEars(); }
+              @Override public void onError(String id) { speakingAloud = false; restartEars(); }
+            });
+          } catch (Throwable ignored) { }
         }
       });
     } catch (Throwable ignored) { voice = null; }
@@ -198,6 +205,9 @@ public class MainActivity extends Activity {
   @Override protected void onResume() {
     super.onResume();
     earsOn = true;
+    earsPaused = false;
+    earFailures = 0;
+    earBackoffUntil = 0;
     if (recognizer != null && !listening) listen();
   }
 
@@ -212,6 +222,14 @@ public class MainActivity extends Activity {
 
   /** Whether the app is in front and may listen. Never in the background. */
   private boolean earsOn = false;
+  /** Consecutive failures, so a broken microphone is not retried every half second. */
+  private int earFailures = 0;
+  /** Until this time, the ears stay shut (backoff after a failure). */
+  private long earBackoffUntil = 0;
+  /** After too many failures, listening pauses until the person asks again. */
+  private boolean earsPaused = false;
+  /** True while the phone is speaking: the ears must not hear their own voice. */
+  private boolean speakingAloud = false;
 
   /** Ask the system for one sentence. No wake word, no listening in the background. */
   private void listen() {
@@ -221,6 +239,8 @@ public class MainActivity extends Activity {
       return;
     }
     if (listening) return;
+    if (earsPaused && System.currentTimeMillis() < earBackoffUntil + 2000) return;
+    if (System.currentTimeMillis() < earBackoffUntil) return;
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
       return;
@@ -237,6 +257,8 @@ public class MainActivity extends Activity {
       recognizer.startListening(intent);
     } catch (Throwable error) {
       listening = false;
+      noteEarFailure();
+      restartEars();
     }
   }
 
@@ -248,6 +270,9 @@ public class MainActivity extends Activity {
   @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
     // The side button pressed again while open: another question.
     if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK || keyCode == KeyEvent.KEYCODE_SEARCH) {
+      earsPaused = false;
+      earFailures = 0;
+      earBackoffUntil = 0;
       listen();
       return true;
     }
@@ -260,10 +285,36 @@ public class MainActivity extends Activity {
     listen();
   }
 
-  /** Keep the ears on while the app is in front, half a second after each attempt. */
+  /**
+   * Keep the ears on while the app is in front, but never in a tight loop: each failure
+   * doubles the wait (0.6 s → 1.2 → 2.4 → 4.8 → 8 s) and after five in a row the ears
+   * pause entirely. A flashing microphone indicator every half second is the sound of an
+   * app fighting the phone, not of an assistant listening.
+   */
   private void restartEars() {
-    if (!earsOn || recognizer == null) return;
-    new android.os.Handler(getMainLooper()).postDelayed(() -> { if (earsOn) listen(); }, 600);
+    if (!earsOn || recognizer == null || earsPaused) return;
+    if (speakingAloud) {
+      // The answer is being spoken; listening to our own voice is how an assistant ends up
+      // interrupting itself and blinking the microphone.
+      new android.os.Handler(getMainLooper()).postDelayed(() -> { if (earsOn && !speakingAloud) listen(); }, 900);
+      return;
+    }
+    long delay = 600L << Math.min(4, earFailures);
+    new android.os.Handler(getMainLooper()).postDelayed(() -> {
+      if (earsOn && !earsPaused && System.currentTimeMillis() >= earBackoffUntil) listen();
+    }, delay);
+  }
+
+  /** A failed attempt: count it, back off, and pause if it keeps failing. */
+  private void noteEarFailure() {
+    earFailures += 1;
+    earBackoffUntil = System.currentTimeMillis() + (600L << Math.min(4, earFailures));
+    if (earFailures >= 5) {
+      earsPaused = true;
+      try {
+        web.evaluateJavascript("try { flashNote('the microphone is resting — say "massai" or tap to try again.'); } catch (e) { }", null);
+      } catch (Throwable ignored) { }
+    }
   }
 
   /** Speak if there is a voice, without ever throwing. */
@@ -750,7 +801,7 @@ public class MainActivity extends Activity {
     @Override public void onResults(Bundle results) {
       listening = false;
       ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-      if (heard == null || heard.isEmpty()) { restartEars(); return; }
+      if (heard == null || heard.isEmpty()) { noteEarFailure(); restartEars(); return; }
       String said = heard.get(0).toLowerCase(Locale.ROOT);
       String question = heard.get(0).replace("'", "\\'");
       // The chosen wake word, or massai: either summons.
@@ -763,11 +814,19 @@ public class MainActivity extends Activity {
         if (!rest.isEmpty()) question = rest.replace("'", "\\'");
         else { speakSafely("yes?"); restartEars(); return; }
       }
+      earFailures = 0;
+      earBackoffUntil = 0;
       String command = question;
       runOnUiThread(() -> web.evaluateJavascript("window.massai && window.massai.ask('" + command + "')", null));
       restartEars();
     }
-    @Override public void onError(int error) { listening = false; restartEars(); }
+    @Override public void onError(int error) {
+      listening = false;
+      // ERROR_NO_MATCH and ERROR_SPEECH_TIMEOUT mean silence, not a broken microphone: do
+      // not let them count toward the pause, but still wait a beat before asking again.
+      if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) noteEarFailure();
+      restartEars();
+    }
     @Override public void onReadyForSpeech(Bundle params) { }
     @Override public void onBeginningOfSpeech() { }
     @Override public void onRmsChanged(float rms) { }
