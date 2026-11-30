@@ -807,3 +807,23 @@ Verified: page still parses with no errors; in a browser without the bridge, *"c
 
 Honest limits: notification access is a system grant (Settings → Notification access), not a runtime
 permission; reading *other* apps' fields (Nest inventory screens) still needs the AccessibilityService build.
+
+## Assistant 2.3 — storage, cache cleaning, Drive, and a real Sign in (APK `455b9d02`, deploy `77483b7`)
+
+- **storage**: the bridge reads StatFs total/free plus Massai's own app and cache sizes; the mind answers
+  *"storage"* / *"how much space"* with GB numbers and offers the one clean it is allowed:
+  *"clean the cache"* empties **only Massai's own cache** (never a user file, never another app).
+  *"open storage settings"* hands the rest to Android.
+- **Drive**: `com.google.android.apps.docs` joined the apps it can open — *"open drive"* launches it.
+  Real file read/write in Drive needs either Google OAuth (a client ID from the operator's Cloud project)
+  or the Storage Access Framework folder picker; documented as the next build, not pretended.
+- **Sign in**: `/keys` now leads with **Sign in** (name + word), then Create an account, then Forgot your
+  word, with jump links at the top. Verified live: "Returning?" note and Sign in render before Create.
+- versionName 2.3 / versionCode 5; served `/install.apk?v=2.3` = 407,836 bytes, sha256 `455b9d02…`,
+  `no-store`, filename `massai-assist-2.3.apk`.
+
+### What Massai knows the login as (asked by the operator)
+Database truth at the time of asking: `massai_creators` has one row named **the Creator**; `massai_accounts`
+is **empty** — so no account name or nickname exists yet. The mind treats the browser holding the owner
+marker as the operator and otherwise greets by rotation. An account created at `/keys` would store the name,
+the nickname the mind calls them, the word (scrypt) and the sealed key; sign-in matches name + word.
