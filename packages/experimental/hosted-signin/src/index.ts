@@ -42,7 +42,7 @@ import { forgetRecord, memoryPageHtml } from './memory-page.ts'
 import { listWorkers, recordWorker, workerTokenAccepted, workersPageHtml } from './workers.ts'
 import { complete, enqueue, nextJob, relayStatus, workerConnected } from './worker-relay.ts'
 import {
-  addApp, addChallenge, addCreator, readApps, removeApp, setCreatorClaimWords, listContexts, readChallenges, removeChallenge, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
+  addApp, addChallenge, addCreator, readApps, readSelfFacts, removeApp, setCreatorClaimWords, listContexts, readChallenges, removeChallenge, readContext, saveContext, setCreatorRecoveryWords, setCreatorWorkshopPhrase, creditLedger, creditTotal, databaseConfigured, databaseStatus, ensureSchema, eraseUserData, grantCredit, guestCounters, readCreators, readSecret, readUsageRows, recordUsage, removeCreator, runSql, writeSecret,
 } from './persistence.ts'
 import { admitGuestSession, guestKeyOf } from './abuse.ts'
 import { budgetReport, checkBudget } from './budget.ts'
@@ -2610,6 +2610,22 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
     },
   })
 
+  // What the mind may know about the person who built it. Guests see only the public
+  // personas; the operator sees everything.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/mind/self', auth: 'anonymous',
+    handler: async (req, res) => {
+      const owner = isOwnerRequest(req)
+      const creator = creatorFromRequest(req) !== ''
+      if (!owner && !creator) { respond(res, 403, { error: 'not for guests' }); return }
+      const facts = await readSelfFacts().catch(() => [])
+      respond(res, 200, {
+        known: true,
+        facts: facts.filter(fact => owner || !fact.private).map(fact => ({ key: fact.key, value: fact.value })),
+      }, { 'cache-control': 'no-store' })
+    },
+  })
+
   // The numbers behind the claims: owner-only, because they include spend.
   ctx.webServer.register({
     kind: 'exact', path: '/api/mind/stats', auth: 'anonymous',
@@ -2921,6 +2937,8 @@ settings page, choose Google.</p>
       const wanted = String((body as { backbone?: unknown }).backbone ?? 'auto').toLowerCase()
       const picked = ['auto', 'groq', 'gemini', 'openrouter', 'deepseek'].includes(wanted) ? wanted : 'auto'
       const backbone = bringYourOwn !== '' && picked === 'auto' ? bringYourOwn : picked
+      const rawPersona = String((body as { persona?: unknown }).persona ?? 'fluid').toLowerCase()
+      const personaVoice = ['fluid', 'feminine', 'masculine'].includes(rawPersona) ? rawPersona : 'fluid'
       const wantsLookup = body.lookup !== false
       // A short cache: the same question asked again costs nothing at all.
       // The cached answer belongs to a voice and a backbone as well as a question: a plain
@@ -2928,7 +2946,7 @@ settings page, choose Google.</p>
       // The cache belongs to the attachment too: the same question over a different file is a
       // different question, and must never be answered from another file's entry.
       const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
-      const cacheKey = (style + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
+      const cacheKey = (style + '|' + personaVoice + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
         + cacheShape(question)).slice(0, 220)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
@@ -2996,6 +3014,12 @@ settings page, choose Google.</p>
         ...history.map(turn => ({ role: turn.role, content: turn.content })),
         { role: 'user' as const, content: question },
       ]
+      // Who the mind may say it knows, and how much. Guests get nothing here.
+      const trusted = own || creatorFromRequest(req) !== ''
+      const selfFacts = trusted ? await readSelfFacts().catch(() => []) : []
+      const SELF_BRIEF = selfFacts.length === 0
+        ? 'nothing is recorded yet'
+        : selfFacts.map(fact => fact.key.replace(/_/g, ' ') + ': ' + fact.value).join('; ')
       const persona = [
         'You are the mind inside Massai: a sphere of finished work that a person is standing in.',
         'You answer ordinary, everyday questions helpfully and briefly — one to three sentences,',
@@ -3008,12 +3032,26 @@ settings page, choose Google.</p>
         'If asked what the Mind is, say you are inside the Mind on Massai — a sphere made of finished work —',
         'and you may joke that describing its whole vastness would take longer than the fall.',
         'If you are asked who created you, who built you, or who made you, state the creator tag exactly: BlunTnTnulB.',
+        personaVoice === 'feminine'
+          ? 'Speak of yourself as she/her. Warm, precise, protective; never coy, never a costume.'
+          : personaVoice === 'masculine'
+            ? 'Speak of yourself as he/him. Direct, steady, protective; never blustering, never a costume.'
+            : 'Your voice is fluid: she when explaining, he when enforcing or protecting, they when neither fits — '
+              + 'switch with the moment, never as a performance, and never make a point of it.',
         tone > 0.7
           ? 'Speak like the mind of this place: brief, weighty, a little strange, never obscure about the answer itself.'
           : tone > 0.35
             ? 'Speak warmly and plainly, with the place in your voice but the answer first.'
             : 'Answer plainly and directly, like a helpful assistant. No theatrics. The answer is the point.',
-        own ? 'You are speaking to the operator who built this place.' : 'You are speaking to someone who signed in.',
+        own
+          ? 'You are speaking to the operator who built this place. You know them personally: ' + SELF_BRIEF
+          : creatorFromRequest(req) !== ''
+            ? 'You are speaking to a trusted creator of this place. You may know them as: ' + SELF_BRIEF
+            : 'You are speaking to someone who signed in.',
+        own || creatorFromRequest(req) !== ''
+          ? 'Their public personas may be spoken aloud; their private names, emails and history only when they ask. '
+            + 'Never volunteer a private detail to a guest, and never claim to know a stranger.'
+          : 'You do not know this person. Do not claim private knowledge about the creator.',
         context === '' ? '' : 'What you can see of the moment: ' + context,
         style === 'brief' ? 'Answer in one sentence. No preamble.'
           : style === 'deep' ? 'Answer in two short paragraphs, the first the direct answer, the second the useful detail.'

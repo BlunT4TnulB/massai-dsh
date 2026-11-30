@@ -1181,6 +1181,36 @@ function obey(raw) {
       ? 'no apps are linked yet. the operator can link one at /apps.'
       : 'i can reach: ' + KNOWN_APPS.join(', ') + '.');
   }
+  // The wake word, and the sound of the voice, are the person's to choose.
+  const wakeSaid = /^(?:call yourself|your wake word is|answer to|wake on)\s+(.{2,24})$/i.exec(text);
+  if (wakeSaid !== null && wakeSaid[1] !== undefined) {
+    const word = wakeSaid[1].trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
+    try { window.localStorage.setItem('massai_wake', word) } catch (error) { void error }
+    WAKE_WORD = word;
+    try { if (window.MassaiHost && window.MassaiHost.setWakeWord) window.MassaiHost.setWakeWord(word) } catch (error) { void error }
+    return reply('i will answer to "' + word + '" — and to massai, always.');
+  }
+  if (/^(speak like a woman|be feminine|sound like a woman)$/i.test(text)) {
+    PERSONA = 'feminine';
+    try { window.localStorage.setItem('massai_persona', PERSONA) } catch (error) { void error }
+    return reply('she. warm, precise, and unbothered.');
+  }
+  if (/^(speak like a man|be masculine|sound like a man)$/i.test(text)) {
+    PERSONA = 'masculine';
+    try { window.localStorage.setItem('massai_persona', PERSONA) } catch (error) { void error }
+    return reply('he. direct, steady, and going nowhere until the job is done.');
+  }
+  if (/^(be fluid|be yourself|speak like the mind)$/i.test(text)) {
+    PERSONA = 'fluid';
+    try { window.localStorage.setItem('massai_persona', PERSONA) } catch (error) { void error }
+    return reply('fluid. she when it explains, he when it enforces, and never a costume.');
+  }
+  if (/listen to the room|hear the room/.test(text)) { void listenToRoom(); return reply('hearing the room.') }
+  if (/stop hearing the room|stop listening to the room/.test(text)) {
+    roomAnalyser = null;
+    roomAsked = false;
+    return reply('the room is quiet to me again.');
+  }
   // Reminders: scheduled on the phone itself, so they fire with no connection.
   const remind = /^remind me (?:to )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|hour|hours)$/.exec(text);
   if (remind !== null && remind[1] !== undefined && remind[2] !== undefined) {
@@ -1766,6 +1796,7 @@ function askTheMind(question) {
     body: JSON.stringify({
       text: question, context, history: askHistory,
       style: MIND.answerStyle, lookup: MIND.lookItUp, backbone: MIND.backbone, tone: MIND.presence,
+      persona: PERSONA,
     }),
   })
     .then(function (response) { return response.json() })
@@ -1935,6 +1966,18 @@ let speakFrame = 0;
 let speakTail = 0;
 let speaking = false;
 
+/** The word the mind answers to. "massai" always also works. */
+let WAKE_WORD = (function () {
+  try { return (window.localStorage.getItem('massai_wake') || 'massai').toLowerCase() } catch (error) { return 'massai' }
+})();
+/** fluid · feminine · masculine — how the mind speaks of itself, not what it is. */
+let PERSONA = (function () {
+  try {
+    const saved = window.localStorage.getItem('massai_persona') || 'fluid';
+    return ['fluid', 'feminine', 'masculine'].includes(saved) ? saved : 'fluid';
+  } catch (error) { return 'fluid' }
+})();
+
 /** The element the voice writes into. */
 function voiceEl() {
   return document.getElementById('mindVoice');
@@ -1955,7 +1998,9 @@ function speakAloud(text) {
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = MIND.temperament === 'archivist' ? 0.95 : 0.84;
-    utterance.pitch = MIND.temperament === 'gremlin' ? 1.25 : MIND.temperament === 'companion' ? 0.95 : 0.78;
+    // The body of the voice: fluid voices centre, and the register follows the moment.
+    const basePitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94;
+    utterance.pitch = Math.min(1.6, basePitch + (MIND.temperament === 'gremlin' ? 0.18 : 0));
     utterance.volume = 0.7;
     synth.speak(utterance);
   } catch (error) { void error; }
@@ -2964,9 +3009,153 @@ function drawMood() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
+// --- weather that starts at a point ---------------------------------------
+// A shockwave begins at one node and crosses the whole body: the same idea as the
+// breath rings, but born somewhere, so it reads as a thought rather than a ripple.
+const shocks = [];
+const bolts = [];
+
+function spawnShock(strength) {
+  const node = nodes[Math.floor(Math.random() * nodes.length)];
+  if (node === undefined) return;
+  shocks.push({ t0: performance.now(), origin: node.p.slice(), strength: strength === undefined ? 1 : strength });
+  if (shocks.length > 4) shocks.shift();
+}
+
+function spawnBolt() {
+  if (nodes.length < 4) return;
+  const a = nodes[Math.floor(Math.random() * nodes.length)].p;
+  const b = nodes[Math.floor(Math.random() * nodes.length)].p;
+  if (a === b) return;
+  bolts.push({ t0: performance.now(), life: 140 + Math.random() * 160, a: a.slice(), b: b.slice() });
+  if (bolts.length > 3) bolts.shift();
+}
+
+function drawShocks(now) {
+  if (shocks.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = shocks.length - 1; i >= 0; i -= 1) {
+    const shock = shocks[i];
+    const age = now - shock.t0;
+    const radius = age * 0.55;
+    const left = Math.max(0, 1 - age / 2400);
+    if (left <= 0) { shocks.splice(i, 1); continue }
+    const origin = project(shock.origin[0], shock.origin[1], shock.origin[2]);
+    if (origin.behind) continue;
+    const reach = radius * Math.min(VW, VH) * 0.0016;
+    // three nested rings, born together and thinning as they travel
+    for (let ring = 0; ring < 3; ring += 1) {
+      const r = reach * (1 - ring * 0.14);
+      if (r <= 1) continue;
+      ctx.beginPath();
+      ctx.arc(origin.x, origin.y, r, 0, Math.PI * 2);
+      const alpha = left * (0.16 - ring * 0.045) * shock.strength;
+      if (alpha <= 0.002) continue;
+      ctx.strokeStyle = 'rgba(255,214,150,' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = Math.max(0.6, 1.6 * left);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawBolts(now) {
+  if (bolts.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = bolts.length - 1; i >= 0; i -= 1) {
+    const bolt = bolts[i];
+    const left = 1 - (now - bolt.t0) / bolt.life;
+    if (left <= 0) { bolts.splice(i, 1); continue }
+    const from = project(bolt.a[0], bolt.a[1], bolt.a[2]);
+    const to = project(bolt.b[0], bolt.b[1], bolt.b[2]);
+    if (from.behind || to.behind) continue;
+    // a jagged path, re-seeded every few frames so it flickers like discharge
+    const steps = 9;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    let px = from.x; let py = from.y;
+    for (let step = 1; step < steps; step += 1) {
+      const t = step / steps;
+      const wobble = (Math.random() - 0.5) * 26 * Math.sin(Math.PI * t);
+      px = from.x + (to.x - from.x) * t + wobble;
+      py = from.y + (to.y - from.y) * t + (Math.random() - 0.5) * 26 * Math.sin(Math.PI * t);
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(to.x, to.y);
+    ctx.strokeStyle = 'rgba(199,214,255,' + (left * 0.30).toFixed(3) + ')';
+    ctx.lineWidth = 0.8 + left * 1.4;
+    ctx.stroke();
+    // a thin white core only while it is fresh
+    if (left > 0.6) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + ((left - 0.6) * 0.5).toFixed(3) + ')';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// --- the room: an optional microphone that makes the body move with sound ---
+let roomAnalyser = null;
+let roomData = null;
+let roomEnergy = 0;
+let roomPeak = 0;
+let roomAsked = false;
+
+function roomStep(now) {
+  if (roomAnalyser === null) return;
+  try {
+    roomAnalyser.getByteFrequencyData(roomData);
+    let sum = 0;
+    const bins = Math.min(24, roomData.length);
+    for (let i = 0; i < bins; i += 1) sum += roomData[i];
+    const level = sum / bins / 255;
+    roomPeak = Math.max(roomPeak * 0.94, level);
+    roomEnergy += (level - roomEnergy) * 0.18;
+    // the body speaks with the room, and a sounding room throws an occasional wave
+    if (roomEnergy > 0.06) {
+      speechLevel = Math.max(speechLevel, Math.min(1, roomEnergy * 1.6));
+      speechTarget = Math.max(speechTarget, Math.min(1, roomEnergy * 1.4));
+    }
+    if (roomEnergy > 0.18 && roomEnergy > roomPeak * 0.92 && Math.random() < 0.12) spawnShock(1.2);
+  } catch (error) { void error }
+}
+
+async function listenToRoom() {
+  if (roomAsked) { flashNote('the room is already being heard.'); return }
+  roomAsked = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (typeof Ctor !== 'function') { flashNote('this browser cannot hear the room.'); return }
+    const audio = new Ctor();
+    const source = audio.createMediaStreamSource(stream);
+    roomAnalyser = audio.createAnalyser();
+    roomAnalyser.fftSize = 256;
+    roomData = new Uint8Array(roomAnalyser.frequencyBinCount);
+    source.connect(roomAnalyser);
+    flashNote('the room is heard — the body moves with it.');
+  } catch (error) {
+    void error;
+    roomAsked = false;
+    flashNote('microphone refused. the room stays unheard.');
+  }
+}
+
+let lastShockAt = 0;
+let lastBoltAt = 0;
 function frame(now) {
   const dt = Math.min(64, now - last);
   last = now;
+  roomStep(now);
+  // weather on its own clock, and more of it when the workshop is working
+  if (now - lastShockAt > 11000 + Math.random() * 7000) { lastShockAt = now; spawnShock(1) }
+  if (now - lastBoltAt > 9000 + Math.random() * 11000) {
+    lastBoltAt = now;
+    if (activityHeat > 0.08 || Math.random() < 0.35) spawnBolt();
+  }
   // Measure, then decide. Below ~42 fps shed a layer; comfortably above, recover
   // one. Nothing is shown to the user about this: it is just the body pacing itself.
   frameAvg += (dt - frameAvg) * 0.06;
@@ -3191,6 +3380,8 @@ function frame(now) {
   drawPathways(now);
   drawAgents();
   drawRipples(now);
+  drawShocks(now);
+  drawBolts(now);
   drawVoice(now);
   drawMeteors(now);
   drawMood();
@@ -4007,9 +4198,16 @@ function startWakeWord() {
         obey(heard);
         return;
       }
-      const at = lower.search(/mass\s*a?i|massai|masai/);
+      // The chosen word, or massai — either wakes it.
+      const candidates = [WAKE_WORD, 'massai', 'masai'];
+      let at = -1;
+      let used = '';
+      for (const candidate of candidates) {
+        const found = candidate === '' ? -1 : lower.indexOf(candidate);
+        if (found !== -1 && (at === -1 || found < at)) { at = found; used = candidate }
+      }
       if (at === -1) return;
-      const rest = heard.slice(at).replace(/^mass\s*a?i|^massai|^masai/i, '').replace(/^[,.]?\s*/, '').trim();
+      const rest = heard.slice(at + used.length).replace(/^[,.]?\s*/, '').trim();
       if (rest !== '') { obey(rest); return }
       say('yes?');
       wakeFollowUp = Date.now() + 6000;
@@ -4887,5 +5085,75 @@ body.screensaver .voice.speaking { opacity: .9; }
   <span class="shapes"><a href="/flower">galaxy</a> &nbsp;|&nbsp; <a href="/map">where everything is →</a></span>
 <script>${FLOWER_SCRIPT}</script>
 <a class="skip" href="/access">skip to the workshop</a>
+<div id="mindBar" aria-label="Massai controls">
+  <button id="mindMic" type="button" title="Speak to it (V)">🎙<span>speak</span></button>
+  <button id="mindMenuBtn" type="button" title="Every path (M)">☰<span>menu</span></button>
+</div>
+<div id="mindMenu" hidden>
+  <div class="mm-head">every path</div>
+  <div class="mm-grid"></div>
+  <p class="mm-foot">the workshop asks for its phrase. everything else is one tap.</p>
+</div>
+<style>
+#mindBar{position:fixed;left:50%;transform:translateX(-50%);bottom:1.1vh;z-index:64;display:flex;gap:.5rem;
+  opacity:.42;transition:opacity .25s ease}
+#mindBar:hover,#mindBar:focus-within{opacity:1}
+#mindBar button{display:flex;align-items:center;gap:.35rem;padding:.5rem .8rem;border-radius:999px;
+  border:1px solid rgba(247,205,140,.26);background:rgba(10,9,8,.72);color:#EDE7DA;font:12px system-ui,sans-serif;
+  backdrop-filter:blur(10px);cursor:pointer}
+#mindBar button span{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#bdb09a}
+#mindMenu{position:fixed;inset:0;z-index:66;background:rgba(6,5,4,.72);backdrop-filter:blur(14px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.2rem}
+#mindMenu[hidden]{display:none}
+.mm-head{font:11px system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#b7a684;margin-bottom:.9rem}
+.mm-grid{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;width:min(24rem,92vw);max-height:66vh;overflow:auto}
+.mm-grid button{padding:.62rem .5rem;border-radius:10px;border:1px solid rgba(247,205,140,.18);
+  background:rgba(18,16,13,.9);color:#EDE7DA;font:12px system-ui,sans-serif;cursor:pointer;text-align:left}
+.mm-grid button:hover{border-color:rgba(247,205,140,.5)}
+.mm-foot{margin-top:.9rem;font:11px system-ui,sans-serif;color:#8d8270;text-align:center;max-width:20rem}
+</style>
+<script>
+(function () {
+  var MENU = [
+    ['Ask it', 'ask'], ['The workshop', 'open the workshop'], ['Projects', 'projects'],
+    ['Last chat', 'last chat'], ['My shelf', 'shelf'], ['My notes', 'read my notes'],
+    ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'],
+    ['Personalise', 'personalise'], ['Providers', 'providers'], ['Rates', 'rates'],
+    ['Guide', 'guide'], ['Local guide', 'local'], ['Map', 'map'],
+    ['Feedback', 'feedback'], ['Install', 'install'], ['What can I say', 'what can I say'],
+    ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'],
+    ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man']
+  ];
+  var bar = document.getElementById('mindBar');
+  var menu = document.getElementById('mindMenu');
+  var grid = menu.querySelector('.mm-grid');
+  function close() { menu.hidden = true }
+  MENU.forEach(function (item) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = item[0];
+    button.addEventListener('click', function () {
+      close();
+      try { obey(item[1]) } catch (error) { void error }
+    });
+    grid.appendChild(button);
+  });
+  document.getElementById('mindMenuBtn').addEventListener('click', function () { menu.hidden = !menu.hidden });
+  menu.addEventListener('click', function (event) { if (event.target === menu) close() });
+  document.getElementById('mindMic').addEventListener('click', function () {
+    try {
+      if (typeof startWakeWord === 'function') { startWakeWord() }
+      else { openSay() }
+    } catch (error) { void error }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'm' || event.key === 'M') { menu.hidden = !menu.hidden }
+    if (event.key === 'v' || event.key === 'V') {
+      try { if (typeof startWakeWord === 'function') startWakeWord() } catch (error) { void error }
+    }
+    if (event.key === 'Escape') close();
+  });
+})();
+</script>
 </body></html>`
 }

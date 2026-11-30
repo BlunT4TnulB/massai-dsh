@@ -635,3 +635,37 @@ export async function removeApp(name: string): Promise<void> {
   await ensureAppTable()
   await runSql('DELETE FROM massai_apps WHERE lower(name) = lower($1)', [name.slice(0, 40)])
 }
+
+
+/** The creator's own facts: kept apart, with a private flag, so guests get less. */
+export interface SelfFact {
+  readonly key: string
+  readonly value: string
+  readonly private: boolean
+}
+
+/** Ensure the identity table exists. */
+async function ensureIdentityTable(): Promise<void> {
+  await runSql(`CREATE TABLE IF NOT EXISTS massai_identity (
+    key text PRIMARY KEY,
+    value text NOT NULL,
+    private boolean NOT NULL DEFAULT true
+  )`)
+}
+
+/** Every fact the mind may know about its creator. */
+export async function readSelfFacts(): Promise<SelfFact[]> {
+  if (!databaseConfigured()) return []
+  try {
+    await ensureIdentityTable()
+    const rows = await runSql('SELECT key, value, private FROM massai_identity ORDER BY key')
+    return rows.map(row => ({ key: String(row['key'] ?? ''), value: String(row['value'] ?? ''), private: row['private'] === true }))
+  } catch { return [] }
+}
+
+/** Replace one fact. */
+export async function writeSelfFact(key: string, value: string, privateFact: boolean): Promise<void> {
+  await ensureIdentityTable()
+  await runSql(`INSERT INTO massai_identity (key, value, private) VALUES ($1, $2, $3)
+    ON CONFLICT (key) DO UPDATE SET value = $2, private = $3`, [key.slice(0, 40), value.slice(0, 400), privateFact])
+}
