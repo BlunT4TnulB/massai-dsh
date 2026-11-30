@@ -849,6 +849,43 @@ public class MainActivity extends Activity {
       } catch (Throwable error) { return false; }
     }
 
+    /** Whether the person has granted Massai's hands (the accessibility service). */
+    @JavascriptInterface public boolean automationGranted() {
+      return MassaiAutomationService.granted(MainActivity.this);
+    }
+
+    /** Open the one screen that grants them. */
+    @JavascriptInterface public boolean openAutomationSettings() {
+      return MassaiAutomationService.openSettings(MainActivity.this);
+    }
+
+    /** Run a small automation script: a JSON array of steps. Only what the person asked for. */
+    @JavascriptInterface public boolean automate(String script) {
+      if (script == null || script.length() > 20000 || !MassaiAutomationService.available()) return false;
+      MassaiAutomationService.run(script);
+      return true;
+    }
+
+    @JavascriptInterface public void automationStop() {
+      MassaiAutomationService.stop();
+    }
+
+    /** What this device is, for choosing a local model it can actually run. */
+    @JavascriptInterface public String deviceProfile() {
+      try {
+        int cores = Runtime.getRuntime().availableProcessors();
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        String memory = "0|0";
+        if (manager != null) {
+          manager.getMemoryInfo(info);
+          memory = Math.round(info.totalMem / 1073741824.0 * 10) / 10.0 + "|" + Math.round(info.availMem / 1073741824.0 * 10) / 10.0;
+        }
+        String abi = android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "";
+        return cores + "|" + memory + "|" + Build.VERSION.SDK_INT + "|" + abi + "|" + android.os.Build.MODEL;
+      } catch (Throwable error) { return "error"; }
+    }
+
     /** Open a URL in the phone's browser. */
     @JavascriptInterface public boolean openUrl(String url) {
       try {

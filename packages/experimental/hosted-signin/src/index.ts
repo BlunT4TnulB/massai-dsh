@@ -1926,6 +1926,70 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     },
   })
 
+  // Local model units: which pack this device can actually carry, and where to get it.
+  ctx.webServer.register({
+    kind: 'exact', path: '/local-models', auth: 'anonymous',
+    handler: (_req, res) => {
+      const packs = [
+        ['Qwen2.5-0.5B-Instruct', '0.46 GiB', '~2 GB free RAM', 'everyday phrasing, extraction, rewriting', 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF'],
+        ['Llama-3.2-1B-Instruct', '0.75 GiB', '~3 GB free RAM', 'better prose, still quick', 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF'],
+        ['Gemma-3-1B-it', '0.75 GiB', '~3 GB free RAM', 'short answers with a Google flavour', 'https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF'],
+        ['Qwen2.5-1.5B-Instruct', '1.04 GiB', '~4 GB free RAM', 'the sweet spot on 8 GB phones', 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF'],
+        ['Qwen2.5-3B-Instruct', '1.96 GiB', '~6 GB free RAM', 'reasoning-ish, thermal throttling', 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF'],
+        ['Qwen3-4B', '2.33 GiB', '~8 GB free RAM', 'flagship phones only', 'https://huggingface.co/Qwen/Qwen3-4B-GGUF'],
+      ]
+      const rows = packs.map(pack => '<tr><td><b>' + pack[0] + '</b></td><td>' + pack[1] + '</td><td>' + pack[2]
+        + '</td><td>' + pack[3] + '</td><td><a href="' + pack[4] + '" target="_blank" rel="noopener">files ↗</a></td></tr>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Local models — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:40rem;margin:0 auto}h1{font-size:1.2rem}h2{font-size:.92rem;margin:1.5rem 0 .4rem;color:#c9b389}
+p{color:#a49a86;font-size:.9rem}table{width:100%;border-collapse:collapse;margin-top:.6rem}
+th,td{text-align:left;padding:.5rem .35rem;border-bottom:1px solid #241f19;font-size:.84rem;vertical-align:top}
+th{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62}
+a{color:#D9A05B}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem;font-size:.85em}
+#profile{margin:.8rem 0;padding:.7rem .8rem;border:1px solid #2a251f;border-radius:10px;font-size:.86rem;color:#cfc4b0}
+button{padding:.55rem .8rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}
+.note{font-size:.82rem;color:#8d8270}</style></head><body><main>
+<h1>Local model units</h1>
+<p>A local unit is a model pack that lives on the phone and answers with no line, no cost and no
+audience. The pack is downloaded once, kept in app storage, and can be deleted in one tap.</p>
+<button id="check">Check what this device can carry</button>
+<div id="profile">Open this in the Massai app and tap the button; the phone will report its cores and memory.</div>
+<h2>Packs, by what they cost in memory</h2>
+<table><thead><tr><th>model</th><th>file (Q4)</th><th>needs</th><th>good for</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+<h2>How the unit is chosen</h2>
+<p>Massai reads the phone's free memory and cores, recommends the largest pack that fits with room to
+spare, and remembers the choice. On a Pixel-class device with Google's on-device model it prefers that
+(zero download); on an 8 GB rugged phone it suggests the 0.5B or 1.5B pack; on a 12 GB phone the 3B.</p>
+<p class="note">Status, honestly: the device probe and the catalogue are live; the inference core that
+runs a GGUF pack inside Massai is the next build. Until then the mind's offline brain (time, sums, notes,
+media, calls, reminders, memos) is what answers with no line.</p>
+<p><a href="/mind">the mind</a> · <a href="/permissions">permissions</a> · <a href="/enter">the door</a></p>
+<script>
+document.getElementById('check').addEventListener('click', function () {
+  var out = document.getElementById('profile');
+  if (!(window.MassaiHost && window.MassaiHost.deviceProfile)) {
+    out.textContent = 'This page is not inside the app, so the phone cannot be asked. Open Massai and tap again.';
+    return;
+  }
+  var parts = String(window.MassaiHost.deviceProfile()).split('|');
+  var cores = Number(parts[0] || 0), total = Number(parts[1] || 0), avail = Number(parts[2] || 0);
+  var sdk = parts[3] || '', abi = parts[4] || '', model = parts[5] || '';
+  var tier = 'Qwen2.5-0.5B (0.46 GiB)';
+  if (avail >= 6) tier = 'Qwen2.5-3B (1.96 GiB)';
+  else if (avail >= 4) tier = 'Qwen2.5-1.5B (1.04 GiB)';
+  else if (avail >= 3) tier = 'Llama-3.2-1B or Gemma-3-1B (0.75 GiB)';
+  out.textContent = model + ' · ' + cores + ' cores · ' + total + ' GB memory (' + avail + ' GB free) · Android ' + sdk + ' · ' + abi
+    + '  →  suggested pack: ' + tier + '.';
+});
+</script>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
   // Every permission Massai can ask for, what it unlocks, and where it is granted.
   ctx.webServer.register({
     kind: 'exact', path: '/permissions', auth: 'anonymous',
@@ -3149,7 +3213,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.7.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.8.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -3178,7 +3242,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.7">Download Massai 2.7 →</a>
+<a class="big" href="/install.apk?v=2.8">Download Massai 2.8 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -3205,7 +3269,14 @@ notifications when asked; that is the permission reminders need.</p>
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.7 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>It has hands, if you grant them.</b> Settings → Accessibility → Massai on. Then
+<i>"click search"</i>, <i>"type hello"</i>, <i>"scroll down"</i>, <i>"press back"</i> — and macros:
+<i>"create a macro called morning: open spotify then volume up"</i>, then <i>"run macro morning"</i>.
+Only a script you asked for runs; nothing is read in the background.</p>
+<p class="note"><b>Local model units</b> are listed at <a href="/local-models">/local-models</a>: the app
+reads the phone's memory and cores, recommends the largest pack that fits, and will run it on-device
+when the inference core lands. No cloud, no cost, no audience.</p>
+<p class="note"><b>Version 2.8 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button

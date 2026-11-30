@@ -56,6 +56,17 @@
       </intent-filter>
     </service>
 
+    <!-- Automation: clicks and types for you, only while a script runs. -->
+    <service android:name=".MassaiAutomationService"
+      android:label="Massai automation"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/massai_automation" />
+    </service>
+
     <!-- Notifications: read only when asked, kept in memory, never uploaded. -->
     <service android:name=".MassaiNotificationListener"
       android:label="Massai notifications"

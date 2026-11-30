@@ -1623,6 +1623,10 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i can only set timers in the phone app.';
   }
+  if (/local models|local units|on-device model|run a model here/.test(said)) {
+    shrinkThen('/local-models');
+    return reply('what this phone can carry.');
+  }
   if (/^permissions$|what (permissions|access) do you (need|have)/.test(said)) {
     shrinkThen('/permissions');
     return reply('everything i may ask for, printed.');
@@ -1630,6 +1634,105 @@ function offlineAnswer(question) {
   if (/train (my )?wake word|train (your|my) name|learn how i say it/.test(said)) {
     trainWakeWord();
     return reply('three times, one at a time.');
+  }
+  // ---------------------------------------------------------------- automation
+  // Macros are lists of small steps kept on this device. They only run when asked for by
+  // name, and only through Android's accessibility service, which the person grants.
+  const macroStore = function () {
+    try { const saved = JSON.parse(window.localStorage.getItem('massai_macros') || '{}'); return saved && typeof saved === 'object' ? saved : {} }
+    catch (error) { return {} }
+  };
+  const macroSave = function (store) {
+    try { window.localStorage.setItem('massai_macros', JSON.stringify(store)) } catch (error) { void error }
+  };
+  const automationReady = function () {
+    try { return !!(window.MassaiHost && window.MassaiHost.automationGranted && window.MassaiHost.automationGranted()) }
+    catch (error) { return false }
+  };
+  const parseStep = function (phrase) {
+    const said2 = phrase.trim().toLowerCase();
+    const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
+    if (wait !== null) return { action: 'wait', ms: Math.min(15000, Number(wait[1]) * 1000) };
+    const click = /^click (?:on )?(.+)$/.exec(said2);
+    if (click !== null) return { action: 'click', text: click[1] };
+    const type = /^(?:type|write) (.+)$/.exec(said2);
+    if (type !== null) return { action: 'type', text: type[1] };
+    if (/^(scroll )?down$/.test(said2)) return { action: 'scroll', down: true };
+    if (/^(scroll )?up$/.test(said2)) return { action: 'scroll', down: false };
+    if (/^(press )?back$/.test(said2)) return { action: 'back' };
+    if (/^(press )?home$/.test(said2)) return { action: 'home' };
+    if (/^(press )?(recent|recents)$/.test(said2)) return { action: 'recents' };
+    if (/notifications/.test(said2)) return { action: 'notifications' };
+    return undefined;
+  };
+  const runMacro = function (name) {
+    const store = macroStore();
+    const key = Object.keys(store).find(function (item) { return item.toLowerCase() === name.toLowerCase() });
+    if (key === undefined) return 'no macro called ' + name + '.';
+    const steps = store[key];
+    if (!automationReady()) {
+      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+      return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
+    }
+    const runnable = steps.filter(function (step) {
+      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait'].includes(step.action);
+    });
+    if (runnable.length === 0) return 'that macro has no steps i can perform.';
+    try {
+      if (window.MassaiHost.automate(JSON.stringify(runnable))) return 'running "' + key + '" — ' + runnable.length + ' steps.';
+    } catch (error) { void error }
+    return 'i could not start that macro.';
+  };
+  const saidLower = said;
+  if (/^(enable |turn on )?automation$|tasker|macro/.test(saidLower) || /^(click|type|scroll|press)\b/.test(saidLower)) {
+    // create
+    const made = /^create (?:a )?macro (?:called |named )?([a-z0-9 ]{2,30}?)[:,]\s*(.+)$/.exec(saidLower);
+    if (made !== null && made[1] !== undefined && made[2] !== undefined) {
+      const name = made[1].trim();
+      const steps = made[2].split(/\s+then\s+/).map(parseStep).filter(function (step) { return step !== undefined });
+      if (steps.length === 0) return 'i could not understand the steps. try: open spotify then click search then type jazz.';
+      const store = macroStore();
+      store[name] = steps;
+      macroSave(store);
+      return 'macro "' + name + '" saved with ' + steps.length + ' steps: ' + steps.map(function (step) {
+        return step.action + (step.text === undefined ? '' : ' ' + step.text);
+      }).join(', ') + '.';
+    }
+    // run
+    const ran = /^(?:run|do|play) (?:my )?macro (?:called |named )?(.+)$/.exec(saidLower) || /^run (?:my )?(.+?) macro$/.exec(saidLower);
+    if (ran !== null && ran[1] !== undefined) return runMacro(ran[1].trim());
+    // list / delete
+    if (/^(list |my )?macros$/.test(saidLower)) {
+      const names = Object.keys(macroStore());
+      return names.length === 0 ? 'no macros yet. say "create a macro called morning: open spotify then volume up".' : 'your macros: ' + names.join(', ') + '.';
+    }
+    const deleted = /^delete macro (.+)$/.exec(saidLower);
+    if (deleted !== null && deleted[1] !== undefined) {
+      const store = macroStore();
+      const key = Object.keys(store).find(function (item) { return item.toLowerCase() === deleted[1].trim().toLowerCase() });
+      if (key === undefined) return 'no macro called ' + deleted[1].trim() + '.';
+      delete store[key];
+      macroSave(store);
+      return 'deleted "' + key + '".';
+    }
+    // one-off actions
+    if (/^enable automation|^turn on automation|^let me automate/.test(saidLower)) {
+      if (automationReady()) return 'automation is already on — say "click search" or run a macro.';
+      if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+      return 'turn Massai on in the accessibility screen, then ask again.';
+    }
+    if (/^click |^type |^scroll (up|down)|^press (back|home|recents)|^notifications$/.test(saidLower)) {
+      const step = parseStep(saidLower);
+      if (step !== undefined) {
+        if (!automationReady()) {
+          if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
+          return 'automation is off — turn Massai on in the accessibility screen, then say it again.';
+        }
+        if (!Object.is(step.action, 'wait')) {
+          try { if (window.MassaiHost.automate(JSON.stringify([step]))) return 'done.' } catch (error) { void error }
+        }
+      }
+    }
   }
   if (/lite mode|low power mode|low cpu mode|light mode/.test(said)) {
     try {
@@ -5532,7 +5635,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Ask', [['Ask it', 'ask'], ['What can I say', 'what can I say'], ['My notes', 'read my notes'], ['Map', 'map']]],
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
-    ['Phone', [['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
+    ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
