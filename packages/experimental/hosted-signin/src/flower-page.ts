@@ -1775,7 +1775,18 @@ function offlineAnswer(question) {
   }
   if (/local models|local units|on-device model|run a model here/.test(said)) {
     shrinkThen('/local-models');
-    return reply('what this phone can carry.');
+    return reply('what this phone can carry, and the packs ready to download.');
+  }
+  if (/my models|installed models|which models do i have/.test(said)) {
+    try {
+      const installed = window.MassaiHost && window.MassaiHost.installedModels ? String(window.MassaiHost.installedModels()) : '';
+      if (installed === '') return 'no model pack on this phone yet. say "local models" to see the packs.';
+      return 'on this phone: ' + installed.split(';').filter(function (row) { return row !== '' }).map(function (row) {
+        const parts = row.split('|');
+        return parts[0] + ' (' + Math.round(Number(parts[1] || 0) / 1073741824 * 100) / 100 + ' GiB)';
+      }).join(', ') + '.';
+    } catch (error) { void error }
+    return 'i cannot see the app storage from here.';
   }
   if (/^permissions$|what (permissions|access) do you (need|have)/.test(said)) {
     shrinkThen('/permissions');

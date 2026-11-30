@@ -17,6 +17,7 @@ import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.app.ActivityManager;
+import android.app.DownloadManager;
 import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.util.Base64;
@@ -984,6 +985,83 @@ public class MainActivity extends Activity {
         String abi = android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "";
         return cores + "|" + memory + "|" + Build.VERSION.SDK_INT + "|" + abi + "|" + android.os.Build.MODEL;
       } catch (Throwable error) { return "error"; }
+    }
+
+    /** Download a local model pack into the app's own storage, with a system notification. */
+    @JavascriptInterface public String startModelDownload(String url, String name) {
+      try {
+        if (url == null || !url.startsWith("https://huggingface.co/")) return "badurl";
+        String file = (name == null ? "model.gguf" : name).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "-");
+        if (!file.endsWith(".gguf")) file = file + ".gguf";
+        DownloadManager manager = getSystemService(DownloadManager.class);
+        if (manager == null) return "error";
+        DownloadManager.Request request = new DownloadManager.Request(android.net.Uri.parse(url))
+            .setTitle("Massai model: " + file)
+            .setDescription("a local model pack, kept on this phone")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(MainActivity.this, android.os.Environment.DIRECTORY_DOWNLOADS, "models/" + file)
+            .setAllowedOverMetered(true);
+        long id = manager.enqueue(request);
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("model_downloads", "");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_downloads", saved + id + "|" + file + ";").apply();
+        return String.valueOf(id);
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** How the downloads are doing: name|status|downloaded|total;… */
+    @JavascriptInterface public String modelDownloads() {
+      try {
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("model_downloads", "");
+        if (saved == null || saved.isEmpty()) return "";
+        DownloadManager manager = getSystemService(DownloadManager.class);
+        if (manager == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String entry : saved.split(";")) {
+          if (entry.trim().isEmpty()) continue;
+          String[] parts = entry.split("\\|", 2);
+          if (parts.length < 2) continue;
+          long id;
+          try { id = Long.parseLong(parts[0]); } catch (Throwable error) { continue }
+          android.database.Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id));
+          if (cursor == null) continue;
+          if (cursor.moveToFirst()) {
+            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            long done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            if (out.length() > 0) out.append(';');
+            out.append(parts[1]).append('|').append(status).append('|').append(done).append('|').append(total);
+          }
+          cursor.close();
+        }
+        return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Model packs already on this phone: name|bytes;… */
+    @JavascriptInterface public String installedModels() {
+      try {
+        java.io.File dir = new java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "models");
+        if (!dir.exists()) return "";
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (java.io.File file : files) {
+          if (!file.getName().endsWith(".gguf")) continue;
+          if (out.length() > 0) out.append(';');
+          out.append(file.getName()).append('|').append(file.length());
+        }
+        return out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Delete a pack the person no longer wants. */
+    @JavascriptInterface public boolean deleteModel(String name) {
+      try {
+        String file = (name == null ? "" : name).replaceAll("[^a-zA-Z0-9._-]", "-");
+        java.io.File dir = new java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "models");
+        java.io.File target = new java.io.File(dir, file);
+        return target.exists() && target.delete();
+      } catch (Throwable error) { return false; }
     }
 
     /** Open a URL in the phone's browser. */

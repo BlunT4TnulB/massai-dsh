@@ -1926,20 +1926,41 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     },
   })
 
+  // Verified Q4 packs (paths checked against the Hugging Face API on 2026-11-30).
+  const LOCAL_PACKS = [
+    { id: 'qwen05', name: 'Qwen2.5-0.5B-Instruct', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', size: '0.46 GiB', need: '~2 GB free RAM', tier: 0,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF' },
+    { id: 'llama1b', name: 'Llama-3.2-1B-Instruct', file: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf', size: '0.75 GiB', need: '~3 GB free RAM', tier: 1,
+      url: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+      page: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF' },
+    { id: 'gemma1b', name: 'Gemma-3-1B-it', file: 'google_gemma-3-1b-it-Q4_K_M.gguf', size: '0.75 GiB', need: '~3 GB free RAM', tier: 1,
+      url: 'https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/main/google_gemma-3-1b-it-Q4_K_M.gguf',
+      page: 'https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF' },
+    { id: 'qwen15', name: 'Qwen2.5-1.5B-Instruct', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', size: '1.04 GiB', need: '~4 GB free RAM', tier: 2,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF' },
+    { id: 'qwen3b', name: 'Qwen2.5-3B-Instruct', file: 'qwen2.5-3b-instruct-q4_k_m.gguf', size: '1.96 GiB', need: '~6 GB free RAM', tier: 3,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF' },
+  ]
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/models', auth: 'anonymous',
+    handler: (_req, res) => {
+      respond(res, 200, { packs: LOCAL_PACKS.map(pack => ({
+        id: pack.id, name: pack.name, file: pack.file, size: pack.size, need: pack.need, url: pack.url, page: pack.page,
+      })) }, { 'cache-control': 'public, max-age=600' })
+    },
+  })
+
   // Local model units: which pack this device can actually carry, and where to get it.
   ctx.webServer.register({
     kind: 'exact', path: '/local-models', auth: 'anonymous',
     handler: (_req, res) => {
-      const packs = [
-        ['Qwen2.5-0.5B-Instruct', '0.46 GiB', '~2 GB free RAM', 'everyday phrasing, extraction, rewriting', 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF'],
-        ['Llama-3.2-1B-Instruct', '0.75 GiB', '~3 GB free RAM', 'better prose, still quick', 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF'],
-        ['Gemma-3-1B-it', '0.75 GiB', '~3 GB free RAM', 'short answers with a Google flavour', 'https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF'],
-        ['Qwen2.5-1.5B-Instruct', '1.04 GiB', '~4 GB free RAM', 'the sweet spot on 8 GB phones', 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF'],
-        ['Qwen2.5-3B-Instruct', '1.96 GiB', '~6 GB free RAM', 'reasoning-ish, thermal throttling', 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF'],
-        ['Qwen3-4B', '2.33 GiB', '~8 GB free RAM', 'flagship phones only', 'https://huggingface.co/Qwen/Qwen3-4B-GGUF'],
-      ]
-      const rows = packs.map(pack => '<tr><td><b>' + pack[0] + '</b></td><td>' + pack[1] + '</td><td>' + pack[2]
-        + '</td><td>' + pack[3] + '</td><td><a href="' + pack[4] + '" target="_blank" rel="noopener">files ↗</a></td></tr>').join('')
+      const rows = LOCAL_PACKS.map(pack => '<tr><td><b>' + pack.name + '</b><br><span class="tiny">' + pack.file + '</span></td>'
+        + '<td>' + pack.size + '</td><td>' + pack.need + '</td>'
+        + '<td><button class="act" data-get="' + pack.id + '">Download</button><br>'
+        + '<a class="tiny" href="' + pack.page + '" target="_blank" rel="noopener">files ↗</a></td></tr>').join('')
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Local models — Massai</title>
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
@@ -1949,44 +1970,126 @@ th,td{text-align:left;padding:.5rem .35rem;border-bottom:1px solid #241f19;font-
 th{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62}
 a{color:#D9A05B}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem;font-size:.85em}
 #profile{margin:.8rem 0;padding:.7rem .8rem;border:1px solid #2a251f;border-radius:10px;font-size:.86rem;color:#cfc4b0}
-button{padding:.55rem .8rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}
-.note{font-size:.82rem;color:#8d8270}</style></head><body><main>
+button.act{padding:.5rem .75rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}
+button.act.danger{border-color:#5a2a1a;color:#e8a58f}
+.tiny{font-size:.76rem;color:#8d8270}.note{font-size:.82rem;color:#8d8270}
+.bar{height:6px;border-radius:3px;background:#241f19;overflow:hidden;margin:.3rem 0}.bar i{display:block;height:100%;background:#7ee2a8;width:0}
+</style></head><body><main>
 <h1>Local model units</h1>
 <p>A local unit is a model pack that lives on the phone and answers with no line, no cost and no
-audience. The pack is downloaded once, kept in app storage, and can be deleted in one tap.</p>
-<button id="check">Check what this device can carry</button>
-<div id="profile">Open this in the Massai app and tap the button; the phone will report its cores and memory.</div>
-<h2>Packs, by what they cost in memory</h2>
-<table><thead><tr><th>model</th><th>file (Q4)</th><th>needs</th><th>good for</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-<h2>How the unit is chosen</h2>
-<p>Massai reads the phone's free memory and cores, recommends the largest pack that fits with room to
-spare, and remembers the choice. On a Pixel-class device with Google's on-device model it prefers that
-(zero download); on an 8 GB rugged phone it suggests the 0.5B or 1.5B pack; on a 12 GB phone the 3B.</p>
-<p class="note">Status, honestly: the device probe and the catalogue are live; the inference core that
-runs a GGUF pack inside Massai is the next build. Until then the mind's offline brain (time, sums, notes,
-media, calls, reminders, memos) is what answers with no line.</p>
-<p><a href="/mind">the mind</a> · <a href="/permissions">permissions</a> · <a href="/enter">the door</a></p>
+audience. Download it once here; it stays in the app's own storage and can be deleted in one tap.</p>
+<button class="act" id="check">Check what this device can carry</button>
+<div id="profile">Open this in the Massai app and tap; the phone reports its cores and memory.</div>
+<h2>Packs</h2>
+<table><thead><tr><th>model</th><th>file</th><th>needs</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+<h2>On this phone</h2>
+<div id="installed">Nothing downloaded yet.</div>
+<h2>Downloads</h2>
+<div id="downloads">No downloads running.</div>
+<p class="note">Status, honestly: the packs download and stay on the device, and the device probe chooses
+the right one. The inference core that runs a GGUF inside Massai is the next build — until then the offline
+brain (time, sums, notes, memos, media, calls, reminders) does the answering.</p>
+<p><a href="/mind">the mind</a> · <a href="/permissions">permissions</a> · <a href="/setup">connections</a></p>
 <script>
+var PACKS = ${JSON.stringify(LOCAL_PACKS.map(pack => ({ id: pack.id, name: pack.name, file: pack.file, url: pack.url })))};
+function bridge() { return window.MassaiHost && window.MassaiHost.startModelDownload ? window.MassaiHost : null; }
+document.querySelectorAll('[data-get]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var host = bridge();
+    if (!host) { document.getElementById('downloads').textContent = 'Open this page inside the Massai app to download a pack.'; return }
+    var id = button.getAttribute('data-get');
+    var pack = PACKS.filter(function (item) { return item.id === id })[0];
+    if (!pack) return;
+    var result = String(host.startModelDownload(pack.url, pack.file));
+    document.getElementById('downloads').textContent = result === 'badurl' || result === 'error'
+      ? 'the download could not start.'
+      : 'downloading ' + pack.name + ' — the phone shows progress in its notifications.';
+  });
+});
+function refresh() {
+  var host = window.MassaiHost;
+  if (!host || !host.installedModels) return;
+  var installed = String(host.installedModels() || '');
+  var rows = installed ? installed.split(';').filter(function (row) { return row !== '' }).map(function (row) {
+    var parts = row.split('|');
+    var gb = (Number(parts[1] || 0) / 1073741824).toFixed(2);
+    return '<div>' + parts[0] + ' — ' + gb + ' GiB <button class="act danger" data-del="' + parts[0] + '">delete</button></div>';
+  }).join('') : '';
+  document.getElementById('installed').innerHTML = rows || 'Nothing downloaded yet.';
+  document.querySelectorAll('[data-del]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      host.deleteModel(button.getAttribute('data-del'));
+      setTimeout(refresh, 300);
+    });
+  });
+  var running = String(host.modelDownloads ? host.modelDownloads() : '');
+  var lines = running ? running.split(';').filter(function (row) { return row !== '' }).map(function (row) {
+    var parts = row.split('|');
+    var done = Number(parts[2] || 0), total = Number(parts[3] || 0);
+    var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
+    var status = parts[1] === '8' ? 'complete' : parts[1] === '16' ? 'failed' : (pct + '%');
+    return '<div>' + parts[0] + ' — ' + status + '<div class="bar"><i style="width:' + pct + '%"></i></div></div>';
+  }).join('') : '';
+  document.getElementById('downloads').innerHTML = lines || 'No downloads running.';
+}
 document.getElementById('check').addEventListener('click', function () {
   var out = document.getElementById('profile');
   if (!(window.MassaiHost && window.MassaiHost.deviceProfile)) {
-    out.textContent = 'This page is not inside the app, so the phone cannot be asked. Open Massai and tap again.';
+    out.textContent = 'Not inside the app, so the phone cannot be asked. Open Massai and tap again.';
     return;
   }
   var parts = String(window.MassaiHost.deviceProfile()).split('|');
   var cores = Number(parts[0] || 0), total = Number(parts[1] || 0), avail = Number(parts[2] || 0);
-  var sdk = parts[3] || '', abi = parts[4] || '', model = parts[5] || '';
-  var tier = 'Qwen2.5-0.5B (0.46 GiB)';
-  if (avail >= 6) tier = 'Qwen2.5-3B (1.96 GiB)';
-  else if (avail >= 4) tier = 'Qwen2.5-1.5B (1.04 GiB)';
-  else if (avail >= 3) tier = 'Llama-3.2-1B or Gemma-3-1B (0.75 GiB)';
-  out.textContent = model + ' · ' + cores + ' cores · ' + total + ' GB memory (' + avail + ' GB free) · Android ' + sdk + ' · ' + abi
-    + '  →  suggested pack: ' + tier + '.';
+  var tier = avail >= 6 ? 'Qwen2.5-3B (1.96 GiB)' : avail >= 4 ? 'Qwen2.5-1.5B (1.04 GiB)' : avail >= 3 ? 'Llama-3.2-1B or Gemma-3-1B (0.75 GiB)' : 'Qwen2.5-0.5B (0.46 GiB)';
+  out.textContent = (parts[5] || '') + ' · ' + cores + ' cores · ' + total + ' GB memory (' + avail + ' GB free) · Android ' + (parts[3] || '') + ' · ' + (parts[4] || '') + '  →  suggested pack: ' + tier + '.';
 });
+setInterval(refresh, 2500);
+refresh();
 </script>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/setup', auth: 'anonymous',
+    handler: (req, res) => {
+      const google = (process.env.GOOGLE_CLIENT_ID ?? '') !== '' && (process.env.GOOGLE_CLIENT_SECRET ?? '') !== ''
+      const spotify = spotifyConfigured()
+      const rows: Array<[string, boolean, string, string]> = [
+        ['Google sign-in', google, 'the front door button', 'https://massai-itu.ca/auth/google/callback'],
+        ['Google Drive', google, 'per-person drive.file backup', 'https://massai-itu.ca/auth/google/drive/callback'],
+        ['Spotify', spotify, 'favourites, playlists, playback', 'https://massai-itu.ca/auth/spotify/callback'],
+      ]
+      const table = rows.map(row => '<tr><td><b>' + row[0] + '</b><br><span class="tiny">' + row[2] + '</span></td>'
+        + '<td>' + (row[1] ? '<span class="ok">ready</span>' : '<span class="bad">not configured</span>') + '</td>'
+        + '<td><code>' + row[3] + '</code></td></tr>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connections — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:40rem;margin:0 auto}h1{font-size:1.2rem}h2{font-size:.9rem;margin:1.5rem 0 .4rem;color:#c9b389}
+p{color:#a49a86;font-size:.9rem}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem .35rem;border-bottom:1px solid #241f19;font-size:.85rem;vertical-align:top}
+th{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:#8a7c62}code{background:#1c1c23;padding:.1rem .3rem;border-radius:.25rem;font-size:.82em;word-break:break-all}
+.ok{color:#7fb069}.bad{color:#d98a6a}a{color:#D9A05B}.tiny{font-size:.76rem;color:#8d8270}</style></head><body><main>
+<h1>What is connected</h1>
+<p>Every outside door Massai can use, whether it is switched on, and the exact redirect URI that must be
+saved in its developer console. Status is read from the live deployment's environment.</p>
+<table><thead><tr><th>connection</th><th>state</th><th>redirect URI to register</th></tr></thead><tbody>${table}</tbody></table>
+<h2>If a row says "not configured"</h2>
+<ol>
+<li>Google: Cloud Console → Credentials → the OAuth client (Web) → Authorized redirect URIs → add the exact
+URI above → Save. Wait five minutes. Publish the consent screen so everyone can sign in (Testing limits to 100 test users).</li>
+<li>Spotify: developer.spotify.com/dashboard → Create app → redirect URI above → copy Client ID and Secret
+into the deployment as <code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code>.</li>
+</ol>
+<h2>Once ready</h2>
+<p>Each person connects their own account at <a href="/spotify">/spotify</a> and <a href="/drive">/drive</a>.
+Nothing is shared between accounts; your Drive and library stay yours.</p>
+<p><a href="/enter">the door</a> · <a href="/permissions">permissions</a> · <a href="/local-models">local models</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : html)
     },
   })
 
@@ -3213,7 +3316,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.12.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.13.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -3244,7 +3347,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.12">Download Massai 2.12 →</a>
+<a class="big" href="/install.apk?v=2.13">Download Massai 2.13 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -3281,10 +3384,13 @@ go. Moving or pinching is turning and zooming; a hold only begins when the finge
 <i>"click search"</i>, <i>"type hello"</i>, <i>"scroll down"</i>, <i>"press back"</i> — and macros:
 <i>"create a macro called morning: open spotify then volume up"</i>, then <i>"run macro morning"</i>.
 Only a script you asked for runs; nothing is read in the background.</p>
-<p class="note"><b>Local model units</b> are listed at <a href="/local-models">/local-models</a>: the app
-reads the phone's memory and cores, recommends the largest pack that fits, and will run it on-device
-when the inference core lands. No cloud, no cost, no audience.</p>
-<p class="note"><b>Version 2.12 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Local model units</b> are at <a href="/local-models">/local-models</a>: the app reads the
+phone's memory and cores, recommends the largest pack that fits, and <b>downloads it into the app's own
+storage</b> with a progress notification — then one tap deletes it. The inference core that runs the pack
+inside Massai is the next build; the phone, the pack and the switch are ready.</p>
+<p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive
+and Spotify are switched on, and the exact redirect URIs to register.</p>
+<p class="note"><b>Version 2.13 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button
