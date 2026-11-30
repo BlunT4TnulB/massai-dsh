@@ -935,6 +935,13 @@ function identify() {
       if (typeof body.member === 'string' && body.member !== '') VIEWER_NAME = body.member;
       if (typeof body.label === 'string' && body.label !== '' && body.label !== 'guest') VIEWER_NAME = body.label;
       if (typeof body.memberId === 'string' && body.memberId !== '') MEMBER_ID = body.memberId;
+      // A guest is remembered, but not named. Offer the door without nagging: it can be dismissed.
+      try {
+        if (body.door === 'guest' && !window.localStorage.getItem('massai_guest_chip_off')) {
+          const chip = document.getElementById('guestChip');
+          if (chip !== null) chip.hidden = false;
+        }
+      } catch (error) { void error }
       // Door one is real standing for asking, but not for building: keep it separate.
       if (body.door === 'guest') VIEWER = 'guest';
       if (typeof body.label === 'string') VIEWER_LABEL = body.label;
@@ -5719,6 +5726,7 @@ body.screensaver .voice.speaking { opacity: .9; }
   <button id="mindMenuBtn" type="button" title="Every path (M)">☰<span>menu</span></button>
 </div>
 <button id="mindTalk" type="button" aria-label="Talk to Massai" title="Talk to Massai">✎</button>
+<a id="guestChip" href="/enter?next=%2Fmind" hidden>guest — sign in so i remember your name</a>
 <div id="mindMenu" hidden>
   <div class="mm-head">every path</div>
   <div class="mm-groups"></div>
@@ -5733,6 +5741,10 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   border:1px solid rgba(247,205,140,.22);background:rgba(10,9,8,.7);color:#EDE7DA;font-size:16px;
   opacity:.38;cursor:pointer}
 #mindTalk:hover,#mindTalk:focus{opacity:1}
+#guestChip{position:fixed;left:10px;top:10px;z-index:63;font:11px system-ui,sans-serif;letter-spacing:.03em;
+  padding:.35rem .6rem;border-radius:999px;border:1px solid rgba(247,205,140,.3);background:rgba(10,9,8,.8);
+  color:#EFDCA4;text-decoration:none;opacity:.85}
+#guestChip:hover{opacity:1}
 #mindBar:hover{opacity:1}
 #mindBar button{display:flex;align-items:center;gap:.3rem;padding:.42rem .62rem;border-radius:999px;
   border:1px solid rgba(247,205,140,.24);background:rgba(10,9,8,.78);color:#EDE7DA;font:12px system-ui,sans-serif;
@@ -5814,6 +5826,18 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     } catch (error) { void error }
   });
   setTimeout(updateModes, 800);
+  const guestChip = document.getElementById('guestChip');
+  if (guestChip !== null) {
+    guestChip.addEventListener('click', function (event) {
+      // First tap dismisses; the link still works on a second tap or a long press by
+      // following it directly — so the chip never traps anyone.
+      try {
+        window.localStorage.setItem('massai_guest_chip_off', '1');
+      } catch (error) { void error }
+      guestChip.hidden = true;
+      event.preventDefault();
+    });
+  }
   document.getElementById('mindTalk').addEventListener('click', function () {
     try { openSay() } catch (error) { void error }
   });

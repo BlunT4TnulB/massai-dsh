@@ -65,6 +65,8 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
   private static final String HOME = "https://massai-itu.ca/assist?assist=1";
+  /** The door, which is what a first launch should show even if a guest cookie exists. */
+  private static final String DOOR = "https://massai-itu.ca/enter?next=%2Fassist%3Fassist%3D1";
   private static final int MIC = 41;
   private static final int NOTIFICATIONS = 42;
   private static final int INBOX = 43;
@@ -140,7 +142,11 @@ public class MainActivity extends Activity {
       }
     } catch (Throwable ignored) { recognizer = null; }
 
-    if (googleDescribe() && connected()) web.loadUrl(HOME);
+    // First launch on this install shows the door: sign in with Google, or enter as guest.
+    // Later launches go straight to the mind, because the device is remembered.
+    boolean firstLaunch = !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("seen_door", false);
+    try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("seen_door", true).apply(); } catch (Throwable ignored) { }
+    if (googleDescribe() && connected()) web.loadUrl(firstLaunch ? DOOR : HOME);
     else loadOfflineMind();
     // Opening the mind is staring, not speaking. The microphone is not touched until a
     // tap, a hold, the assist gesture, or "live conversation" asks for it.
