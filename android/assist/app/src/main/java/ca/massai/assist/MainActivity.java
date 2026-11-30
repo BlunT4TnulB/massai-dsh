@@ -13,12 +13,17 @@ import android.os.BatteryManager;
 import android.os.StatFs;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.app.ActivityManager;
 import android.app.DownloadManager;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
 import android.media.MediaRecorder;
 import android.util.Base64;
 import android.media.session.MediaController;
@@ -263,6 +268,12 @@ public class MainActivity extends Activity {
   /** The voice memo in progress, and where it is being written. */
   private MediaRecorder recorder = null;
   private File memoFile = null;
+  /** Music-friendly capture: our own AudioRecord, which asks for no audio focus. */
+  private AudioRecord freeRecorder = null;
+  private Thread freeThread = null;
+  private final ByteArrayOutputStream freeBuffer = new ByteArrayOutputStream();
+  private volatile boolean freeRecording = false;
+  private static final int FREE_RATE = 16000;
 
   /** Ask the system for one sentence. No wake word, no listening in the background. */
   private void listen() {
@@ -1068,6 +1079,88 @@ public class MainActivity extends Activity {
         java.io.File target = new java.io.File(dir, file);
         return target.exists() && target.delete();
       } catch (Throwable error) { return false; }
+    }
+
+    /**
+     * Listen without pausing music. The system recogniser takes audio focus; a plain
+     * AudioRecord does not. Echo cancellation is switched on where the phone offers it,
+     * so the music coming out of the speaker is subtracted instead of transcribed.
+     */
+    @JavascriptInterface public boolean musicListenStart() {
+      try {
+        if (freeRecording) return false;
+        int minimum = AudioRecord.getMinBufferSize(FREE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        if (minimum <= 0) minimum = 4096;
+        AudioRecord record = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, FREE_RATE,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minimum, 8192));
+        if (record.getState() != AudioRecord.STATE_INITIALIZED) { record.release(); return false; }
+        try { if (AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler aec = AcousticEchoCanceler.create(record.getAudioSessionId()); if (aec != null) aec.setEnabled(true); } } catch (Throwable ignored) { }
+        try { if (NoiseSuppressor.isAvailable()) { NoiseSuppressor ns = NoiseSuppressor.create(record.getAudioSessionId()); if (ns != null) ns.setEnabled(true); } } catch (Throwable ignored) { }
+        freeBuffer.reset();
+        freeRecorder = record;
+        freeRecording = true;
+        record.startRecording();
+        final long deadline = System.currentTimeMillis() + 30000;
+        freeThread = new Thread(() -> {
+          byte[] chunk = new byte[3200];
+          while (freeRecording && System.currentTimeMillis() < deadline) {
+            int read = record.read(chunk, 0, chunk.length);
+            if (read > 0) { synchronized (freeBuffer) { freeBuffer.write(chunk, 0, read); } }
+          }
+        });
+        freeThread.start();
+        return true;
+      } catch (Throwable error) {
+        freeRecording = false;
+        try { if (freeRecorder != null) freeRecorder.release(); } catch (Throwable ignored) { }
+        freeRecorder = null;
+        return false;
+      }
+    }
+
+    /** Stop and hand back a WAV, base64, for transcription. Music never paused. */
+    @JavascriptInterface public String musicListenStop() {
+      try {
+        if (!freeRecording) return "none";
+        freeRecording = false;
+        if (freeThread != null) { try { freeThread.join(600); } catch (Throwable ignored) { } freeThread = null; }
+        try { if (freeRecorder != null) { freeRecorder.stop(); freeRecorder.release(); } } catch (Throwable ignored) { }
+        freeRecorder = null;
+        byte[] pcm;
+        synchronized (freeBuffer) { pcm = freeBuffer.toByteArray(); }
+        if (pcm.length < 3200) return "none";
+        return Base64.encodeToString(wavOf(pcm), Base64.NO_WRAP);
+      } catch (Throwable error) {
+        return "error";
+      }
+    }
+
+    /** A minimal 16 kHz mono PCM WAV around the captured bytes. */
+    private byte[] wavOf(byte[] pcm) {
+      int total = pcm.length;
+      java.nio.ByteBuffer header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+      header.put("RIFF".getBytes());
+      header.putInt(36 + total);
+      header.put("WAVE".getBytes());
+      header.put("fmt ".getBytes());
+      header.putInt(16);
+      header.putShort((short) 1);
+      header.putShort((short) 1);
+      header.putInt(FREE_RATE);
+      header.putInt(FREE_RATE * 2);
+      header.putShort((short) 2);
+      header.putShort((short) 16);
+      header.put("data".getBytes());
+      header.putInt(total);
+      byte[] out = new byte[44 + total];
+      System.arraycopy(header.array(), 0, out, 0, 44);
+      System.arraycopy(pcm, 0, out, 44, total);
+      return out;
+    }
+
+    /** Is the phone offering echo cancellation? Only then can music and mic coexist well. */
+    @JavascriptInterface public boolean musicModeSupported() {
+      try { return AcousticEchoCanceler.isAvailable(); } catch (Throwable error) { return false; }
     }
 
     /** Open a URL in the phone's browser. */

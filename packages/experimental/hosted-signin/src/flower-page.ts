@@ -1080,6 +1080,14 @@ function obey(raw) {
       ? 'live chat is on. we can talk freely while this screen is open; say "live chat off" or stay quiet and it ends.'
       : 'live chat is off. tap the mic, hold the mind, or say "massai" for one turn.');
   }
+  if (/^music mode (on|off)$/.test(text)) {
+    MUSIC_MODE = /on$/.test(text);
+    try { window.localStorage.setItem('massai_music_mode', MUSIC_MODE ? '1' : '0') } catch (error) { void error }
+    try { if (window.updateModes) window.updateModes() } catch (error) { void error }
+    return reply(MUSIC_MODE
+      ? 'music mode on. hold the mind and talk - the music keeps playing, and my answers appear without speaking over it.'
+      : 'music mode off.');
+  }
   if (/^wake word (on|off)$/.test(text)) {
     const on = /on$/.test(text);
     try {
@@ -2323,6 +2331,13 @@ function beginHold(event) {
     holdEngaged = true;
     holdSpoke = false;
     try {
+      if (MUSIC_MODE && window.MassaiHost && window.MassaiHost.musicListenStart) {
+        if (window.MassaiHost.musicListenStart()) {
+          musicCapturing = true;
+          flashNote('listening over the music — release to send.');
+          return;
+        }
+      }
       if (window.MassaiHost && window.MassaiHost.holdTalkStart) {
         if (window.MassaiHost.holdTalkStart()) flashNote('listening — release to send.');
         else flashNote('the microphone is not available.');
@@ -2349,10 +2364,37 @@ function endHold() {
   holdTimer = 0;
   if (holdEngaged) {
     holdEngaged = false;
+    if (musicCapturing) {
+      musicCapturing = false;
+      stopMusicCapture();
+      return;
+    }
     try {
       if (window.MassaiHost && window.MassaiHost.holdTalkEnd) window.MassaiHost.holdTalkEnd();
     } catch (error) { void error }
   }
+}
+
+// Stop the music-friendly capture, transcribe it, and let the mind act on the words.
+function stopMusicCapture() {
+  let audio = 'none';
+  try { if (window.MassaiHost && window.MassaiHost.musicListenStop) audio = String(window.MassaiHost.musicListenStop()); } catch (error) { void error }
+  if (audio === 'none' || audio === 'error') { flashNote('nothing was heard.'); return }
+  flashNote('writing it down…');
+  fetch('/api/transcribe', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ audio: audio, mime: 'audio/wav' }),
+  })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (body === null || body.ok !== true) { flashNote('i could not transcribe that one.'); return }
+      const text = String(body.transcript || '').trim();
+      if (text === '') { flashNote('i heard nothing but the music.'); return }
+      flashNote('heard: ' + text);
+      try { obey(text) } catch (error) { void error }
+    })
+    .catch(function () { flashNote('the transcriber is out of reach.'); });
 }
 
 function openSay() {
@@ -2503,6 +2545,12 @@ let speaking = false;
 let WAKE_WORD = (function () {
   try { return (window.localStorage.getItem('massai_wake') || 'massai').toLowerCase() } catch (error) { return 'massai' }
 })();
+/** Music mode: our own recording, so the music keeps playing while we listen. */
+let MUSIC_MODE = (function () {
+  try { return window.localStorage.getItem('massai_music_mode') === '1' } catch (error) { return false }
+})();
+let musicCapturing = false;
+
 /** The way this voice actually says the wake word, learned from three attempts. */
 let WAKE_VARIANTS = (function () {
   try {
@@ -2630,7 +2678,9 @@ function say(text) {
   speechTarget = 1;
   el.textContent = '';
   el.classList.add('speaking');
-  speakAloud(text);
+  // In music mode the answer is shown but not spoken: speech would ask for audio focus
+  // and duck the very music the person is listening to.
+  if (!MUSIC_MODE) speakAloud(text);
   // A steady cadence in real time: about twenty-one characters a second, with the
   // frame rate free to be whatever the device offers. The body is driven by the
   // speech envelope above, which is drawn in time and cannot stutter with the timer.
@@ -5718,6 +5768,7 @@ body.screensaver .voice.speaking { opacity: .9; }
   <div class="askbar-modes">
     <button type="button" id="modeWake" class="mode">wake word</button>
     <button type="button" id="modeLive" class="mode">live chat</button>
+    <button type="button" id="modeMusic" class="mode">music mode</button>
   </div>
 </form>
 <p class="node-name" id="nodeName"></p>
@@ -5812,12 +5863,17 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
   var modeWake = document.getElementById('modeWake');
   var modeLive = document.getElementById('modeLive');
+  var modeMusic = document.getElementById('modeMusic');
   function updateModes() {
     try {
       if (!modeWake || !modeLive) return;
       var hasBridge = !!(window.MassaiHost && window.MassaiHost.wakeWordOn);
       modeWake.className = 'mode' + (hasBridge && window.MassaiHost.wakeWordOn() ? ' on' : '');
       modeLive.className = 'mode' + (hasBridge && window.MassaiHost.liveChat && window.MassaiHost.liveChat() ? ' on' : '');
+      if (modeMusic) {
+        modeMusic.className = 'mode' + (MUSIC_MODE ? ' on' : '');
+        modeMusic.hidden = !(window.MassaiHost && window.MassaiHost.musicListenStart);
+      }
       modeWake.title = hasBridge ? 'say "massai" while the mind is open' : 'open the app to use the wake word';
     } catch (error) { void error }
   }
@@ -5828,6 +5884,12 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
       window.MassaiHost.setWakeWordOn(!window.MassaiHost.wakeWordOn());
       updateModes();
     } catch (error) { void error }
+  });
+  if (modeMusic) modeMusic.addEventListener('click', function () {
+    MUSIC_MODE = !MUSIC_MODE;
+    try { window.localStorage.setItem('massai_music_mode', MUSIC_MODE ? '1' : '0') } catch (error) { void error }
+    updateModes();
+    flashNote(MUSIC_MODE ? 'music mode: hold the mind and the music keeps playing.' : 'music mode off.');
   });
   if (modeLive) modeLive.addEventListener('click', function () {
     try {
