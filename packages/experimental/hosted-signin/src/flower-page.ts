@@ -1593,6 +1593,86 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i cannot dial from here — in the app i can call your contacts.';
   }
+  // what is playing on this phone (needs notification access, like Shazam's cousin)
+  if (/what('?s| is) playing|what song|which song|now playing/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.nowPlaying === 'function') {
+        const raw = String(host.nowPlaying());
+        if (raw === 'permission') {
+          if (host.notificationsAccess) host.notificationsAccess();
+          return 'allow notification access and ask me again — that is how i can see what is playing.';
+        }
+        if (raw === 'none') return 'nothing is playing that i can see. start something and ask again.';
+        if (raw === 'error') return 'i could not read the media session just now.';
+        const parts = raw.split('|');
+        const title = (parts[0] || '').trim();
+        const artist = (parts[1] || '').trim();
+        const app = (parts[2] || '').split('.').pop() || '';
+        if (title === '' && artist === '') return 'nothing is playing that i can see.';
+        return (title === '' ? 'something' : '"' + title + '"') + (artist === '' ? '' : ' by ' + artist)
+          + (app === '' ? '' : ' — on ' + app) + '.';
+      }
+    } catch (error) { void error }
+  }
+  // the phone's health, and — with root — what is using it
+  if (/device health|phone health|how is my phone|memory|ram|heavy processes|using my memory/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.memory === 'function') {
+        const memory = String(host.memory()).split('|').map(Number);
+        const gb = function (bytes) { return Math.round(bytes / 1073741824 * 10) / 10 };
+        const total = gb(memory[0] ?? 0); const free = gb(memory[1] ?? 0);
+        if (/heavy|using my memory|processes/.test(said)) {
+          const heavy = host.heavyProcesses ? String(host.heavyProcesses()) : 'noroot';
+          if (heavy === 'noroot') return 'without root i cannot see other apps\' processes. i can still show your memory, clean my own cache, and open the settings that does the rest.';
+          if (heavy === 'none' || heavy === 'error') return 'nothing heavy that i can see.';
+          const rows = heavy.split(';').filter(function (row) { return row !== '' }).slice(1, 6).map(function (row) {
+            const parts = row.split('|');
+            return (parts[2] || '').split('/').pop() + ' ' + Math.round(Number(parts[1] || 0) / 1024) + ' MB';
+          });
+          return 'the heaviest: ' + rows.join(', ') + '.';
+        }
+        const rooted = host.rooted ? host.rooted() : false;
+        const battery = host.battery ? host.battery() : -1;
+        return free + ' GB of ' + total + ' GB memory free'
+          + (Number.isFinite(battery) && battery > 0 ? ' · battery ' + battery + '%' : '')
+          + ' · ' + (rooted ? 'rooted, so i can see and stop heavy apps when you name them' : 'not rooted, so i clean only my own cache')
+          + '. say "storage" or "clean the cache" for the rest.';
+      }
+    } catch (error) { void error }
+  }
+  if (/^(am i )?rooted\??$|is my phone rooted|do i have root/.test(said)) {
+    try {
+      const rooted = window.MassaiHost && window.MassaiHost.rooted ? window.MassaiHost.rooted() : false;
+      return rooted
+        ? 'yes — root is present. that lets me see heavy processes and stop an app when you name it, never on my own.'
+        : 'no root that i can see. i can still read storage and memory, clean my own cache, and hand you the settings that does the rest.';
+    } catch (error) { void error }
+  }
+  if (/stop (the app |app )?(.{2,30})$/.test(said) && /stop /.test(said)) {
+    const target = said.replace(/^stop (the app |app )?/, '').trim();
+    try {
+      const names = String(window.MassaiHost && window.MassaiHost.heavyProcesses ? window.MassaiHost.heavyProcesses() : '');
+      if (names !== 'noroot' && names !== '') {
+        const rows = names.split(';').filter(function (row) { return row !== '' });
+        for (const row of rows) {
+          const parts = row.split('|');
+          const process = (parts[2] || '').split('/').pop() || '';
+          if (process.toLowerCase().includes(target)) {
+            if (window.MassaiHost.stopApp && window.MassaiHost.stopApp(parts[2])) return 'stopped ' + process + ' — with root, only because you named it.';
+          }
+        }
+      }
+      return 'i cannot stop that one. name a process from "what is using my memory", and only with root.';
+    } catch (error) { void error }
+  }
+  if (/^(what is )?my wake word/.test(said)) {
+    try {
+      const bridgeWord = window.MassaiHost && window.MassaiHost.wakeWord ? String(window.MassaiHost.wakeWord()) : WAKE_WORD;
+      return 'i answer to "' + bridgeWord + '" — and to massai, always.';
+    } catch (error) { void error }
+  }
   // riddles are already local
   if (/riddle/.test(said)) {
     const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];

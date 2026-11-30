@@ -15,7 +15,14 @@ import java.io.File;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.app.ActivityManager;
 import android.media.AudioManager;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.content.ComponentName;
+import android.content.SharedPreferences;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import android.provider.CallLog;
 import android.provider.Settings;
 import android.provider.ContactsContract;
@@ -60,6 +67,7 @@ public class MainActivity extends Activity {
   private static final int INBOX = 43;
   private static final int CONTACTS = 44;
   private static final String REMINDER_CHANNEL = "massai-reminders";
+  private static final String PREFS = "massai";
 
   private WebView web;
   private SpeechRecognizer recognizer;
@@ -633,6 +641,99 @@ public class MainActivity extends Activity {
       file.delete();
     }
 
+    /** The chosen wake word, so the page and the phone agree. */
+    @JavascriptInterface public void setWakeWord(String word) {
+      try {
+        String clean = word == null ? "massai" : word.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", "");
+        if (clean.isEmpty()) clean = "massai";
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("wake_word", clean).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String wakeWord() {
+      try { return getSharedPreferences(PREFS, MODE_PRIVATE).getString("wake_word", "massai"); }
+      catch (Throwable error) { return "massai"; }
+    }
+
+    /** What is playing, from the phone's own media sessions (needs notification access). */
+    @JavascriptInterface public String nowPlaying() {
+      try {
+        if (!MassaiNotificationListener.granted(MainActivity.this)) return "permission";
+        MediaSessionManager manager = getSystemService(MediaSessionManager.class);
+        if (manager == null) return "none";
+        ComponentName listener = new ComponentName(MainActivity.this, MassaiNotificationListener.class);
+        java.util.List<MediaController> sessions = manager.getActiveSessions(listener);
+        for (MediaController controller : sessions) {
+          android.media.MediaMetadata metadata = controller.getMetadata();
+          if (metadata == null) continue;
+          String title = metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE);
+          String artist = metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+          if (title == null && artist == null) continue;
+          String packageName = controller.getPackageName();
+          return (title == null ? "" : title) + "|" + (artist == null ? "" : artist) + "|" + (packageName == null ? "" : packageName);
+        }
+        return "none";
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Memory, in the phone's own numbers: total|available|lowMemory. */
+    @JavascriptInterface public String memory() {
+      try {
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        if (manager == null) return "error";
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        return info.totalMem + "|" + info.availMem + "|" + (info.lowMemory ? "1" : "0");
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Is this phone rooted? Deeper care is offered only when it is true. */
+    @JavascriptInterface public boolean rooted() {
+      try {
+        String[] paths = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/system/sd/xbin/su", "/data/local/xbin/su", "/data/local/bin/su", "/system/app/Superuser.apk", "/system/app/SuperSU"};
+        for (String path : paths) if (new File(path).exists()) return true;
+        String tags = android.os.Build.TAGS;
+        if (tags != null && tags.contains("test-keys")) return true;
+        return new File("/system/bin/failsafe/su").exists();
+      } catch (Throwable error) { return false; }
+    }
+
+    /** The heaviest processes, with root only. Never automatic: the person asks. */
+    @JavascriptInterface public String heavyProcesses() {
+      if (!rooted()) return "noroot";
+      try {
+        Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", "ps -A -o PID,RSS,ARGS --sort=-RSS 2>/dev/null | head -n 14"});
+        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+        StringBuilder out = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) {
+          String trimmed = line.trim();
+          if (trimmed.isEmpty()) continue;
+          String[] parts = trimmed.split("\\s+", 3);
+          if (parts.length < 3) continue;
+          try { Long.parseLong(parts[0].trim()); } catch (Throwable notANumber) { continue; }
+          if (out.length() > 0) out.append(';');
+          out.append(parts[0]).append('|').append(parts[1]).append('|').append(parts[2].replace(';', ' '));
+          if (out.length() > 900) break;
+        }
+        reader.close();
+        try { process.waitFor(); } catch (Throwable ignored) { }
+        return out.length() == 0 ? "none" : out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Stop one package, with root only, and only when named explicitly. */
+    @JavascriptInterface public boolean stopApp(String packageName) {
+      if (!rooted() || packageName == null) return false;
+      String pkg = packageName.trim();
+      if (!pkg.matches("[a-zA-Z0-9._]{3,80}")) return false;
+      try {
+        Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", "am force-stop " + pkg});
+        process.waitFor();
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
     /** Open a URL in the phone's browser. */
     @JavascriptInterface public boolean openUrl(String url) {
       try {
@@ -652,10 +753,13 @@ public class MainActivity extends Activity {
       if (heard == null || heard.isEmpty()) { restartEars(); return; }
       String said = heard.get(0).toLowerCase(Locale.ROOT);
       String question = heard.get(0).replace("'", "\\'");
-      // "massai, ..." is the summon: drop the name and act on the rest.
-      int summon = said.indexOf("massai");
+      // The chosen wake word, or massai: either summons.
+      String custom = getSharedPreferences(PREFS, MODE_PRIVATE).getString("wake_word", "massai");
+      int customAt = custom == null || custom.isEmpty() ? -1 : said.indexOf(custom.toLowerCase(Locale.ROOT));
+      int summon = customAt >= 0 ? customAt : said.indexOf("massai");
+      int summonLength = customAt >= 0 ? custom.length() : 6;
       if (summon >= 0) {
-        String rest = heard.get(0).substring(summon + 6).replaceAll("^[,.]?\\s*", "");
+        String rest = heard.get(0).substring(Math.min(heard.get(0).length(), summon + summonLength)).replaceAll("^[,.]?\\s*", "");
         if (!rest.isEmpty()) question = rest.replace("'", "\\'");
         else { speakSafely("yes?"); restartEars(); return; }
       }
