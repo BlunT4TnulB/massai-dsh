@@ -632,15 +632,27 @@ let breathScale = 1;
 let activityHeat = 0;
 /** The feed's count last time, so only an increase counts as a beat. */
 let lastFeedTotal = 0;
-/** Speech makes the breath unsteady: each letter is a small push. */
+/** A tiny unsteadiness, kept for the heartbeat. */
 let breathPulse = 0;
-/** How strongly the mind is speaking right now, 0..1, decaying. */
+/** How strongly the mind is speaking right now, 0..1. */
 let speechLevel = 0;
+/** Where the speech envelope is heading: 1 while words arrive, 0 when they stop. */
+let speechTarget = 0;
+/** The previous frame's clock, so decay is per millisecond and never per frame. */
+let lastStepAt = 0;
 
 /** Compute this frame's breath and advance the speech envelope. */
 function stepBreath(now) {
-  breathPulse *= 0.9;
-  speechLevel *= 0.9;
+  // Decay by elapsed time. The old code multiplied by a constant per frame, so a 120 Hz
+  // phone decayed twice as fast as a 60 Hz one — the body visibly pumped or stuttered
+  // depending on the screen. Every term below is now a function of elapsed milliseconds.
+  if (lastStepAt === 0) lastStepAt = now;
+  const dt = Math.min(64, Math.max(1, now - lastStepAt));
+  lastStepAt = now;
+  breathPulse *= Math.exp(-dt / 140);
+  const attack = 1 - Math.exp(-dt / 80);
+  const release = 1 - Math.exp(-dt / 300);
+  speechLevel += (speechTarget - speechLevel) * (speechTarget > speechLevel ? attack : release);
   if (!MIND.breathe) { breathScale = 1; return }
   activityHeat *= 0.992;
   const heat = MIND.heartbeat ? activityHeat : 0;
@@ -649,7 +661,9 @@ function stepBreath(now) {
   // pulse rides on top of it: the body shows the work, rather than only the caption.
   const rate = 0.00078 + heat * 0.0014;
   const slow = Math.sin(now * rate) * 0.62 + Math.sin(now * 0.00037 + 1.7) * 0.38;
-  const speakingPart = Math.sin(now * 0.019) * speechLevel * 0.02;
+  // One smooth voice drawn in time: a slow syllable wave and a quieter overtone. No
+  // per-letter random kicks, so the surface never looks like a dropped frame.
+  const speakingPart = (Math.sin(now * 0.0134) * 0.022 + Math.sin(now * 0.0471 + 1.1) * 0.007) * speechLevel;
   const thump = Math.pow(Math.max(0, Math.sin(now * (0.0042 + heat * 0.0022))), 10) * heat * 0.03;
   breathScale = 1 + MIND.breath * ((0.045 + heat * 0.03) * slow) + breathPulse + speakingPart + thump;
   // A readout, so the breath can be observed rather than argued about: any test can
@@ -1913,8 +1927,12 @@ const SPEECH_DEPTH = [
 ];
 let speakUntil = 0;
 let speakIndex = 0;
-let speakCursor = 0;
-let speakTimer = 0;
+/** Characters shown so far, advanced by elapsed time rather than by timer ticks. */
+let speakShown = 0;
+let speakText = '';
+let speakStart = 0;
+let speakFrame = 0;
+let speakTail = 0;
 let speaking = false;
 
 /** The element the voice writes into. */
@@ -1953,31 +1971,38 @@ function say(text) {
     speakIndex = (speakIndex + 1 + Math.floor(Math.random() * 4)) % pool.length;
     text = pool[speakIndex];
   }
-  clearInterval(speakTimer);
+  cancelAnimationFrame(speakFrame);
+  clearTimeout(speakTail);
   speaking = true;
-  speakCursor = 0;
-  speakAloud(text);
+  speakText = text;
+  speakShown = 0;
+  speakStart = performance.now();
+  speechTarget = 1;
   el.textContent = '';
   el.classList.add('speaking');
-  const step = function () {
-    speakCursor += 1;
-    el.textContent = text.slice(0, speakCursor);
-    // Each letter nudges the body outward a little: the sphere visibly talks.
-    breathPulse += 0.006 + Math.random() * 0.004;
-    speechLevel = Math.min(1, speechLevel + 0.30);
-    if (MIND.voiceSound) blip();
-    if (speakCursor >= text.length) {
-      clearInterval(speakTimer);
-      speakUntil = Date.now() + 2600;
-      speakTimer = setTimeout(function () {
-        el.classList.remove('speaking');
-        speaking = false;
-      }, 2600);
+  speakAloud(text);
+  // A steady cadence in real time: about twenty-one characters a second, with the
+  // frame rate free to be whatever the device offers. The body is driven by the
+  // speech envelope above, which is drawn in time and cannot stutter with the timer.
+  const tick = function (now) {
+    const wanted = Math.min(speakText.length, Math.floor((now - speakStart) / 42));
+    if (wanted !== speakShown) {
+      const from = speakShown;
+      speakShown = wanted;
+      el.textContent = speakText.slice(0, speakShown);
+      // The tone follows words, not characters, and only when it is switched on.
+      if (MIND.voiceSound && speakShown > from && speakShown % 3 === 0) blip();
     }
+    if (speakShown < speakText.length) { speakFrame = requestAnimationFrame(tick); return }
+    speechTarget = 0;
+    speakUntil = Date.now() + 2600;
+    speakTail = setTimeout(function () {
+      el.classList.remove('speaking');
+      speaking = false;
+    }, 2600);
   };
-  speakTimer = setInterval(step, 46);
+  speakFrame = requestAnimationFrame(tick);
 }
-
 /** A very quiet tone under the words, only when asked for. */
 let audioCtx = null;
 function blip() {
@@ -2010,7 +2035,7 @@ function drawVoice(now) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (let ring = 0; ring < 3; ring += 1) {
-    const radius = 40 + ring * 34 + pulse * (14 + ring * 10);
+    const radius = 40 + ring * 34 + pulse * (14 + ring * 10) + speechLevel * (8 + ring * 4);
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255,214,150,' + (0.05 - ring * 0.012).toFixed(3) + ')';
