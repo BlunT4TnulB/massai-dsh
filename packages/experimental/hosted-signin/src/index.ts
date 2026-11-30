@@ -11,7 +11,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import {
   dedupeSaved, exchangeCode, nowPlaying as spotifyNowPlaying, playPlaylist, playlistFromSaved, playlists as spotifyPlaylists,
-  readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyApi, spotifyAuthUrl, spotifyConfigured, spotifyRedirect,
+  readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyAuthUrl, spotifyConfigured,
 } from './spotify.ts'
 import { driveApi, driveAuthUrl, driveConfigured, exchangeDriveCode, listFiles as driveListFiles, readDriveTokens, saveDriveTokens, saveNote as driveSaveNote } from './drive.ts'
 import { readFileSync } from 'node:fs'

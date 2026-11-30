@@ -7,7 +7,6 @@
  * library and playlist edits do not.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import type { Context } from '@deepseek-ai/cordis'
 import { runSql, databaseConfigured } from './persistence.ts'
 
 const SCOPES = [
