@@ -1680,7 +1680,16 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
            <form method="post" action="/api/account/out" style="margin-top:.6rem">
              <button type="submit" style="background:#1a1714;border:1px solid #3a332a;color:#a49a86">Sign out</button>
            </form>`
-        : `<form method="post" action="/api/account/signup">
+        : `<p class="note" style="margin-top:.4rem">Returning? <a href="#signin">Sign in</a> — your name and your word are enough. New? <a href="#create">Create an account</a>.</p>
+          <form method="post" action="/api/account/signin" id="signin">
+             <h2 style="font-size:1rem;margin:1rem 0 .2rem">Sign in</h2>
+             <label for="name3">Your name</label>
+             <input id="name3" name="name" type="text" maxlength="40">
+             <label for="word3">Your secret word</label>
+             <input id="word3" name="word" type="password" autocomplete="current-password">
+             <button type="submit">Sign in</button>
+           </form>
+           <form method="post" action="/api/account/signup" id="create" style="margin-top:2rem">
              <h2 style="font-size:1rem;margin:1rem 0 .2rem">Create an account</h2>
              <label for="name">Your name (what the mind will call you)</label>
              <input id="name" name="name" type="text" maxlength="40" placeholder="e.g. the master of the blind bean">
@@ -1692,15 +1701,7 @@ ${req.url !== undefined && req.url.includes('saved=1') ? '<p class="ok">saved. t
              <input id="key2" name="key" type="password" autocomplete="off" placeholder="paste your key — kept for your account, not this browser">
              <button type="submit">Create my account</button>
            </form>
-           <h2 style="font-size:1rem;margin:1.6rem 0 .2rem">Sign in</h2>
-           <form method="post" action="/api/account/signin">
-             <label for="name3">Your name</label>
-             <input id="name3" name="name" type="text" maxlength="40">
-             <label for="word3">Your secret word</label>
-             <input id="word3" name="word" type="password" autocomplete="current-password">
-             <button type="submit">Sign in</button>
-           </form>
-           <h2 style="font-size:1rem;margin:1.6rem 0 .2rem">Forgot your word?</h2>
+           <h2 style="font-size:1rem;margin-top:2rem">Forgot your word?</h2>
            <p class="tiny">A recovery word from your ceremony proves it is you, and lets you set a new one.</p>
            <form method="post" action="/api/account/reset">
              <label for="name4">Your name</label>
@@ -2439,7 +2440,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.2.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.3.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -2468,7 +2469,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.2">Download Massai 2.2 →</a>
+<a class="big" href="/install.apk?v=2.3">Download Massai 2.3 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -2490,12 +2491,12 @@ notifications when asked; that is the permission reminders need.</p>
 <p class="note"><b>It reaches the phone itself, offline.</b> <i>"skip this song"</i> · <i>"pause"</i> ·
 <i>"volume up"</i> · <i>"missed calls"</i> · <i>"read my texts"</i> (ask once for call/message access) ·
 <i>"set an alarm for 7:30"</i> · <i>"flashlight on"</i> · <i>"open wifi settings"</i> · <i>"battery"</i> ·
-<i>"call mom"</i> (ask once for contacts) · <i>"what did i miss"</i> / <i>"read my notifications"</i>
+<i>"call mom"</i> (ask once for contacts) · <i>"storage"</i> · <i>"clean the cache"</i> · <i>"open drive"</i> · <i>"what did i miss"</i> / <i>"read my notifications"</i>
 (allow notification access once — it keeps the last few only in memory, never uploads them).
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.2 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.3 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button

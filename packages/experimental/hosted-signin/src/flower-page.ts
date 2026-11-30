@@ -1482,6 +1482,33 @@ function offlineAnswer(question) {
     if (list.length === 0) return 'no notes yet. say "note" and something to keep.';
     return list.slice(-6).map(function (item) { return item.text + '.' }).join(' ');
   }
+  // storage: the phone's own numbers, and the one thing Massai may clean itself
+  if (/storage|space (left|free)|how much space|free up space/.test(said)) {
+    try {
+      const host = window.MassaiHost;
+      if (host && typeof host.storage === 'function') {
+        const raw = String(host.storage());
+        if (raw !== 'error') {
+          const parts = raw.split('|').map(Number);
+          const gb = function (bytes) { return Math.round(bytes / 1073741824 * 10) / 10 };
+          const mb = function (bytes) { return Math.round(bytes / 1048576) };
+          const total = gb(parts[0] ?? 0);
+          const free = gb(parts[1] ?? 0);
+          const cache = mb(parts[2] ?? 0);
+          const app = mb(parts[3] ?? 0);
+          if (/clean|free|clear|tidy/.test(said)) {
+            const freed = Number(host.cleanCache());
+            const freedMb = Number.isFinite(freed) && freed > 0 ? Math.round(freed / 1048576) : 0;
+            return freedMb > 0
+              ? 'cleaned ' + freedMb + ' MB from my own cache. ' + free + ' GB free of ' + total + ' GB now.'
+              : 'nothing of mine to clean — ' + free + ' GB free of ' + total + ' GB.';
+          }
+          return free + ' GB free of ' + total + ' GB. i am using ' + app + ' MB, of which ' + cache + ' MB is cache — say "clean the cache" and i will clear that part.';
+        }
+      }
+    } catch (error) { void error }
+    return 'i can read the phone\'s storage inside the app; in a browser i cannot.';
+  }
   // what arrived while the phone was in the pocket
   if (/what did i miss|read my notifications|any notifications|notifications/.test(said)) {
     try {

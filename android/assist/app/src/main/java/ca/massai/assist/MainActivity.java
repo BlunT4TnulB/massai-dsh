@@ -10,6 +10,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.os.BatteryManager;
+import android.os.StatFs;
+import java.io.File;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -284,7 +286,7 @@ public class MainActivity extends Activity {
       if (wanted.isEmpty()) return false;
       String[] known = {
         "com.spotify.music", "com.netflix.mediaclient", "com.google.android.youtube",
-        "com.google.android.apps.maps", "com.google.android.deskclock", "com.android.camera2",
+        "com.google.android.apps.maps", "com.google.android.deskclock", "com.google.android.apps.docs", "com.android.camera2",
         "com.android.camera", "com.google.android.apps.nest", "com.nest.android",
         "com.google.android.gm", "com.google.android.apps.photos", "com.whatsapp",
         "com.android.settings", "com.google.android.dialer", "com.android.contacts"
@@ -569,6 +571,7 @@ public class MainActivity extends Activity {
         if (name.contains("wifi")) action = Settings.ACTION_WIFI_SETTINGS;
         else if (name.contains("bluetooth")) action = Settings.ACTION_BLUETOOTH_SETTINGS;
         else if (name.contains("battery")) action = Settings.ACTION_BATTERY_SAVER_SETTINGS;
+        else if (name.contains("storage")) action = Settings.ACTION_INTERNAL_STORAGE_SETTINGS;
         else if (name.contains("notif")) action = Settings.ACTION_APP_NOTIFICATION_SETTINGS;
         else if (name.contains("app") && name.contains("massai")) action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
         Intent intent = new Intent(action);
@@ -582,6 +585,52 @@ public class MainActivity extends Activity {
         startActivity(intent);
         return true;
       } catch (Throwable error) { return false; }
+    }
+
+    /** The phone's own storage, and what Massai is using of it: total|free|cache|app bytes. */
+    @JavascriptInterface public String storage() {
+      try {
+        File data = getFilesDir();
+        StatFs stats = new StatFs(data.getAbsolutePath());
+        long total = stats.getBlockCountLong() * stats.getBlockSizeLong();
+        long free = stats.getAvailableBlocksLong() * stats.getBlockSizeLong();
+        return total + "|" + free + "|" + dirSize(getCacheDir()) + "|" + dirSize(data);
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Empty Massai's own cache: the only storage it is allowed to clean on its own. */
+    @JavascriptInterface public long cleanCache() {
+      try { return emptyDir(getCacheDir()); } catch (Throwable error) { return -1; }
+    }
+
+    private long dirSize(File file) {
+      if (file == null || !file.exists()) return 0;
+      if (file.isFile()) return file.length();
+      File[] children = file.listFiles();
+      long total = 0;
+      if (children != null) for (File child : children) total += dirSize(child);
+      return total;
+    }
+
+    private long emptyDir(File dir) {
+      if (dir == null || !dir.exists()) return 0;
+      long freed = 0;
+      File[] children = dir.listFiles();
+      if (children == null) return 0;
+      for (File child : children) {
+        freed += dirSize(child);
+        deleteTree(child);
+      }
+      return freed;
+    }
+
+    private void deleteTree(File file) {
+      if (file.isDirectory()) {
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+      }
+      //noinspection ResultOfMethodCallIgnored
+      file.delete();
     }
 
     /** Open a URL in the phone's browser. */
