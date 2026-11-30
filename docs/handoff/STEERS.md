@@ -979,3 +979,19 @@ Local units: `/local-models` recommends the largest fit from the device profile 
 (cores · memory · SDK · ABI · model), with the pack table and download links; the inference core is the
 next build. APK 2.8 = 431,279 bytes, sha256 `611070b4…`, contains `MassaiAutomationService` and
 `res/xml/massai_automation.xml`.
+
+## 2.9 — the microphone stops blinking (APK `f4cb51d3`, deploy `5df75a1`)
+
+The cycle the operator saw was the recogniser being restarted after every silence timeout: start → silence →
+error → restart 600 ms later → the privacy indicator blinks on and off forever. Android's SpeechRecognizer
+cannot stay open across utterances, so continuous listening necessarily blinks. Fix:
+- **Push-to-talk is now the default.** Opening the mind does not grab the microphone; one turn per tap on
+  the mic button, per assist gesture, or per "listen once".
+- **Hands-free is opt-in** (`hands-free on` / `hands-free off` in the menu or by voice). If enabled and the
+  room stays silent for three turns, it switches itself off and says so — no endless blinking.
+- The mic button now asks the phone for **one turn** (`listenNow`) instead of opening a second recogniser.
+- Everything still works with the assist button held.
+
+Verified: APK 2.9 = 432,983 bytes, sha256 `f4cb51d3…`, dex contains `setHandsFreeState`, `listenNow`,
+`hands_free`, `silentTurns`; served `/install.apk?v=2.9` byte-identical; install page says 2.9 and explains
+push-to-talk.
