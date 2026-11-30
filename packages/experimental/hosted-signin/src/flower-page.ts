@@ -1781,6 +1781,10 @@ function offlineAnswer(question) {
     } catch (error) { void error }
     return 'i can only set timers in the phone app.';
   }
+  if (/open (the )?player|play music inside|music player/.test(said)) {
+    shrinkThen('/player');
+    return reply('the player.');
+  }
   if (/local models|local units|on-device model|run a model here/.test(said)) {
     shrinkThen('/local-models');
     return reply('what this phone can carry, and the packs ready to download.');
@@ -5862,7 +5866,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

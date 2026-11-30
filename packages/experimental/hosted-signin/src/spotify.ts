@@ -20,6 +20,7 @@ const SCOPES = [
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',
+  'streaming',
 ].join(' ')
 
 export interface SpotifyTokens {
@@ -113,6 +114,25 @@ async function refreshTokens(tokens: SpotifyTokens): Promise<SpotifyTokens> {
     refresh: body.refresh_token ?? tokens.refresh,
     expires: Date.now() + Number(body.expires_in ?? 3600) * 1000 - 30_000,
   }
+}
+
+/** A live access token for the in-page player, refreshed and saved as needed. */
+export async function accessTokenFor(account: string): Promise<{ access: string; expiresIn: number } | undefined> {
+  const tokens = await readSpotifyTokens(account)
+  if (tokens === undefined) return undefined
+  try {
+    if (Date.now() < tokens.expires) {
+      return { access: tokens.access, expiresIn: Math.max(60, Math.floor((tokens.expires - Date.now()) / 1000)) }
+    }
+    const fresh = await refreshTokens(tokens)
+    await saveSpotifyTokens(account, fresh)
+    return { access: fresh.access, expiresIn: Math.max(60, Math.floor((fresh.expires - Date.now()) / 1000)) }
+  } catch { return undefined }
+}
+
+/** Hand playback to a device id (the in-page player announcing itself). */
+export async function transferPlayback(account: string, tokens: SpotifyTokens, deviceId: string): Promise<void> {
+  await spotifyApi(account, tokens, 'PUT', '/me/player', { device_ids: [deviceId], play: true })
 }
 
 export async function exchangeCode(code: string, origin: string): Promise<SpotifyTokens> {

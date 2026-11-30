@@ -11,7 +11,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import {
   dedupeSaved, exchangeCode, nowPlaying as spotifyNowPlaying, playPlaylist, playlistFromSaved, playlists as spotifyPlaylists,
-  readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyAuthUrl, spotifyConfigured,
+  accessTokenFor, readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyAuthUrl, spotifyConfigured, transferPlayback,
 } from './spotify.ts'
 import { driveApi, driveAuthUrl, driveConfigured, exchangeDriveCode, listFiles as driveListFiles, readDriveTokens, saveDriveTokens, saveNote as driveSaveNote } from './drive.ts'
 import { readFileSync } from 'node:fs'
@@ -1854,6 +1854,99 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     },
   })
 
+  // The player: Spotify's Web Playback SDK running inside Massai, with a small panel.
+  // Requires Spotify Premium for the listener; in WebViews without Widevine the page says so
+  // and points at /spotify, where Massai controls whatever device is already playing.
+  ctx.webServer.register({
+    kind: 'exact', path: '/player', auth: 'anonymous',
+    handler: (_req, res) => {
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai player</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;
+padding:1.4rem 1.1rem 5rem;display:flex;justify-content:center}
+main{width:100%;max-width:24rem}
+h1{font-size:1.1rem;margin:0 0 .2rem}p{color:#a49a86;font-size:.85rem}
+#track{margin:1rem 0 .4rem;font:italic 15px Georgia,serif;color:#f2e4c8;min-height:2.4em}
+#artist{font-size:.8rem;color:#9a8e7a;margin:0 0 1rem}
+button{width:100%;padding:.7rem;margin:.35rem 0;border-radius:12px;border:1px solid #3a332a;background:#1a1714;
+color:#EDE7DA;font-weight:600;cursor:pointer}
+#controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.4rem}
+#controls button{font-size:1.1rem}
+input[type=range]{width:100%;accent-color:#7ee2a8;margin:.8rem 0}
+#status{font-size:.8rem;color:#8d8270;margin-top:.8rem;min-height:2.6em}
+a{color:#D9A05B}</style></head><body><main>
+<h1>The player</h1>
+<p>Spotify, playing inside Massai. Needs Spotify Premium — and a browser with Widevine
+(Chrome fine; the Android WebView sometimes is not).</p>
+<div id="track">Not playing.</div>
+<div id="artist"></div>
+<div id="controls">
+  <button id="prev">⏮</button>
+  <button id="toggle">▶</button>
+  <button id="next">⏭</button>
+</div>
+<input id="volume" type="range" min="0" max="100" value="70" aria-label="volume">
+<div id="status">starting…</div>
+<p><a href="/spotify">favourites, playlists and device control →</a></p>
+<script src="https://sdk.scdn.co/spotify-player.js"></script>
+<script>
+var statusEl = document.getElementById('status');
+var trackEl = document.getElementById('track');
+var artistEl = document.getElementById('artist');
+var toggleEl = document.getElementById('toggle');
+var player = null;
+function sayStatus(text) { statusEl.textContent = text }
+window.onSpotifyWebPlaybackSDKReady = function () {
+  if (!window.Spotify || !window.Spotify.Player) { sayStatus('the Spotify player could not load.'); return }
+  player = new window.Spotify.Player({
+    name: 'Massai',
+    getOAuthToken: function (callback) {
+      fetch('/api/spotify/token').then(function (response) { return response.json() })
+        .then(function (body) {
+          if (!body.ok) { sayStatus('connect Spotify at /spotify first.'); return }
+          callback(body.access_token);
+        })
+        .catch(function () { sayStatus('could not reach the token.') });
+    },
+    volume: 0.7
+  });
+  player.addListener('ready', function (data) {
+    sayStatus('ready — handing playback to Massai…');
+    fetch('/api/spotify/device', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ device: data.device_id }) })
+      .then(function (r) { return r.json() })
+      .then(function (b) { sayStatus(b.ok ? 'Massai is the device now. Play something from /spotify.' : 'spotify refused: ' + (b.error || 'no')); })
+      .catch(function () { sayStatus('could not hand over playback.'); });
+  });
+  player.addListener('player_state_changed', function (state) {
+    if (!state) return;
+    var track = state.track_window.current_track;
+    if (track) {
+      trackEl.textContent = track.name;
+      artistEl.textContent = (track.artists || []).map(function (a) { return a.name; }).join(', ');
+    }
+    toggleEl.textContent = state.paused ? '▶' : '❚❚';
+    sayStatus('playing');
+  });
+  player.addListener('authentication_error', function () { sayStatus('Spotify did not accept the token — reconnect at /spotify.') });
+  player.addListener('account_error', function () { sayStatus('in-app playback needs Spotify Premium. You can still control the Spotify app from /spotify.') });
+  player.addListener('initialization_error', function (e) { sayStatus('this browser cannot run the player (' + (e.message || 'no Widevine') + '). Use /spotify to control the Spotify app.') });
+  player.addListener('playback_error', function (e) { sayStatus('playback problem: ' + (e.message || 'unknown')) });
+  player.connect();
+};
+toggleEl.addEventListener('click', function () { if (player) player.togglePlay(); });
+document.getElementById('next').addEventListener('click', function () { if (player) player.nextTrack(); });
+document.getElementById('prev').addEventListener('click', function () { if (player) player.previousTrack(); });
+document.getElementById('volume').addEventListener('input', function (event) {
+  if (player) player.setVolume(Number(event.target.value) / 100);
+});
+</script>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
   // The Spotify door: setup for the operator, connection and actions for each person.
   ctx.webServer.register({
     kind: 'exact', path: '/spotify', auth: 'anonymous',
@@ -1895,6 +1988,8 @@ ${tokens === undefined ? '' : `<h2>What it can do now</h2>
 <button class="act" data-do="playing">What is playing</button>
 <div id="out"></div>`}
 <p class="note">Playback control needs Spotify Premium; library edits and playlists do not.
+Want the music playing <i>inside</i> Massai? <a href="/player">The player →</a> (Premium + a browser with
+Widevine; on devices without it, this page still controls the Spotify app).</p>
 <a href="/mind">the mind</a> · <a href="/permissions">permissions</a></p>
 <script>
 var out = document.getElementById('out');
@@ -2846,6 +2941,35 @@ Answer as much or as little as you like — every question has an option, and ev
       } catch { fail('exchange') }
     },
   })
+  // The in-page player asks for a short-lived token; nothing long-lived reaches JavaScript.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/token', auth: 'anonymous',
+    handler: async (req, res) => {
+      const account = spotifyAccount(req)
+      const token = account === '' ? undefined : await accessTokenFor(account)
+      if (token === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+      respond(res, 200, { ok: true, access_token: token.access, expires_in: token.expiresIn }, { 'cache-control': 'no-store' })
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/device', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const account = spotifyAccount(req)
+      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
+      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { device?: unknown }
+        const device = String(body.device ?? '')
+        if (device === '') { respond(res, 400, { ok: false, error: 'a device id is required' }); return }
+        await transferPlayback(account, tokens, device)
+        respond(res, 200, { ok: true, device }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' })
+      }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/api/spotify/library', auth: 'anonymous',
     handler: async (req, res) => {
