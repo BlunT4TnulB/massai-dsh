@@ -1063,14 +1063,14 @@ function obey(raw) {
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
 
   // Hands-free is a switch, not a default: push-to-talk does not blink the microphone.
-  if (/^hands[- ]?free (on|off)$/.test(text) || /^stop listening$/.test(text) || /^listen hands[- ]?free$/.test(text)) {
+  if (/^(hands[- ]?free|live conversation|live talk|conversation mode) (on|off)$/.test(text) || /^stop listening$/.test(text)) {
     const on = /on$/.test(text) && !/stop listening/.test(text);
     try {
       if (window.MassaiHost && window.MassaiHost.setHandsFree) window.MassaiHost.setHandsFree(on);
     } catch (error) { void error }
     return reply(on
-      ? 'hands-free is on. the microphone stays on while this screen is open.'
-      : 'hands-free is off. tap the mic when you want to talk - the microphone stays quiet otherwise.');
+      ? 'live conversation is on. the microphone stays on while this screen is open; say "live conversation off" to end it.'
+      : 'live conversation is off. the microphone is quiet - press talk, hold the mind, or hold the assistant button.');
   }
 
   // ---------------------------------------------------------------- automation
@@ -2276,6 +2276,30 @@ function askTheMind(question) {
 }
 
 /** Show the command line, and take the keyboard. */
+// Holding the sphere is the other way to talk: one turn, no blinking, no mode to find.
+let holdTimer = 0;
+let holdAt = 0;
+function beginHold(event) {
+  if (event === undefined || event.button === 2) return;
+  holdAt = Date.now();
+  holdTimer = setTimeout(function () {
+    try {
+      if (window.MassaiHost && window.MassaiHost.listenNow && window.MassaiHost.listenNow()) {
+        flashNote('listening - one turn.');
+        return;
+      }
+    } catch (error) { void error }
+    try {
+      openSay();
+    } catch (error) { void error }
+  }, 620);
+}
+function endHold() {
+  clearTimeout(holdTimer);
+  holdTimer = 0;
+  void holdAt;
+}
+
 function openSay() {
   let input = document.getElementById('mindSay');
   if (input === null) {
@@ -5154,6 +5178,12 @@ function wake() {
   }
 }
 
+canvas.addEventListener('pointerdown', function (event) { beginHold(event); });
+canvas.addEventListener('pointerup', function () { endHold(); });
+canvas.addEventListener('pointercancel', function () { endHold(); });
+canvas.addEventListener('pointermove', function (event) {
+  if (holdTimer !== 0 && (Math.abs(event.movementX) > 6 || Math.abs(event.movementY) > 6)) endHold();
+});
 canvas.addEventListener('pointerdown', function (event) {
   wake();
   goFullscreen();
@@ -5683,7 +5713,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Hands-free on', 'hands-free on'], ['Hands-free off', 'hands-free off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Live conversation on', 'live conversation on'], ['Live conversation off', 'live conversation off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');

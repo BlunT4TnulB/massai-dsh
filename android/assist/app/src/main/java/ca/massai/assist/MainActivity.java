@@ -142,7 +142,9 @@ public class MainActivity extends Activity {
 
     if (googleDescribe() && connected()) web.loadUrl(HOME);
     else loadOfflineMind();
-    listen();
+    // Opening the mind is staring, not speaking. The microphone is not touched until a
+    // tap, a hold, the assist gesture, or "live conversation" asks for it.
+    earsPaused = !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("hands_free", false);
   }
 
   /** Whether this phone has Google's speech recognition installed. */
