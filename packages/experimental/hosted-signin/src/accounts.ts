@@ -223,7 +223,7 @@ export function memberCookie(name: string): string {
   const token = process.env.DSH_WEB_TOKEN ?? ''
   const body = Buffer.from(name, 'utf8').toString('base64url')
   const seal = createHmac('sha256', token).update(`member:${name}`).digest('hex').slice(0, 32)
-  return `dsh_member=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+  return `dsh_member=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`
 }
 
 /** Which member this browser is signed in as, if any. */

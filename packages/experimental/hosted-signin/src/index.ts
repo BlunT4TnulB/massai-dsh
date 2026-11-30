@@ -230,7 +230,7 @@ function creatorMarker(name: string): string {
   const token = process.env.DSH_WEB_TOKEN ?? ''
   const body = Buffer.from(name, 'utf8').toString('base64url')
   const seal = createHmac('sha256', token).update(`creator:${name}`).digest('hex').slice(0, 32)
-  return `dsh_mind_creator=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+  return `dsh_mind_creator=${body}.${seal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`
 }
 
 /** Which creator this browser proved itself to be, if any. */
@@ -1348,7 +1348,7 @@ function cacheShape(question: string): string {
       if (isOwnerWord) {
         // The deeper word: the operator, with the workshop.
         const creatorCookie = matchedCreator === undefined ? '' : creatorMarker(matchedCreator.name)
-        const cookies = [`${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`]
+        const cookies = [`${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`]
         if (creatorCookie !== '') cookies.push(creatorCookie)
         res.writeHead(200, {
           'cache-control': 'no-store',
@@ -1371,7 +1371,7 @@ function cacheShape(question: string): string {
       res.writeHead(200, {
         'cache-control': 'no-store',
         'content-type': 'application/json; charset=utf-8',
-        'set-cookie': `${MIND_GUEST_COOKIE}=${marker('mind-guest')}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+        'set-cookie': `${MIND_GUEST_COOKIE}=${marker('mind-guest')}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`,
       })
       res.end(JSON.stringify({ ok: true, level: 'guest', say: 'the door opens. come in.' }))
 
@@ -1396,7 +1396,7 @@ function cacheShape(question: string): string {
       res.writeHead(303, {
         'cache-control': 'no-store',
         location: `/?token=${encodeURIComponent(configured)}`,
-        'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+        'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`,
       })
       res.end()
     },
@@ -1424,7 +1424,7 @@ function cacheShape(question: string): string {
         res.writeHead(303, {
           'cache-control': 'no-store',
           location: `/?token=${encodeURIComponent(configured)}`,
-          'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+          'set-cookie': `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`,
         })
         res.end()
       } catch (error) {
@@ -1505,6 +1505,118 @@ function cacheShape(question: string): string {
   // The black page has addresses of its own that work whether or not you are
   // signed in: the owner's browser carries a session, so `/` takes them straight
   // to the app and they would never meet the orb otherwise.
+  // ---------------------------------------------------------------------------
+  // One door, three ways in. The old ceremony stays available, but the front of the
+  // house is a single screen: open it, sign in, or be the creator — and once you are
+  // anyone, this page never appears again on this device.
+  // ---------------------------------------------------------------------------
+  const guestDoorOf = (): string => createHmac('sha256', process.env.DSH_WEB_TOKEN ?? '')
+    .update('massai-mind-guest').digest('hex')
+  const hasIdentity = (req: import('node:http').IncomingMessage): boolean => {
+    const cookie = String(req.headers.cookie ?? '')
+    if (isOwnerRequest(req)) return true
+    if (creatorFromRequest(req) !== '') return true
+    if (memberFromCookie(cookie) !== '') return true
+    return cookie.split(';').some(part => part.trim() === MIND_GUEST_COOKIE + '=' + guestDoorOf())
+  }
+  const safeNext = (raw: string | null): string => {
+    if (raw === null || !raw.startsWith('/') || raw.startsWith('//')) return '/mind'
+    return raw
+  }
+  ctx.webServer.register({
+    kind: 'exact', path: '/', auth: 'anonymous',
+    handler: (req, res) => {
+      res.writeHead(302, { location: hasIdentity(req) ? '/mind' : '/enter', 'cache-control': 'no-store' })
+      res.end()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/enter', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const next = safeNext(url.searchParams.get('next'))
+      if (url.searchParams.get('go') === 'guest') {
+        res.writeHead(303, {
+          location: next,
+          'set-cookie': `${MIND_GUEST_COOKIE}=${guestDoorOf()}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`,
+          'cache-control': 'no-store',
+        })
+        res.end()
+        return
+      }
+      if (hasIdentity(req)) { res.writeHead(303, { location: next, 'cache-control': 'no-store' }); res.end(); return }
+      const escaped = next.replace(/[<>&"]/g, '')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Massai — one door</title>
+<link rel="icon" type="image/svg+xml" href="/massai-crest.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:1.4rem;
+background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,-apple-system,sans-serif;
+background-image:radial-gradient(46rem 30rem at 50% -14%,rgba(193,68,14,.16),transparent 70%)}
+main{width:100%;max-width:23rem}
+.crest{width:74px;height:74px;margin:0 auto 1rem;display:block}
+h1{font-size:1.18rem;margin:0 0 .35rem;text-align:center;font-weight:650}
+p{color:#a49a86;font-size:.86rem;margin:.2rem 0 .9rem;text-align:center}
+.open{display:block;margin:.7rem 0 1.3rem;padding:.95rem;border-radius:14px;text-align:center;text-decoration:none;
+background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;font-weight:700;letter-spacing:.02em}
+.open small{display:block;font-weight:400;font-size:.72rem;color:#f6ddc4;margin-top:.15rem;letter-spacing:0}
+hr{border:0;border-top:1px solid #241f19;margin:1.2rem 0}
+label{display:block;font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;color:#8a7c62;margin:.75rem 0 .25rem}
+input{width:100%;padding:.62rem .65rem;border-radius:10px;border:1px solid #3a332a;background:#141210;color:#E7DCC6;font-size:.95rem}
+button{margin-top:.9rem;width:100%;padding:.75rem;border:0;border-radius:12px;background:#1d1914;color:#EDE7DA;
+border:1px solid #3a332a;font-weight:600;font-size:.95rem;cursor:pointer}
+button.creator{background:#141210}
+a{color:#D9A05B}.tiny{font-size:.74rem;color:#776d5d;text-align:center;margin-top:1.2rem}
+.err{color:#e8a58f;font-size:.82rem;min-height:1.2em;text-align:center}
+</style></head><body><main>
+<img class="crest" src="/massai-crest.svg" alt="">
+<h1>One door</h1>
+<p>Open it. Nothing to explain.</p>
+<a class="open" href="/enter?go=guest&next=${encodeURIComponent(escaped)}">Open Massai<small>no account · twelve words a day</small></a>
+<hr>
+<h1 style="font-size:.95rem;text-align:left">Sign in</h1>
+<p style="text-align:left;margin-bottom:.2rem;font-size:.8rem">Your name and your word. This device remembers you afterwards.</p>
+<form method="post" action="/api/account/signin">
+  <label for="name">Your name</label>
+  <input id="name" name="name" type="text" maxlength="40" autocomplete="username" placeholder="the name you gave Massai">
+  <label for="word">Your word</label>
+  <input id="word" name="word" type="password" autocomplete="current-password" placeholder="only you know it">
+  <button type="submit">Sign in</button>
+</form>
+<hr>
+<h1 style="font-size:.95rem;text-align:left">If you are the creator</h1>
+<p style="text-align:left;margin-bottom:.2rem;font-size:.8rem">Say your word once on this device. It will not ask again.</p>
+<div class="err" id="err"></div>
+<form id="creatorForm">
+  <label for="cword">Your creator word</label>
+  <input id="cword" name="cword" type="password" autocomplete="off" placeholder="the word that stops the world">
+  <button class="creator" type="submit">This is me</button>
+</form>
+<p class="tiny">No account yet? <a href="/keys#create">Create one →</a> &nbsp;·&nbsp; <a href="/limits">every limit</a></p>
+<script>
+document.getElementById('creatorForm').addEventListener('submit', function (event) {
+  event.preventDefault()
+  var word = document.getElementById('cword').value.trim()
+  var err = document.getElementById('err')
+  if (word === '') { err.textContent = 'say the word.'; return }
+  err.textContent = '…'
+  fetch('/api/owner/word', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ word: word }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (body && body.ok === true) { location.href = '${escaped}' }
+      else { err.textContent = (body && (body.say || body.error)) || 'that is not the word.' }
+    })
+    .catch(function () { err.textContent = 'i could not reach the door. try again.' })
+})
+</script>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/welcome', auth: 'anonymous',
     handler: (_req, res) => {
@@ -1897,14 +2009,18 @@ Answer as much or as little as you like — every question has an option, and ev
       const fields = await readFields(req)
       const name = String(fields.get('name') ?? '').trim()
       const word = String(fields.get('word') ?? '')
+      const wanted = String(fields.get('next') ?? '')
       const account = await verifyAccount(name, word)
       if (account === undefined) {
         res.writeHead(303, { location: '/keys?error=' + encodeURIComponent('that name and word do not match'), 'cache-control': 'no-store' })
         res.end()
         return
       }
-      // Signing in lands in the mind, by the nickname they chose — recognised, not asked again.
-      res.writeHead(303, { location: account.landing === 'ask' ? '/ask' : '/mind', 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
+      // Signing in lands where they were going, by the nickname they chose — recognised,
+      // not asked again, for a year on this device.
+      const landing = account.landing === 'ask' ? '/ask' : '/mind'
+      const target = wanted.startsWith('/') && !wanted.startsWith('//') ? wanted : landing
+      res.writeHead(303, { location: target, 'set-cookie': memberCookie(account.name), 'cache-control': 'no-store' })
       res.end()
     },
   })
@@ -2393,7 +2509,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
         'cache-control': 'no-store',
         'content-type': 'application/json; charset=utf-8',
         'set-cookie': [
-          `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 30}`,
+          `${OWNER_COOKIE}=${ownerMarker(configured)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 365}`,
           creatorMarker(recovered.name),
         ],
       })
@@ -2536,6 +2652,12 @@ settings page, choose Google.</p>
   ctx.webServer.register({
     kind: 'exact', path: '/assist', auth: 'anonymous',
     handler: (req, res) => {
+      // First open on a fresh device: one door, then never again.
+      if (!hasIdentity(req)) {
+        res.writeHead(302, { location: '/enter?next=' + encodeURIComponent('/assist?assist=1'), 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
       const auth = ctx.get('browserAuth') as
         | { sessionUserId(request: { headers: Record<string, string | string[] | undefined> }, secure?: boolean): string | undefined }
         | undefined
@@ -3650,7 +3772,7 @@ and costs cents.</p>
       // with setHeader a moment ago and would otherwise be replaced. Not a
       // credential — it is just their own name for themselves.
       res.appendHeader('set-cookie',
-        `dsh_uid=${guest}; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`)
+        `dsh_uid=${guest}; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`)
       res.writeHead(303, { location: '/', 'cache-control': 'no-store' })
       res.end()
     },
