@@ -221,10 +221,16 @@ public class MainActivity extends Activity {
     earFailures = 0;
     earBackoffUntil = 0;
     handsFree = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("hands_free", false);
-    wakeWordOn = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("wake_word_on", true);
-    // Staring at the mind does not open the microphone. A tap, a hold, the assist gesture,
-    // live chat, or the wake-word switch do.
-    if ((handsFree || wakeWordOn) && recognizer != null && !listening) listen();
+    // Migration: builds before 2.14 shipped the wake word on, which let the recogniser
+    // take audio focus and pause music a second after opening. Switch it off once.
+    boolean migrated = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("mic_policy_v2", false);
+    if (!migrated) {
+      getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wake_word_on", false).putBoolean("mic_policy_v2", true).apply();
+    }
+    wakeWordOn = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("wake_word_on", false);
+    // Staring at the mind never opens the microphone. Only live chat does on its own; a tap,
+    // a hold, the assist gesture, or the wake-word switch are the other ways in.
+    if (handsFree && recognizer != null && !listening) listen();
   }
 
   @Override protected void onPause() {
@@ -249,7 +255,7 @@ public class MainActivity extends Activity {
   /** Consecutive silent turns while hands-free, so a quiet room stops the blinking. */
   private int silentTurns = 0;
   /** Wake-word listening: on by default, so saying "Massai" engages the microphone. */
-  private boolean wakeWordOn = true;
+  private boolean wakeWordOn = false;
   /** True while the person is holding to talk, so release ends the turn. */
   private boolean holdTalking = false;
   /** True while the phone is speaking: the ears must not hear their own voice. */
