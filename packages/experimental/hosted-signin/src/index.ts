@@ -7,8 +7,8 @@
  * @module @deepseek-ai/dsh-hosted-signin
  */
 
-import { createHmac, randomUUID } from 'node:crypto'
-import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, findAccountByEmail, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
