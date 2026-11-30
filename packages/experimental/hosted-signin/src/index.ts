@@ -2439,7 +2439,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.1.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.2.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -2468,7 +2468,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 <body><main><h1>Install Massai as your assistant</h1>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.1">Download Massai 2.1 →</a>
+<a class="big" href="/install.apk?v=2.2">Download Massai 2.2 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -2495,9 +2495,9 @@ notifications when asked; that is the permission reminders need.</p>
 Say its name — <b>"Massai, skip"</b> — while the app is open: it keeps its ears on in front of you only.</p>
 <p class="note"><b>It can open other apps.</b> Say <i>"open spotify"</i>, <i>"open the camera"</i>,
 <i>"open maps"</i> — and <i>"note milk"</i>, <i>"read my notes"</i>, <i>"clear my notes"</i> work offline.</p>
-<p class="note"><b>Version 2.1 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.2 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
-Settings → Apps → Massai; if it says 2.0 you are holding an old build.</p>
+Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
