@@ -1055,3 +1055,17 @@ Now:
 Verified: served `/install.apk?v=2.13` = built (437,375 bytes, sha256 `01e91eb7…`); `/local-models`,
 `/setup`, `/permissions`, `/spotify`, `/drive` all 200; `/api/models` returns the five packs with real
 filenames; `/setup` reads Google "ready", Spotify "not configured".
+
+## 2.14 — the microphone is off by default (APK `bf04e636`, deploy `0ef0e0b`)
+
+2.11–2.13 shipped the wake word **on**, so every resume started the recogniser, which takes audio focus and
+paused music, then restarted after each silence — the "mic interrupt" loop.
+
+Now:
+- `wakeWordOn` defaults **false**; a one-time migration (`mic_policy_v2`) switches installed builds off.
+- **onResume starts nothing.** Only live chat (explicitly enabled) starts listening on its own; a hold, the
+  mic button, the assist gesture, or manually turning the wake word on are the ways in.
+- Nothing pauses music while you stare at the mind. A single listen (talk button / hold) still takes the
+  microphone for its moment, which is inherent to any recogniser, but it ends instead of looping.
+- Served `/install.apk?v=2.14` = built (437,407 bytes, sha256 `bf04e636…`); install page says wake word off
+  by default and "nothing pauses your music".
