@@ -1225,3 +1225,16 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
   fixed with direct attack geometry; `text` alias for command blocks written against the other variable.
 - Verified after deploy: level set, verbal pawn/knight/square moves accepted, hint and teacher reachable,
   self-play returns counts, page has zero JS errors.
+
+## Wrap-up build (APK 2.22, deploy `99a3d2c`)
+
+- **Private vault**: `VaultStore.java` uses AndroidX EncryptedSharedPreferences with a Keystore-held
+  AES-256-GCM key. Voice: "remember my blood type is O positive", "what is my blood type", "my vault",
+  "forget my old address". On-device only, never uploaded; browser says "the vault lives in the app".
+- **Home, car, build**: `/repair` with utility shut-offs, warning-light meanings, 14 common OBD2 codes,
+  subwoofer box airspace calculator and coil wiring impedance. Voice: "what does p0420 mean",
+  "check engine light", "where is the water shutoff", "box 14 x 24 x 12".
+- **Saved places**: "save this place as home", "save work at 53.5, -113.5", "my places", "open home in maps"
+  (localStorage; coordinates open the phone's map).
+- **APK 2.22**: 23,394,441 bytes, sha256 62a91521…; vault classes plus llama.cpp, AICore, latest mind.
+- CI's docker push hit a GHCR `EOF` once; a rerun fixed it. Installer edge-cached.
