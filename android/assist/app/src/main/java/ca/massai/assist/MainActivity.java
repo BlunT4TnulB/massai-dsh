@@ -22,6 +22,9 @@ import android.app.DownloadManager;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
+import android.media.MediaPlayer;
+import android.content.ContentUris;
+import android.provider.MediaStore;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
 import android.media.MediaRecorder;
@@ -77,6 +80,7 @@ public class MainActivity extends Activity {
   private static final int NOTIFICATIONS = 42;
   private static final int INBOX = 43;
   private static final int CONTACTS = 44;
+  private static final int MEDIA = 45;
   private static final String REMINDER_CHANNEL = "massai-reminders";
   private static final String PREFS = "massai";
 
@@ -270,6 +274,10 @@ public class MainActivity extends Activity {
   private File memoFile = null;
   /** Music-friendly capture: our own AudioRecord, which asks for no audio focus. */
   private AudioRecord freeRecorder = null;
+  /** Local music: the person's own files, through MediaStore, played by the phone. */
+  private MediaPlayer localPlayer = null;
+  private final List<String[]> localTracks = new ArrayList<>();
+  private int localIndex = -1;
   private Thread freeThread = null;
   private final ByteArrayOutputStream freeBuffer = new ByteArrayOutputStream();
   private volatile boolean freeRecording = false;
@@ -1161,6 +1169,129 @@ public class MainActivity extends Activity {
     /** Is the phone offering echo cancellation? Only then can music and mic coexist well. */
     @JavascriptInterface public boolean musicModeSupported() {
       try { return AcousticEchoCanceler.isAvailable(); } catch (Throwable error) { return false; }
+    }
+
+    /** Ask for the audio permission Android requires to read the person's music. */
+    @JavascriptInterface public boolean localMusicPermission() {
+      try {
+        String permission = Build.VERSION.SDK_INT >= 33
+          ? "android.permission.READ_MEDIA_AUDIO"
+          : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return true;
+        runOnUiThread(() -> requestPermissions(new String[]{permission}, MEDIA));
+        return false;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** The songs on this phone, newest? no — alphabetical, as the store gives them: title|artist|id;… */
+    @JavascriptInterface public String listLocalMusic() {
+      try {
+        String permission = Build.VERSION.SDK_INT >= 33
+          ? "android.permission.READ_MEDIA_AUDIO"
+          : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+          runOnUiThread(() -> requestPermissions(new String[]{permission}, MEDIA));
+          return "permission";
+        }
+        localTracks.clear();
+        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST};
+        android.database.Cursor cursor = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection, MediaStore.Audio.Media.IS_MUSIC + " != 0", null,
+            MediaStore.Audio.Media.TITLE + " ASC LIMIT 600");
+        if (cursor == null) return "";
+        StringBuilder out = new StringBuilder();
+        int count = 0;
+        while (cursor.moveToNext() && count < 600) {
+          String id = cursor.getString(0);
+          String title = cursor.getString(1);
+          String artist = cursor.getString(2);
+          localTracks.add(new String[]{title == null ? "unknown" : title, artist == null ? "" : artist, id});
+          if (out.length() > 0) out.append(';');
+          out.append(localTracks.get(localTracks.size() - 1)[0]).append('|')
+             .append(localTracks.get(localTracks.size() - 1)[1]);
+          count += 1;
+        }
+        cursor.close();
+        return out.length() == 0 ? "empty" : out.toString();
+      } catch (Throwable error) { return "error"; }
+    }
+
+    /** Play one of those songs by name (or by index when the name is a number). */
+    @JavascriptInterface public String playLocalMusic(String wanted) {
+      try {
+        if (localTracks.isEmpty()) { String listed = listLocalMusic(); if (listed.equals("permission") || listed.equals("error")) return listed; }
+        if (localTracks.isEmpty()) return "empty";
+        String needle = wanted == null ? "" : wanted.trim().toLowerCase(Locale.ROOT);
+        int found = -1;
+        if (needle.isEmpty() || needle.equals("music") || needle.equals("my music")) found = 0;
+        else {
+          for (int i = 0; i < localTracks.size(); i += 1) {
+            if (localTracks.get(i)[0].toLowerCase(Locale.ROOT).contains(needle)) { found = i; break; }
+          }
+        }
+        if (found < 0) return "notfound";
+        String[] track = localTracks.get(found);
+        localIndex = found;
+        android.net.Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(track[2]));
+        if (localPlayer != null) { try { localPlayer.release(); } catch (Throwable ignored) { } localPlayer = null; }
+        MediaPlayer player = new MediaPlayer();
+        player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+        player.setDataSource(MainActivity.this, uri);
+        player.setOnCompletionListener(mp -> { try { playNextLocal(); } catch (Throwable ignored) { } });
+        player.prepare();
+        player.start();
+        localPlayer = player;
+        return track[0] + "|" + track[1];
+      } catch (Throwable error) { return "error"; }
+    }
+
+    @JavascriptInterface public boolean pauseLocalMusic() {
+      try { if (localPlayer != null && localPlayer.isPlaying()) { localPlayer.pause(); return true } } catch (Throwable ignored) { }
+      return false;
+    }
+
+    @JavascriptInterface public boolean resumeLocalMusic() {
+      try { if (localPlayer != null && !localPlayer.isPlaying()) { localPlayer.start(); return true } } catch (Throwable ignored) { }
+      return false;
+    }
+
+    @JavascriptInterface public void stopLocalMusic() {
+      try { if (localPlayer != null) { localPlayer.stop(); localPlayer.release(); } } catch (Throwable ignored) { }
+      localPlayer = null;
+      localIndex = -1;
+    }
+
+    @JavascriptInterface public String playNextLocal() {
+      try {
+        if (localTracks.isEmpty()) return "empty";
+        localIndex = localIndex < 0 ? 0 : (localIndex + 1) % localTracks.size();
+        String[] track = localTracks.get(localIndex);
+        android.net.Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(track[2]));
+        if (localPlayer != null) { try { localPlayer.release(); } catch (Throwable ignored) { } }
+        MediaPlayer player = new MediaPlayer();
+        player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+        player.setDataSource(MainActivity.this, uri);
+        player.setOnCompletionListener(mp -> { try { playNextLocal(); } catch (Throwable ignored) { } });
+        player.prepare();
+        player.start();
+        localPlayer = player;
+        return track[0] + "|" + track[1];
+      } catch (Throwable error) { return "error"; }
+    }
+
+    @JavascriptInterface public String localMusicState() {
+      try {
+        if (localPlayer == null) return "none";
+        boolean playing = localPlayer.isPlaying();
+        int position = localPlayer.getCurrentPosition();
+        int duration = localPlayer.getDuration();
+        String track = localIndex >= 0 && localIndex < localTracks.size() ? localTracks.get(localIndex)[0] : "";
+        return (playing ? "playing" : "paused") + "|" + track + "|" + position + "|" + duration;
+      } catch (Throwable error) { return "none"; }
     }
 
     /** Open a URL in the phone's browser. */

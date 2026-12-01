@@ -1196,6 +1196,65 @@ function obey(raw) {
     }
   }
 
+  // The person's own music, on this phone. Needs the audio permission, not root.
+  const hostMedia = window.MassaiHost;
+  if (/^(play|start) my music$/.test(text) || /^play (some )?local music$/.test(text)) {
+    try {
+      if (!hostMedia || !hostMedia.listLocalMusic) return reply('local music lives in the app, on the phone.');
+      const listed = String(hostMedia.listLocalMusic());
+      if (listed === 'permission') return reply('allow music access, then say "play my music" again.');
+      if (listed === 'empty') return reply('i could not see any music files on this phone.');
+      if (listed === 'error') return reply('i could not read the music store.');
+      const started = String(hostMedia.playLocalMusic('music'));
+      if (started === 'permission') return reply('allow music access, then ask again.');
+      if (started === 'empty' || started === 'notfound' || started === 'error') return reply('i could not start your music.');
+      localMusicTitle = started.split('|')[0] ?? '';
+      localMusicPlaying = true;
+      try { if (window.hudPollLocal) window.hudPollLocal() } catch (error) { void error }
+      return reply('playing ' + localMusicTitle + ' from this phone.');
+    } catch (error) { return reply('local music is for the app, on the phone.') }
+  }
+  const localSong = /^play (?:the )?song (.+)$/.exec(text);
+  if (localSong !== null && localSong[1] !== undefined && hostMedia && hostMedia.playLocalMusic) {
+    try {
+      const started = String(hostMedia.playLocalMusic(localSong[1].trim()));
+      if (started === 'permission') return reply('allow music access first.');
+      if (started === 'notfound') return reply('no song called ' + localSong[1].trim() + ' on this phone.');
+      if (started === 'empty' || started === 'error') return reply('i could not play that one.');
+      localMusicTitle = started.split('|')[0] ?? '';
+      localMusicPlaying = true;
+      return reply('playing ' + localMusicTitle + '.');
+    } catch (error) { void error }
+  }
+  if (/^(pause|resume|stop) my music$/.test(text)) {
+    try {
+      if (hostMedia && hostMedia.pauseLocalMusic) {
+        if (/^pause/.test(text)) { hostMedia.pauseLocalMusic(); localMusicPlaying = false; return reply('paused.') }
+        if (/^resume/.test(text)) { hostMedia.resumeLocalMusic(); localMusicPlaying = true; return reply('playing.') }
+        hostMedia.stopLocalMusic(); localMusicTitle = ''; return reply('stopped.')
+      }
+    } catch (error) { void error }
+  }
+  if (/^(next|skip) local song$/.test(text) || /^next song on my phone$/.test(text)) {
+    try {
+      if (hostMedia && hostMedia.playNextLocal) {
+        const started = String(hostMedia.playNextLocal());
+        if (started !== 'empty' && started !== 'error') { localMusicTitle = started.split('|')[0] ?? ''; localMusicPlaying = true; return reply('playing ' + localMusicTitle + '.') }
+      }
+    } catch (error) { void error }
+    return reply('no local music is playing.');
+  }
+  if (/what('?s| is) playing on my phone/.test(text)) {
+    try {
+      if (hostMedia && hostMedia.localMusicState) {
+        const state = String(hostMedia.localMusicState());
+        if (state === 'none') return reply('nothing from my files right now.');
+        const parts = state.split('|');
+        return reply(parts[1] + (parts[0] === 'playing' ? ' — playing' : ' — paused') + '.');
+      }
+    } catch (error) { void error }
+    return reply('local music lives in the app.');
+  }
   // Themes, matrix rain and the kaleidoscope
   if (/^theme(s)?$/.test(text) || /^(list|show) themes$/.test(text)) {
     return reply('themes: ' + Object.keys(THEMES).map(function (key) { return THEMES[key].label }).join(', ') + '. say "theme ember".');
@@ -2602,6 +2661,8 @@ let spotifyTitle = '';
 let spotifyArtist = '';
 let hudTimer = 0;
 let hudSpark = 0;
+let localMusicTitle = '';
+let localMusicPlaying = false;
 const HUD_SCENES = ['rain', 'roof', 'fire', 'forest', 'night', 'wind', 'ocean', 'space'];
 function hudUpdate() {
   const hud = document.getElementById('musicHud');
@@ -2634,8 +2695,32 @@ function hudControl(action) {
     return false;
   }).catch(function () { return false });
 }
+function hudPollLocal() {
+  try {
+    const host = window.MassaiHost;
+    if (!host || !host.localMusicState) return false;
+    const state = String(host.localMusicState());
+    if (state === 'none' || state === '') return false;
+    const parts = state.split('|');
+    localMusicPlaying = parts[0] === 'playing';
+    localMusicTitle = parts[1] || '';
+    if (localMusicTitle === '') return false;
+    spotifyTitle = '';
+    spotifyArtist = '';
+    const track = document.getElementById('mhTrack');
+    const artist = document.getElementById('mhArtist');
+    const toggle = document.getElementById('mhToggle');
+    const hud = document.getElementById('musicHud');
+    if (hud !== null) hud.hidden = false;
+    if (track !== null) track.textContent = localMusicTitle;
+    if (artist !== null) artist.textContent = 'on this phone';
+    if (toggle !== null) toggle.textContent = localMusicPlaying ? '❚❚' : '▶';
+    return true;
+  } catch (error) { return false }
+}
 function hudPoll() {
   if (document.visibilityState === 'hidden') return;
+  if (localMusicTitle !== '' && hudPollLocal()) return;
   fetch('/api/spotify/state', { headers: { accept: 'application/json' } })
     .then(function (response) { return response.ok ? response.json() : null })
     .then(function (body) {
@@ -2667,6 +2752,15 @@ function startHud() {
   document.getElementById('mhPrev').addEventListener('click', function () { void hudControl('previous') });
   document.getElementById('mhNext').addEventListener('click', function () { void hudControl('next') });
   document.getElementById('mhToggle').addEventListener('click', function () {
+    if (localMusicTitle !== '') {
+      try {
+        const host = window.MassaiHost;
+        if (localMusicPlaying) host.pauseLocalMusic(); else host.resumeLocalMusic();
+        localMusicPlaying = !localMusicPlaying;
+        hudUpdate();
+      } catch (error) { void error }
+      return;
+    }
     if (ambienceGain !== null && spotifyTitle === '') { stopAmbience(0.5); hudUpdate(); return }
     void hudControl(spotifyPlaying ? 'pause' : 'play');
   });

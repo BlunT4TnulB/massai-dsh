@@ -11,7 +11,9 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { accountExists, ACCOUNT_PROVIDERS, countAccounts, createAccount, findAccount, upsertGoogleAccount, memberCookie, memberFromCookie, setAccountKey, setAccountProfile, setAccountWord, verifyAccount, verifyRecoveryWord } from './accounts.ts'
 import {
   dedupeSaved, exchangeCode, nowPlaying as spotifyNowPlaying, playPlaylist, playlistFromSaved, playlists as spotifyPlaylists,
-  accessTokenFor, readSpotifyTokens, saveSpotifyTokens, savedTracks, spotifyAuthUrl, spotifyConfigured, transferPlayback,
+  accessTokenFor, addCurrentToPlaylist, control as spotifyControl, devices as spotifyDevices, playUri as spotifyPlayUri,
+  rawState as spotifyState, readSpotifyTokens, saveCurrent as spotifySaveCurrent, saveSpotifyTokens, savedTracks,
+  searchTracks as spotifySearch, spotifyAuthUrl, spotifyConfigured, transferPlayback,
 } from './spotify.ts'
 import { driveApi, driveAuthUrl, driveConfigured, exchangeDriveCode, listFiles as driveListFiles, readDriveTokens, saveDriveTokens, saveNote as driveSaveNote } from './drive.ts'
 import { readFileSync } from 'node:fs'
@@ -2194,6 +2196,7 @@ Nothing is shared between accounts; your Drive and library stay yours.</p>
     handler: (_req, res) => {
       const rows: Array<[string, string, string]> = [
         ['Microphone', 'spoken commands, wake word, voice memos', 'asked at first use'],
+        ['Music files', 'play the songs already on this phone', 'asked when you first say "play my music"'],
         ['Notifications (send)', 'reminders, timers, alerts', 'asked at first launch'],
         ['Notification access', 'read what you missed; what is playing', 'Settings → Apps → Massai → Notifications → Notification access'],
         ['Contacts', 'call someone by name', 'asked when you first say "call …"'],
@@ -2941,6 +2944,117 @@ Answer as much or as little as you like — every question has an option, and ev
       } catch { fail('exchange') }
     },
   })
+  // Everything the mind needs to drive music: search, state, transport, save, devices.
+  const withSpotify = async (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse,
+    work: (account: string) => Promise<unknown>): Promise<void> => {
+    const account = spotifyAccount(req)
+    if (account === '') { respond(res, 401, { ok: false, error: 'sign in first' }); return }
+    const tokens = await readSpotifyTokens(account)
+    if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+    try { respond(res, 200, { ok: true, ...(await work(account) as object) }, { 'cache-control': 'no-store' }) }
+    catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
+  }
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/state', auth: 'anonymous',
+    handler: (req, res) => withSpotify(req, res, async account => ({ state: (await spotifyState(account, (await readSpotifyTokens(account))!)) ?? null })),
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/search', auth: 'anonymous',
+    handler: (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const query = String(url.searchParams.get('q') ?? '').slice(0, 120)
+      if (query === '') { respond(res, 400, { ok: false, error: 'say what to search for' }); return }
+      void withSpotify(req, res, async account => ({ ...(await spotifySearch(account, (await readSpotifyTokens(account))!, query)) }))
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/control', auth: 'anonymous',
+    handler: (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      void (async () => {
+        try {
+          const body = JSON.parse(await readBody(req)) as { action?: unknown; value?: unknown }
+          const action = String(body.action ?? '')
+          const value = Number(body.value ?? 0)
+          const account = spotifyAccount(req)
+          if (account === '') { respond(res, 401, { ok: false, error: 'sign in first' }); return }
+          const tokens = await readSpotifyTokens(account)
+          if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+          await spotifyControl(account, tokens, action, value)
+          respond(res, 200, { ok: true, action }, { 'cache-control': 'no-store' })
+        } catch (error) {
+          respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' })
+        }
+      })()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/play', auth: 'anonymous',
+    handler: (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      void (async () => {
+        try {
+          const body = JSON.parse(await readBody(req)) as { id?: unknown; uri?: unknown; query?: unknown }
+          const account = spotifyAccount(req)
+          if (account === '') { respond(res, 401, { ok: false, error: 'sign in first' }); return }
+          const tokens = await readSpotifyTokens(account)
+          if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+          let uri = String(body.uri ?? '')
+          const id = String(body.id ?? '')
+          const query = String(body.query ?? '')
+          if (uri === '' && id !== '') uri = 'spotify:playlist:' + id
+          if (uri === '' && query !== '') {
+            const found = await spotifySearch(account, tokens, query)
+            const playlist = found.playlists[0]
+            const track = found.tracks[0]
+            uri = playlist?.uri ?? track?.uri ?? ''
+          }
+          if (uri === '') { respond(res, 400, { ok: false, error: 'nothing to play' }); return }
+          await spotifyPlayUri(account, tokens, uri)
+          respond(res, 200, { ok: true, uri }, { 'cache-control': 'no-store' })
+        } catch (error) {
+          respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' })
+        }
+      })()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/save', auth: 'anonymous',
+    handler: (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      void withSpotify(req, res, async account => {
+        const saved = await spotifySaveCurrent(account, (await readSpotifyTokens(account))!)
+        if (saved === undefined) throw new Error('nothing is playing')
+        return { saved }
+      })
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/add', auth: 'anonymous',
+    handler: (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      void (async () => {
+        try {
+          const body = JSON.parse(await readBody(req)) as { playlist?: unknown }
+          const wanted = String(body.playlist ?? '')
+          const account = spotifyAccount(req)
+          if (account === '') { respond(res, 401, { ok: false, error: 'sign in first' }); return }
+          const tokens = await readSpotifyTokens(account)
+          if (tokens === undefined) { respond(res, 401, { ok: false, error: 'connect Spotify at /spotify' }); return }
+          const added = await addCurrentToPlaylist(account, tokens, wanted)
+          if (added === undefined) { respond(res, 404, { ok: false, error: 'no playlist called ' + wanted + ', or nothing is playing' }); return }
+          respond(res, 200, { ok: true, ...added }, { 'cache-control': 'no-store' })
+        } catch (error) {
+          respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' })
+        }
+      })()
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/spotify/devices', auth: 'anonymous',
+    handler: (req, res) => withSpotify(req, res, async account => ({ devices: await spotifyDevices(account, (await readSpotifyTokens(account))!) })),
+  })
+
   // The in-page player asks for a short-lived token; nothing long-lived reaches JavaScript.
   ctx.webServer.register({
     kind: 'exact', path: '/api/spotify/token', auth: 'anonymous',
@@ -3440,7 +3554,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.15.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.16.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -3471,7 +3585,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.15">Download Massai 2.15 →</a>
+<a class="big" href="/install.apk?v=2.16">Download Massai 2.16 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -3519,7 +3633,7 @@ storage</b> with a progress notification — then one tap deletes it. The infere
 inside Massai is the next build; the phone, the pack and the switch are ready.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive
 and Spotify are switched on, and the exact redirect URIs to register.</p>
-<p class="note"><b>Version 2.15 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.16 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button

@@ -280,3 +280,101 @@ export async function nowPlaying(account: string, tokens: SpotifyTokens): Promis
 export async function playPlaylist(account: string, tokens: SpotifyTokens, playlistId: string): Promise<void> {
   await spotifyApi(account, tokens, 'PUT', '/me/player/play', { context_uri: 'spotify:playlist:' + playlistId })
 }
+
+
+// --- full transport and search -------------------------------------------------
+export interface TrackHit { id: string; uri: string; name: string; artist: string }
+export interface PlaylistHit { id: string; uri: string; name: string; owner: string }
+export interface PlayerState {
+  playing: boolean
+  progress: number
+  duration: number
+  track: TrackHit | undefined
+  device: string
+  volume: number
+}
+
+export async function searchTracks(account: string, tokens: SpotifyTokens, query: string): Promise<{ tracks: TrackHit[]; playlists: PlaylistHit[] }> {
+  const { json } = await spotifyApi(account, tokens, 'GET', '/search?' + new URLSearchParams({ q: query.slice(0, 120), type: 'track,playlist', limit: '6' }).toString())
+  const body = json as {
+    tracks?: { items?: Array<{ id?: string; uri?: string; name?: string; artists?: Array<{ name?: string }> }> }
+    playlists?: { items?: Array<{ id?: string; uri?: string; name?: string; owner?: { display_name?: string } }> }
+  }
+  const tracks = (body.tracks?.items ?? []).filter(item => item.id !== undefined && item.uri !== undefined).map(item => ({
+    id: String(item.id), uri: String(item.uri), name: String(item.name ?? ''),
+    artist: (item.artists ?? []).map(artist => String(artist.name ?? '')).join(', '),
+  }))
+  const playlists = (body.playlists?.items ?? []).filter(item => item.id !== undefined && item.uri !== undefined).map(item => ({
+    id: String(item.id), uri: String(item.uri), name: String(item.name ?? ''), owner: String(item.owner?.display_name ?? ''),
+  }))
+  return { tracks, playlists }
+}
+
+export async function rawState(account: string, tokens: SpotifyTokens): Promise<PlayerState | undefined> {
+  const { json } = await spotifyApi(account, tokens, 'GET', '/me/player')
+  const body = json as {
+    is_playing?: boolean; progress_ms?: number
+    item?: { id?: string; uri?: string; name?: string; duration_ms?: number; artists?: Array<{ name?: string }> }
+    device?: { name?: string; volume_percent?: number }
+  } | null
+  if (body === null) return undefined
+  const item = body.item
+  return {
+    playing: body.is_playing === true,
+    progress: Number(body.progress_ms ?? 0),
+    duration: Number(item?.duration_ms ?? 0),
+    track: item === undefined ? undefined : {
+      id: String(item.id ?? ''), uri: String(item.uri ?? ''), name: String(item.name ?? ''),
+      artist: (item.artists ?? []).map(artist => String(artist.name ?? '')).join(', '),
+    },
+    device: String(body.device?.name ?? ''),
+    volume: Number(body.device?.volume_percent ?? 0),
+  }
+}
+
+/** Play any URI: a track, playlist, album or artist. */
+export async function playUri(account: string, tokens: SpotifyTokens, uri: string): Promise<void> {
+  const body = uri.startsWith('spotify:track:') ? { uris: [uri] } : { context_uri: uri }
+  await spotifyApi(account, tokens, 'PUT', '/me/player/play', body)
+}
+
+/** Transport and settings. Value meaning depends on the action. */
+export async function control(account: string, tokens: SpotifyTokens, action: string, value: number): Promise<void> {
+  if (action === 'play') { await spotifyApi(account, tokens, 'PUT', '/me/player/play'); return }
+  if (action === 'pause') { await spotifyApi(account, tokens, 'PUT', '/me/player/pause'); return }
+  if (action === 'next') { await spotifyApi(account, tokens, 'POST', '/me/player/next'); return }
+  if (action === 'previous') { await spotifyApi(account, tokens, 'POST', '/me/player/previous'); return }
+  if (action === 'seek') { await spotifyApi(account, tokens, 'PUT', '/me/player/seek?position_ms=' + Math.max(0, Math.round(value))); return }
+  if (action === 'volume') { await spotifyApi(account, tokens, 'PUT', '/me/player/volume?volume_percent=' + Math.max(0, Math.min(100, Math.round(value)))); return }
+  if (action === 'shuffle') { await spotifyApi(account, tokens, 'PUT', '/me/player/shuffle?state=' + (value === 1 ? 'true' : 'false')); return }
+  if (action === 'repeat') { await spotifyApi(account, tokens, 'PUT', '/me/player/repeat?state=' + (value === 1 ? 'track' : value === 2 ? 'context' : 'off')); return }
+  throw new Error('unknown control: ' + action)
+}
+
+/** Save whatever is playing to the person's library. */
+export async function saveCurrent(account: string, tokens: SpotifyTokens): Promise<{ name: string; artist: string } | undefined> {
+  const state = await rawState(account, tokens)
+  if (state?.track === undefined || state.track.id === '') return undefined
+  await spotifyApi(account, tokens, 'PUT', '/me/tracks?' + new URLSearchParams({ ids: state.track.id }).toString())
+  return { name: state.track.name, artist: state.track.artist }
+}
+
+/** Add whatever is playing to a named playlist of theirs. */
+export async function addCurrentToPlaylist(account: string, tokens: SpotifyTokens, wanted: string): Promise<{ playlist: string; track: string } | undefined> {
+  const state = await rawState(account, tokens)
+  if (state?.track === undefined || state.track.uri === '') return undefined
+  const lists = await playlists(account, tokens)
+  const match = lists.find(item => item.name.toLowerCase().indexOf(wanted.toLowerCase()) !== -1)
+  if (match === undefined) return undefined
+  await spotifyApi(account, tokens, 'POST', '/playlists/' + encodeURIComponent(match.id) + '/tracks', { uris: [state.track.uri] })
+  return { playlist: match.name, track: state.track.name }
+}
+
+/** Every device Spotify can play on right now. */
+export async function devices(account: string, tokens: SpotifyTokens): Promise<Array<{ id: string; name: string; active: boolean }>> {
+  const { json } = await spotifyApi(account, tokens, 'GET', '/me/player/devices')
+  const body = json as { devices?: Array<{ id?: string; name?: string; is_active?: boolean }> }
+  return (body.devices ?? []).filter(device => device.id !== undefined).map(device => ({
+    id: String(device.id), name: String(device.name ?? ''), active: device.is_active === true,
+  }))
+}
