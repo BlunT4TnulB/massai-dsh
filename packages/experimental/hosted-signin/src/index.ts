@@ -34,6 +34,7 @@ import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession 
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { GUIDE_SECTIONS } from './commands-guide.ts'
+import { cableSize, COPPER_RHO, OHMS, voltageDrop, WIRES } from './electric.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
@@ -3266,6 +3267,81 @@ voice in the mind — "walk me through cpr", "first aid", "purify water", "start
 warmth → water → signals → food. Panic is the first enemy; slow breathing is a survival skill.</p>
 ${renderKit()}
 <p class="tiny"><a href="/mind">the mind</a> · <a href="/trading">trading playbook</a> · <a href="/permissions">permissions</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // Electrical: the numbers a person actually needs off-grid, and the cable calculator.
+  ctx.webServer.register({
+    kind: 'exact', path: '/electrical', auth: 'anonymous',
+    handler: (_req, res) => {
+      const rows = WIRES.map(wire => '<tr><td>' + wire.name + '</td><td>' + wire.mm2.toFixed(2) + '</td><td>'
+        + (COPPER_RHO / wire.mm2 * 1000).toFixed(2) + '</td><td>' + wire.ampacity + '</td></tr>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Electrical — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.5rem 1.1rem 4rem}
+main{max-width:42rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:.95rem;margin:.1rem 0 .4rem;color:#c9b389}table{width:100%;border-collapse:collapse;font-size:.82rem}
+th,td{text-align:left;padding:.25rem .4rem;border-bottom:1px solid #1c1813}th{color:#9a8e7a;font-weight:600}
+input,select{background:#14110d;border:1px solid #3a332a;color:#EDE7DA;border-radius:8px;padding:.45rem;font-size:.9rem;width:100%}
+label{display:block;font-size:.78rem;color:#9a8e7a;margin:.3rem 0 .1rem}.grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+#out{margin-top:.6rem;padding:.7rem;border-radius:8px;background:#14110d;border:1px solid #2a241c;font-size:.9rem;min-height:2.4rem}
+.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.85rem}.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head>
+<body><main><h1>Electrical — the field numbers</h1>
+<p class="tiny">Copper at 20 °C. Ohms law: ${OHMS} Ampacity is a guide, not a code ruling — check local code and
+the wire's own rating.</p>
+<section><h2>Cable size for a load at a distance</h2>
+<div class="grid">
+<label>Load (A)<input id="amps" type="number" value="20" inputmode="decimal"></label>
+<label>Distance, one way (m)<input id="dist" type="number" value="30" inputmode="decimal"></label>
+<label>System volts<input id="volts" type="number" value="12" inputmode="decimal"></label>
+<label>Wire (optional)<select id="wire"><option value="">choose automatically</option>${WIRES.map(w => '<option value="' + w.name + '">' + w.name + '</option>').join('')}</select></label>
+</div>
+<div id="out">—</div>
+</section>
+<section><h2>Ohm's law and power</h2>
+<p>V = I × R &nbsp;·&nbsp; P = V × I &nbsp;·&nbsp; R = V / I &nbsp;·&nbsp; I = V / R</p>
+<p>Voltage drop, d.c./single-phase: <b>2 × I × L × R</b>; three-phase: <b>√3 × I × L × R</b>.
+Keep 12 V runs under ~3%, mains under ~5%.</p></section>
+<section><h2>Copper resistance and ampacity</h2>
+<table><thead><tr><th>Wire</th><th>mm²</th><th>Ω / km</th><th>Ampacity (guide)</th></tr></thead><tbody>${rows}</tbody></table></section>
+<p class="warn" style="border:1px solid #5a2a1a;border-radius:10px;padding:.8rem 1rem">Mains electricity kills.
+Isolate, lock off, prove dead. If you are not trained, use an electrician. This page is arithmetic, not a
+code book.</p>
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/commands">commands</a> · <a href="/survival">survival</a></p>
+<script>
+var wires = ${JSON.stringify(WIRES.map(w => ({ name: w.name, mm2: w.mm2, amp: w.ampacity })))};
+var rho = ${COPPER_RHO};
+function drop(wire, amps, m, volts) { var r = rho / wire.mm2; var v = 2 * amps * m * r; return { v: v, pct: volts > 0 ? v / volts * 100 : 0 } }
+function calc() {
+  var amps = Number(document.getElementById('amps').value) || 0;
+  var m = Number(document.getElementById('dist').value) || 0;
+  var volts = Number(document.getElementById('volts').value) || 12;
+  var chosen = document.getElementById('wire').value;
+  var out = document.getElementById('out');
+  var sorted = wires.slice().sort(function (a, b) { return a.mm2 - b.mm2 });
+  if (chosen) {
+    var w = sorted.find(function (x) { return x.name === chosen });
+    var d = drop(w, amps, m, volts);
+    out.textContent = 'You chose ' + w.name + ': ' + d.v.toFixed(2) + ' V drop (' + d.pct.toFixed(1) + '%), '
+      + 'ampacity guide ' + w.amp + ' A' + (amps > w.amp ? ' — ABOVE this wire’s rating.' : '.');
+    return;
+  }
+  var allowed = volts <= 48 ? 0.03 : 0.05;
+  var need = 2 * amps * m * rho / Math.max(0.1, volts * allowed);
+  var byAmp = sorted.find(function (x) { return x.amp >= amps }) || sorted[sorted.length - 1];
+  var byDrop = sorted.find(function (x) { return x.mm2 >= need }) || sorted[sorted.length - 1];
+  var pick = byDrop.mm2 > byAmp.mm2 ? byDrop : byAmp;
+  var d2 = drop(pick, amps, m, volts);
+  out.textContent = 'For ' + amps + ' A at ' + m + ' m on ' + volts + ' V: ' + pick.name + ' ('
+    + pick.mm2.toFixed(2) + ' mm²) → ' + d2.v.toFixed(2) + ' V drop (' + d2.pct.toFixed(1) + '%), '
+    + 'ampacity guide ' + pick.amp + ' A. Keep run under ' + (allowed * 100) + '%.';
+}
+['amps','dist','volts','wire'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', calc) });
+calc();
+</script>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(_req.method === 'HEAD' ? undefined : html)

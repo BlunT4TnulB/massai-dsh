@@ -42,6 +42,13 @@ export const GUIDE_SECTIONS: ReadonlyArray<{ title: string; items: ReadonlyArray
     ['"torch" · "alarm 7am"', 'the small daily things'],
     ['"what are my recent notifications"', 'with notification access granted'],
   ] },
+  { title: 'Electrical, offline', items: [
+    ['"ohms law"', 'V = I × R and P = V × I'],
+    ['"voltage drop on 10 awg at 20 amps over 30 metres on 12 volts"', 'the arithmetic, with a warning if it is too much'],
+    ['"cable size for 20 amps at 30 metres on 12 volts"', 'smallest sensible wire for ≤3% (12 V) or ≤5% (mains)'],
+    ['"awg chart" · "ampacity of 12 gauge"', 'copper resistance per km and typical ampacity'],
+    ['/electrical', 'the table and a calculator'],
+  ] },
   { title: 'Knowledge that works offline', items: [
     ['"survival" · "walk me through cpr" · "next"', 'the field manual, step by step'],
     ['"start a fire" · "purify water" · "first aid"', 'short, conservative answers'],
