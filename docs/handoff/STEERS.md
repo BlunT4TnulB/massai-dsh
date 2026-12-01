@@ -1126,3 +1126,28 @@ Spotify's DJ X exposes **no public API or data share**; there is nothing to auth
 will keep its own counts from Spotify's `/me/top` and `/me/player/recently-played` endpoints (needs the
 `user-top-read` + `user-read-recently-played` scopes and a stats table) — that can list most-played songs,
 artists, minutes, and build "my most played" playlists. On the ledger as the next Spotify build.
+
+## Teaching Massai, and the field manual (deploys `0ab3bc5`, env restored)
+
+- **Trading playbook learned from the workbook photos**: `/trading` and by voice — "the four patterns",
+  "when to buy", "position sizing", "stops", "the don'ts", "trading playbook". Base / climbing / tired /
+  downhill, sector breakouts, buy-stop + GTC + stop-limit, 5–25% sizing, 1–2% portfolio risk, 4–8% stops,
+  trailing rules and the don'ts. Explicitly study material, not advice.
+- **My scanner bridge**: `/api/stocks/push` (secret header) stores the Scanner-Tool snapshots in
+  `massai_scans`; `/api/stocks/latest` and `/stocks` are owner-only; by voice "what does my scanner show".
+  `docs/stocks-bridge.md` has the exact workflow step; the secret is `SCAN_PUSH_SECRET`
+  (value in `.secrets.local`, also `massai.env`). Tested end to end: push 200, page renders, test rows removed.
+- **The full offline field manual**: `/survival` now renders 26 topics in five groups — first aid and field
+  medicine (CPR adult/child, choking, bleeding, burns, fractures, anaphylaxis, stroke, heart attack, shock,
+  poisoning, drowning, medication basics, kit), water/fire/shelter/signals/navigation/sanitation, bushcraft
+  (trapping law, cooking, preserving, plants safety), electrical (mains, fuses, 12V, batteries, solar,
+  earthing), planning (longevity, emergency plan). `/api/survival?topic=` serves it as JSON.
+- **Walkthroughs by voice**: "walk me through cpr", "next", "stop"; same for choking, bleeding, burns,
+  water, fire, shelter, electrical. Works from the bundled page (offline in the app).
+- **Repos read**: `Scanner-Tool` (daily scans, JSON snapshots, SendGrid), `Spindle` (TypeScript PWA utility
+  app), `Nest-Inventory` (already has the inventory bridge), `stock-scan-dashboard`, `stock-scanning-dashboard`.
+  Scanner integration is the bridge above; Spindle/Nest are link-out / webhook candidates, not wired yet.
+- **Env incident, honestly**: an env PUT during this work briefly reduced the Render env; restored from
+  `/workspaces/Ai coder dashboard/massai.env` (now the authoritative full list, 29 keys) and verified:
+  scanner push 200, owner `/vitals` 200, Google redirect carries the client id. Lesson recorded: write the
+  whole list, never the GET result alone.
