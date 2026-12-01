@@ -33,7 +33,7 @@ import { agentsOf, classifyToolCall, countsOf, focusOf, kindsOf, readActivity, r
 import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession } from './hive.ts'
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
-import { survivalAnswer, SURVIVAL } from './survival.ts'
+import { SURVIVAL } from './survival.ts'
 import { askPageHtml } from './ask-page.ts'
 import { assistPageHtml } from './assist-page.ts'
 import { limitsPageHtml } from './limits-page.ts'

@@ -80,5 +80,6 @@ export function survivalAnswer(text: string): string | undefined {
     : undefined;
   if (topic === undefined) return undefined;
   const entry = SURVIVAL[topic];
+  if (entry === undefined) return undefined;
   return entry.title + '. ' + entry.steps.join(' ') + ' (This is not a substitute for real training.)';
 }
