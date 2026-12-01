@@ -1192,23 +1192,23 @@ public class MainActivity extends Activity {
 
     /** The private vault: encrypted on this phone, never uploaded. */
     @JavascriptInterface public boolean vaultPut(String label, String value) {
-      try { return VaultStore.put(this, label, value); } catch (Throwable error) { return false; }
+      try { return VaultStore.put(MainActivity.this, label, value); } catch (Throwable error) { return false; }
     }
 
     @JavascriptInterface public String vaultGet(String label) {
-      try { return VaultStore.get(this, label); } catch (Throwable error) { return ""; }
+      try { return VaultStore.get(MainActivity.this, label); } catch (Throwable error) { return ""; }
     }
 
     @JavascriptInterface public boolean vaultRemove(String label) {
-      try { return VaultStore.remove(this, label); } catch (Throwable error) { return false; }
+      try { return VaultStore.remove(MainActivity.this, label); } catch (Throwable error) { return false; }
     }
 
     @JavascriptInterface public String vaultList() {
-      try { return VaultStore.list(this); } catch (Throwable error) { return ""; }
+      try { return VaultStore.list(MainActivity.this); } catch (Throwable error) { return ""; }
     }
 
     @JavascriptInterface public int vaultCount() {
-      try { return VaultStore.count(this); } catch (Throwable error) { return 0; }
+      try { return VaultStore.count(MainActivity.this); } catch (Throwable error) { return 0; }
     }
 
     /** The phone's own brain (Gemini Nano through AICore): status, download, ask, image. */
