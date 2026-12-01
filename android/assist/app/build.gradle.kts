@@ -5,13 +5,30 @@ plugins {
 android {
   namespace = "ca.massai.assist"
   compileSdk = 34
+  ndkVersion = "26.1.10909125"
 
   defaultConfig {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 20
-    versionName = "2.18"
+    versionCode = 21
+    versionName = "2.19"
+    // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+    externalNativeBuild {
+      cmake {
+        arguments += listOf("-DANDROID_STL=c++_shared")
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
   }
 
   buildTypes {

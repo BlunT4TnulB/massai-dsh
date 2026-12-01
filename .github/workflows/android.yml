@@ -100,6 +100,21 @@ jobs:
           MANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
           if [ -n "$MANAGER" ]; then yes | "$MANAGER" --licenses >/dev/null 2>&1 || true; fi
 
+      - name: Install the NDK and CMake for the local unit
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          yes | "$MANAGER" --licenses >/dev/null 2>&1 || true
+          "$MANAGER" "ndk;26.1.10909125" "cmake;3.22.1" >/dev/null 2>&1 || true
+          echo "ANDROID_NDK_HOME=$SDK/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          ls "$SDK/ndk" 2>/dev/null || true
+
+      - name: Fetch llama.cpp for the local unit
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git \
+            android/assist/app/src/main/cpp/llama.cpp
+          echo "llama.cpp at $(git -C android/assist/app/src/main/cpp/llama.cpp rev-parse --short HEAD)"
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'

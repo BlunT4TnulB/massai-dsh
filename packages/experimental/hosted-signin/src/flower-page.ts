@@ -176,6 +176,10 @@ function applyTheme(name) {
   flashNote('theme: ' + theme.label);
   return theme.label;
 }
+(function loadLocalPref() {
+  try { MIND.localAnswers = window.localStorage.getItem('massai_local_answers') === '1' } catch (error) { void error }
+})();
+
 (function loadTheme() {
   try {
     const saved = window.localStorage.getItem('massai_theme');
@@ -474,7 +478,8 @@ const MIND_DEFAULTS = {
   backbone: 'auto',  // auto · groq · gemini · openrouter · deepseek
   presence: 0.7,     // 0 plain assistant · 1 oracle
   lookItUp: true,    // consult a public reference before answering
-  speechGap: 1,      // how long between things said (× the base gap)
+  speechGap: 1,
+  localAnswers: false,      // how long between things said (× the base gap)
   heartbeat: true,   // let real activity quicken the breath
   remember: true,    // greet you with the last star you held, and notice you returning
   notice: true,      // let the view drift toward the pointer
@@ -2506,6 +2511,29 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
+  // The local unit: load it, unload it, or route answers to it on purpose.
+  if (/^load (the )?local (unit|model)$|^start the local unit$/.test(text)) {
+    try {
+      const host = window.MassaiHost;
+      if (!host || !host.localModelLoadLatest) return reply('local units live in the app, on the phone.');
+      host.localModelLoadLatest();
+      return reply('loading the local unit — it takes a few seconds.');
+    } catch (error) { return reply('the local unit is for the app, on the phone.') }
+  }
+  if (/^unload (the )?local (unit|model)$/.test(text)) {
+    try { if (window.MassaiHost && window.MassaiHost.localModelUnload) window.MassaiHost.localModelUnload(); return reply('the local unit is unloaded.') } catch (error) { void error }
+  }
+  if (/local (unit|model) (status|ready)/.test(text)) {
+    try {
+      const ready = !!(window.MassaiHost && window.MassaiHost.localModelReady && window.MassaiHost.localModelReady());
+      return reply(ready ? 'the local unit is loaded and answering here.' : 'no local unit is loaded. say "load the local unit", or install one at /local-models.');
+    } catch (error) { return reply('local units live in the app.') }
+  }
+  if (/^local answers? (on|off)$|^use the local (unit|model)$|^always answer locally$/.test(text)) {
+    MIND.localAnswers = !/ off$/.test(text) && !/^local answers off$/.test(text);
+    try { window.localStorage.setItem('massai_local_answers', MIND.localAnswers ? '1' : '0') } catch (error) { void error }
+    return reply(MIND.localAnswers ? 'local answers on — i will use the device model even online.' : 'local answers off — i use it only when offline.');
+  }
   // The stock scanner, when its workflow pushes snapshots to Massai.
   if (/what does my scanner show|my scanner|stock scanner|scanner data|latest scan|what did my scanner find/.test(said)) {
     fetch('/api/stocks/latest', { headers: { accept: 'application/json' } })
@@ -2768,6 +2796,21 @@ function convertUnits(said) {
   return [undefined, ''];
 }
 
+// The device model answers through these: the phone calls back into the page.
+window.__massaiLocalAnswer = function (text) {
+  if (typeof text !== 'string' || text.trim() === '') { say('the local unit had nothing to say.'); return }
+  const cleaned = text.trim();
+  rememberTurn('assistant', cleaned);
+  say(cleaned);
+};
+window.__massaiLocalLoaded = function (ok, info) {
+  flashNote(ok === true ? 'local unit ready' + (info ? ': ' + info : '') : 'the local unit failed to load');
+  if (typeof refreshVoicePanel === 'function') refreshVoicePanel();
+};
+window.__massaiLocalError = function (message) {
+  say('the local unit failed: ' + String(message || 'unknown error'));
+};
+
 function askTheMind(question) {
   const context = [
     VIEWER === 'owner' ? 'they are the operator.' : VIEWER === 'stranger' ? 'they are a stranger.' : 'they are signed in.',
@@ -2787,8 +2830,19 @@ function askTheMind(question) {
     say(localFirst);
     return;
   }
+  // The device model: installed GGUF weights, running here, with or without a line.
+  try {
+    const host = window.MassaiHost;
+    if (host && host.localModelReady && host.localModelReady()
+      && (navigator.onLine === false || MIND.localAnswers === true)) {
+      flashNote('the local unit is thinking…');
+      rememberTurn('user', question);
+      host.localAsk(question, 240);
+      return;
+    }
+  } catch (error) { void error }
   if (navigator.onLine === false) {
-    say('i am offline, and that one needs the line. ask me for the time, a sum, a conversion, '
+    say('i am offline, and that one needs the line — unless you install a local unit. '
       + 'a note, a reminder, music, calls, texts, an alarm, the torch, the battery, an app, or a riddle.');
     return;
   }
@@ -5463,6 +5517,11 @@ function togglePanel() {
     + '<button data-eq="bass-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass −</button>'
     + '<button data-eq="treble+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble +</button>'
     + '<button data-eq="treble-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble −</button></div>';
+  html += '<div style="margin:6px 0"><b>local unit</b> — '
+    + (window.MassaiHost && window.MassaiHost.localModelReady && window.MassaiHost.localModelReady()
+      ? 'loaded; answers here when offline or when you choose it'
+      : 'no model loaded. install one from <a href="/local-models" style="color:#D9A05B">/local-models</a>, then say "load the local unit"')
+    + '</div>';
   html += head('the world');
   html += '<label style="display:flex;align-items:center;gap:8px;margin:4px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">activity</span>'

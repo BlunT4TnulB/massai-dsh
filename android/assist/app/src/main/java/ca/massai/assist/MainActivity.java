@@ -1,6 +1,8 @@
 package ca.massai.assist;
 
 import android.Manifest;
+import org.json.JSONObject;
+import android.os.Environment;
 import android.app.Activity;
 import android.provider.AlarmClock;
 import android.app.AlarmManager;
@@ -91,8 +93,19 @@ public class MainActivity extends Activity {
   private TextToSpeech voice;
   private boolean listening;
 
+  private static volatile MainActivity INSTANCE = null;
+
+  static void postJs(String js) {
+    MainActivity activity = INSTANCE;
+    if (activity == null) return;
+    activity.runOnUiThread(() -> {
+      try { activity.webView.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+    });
+  }
+
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
+    INSTANCE = this;
     // A crash on one aggressive OEM build must not mean a dead app: the WebView is built
     // first, and every optional native piece (TTS, speech recognition, immersive mode) is
     // guarded, so a phone without Google's speech service still opens the mind.
@@ -401,6 +414,7 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onDestroy() {
+    if (INSTANCE == this) INSTANCE = null;
     if (recognizer != null) recognizer.destroy();
     if (voice != null) { voice.stop(); voice.shutdown(); }
     if (web != null) web.destroy();
@@ -1174,6 +1188,84 @@ public class MainActivity extends Activity {
     /** Is the phone offering echo cancellation? Only then can music and mic coexist well. */
     @JavascriptInterface public boolean musicModeSupported() {
       try { return AcousticEchoCanceler.isAvailable(); } catch (Throwable error) { return false; }
+    }
+
+    /** Is a device model loaded and able to answer? */
+    @JavascriptInterface public boolean localModelReady() {
+      try { return MassaiLlama.ready(); } catch (Throwable error) { return false; }
+    }
+
+    /** Which GGUF files are installed, newest first: name|path;… */
+    @JavascriptInterface public String localModelList() {
+      try {
+        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "models");
+        File[] files = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf"));
+        if (files == null || files.length == 0) return "none";
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        StringBuilder out = new StringBuilder();
+        for (File file : files) {
+          if (out.length() > 0) out.append(';');
+          out.append(file.getName()).append('|').append(file.getAbsolutePath());
+        }
+        return out.toString();
+      } catch (Throwable error) { return "none"; }
+    }
+
+    /** Load the newest installed model on a worker thread. */
+    @JavascriptInterface public void localModelLoadLatest() {
+      new Thread(() -> {
+        try {
+          File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "models");
+          File[] files = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf"));
+          if (files == null || files.length == 0) {
+            postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(false,'no model installed')");
+            return;
+          }
+          java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+          File chosen = files[0];
+          int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors()));
+          boolean ok = MassaiLlama.load(chosen.getAbsolutePath(), threads, 4096);
+          postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(" + ok + "," + JSONObject.quote(chosen.getName()) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(false," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-local-load").start();
+    }
+
+    /** Load one specific model file. */
+    @JavascriptInterface public void localModelLoad(String path) {
+      new Thread(() -> {
+        try {
+          int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors()));
+          boolean ok = path != null && MassaiLlama.load(path, threads, 4096);
+          postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(" + ok + "," + JSONObject.quote(String.valueOf(path)) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(false," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-local-load").start();
+    }
+
+    /** Release the model (memory goes back to the phone). */
+    @JavascriptInterface public void localModelUnload() {
+      try { MassaiLlama.unload(); } catch (Throwable ignored) { }
+    }
+
+    /** One answer from the device model; the result comes back as a JS callback. */
+    @JavascriptInterface public void localAsk(String prompt, int maxTokens) {
+      final String question = prompt == null ? "" : prompt;
+      final int limit = maxTokens <= 0 ? 240 : Math.min(600, maxTokens);
+      new Thread(() -> {
+        try {
+          String answer = MassaiLlama.generate(question, limit);
+          if (answer == null || answer.trim().isEmpty()) {
+            postJs("window.__massaiLocalError && window.__massaiLocalError('the model produced nothing')");
+            return;
+          }
+          postJs("window.__massaiLocalAnswer && window.__massaiLocalAnswer(" + JSONObject.quote(answer) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiLocalError && window.__massaiLocalError(" + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-local-ask").start();
     }
 
     /** Ask for the audio permission Android requires to read the person's music. */
