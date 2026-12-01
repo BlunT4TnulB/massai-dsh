@@ -3795,7 +3795,10 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
           'content-disposition': 'attachment; filename="massai-assist-2.21.apk"',
-          'cache-control': 'no-store, max-age=0',
+          // Versioned query: safe to cache at the edge for a year, which makes installs fast.
+          'cache-control': req.url?.includes('?v=') === true
+            ? 'public, max-age=31536000, immutable'
+            : 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
       } catch (error) {
