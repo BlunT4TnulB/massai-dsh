@@ -1238,3 +1238,17 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
   (localStorage; coordinates open the phone's map).
 - **APK 2.22**: 23,394,441 bytes, sha256 62a91521…; vault classes plus llama.cpp, AICore, latest mind.
 - CI's docker push hit a GHCR `EOF` once; a rerun fixed it. Installer edge-cached.
+
+## Chess strength without a big download (deploy `42ea109`)
+
+- **Zero-download upgrades** (all in the bundled page): capture-only quiescence search, passed-pawn and
+  castled-king evaluation, capture-first move ordering, and a curated 14-line opening library (Italian,
+  Spanish, Sicilian, French, Caro-Kann, Scandinavian, Alekhine, QGD, Slav, KID, Nimzo, English, Reti).
+- **Verified**: master plays d2-d4 in ~0.9 s from the start, opening library offers e2-e4, self-play still
+  works, no page errors. Beginner/intermediate/advanced/master unchanged in how they are chosen.
+- **A transposition table was tried and removed**: caching values from different search windows corrupted
+  shallow results (master played a3), so correctness won.
+- **Download options discussed** (not implemented): Polyglot opening books are the sensible download —
+  0.5–10 MB, needs a small JS reader and a public-domain book; endgame tablebases (3–5 piece) are 1 MB–1 GB
+  and complex; NNUE weights 5–50 MB and need a trained net. The honest ceiling on a phone with this engine
+  is club level, not grandmaster.
