@@ -2506,6 +2506,96 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
+  // The stock scanner, when its workflow pushes snapshots to Massai.
+  if (/what does my scanner show|my scanner|stock scanner|scanner data|latest scan|what did my scanner find/.test(said)) {
+    fetch('/api/stocks/latest', { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (!body || body.ok !== true) { say('the scanner data is yours alone, and i cannot reach it from here.'); return }
+        const scans = Array.isArray(body.scans) ? body.scans : [];
+        if (scans.length === 0) { say('no scans have landed yet. point the scanner workflow at /api/stocks/push and the next run will show up here.'); return }
+        const latest = scans[0];
+        const payload = latest.payload || {};
+        const email = String(payload.daily_email_body || '');
+        const followup = Array.isArray(payload.followup_lines) ? payload.followup_lines.join(' ') : '';
+        const text = (email || followup || '').replace(/\s+/g, ' ').trim();
+        const head = ('the latest ' + latest.kind + ' scan, ' + latest.generated_at + '. ');
+        say(head + (text === '' ? 'it is stored; open /stocks to read it.' : text.slice(0, 900)));
+      })
+      .catch(function () { say('the scanner is out of reach.'); });
+    return 'checking your scans.';
+  }
+
+  // ---------------------------------------------------------------- trading
+  // The Wall Street Protocol workbook, condensed. Education, never advice.
+  const TRADING = {
+    patterns: 'The four patterns. Base: sideways in shallow water, volume dries then spikes as holders give up — the longer the base, the bigger the move. Climbing: breakout above resistance with 10 and 20 SMA up, 50 SMA rising, volume about double the weekly average, Mansfield RS improving. Tired: sideways at the top, heavy volume, choppy, 50 MA flattening — the workbook sells here. Downhill: breakdown below support on higher volume, then a weak recovery; faster than the climb.',
+    whenToBuy: 'When to buy: the sector must be bullish and breaking out, not just one stock. Enter as price clears previous highs or resistance, with volume at least double the average. Price above a rising 50-day average; RSI confirms, it is not the signal. Avoid buying in the middle of a trend.',
+    sizing: 'Position sizing: 5 to 10 percent per position when learning or in a difficult market, up to 20 to 25 percent only in a strong uptrend. Keep portfolio risk per trade to 1 to 2 percent: a $100,000 portfolio risking 1 percent is $1,000; a $10,000 position with a 6 percent stop risks $600, which is 0.6 percent.',
+    stops: 'Stops: set it the moment you enter. Just below the prior low, or 4 to 6 percent below the breakout, and never at a round number. Standard 4 to 6 percent, maximum 8 percent. Always sell below the 150-day average. Trail below recent lows only after new highs or clear higher lows; adjust weekly, not daily.',
+    orders: 'Orders: buy stop slightly above the previous high so it only triggers on a real breakout, and good-till-cancelled so the plan survives the close. A stop-limit adds a maximum price. Plan on Sunday for the week.',
+    donts: 'The don\'ts: never buy against a bearish market trend or a declining sector; never guess a bottom because something looks cheap; do not buy below a falling 50-day average; avoid heavy overhead resistance; do not chase 8 or more days after a breakout; pass on breakouts without volume — you want at least double, ideally 4 to 6 times.',
+  };
+  const tradingKey = /four patterns|patterns/.test(said) ? 'patterns'
+    : /base|winston before/.test(said) ? 'patterns'
+    : /climb/.test(said) ? 'patterns'
+    : /tired|top consolidation/.test(said) ? 'patterns'
+    : /downhill|breakdown/.test(said) ? 'patterns'
+    : /when to buy|entry point/.test(said) ? 'whenToBuy'
+    : /position siz|portfolio risk/.test(said) ? 'sizing'
+    : /stop loss|trailing stop|stops/.test(said) ? 'stops'
+    : /order|gtc|stop.limit/.test(said) ? 'orders'
+    : /trading don|what not to do/.test(said) ? 'donts'
+    : undefined;
+  if (/wall street protocol|trading playbook|my trading rules|stock strategy/.test(said) && tradingKey === undefined) {
+    return 'The Wall Street Protocol, as you photographed it: four patterns, when to buy, orders, position sizing, stops and the don\'ts. Ask me "the four patterns", "when to buy", "position sizing", "stops" or "the don\'ts". It is study material, not financial advice — markets can lose money.';
+  }
+  if (tradingKey !== undefined && /what|how|tell|explain|rules|trading|pattern|stop|buy|size|order/.test(said)) {
+    return TRADING[tradingKey] + ' (study material, not financial advice.)';
+  }
+
+  // ---------------------------------------------------------------- field medicine, walkthroughs
+  const STEPS = {
+    cpr: ['Check the scene, then response: shout and tap the shoulders.', 'No response: shout for help, call emergency services, get an AED.', 'Tilt the head back, lift the chin, look for normal breathing for up to 10 seconds.', 'Compressions: centre of the chest, arms straight, 5–6 cm deep, 100–120 per minute.', '30 compressions to 2 rescue breaths if trained; otherwise continuous compressions.', 'Swap every 2 minutes. Do not stop until help, normal breathing, or exhaustion.'],
+    choking: ['Ask: can you cough or speak? Encourage coughing if yes.', 'Give 5 sharp back blows between the shoulder blades.', 'Then 5 abdominal thrusts above the navel, inward and up. Repeat.', 'Infant: 5 back blows face-down, then 5 chest thrusts with two fingers.', 'If they go unresponsive, lower them and start CPR.'],
+    bleeding: ['Press hard directly on the wound with clean cloth, 10 minutes without peeking.', 'Add layers rather than removing soaked cloth; elevate the limb.', 'Still soaking? Tourniquet 5–7 cm above the wound, not on a joint, and note the time.', 'Watch for shock: pale, cold, clammy, fast weak pulse. Lay them flat and keep warm.'],
+    burns: ['Cool under running water for 20 minutes — cool the burn, keep the person warm.', 'Remove rings and loose clothing nearby, nothing stuck to the burn.', 'Cover loosely with cling film or a clean non-fluffy cloth.', 'No ice, butter or toothpaste. Do not burst blisters. Get help for large or facial burns.'],
+    water: ['Boil one full minute (three above 2000 m), or filter then 2 drops of unscented bleach per litre.', 'Never drink sea water or urine.', 'Store 4 litres per person per day; two weeks is better than three days.', 'In heat, rest by day and travel at night.'],
+    fire: ['Dry, sheltered site, cleared to bare earth — never in a tent.', 'Tinder, then pencil-thick twigs, then wrist-thick dry wood; leave a gap for air.', 'No matches: ferro rod, flint, battery and steel wool.', 'Wet wood: split it to the dry core.'],
+    shelter: ['Priority is dry and out of wind; insulation under you matters most.', 'Lean-to: ridge pole, branches layered bottom-up like shingles.', 'Snow: trench with a roof, entrance marked; never lie on snow.', 'Small is warm.'],
+    electrical: ['Mains: isolate at the breaker, lock it, prove dead with a tester.', 'Water plus mains is a rescue emergency: switch off the main, do not touch the person.', 'Fuses protect the cable; never upsize to stop a fuse blowing.', '12V: fuse every positive at the battery; size cable for current and length.', 'Batteries: own charger, low-voltage cutoff, never short, never charge below freezing. Earthing saves lives — never bypass it.'],
+  };
+  let WALK = window.__massaiWalk;
+  if (WALK === undefined) { WALK = null; window.__massaiWalk = null }
+  const walkKey = /(cpr|choking|bleeding|burns|water|fire|shelter|electrical|electric)/.exec(said);
+  if (/walk me through|step by step|guide me through/.test(said) && walkKey !== null && walkKey[1] !== undefined) {
+    const key = walkKey[1] === 'electric' ? 'electrical' : walkKey[1];
+    const steps = STEPS[key];
+    WALK = { key: key, index: 0 };
+    window.__massaiWalk = WALK;
+    return 'Walkthrough: ' + key + '. Step 1 of ' + steps.length + ': ' + steps[0] + ' Say "next" for the next step.';
+  }
+  if (WALK !== null && /^(next|next step|continue|okay next)$/.test(said)) {
+    const steps = STEPS[WALK.key];
+    WALK.index += 1;
+    if (WALK.index >= steps.length) {
+      window.__massaiWalk = null;
+      return 'That is all of ' + WALK.key + '. If you are in danger, call emergency services.';
+    }
+    return 'Step ' + (WALK.index + 1) + ' of ' + steps.length + ': ' + steps[WALK.index] + ' Say "next" when ready.';
+  }
+  if (WALK !== null && /^(stop|stop walkthrough|enough)$/.test(said)) {
+    window.__massaiWalk = null;
+    return 'Walkthrough stopped.';
+  }
+  if (/first aid|field medicine|medical/.test(said) && !/cpr|choke|bleed|burn|shock/.test(said)) {
+    return 'First aid, in the gap before help: bleeding, burns, choking, CPR, shock, breaks, allergic reaction, stroke, heart attack, drowning, poisoning. Ask "walk me through cpr", "walk me through bleeding", "burns", or "choking". The full manual is at /survival, and it works offline. This is guidance, not a diagnosis.';
+  }
+  if (walkKey !== null && walkKey[1] !== undefined && /what|how|do i|should|help/.test(said)) {
+    const key = walkKey[1] === 'electric' ? 'electrical' : walkKey[1];
+    return key + ': ' + STEPS[key].join(' ') + ' Say "walk me through ' + key + '" to go one step at a time.';
+  }
+
   // riddles are already local
   if (/riddle/.test(said)) {
     const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
@@ -6895,7 +6985,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['Survival', 'survival'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['Survival', 'survival'], ['First aid', 'first aid'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

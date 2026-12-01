@@ -33,7 +33,10 @@ import { agentsOf, classifyToolCall, countsOf, focusOf, kindsOf, readActivity, r
 import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession } from './hive.ts'
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
+import { TRADING, TRADING_NOTE } from './trading.ts'
+import { runSql } from './persistence.ts'
 import { SURVIVAL } from './survival.ts'
+import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
 import { assistPageHtml } from './assist-page.ts'
 import { limitsPageHtml } from './limits-page.ts'
@@ -3201,33 +3204,138 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
-  // The offline survival kit, printable and readable without a connection once loaded.
+  // The trading playbook: the workbook, written down for study. Not advice.
+  ctx.webServer.register({
+    kind: 'exact', path: '/trading', auth: 'anonymous',
+    handler: (_req, res) => {
+      const sections = TRADING.map(section => '<section><h2>' + section.title + '</h2><ul>'
+        + section.points.map(point => '<li>' + point + '</li>').join('') + '</ul></section>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Trading playbook — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:40rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:.95rem;margin:0 0 .35rem;color:#c9b389}li{margin:.3rem 0;color:#d6cbb6;font-size:.9rem}
+.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.86rem}.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head>
+<body><main><h1>Trading playbook — Wall Street Protocol</h1>
+<p class="tiny">Learned from the workbook photos. Ask the mind by voice: "the four patterns", "when to buy",
+"position sizing", "stops", "the don'ts".</p>
+<section class="warn">${TRADING_NOTE}</section>${sections}
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/stocks">my scanner</a> · <a href="/survival">survival</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // The offline survival kit: the full field manual, grouped, readable without a connection.
+  const renderKit = (): string => {
+    const categories: Array<[string, string]> = [
+      ['medical', 'First aid and field medicine'], ['field', 'Water, fire, shelter, signals, navigation'],
+      ['craft', 'Bushcraft, food, plants'], ['power', 'Electrical and power'], ['plan', 'Planning and longevity'],
+    ]
+    return categories.map(([key, label]) => {
+      const topics = KIT.filter(topic => topic.category === key)
+      if (topics.length === 0) return ''
+      const sections = topics.map(topic => '<section><h2>' + topic.title + '</h2>'
+        + (topic.warning === undefined ? '' : '<p class="warn">' + topic.warning + '</p>')
+        + '<ol>' + topic.steps.map(step => '<li>' + step + '</li>').join('') + '</ol></section>').join('')
+      return '<h2 class="cat">' + label + '</h2>' + sections
+    }).join('')
+  }
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/survival', auth: 'anonymous',
+    handler: (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const wanted = String(url.searchParams.get('topic') ?? '').toLowerCase()
+      const topics = wanted === '' ? KIT : KIT.filter(topic => topic.id.indexOf(wanted) !== -1 || topic.title.toLowerCase().indexOf(wanted) !== -1)
+      respond(res, 200, { ok: true, topics }, { 'cache-control': 'no-store' })
+    },
+  })
   ctx.webServer.register({
     kind: 'exact', path: '/survival', auth: 'anonymous',
     handler: (_req, res) => {
-      const sections = Object.keys(SURVIVAL).map(key => {
-        const topic = SURVIVAL[key]!
-        return '<section><h2>' + topic.title + '</h2><ol>' + topic.steps.map(step => '<li>' + step + '</li>').join('') + '</ol></section>'
-      }).join('')
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Survival — Massai</title>
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
-main{max-width:38rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
-h2{font-size:.95rem;margin:0 0 .3rem;color:#c9b389}li{margin:.25rem 0;color:#d6cbb6;font-size:.9rem}
-.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.86rem}.tiny{font-size:.78rem;color:#8d8270}
-a{color:#D9A05B}</style></head><body><main>
-<h1>Survival — the offline kit</h1>
-<p class="tiny">Short steps for the gap before help. Not a substitute for training. The same knowledge
-answers by voice in the mind, with no connection.</p>
-<section class="warn"><b>Priority order:</b> shelter and warmth → water → signals → food. Panic is the first
-enemy; slow breathing is a survival skill.</section>
-${sections}
-<section><h2>Plants</h2><ol><li>Never eat a wild plant you cannot identify with certainty.</li>
-<li>The mind can look at a photo ("show me a plant") but photo identification is uncertain — some deadly
-plants resemble edible ones.</li><li>Most poisonings are from confusing a safe plant with a dangerous one.
-When in doubt, do not eat it.</li></ol></section>
-<p class="tiny"><a href="/mind">the mind</a> · <a href="/permissions">permissions</a></p>
+main{max-width:40rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:.95rem;margin:0 0 .3rem;color:#c9b389}h2.cat{font-size:1rem;margin:1.6rem 0 .4rem;color:#E3C08A;border-bottom:1px solid #2a241c;padding-bottom:.3rem}
+li{margin:.25rem 0;color:#d6cbb6;font-size:.9rem}.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.84rem}.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head>
+<body><main><h1>Survival — the offline field manual</h1>
+<p class="tiny">Short steps for the gap before help. Not a substitute for training. The same knowledge answers by
+voice in the mind — "walk me through cpr", "first aid", "purify water", "start a fire", "electrical".</p>
+<p class="warn" style="border:1px solid #5a2a1a;border-radius:10px;padding:.8rem 1rem">Priority order: shelter and
+warmth → water → signals → food. Panic is the first enemy; slow breathing is a survival skill.</p>
+${renderKit()}
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/trading">trading playbook</a> · <a href="/permissions">permissions</a></p>
 </main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // My scanner: the stock scanner pushes snapshots here; only the owner reads them.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/stocks/push', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const secret = process.env.SCAN_PUSH_SECRET ?? ''
+      const given = String(req.headers['x-scanner-secret'] ?? '')
+      if (secret === '' || given !== secret) { respond(res, 403, { ok: false, error: 'no' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as Record<string, unknown>
+        const url = new URL(req.url ?? '/', 'https://placeholder')
+        const kind = String(url.searchParams.get('kind') ?? body.scanner ?? body.kind ?? 'scanner').slice(0, 40)
+        const generated = String(body.generated_at ?? new Date().toISOString()).slice(0, 40)
+        await runSql('CREATE TABLE IF NOT EXISTS massai_scans (kind text NOT NULL, generated_at text NOT NULL, payload jsonb NOT NULL, received_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (kind, generated_at))')
+        await runSql('INSERT INTO massai_scans (kind, generated_at, payload) VALUES ($1, $2, $3::jsonb) ON CONFLICT (kind, generated_at) DO UPDATE SET payload = EXCLUDED.payload',
+          [kind, generated, JSON.stringify(body)])
+        respond(res, 200, { ok: true, kind, generated_at: generated }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'could not store the scan' })
+      }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/stocks/latest', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!isOwnerRequest(req)) { respond(res, 403, { ok: false, error: 'scanner data is the owner's' }); return }
+      try {
+        const rows = await runSql("SELECT kind, generated_at, payload, received_at::text AS received FROM massai_scans ORDER BY received_at DESC LIMIT 12")
+        respond(res, 200, { ok: true, scans: rows }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 200, { ok: true, scans: [], note: error instanceof Error ? error.message : 'no scans yet' })
+      }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/stocks', auth: 'anonymous',
+    handler: async (req, res) => {
+      const owner = isOwnerRequest(req)
+      let body = '<p class="tiny">The scanner data is yours alone — open this page from your signed-in phone or with the owner link.</p>'
+      if (owner) {
+        try {
+          const rows = await runSql("SELECT kind, generated_at, payload FROM massai_scans ORDER BY received_at DESC LIMIT 8")
+          body = rows.length === 0
+            ? '<p class="tiny">No scans yet. Point the Scanner-Tool workflow at /api/stocks/push (see docs/stocks-bridge.md) and the next run lands here.</p>'
+            : rows.map(row => {
+              const payload = row.payload as Record<string, unknown>
+              const email = String(payload.daily_email_body ?? '')
+              const followup = Array.isArray(payload.followup_lines) ? (payload.followup_lines as unknown[]).map(String).join('\n') : ''
+              const text = (email || followup || JSON.stringify(payload).slice(0, 4000)).slice(0, 8000)
+              return '<section><h2>' + String(row.kind) + ' — ' + String(row.generated_at) + '</h2><pre>' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre></section>'
+            }).join('')
+        } catch (error) {
+          body = '<p class="tiny">' + (error instanceof Error ? error.message : 'no scans yet') + '</p>'
+        }
+      }
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>My scanner — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.4rem 1rem 4rem}
+main{max-width:44rem;margin:0 auto}h1{font-size:1.15rem}section{border:1px solid #241f19;border-radius:10px;padding:.7rem .9rem;margin:.7rem 0}
+h2{font-size:.9rem;margin:0 0 .4rem;color:#c9b389}pre{white-space:pre-wrap;font:.82rem/1.45 ui-monospace,monospace;color:#d6cbb6;margin:0}
+.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head><body><main>
+<h1>My scanner</h1><p class="tiny">The daily scan output the Scanner-Tool sends. Ask the mind: "what does my scanner show".</p>
+${body}<p class="tiny"><a href="/trading">trading playbook</a> · <a href="/mind">the mind</a></p></main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(_req.method === 'HEAD' ? undefined : html)
     },
