@@ -10,8 +10,8 @@ android {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 18
-    versionName = "2.16"
+    versionCode = 19
+    versionName = "2.17"
   }
 
   buildTypes {

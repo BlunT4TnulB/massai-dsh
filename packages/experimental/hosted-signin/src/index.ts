@@ -3144,26 +3144,6 @@ Answer as much or as little as you like — every question has an option, and ev
       catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
     },
   })
-  ctx.webServer.register({
-    kind: 'exact', path: '/api/spotify/play', auth: 'anonymous',
-    handler: async (req, res) => {
-      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
-      const account = spotifyAccount(req)
-      const tokens = account === '' ? undefined : await readSpotifyTokens(account)
-      if (tokens === undefined) { respond(res, 401, { ok: false, error: 'sign in with Spotify first' }); return }
-      try {
-        const body = JSON.parse(await readBody(req)) as { id?: unknown }
-        const id = String(body.id ?? '')
-        if (id === '') { respond(res, 400, { ok: false, error: 'which playlist?' }); return }
-        await playPlaylist(account, tokens, id)
-        respond(res, 200, { ok: true, playing: id }, { 'cache-control': 'no-store' })
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'spotify did not answer'
-        respond(res, 502, { ok: false, error: message })
-      }
-    },
-  })
-
   // Voice memos: the phone records, this transcribes with Gemini's audio input, and the
   // words come back to be kept as a note. Audio is not stored on the server.
   ctx.webServer.register({

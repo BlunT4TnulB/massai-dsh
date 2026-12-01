@@ -1131,12 +1131,30 @@ function obey(raw) {
     return reply('playing.');
   }
   if (/^pause$/.test(text)) {
+    if (localMusicTitle !== '') {
+      try { if (window.MassaiHost && window.MassaiHost.pauseLocalMusic) window.MassaiHost.pauseLocalMusic(); localMusicPlaying = false; return reply('paused.') } catch (error) { void error }
+    }
     void spotifyCall('/api/spotify/control', { action: 'pause' }).then(function (body) {
       if (body && body.ok !== true) musicFallback('pause');
     });
     return reply('paused.');
   }
+  if (/^resume$/.test(text) || /^unpause$/.test(text)) {
+    if (localMusicTitle !== '') {
+      try { if (window.MassaiHost && window.MassaiHost.resumeLocalMusic) window.MassaiHost.resumeLocalMusic(); localMusicPlaying = true; return reply('playing.') } catch (error) { void error }
+    }
+    void spotifyCall('/api/spotify/control', { action: 'play' });
+    return reply('playing.');
+  }
   if (/^(next|next song|next track|skip)$/.test(text)) {
+    if (localMusicTitle !== '') {
+      try {
+        if (window.MassaiHost && window.MassaiHost.playNextLocal) {
+          const started = String(window.MassaiHost.playNextLocal());
+          if (started !== 'empty' && started !== 'error') { localMusicTitle = started.split('|')[0] ?? ''; return reply('playing ' + localMusicTitle + '.') }
+        }
+      } catch (error) { void error }
+    }
     void spotifyCall('/api/spotify/control', { action: 'next' }).then(function (body) {
       if (body && body.ok !== true) musicFallback('next');
     });
@@ -1150,9 +1168,10 @@ function obey(raw) {
   }
   const volumeSaid = /^volume (\d{1,3})$|^set (?:the )?volume to (\d{1,3})$/.exec(text);
   if (volumeSaid !== null) {
-    const level = Number(volumeSaid[1] ?? volumeSaid[2] ?? 50);
+    const level = Math.max(0, Math.min(100, Number(volumeSaid[1] ?? volumeSaid[2] ?? 50)));
+    try { if (window.MassaiHost && window.MassaiHost.setMediaVolume) window.MassaiHost.setMediaVolume(level) } catch (error) { void error }
     void spotifyCall('/api/spotify/control', { action: 'volume', value: level });
-    return reply('volume ' + Math.max(0, Math.min(100, level)) + '.');
+    return reply('volume ' + level + '.');
   }
   if (/^shuffle (on|off)$/.test(text)) {
     void spotifyCall('/api/spotify/control', { action: 'shuffle', value: text.endsWith('on') ? 1 : 0 });
@@ -1166,6 +1185,7 @@ function obey(raw) {
   const seekSaid = /^(?:seek to|skip to|jump to) (\d{1,2}):(\d{2})$/.exec(text);
   if (seekSaid !== null && seekSaid[1] !== undefined && seekSaid[2] !== undefined) {
     const ms = (Number(seekSaid[1]) * 60 + Number(seekSaid[2])) * 1000;
+    try { if (localMusicTitle !== '' && window.MassaiHost && window.MassaiHost.localSeek) window.MassaiHost.localSeek(ms) } catch (error) { void error }
     void spotifyCall('/api/spotify/control', { action: 'seek', value: ms });
     return reply('jumping to ' + seekSaid[1] + ':' + seekSaid[2] + '.');
   }
@@ -6668,7 +6688,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Themes', 'themes'], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');

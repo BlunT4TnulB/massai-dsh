@@ -1284,6 +1284,27 @@ public class MainActivity extends Activity {
       } catch (Throwable error) { return "error"; }
     }
 
+    /** Set the music stream volume to an absolute level (0–100). */
+    @JavascriptInterface public boolean setMediaVolume(int level) {
+      try {
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio == null) return false;
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int wanted = Math.max(0, Math.min(max, Math.round(max * Math.max(0, Math.min(100, level)) / 100f)));
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, AudioManager.FLAG_SHOW_UI);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Seek the local music player, in milliseconds. */
+    @JavascriptInterface public boolean localSeek(int ms) {
+      try {
+        if (localPlayer == null) return false;
+        localPlayer.seekTo(Math.max(0, ms));
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
     @JavascriptInterface public String localMusicState() {
       try {
         if (localPlayer == null) return "none";
