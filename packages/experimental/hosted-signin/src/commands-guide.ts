@@ -42,6 +42,17 @@ export const GUIDE_SECTIONS: ReadonlyArray<{ title: string; items: ReadonlyArray
     ['"torch" · "alarm 7am"', 'the small daily things'],
     ['"what are my recent notifications"', 'with notification access granted'],
   ] },
+  { title: 'Maths and sky, offline', items: [
+    ['"what is 22 km in miles" · "138 mm in inches" · "43 meters in feet"', 'length, mass, volume and temperature conversions'],
+    ['"next full moon" · "what phase is the moon"', 'computed here, no network'],
+    ['"eclipse"', 'upcoming eclipses from a small built-in table'],
+    ['"what zodiac is august 12" · "constellations"', 'sun signs and a northern-sky orientation'],
+  ] },
+  { title: 'Games', items: [
+    ['"play chess" · "pawn to e4" · "level master" · "hint"', 'the verbal chess opponent'],
+    ['"tic tac toe" · "5" · "top left"', 'a perfect tic-tac-toe game in words'],
+    ['"make a word search about space"', 'generates a 12x12 grid with a word list'],
+  ] },
   { title: 'Home, car, build', items: [
     ['"what does p0420 mean" · "check engine light"', 'common OBD2 codes and what to check first'],
     ['"where is the water shutoff" · "gas shutoff" · "electrical panel"', 'the shut-offs, and the safety rules'],

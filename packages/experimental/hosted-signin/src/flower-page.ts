@@ -2040,6 +2040,201 @@ function offlineAnswer(question) {
   // reading the same normalised question.
   const text = said;
 
+  // ---------------------------------------------------------------- units, sky, games
+  // Everything here is arithmetic in the page: no network, no download.
+  const unitTable = {
+    mm: { kind: 'length', m: 0.001 }, cm: { kind: 'length', m: 0.01 }, m: { kind: 'length', m: 1 },
+    km: { kind: 'length', m: 1000 }, in: { kind: 'length', m: 0.0254 }, inch: { kind: 'length', m: 0.0254 },
+    inches: { kind: 'length', m: 0.0254 }, ft: { kind: 'length', m: 0.3048 }, feet: { kind: 'length', m: 0.3048 },
+    foot: { kind: 'length', m: 0.3048 }, yd: { kind: 'length', m: 0.9144 }, mile: { kind: 'length', m: 1609.344 },
+    miles: { kind: 'length', m: 1609.344 }, mi: { kind: 'length', m: 1609.344 },
+    mg: { kind: 'mass', kg: 0.000001 }, g: { kind: 'mass', kg: 0.001 }, kg: { kind: 'mass', kg: 1 },
+    lb: { kind: 'mass', kg: 0.45359237 }, lbs: { kind: 'mass', kg: 0.45359237 }, oz: { kind: 'mass', kg: 0.0283495 },
+    ml: { kind: 'volume', l: 0.001 }, l: { kind: 'volume', l: 1 }, litre: { kind: 'volume', l: 1 },
+    liter: { kind: 'volume', l: 1 }, gallons: { kind: 'volume', l: 3.785411784 }, gallon: { kind: 'volume', l: 3.785411784 },
+    gal: { kind: 'volume', l: 3.785411784 },
+  };
+  const convertSaid = /(?:how many|what is|convert)\s+(-?\d+(?:\.\d+)?)\s*([a-z°]+)s?\s+(?:in|to|into|as)\s+([a-z°]+)s?/i.exec(said);
+  if (convertSaid !== null) {
+    const value = Number(convertSaid[1]);
+    const from = convertSaid[2].toLowerCase().replace('°', '');
+    const to = convertSaid[3].toLowerCase().replace('°', '');
+    if (/^(c|f|celsius|fahrenheit)$/.test(from) && /^(c|f|celsius|fahrenheit)$/.test(to)) {
+      const celsius = from.startsWith('c') ? value : (value - 32) * 5 / 9;
+      const answer = to.startsWith('c') ? celsius : celsius * 9 / 5 + 32;
+      return value + ' degrees ' + from.toUpperCase().slice(0, 1) + ' is ' + answer.toFixed(1) + ' degrees ' + to.toUpperCase().slice(0, 1) + '.';
+    }
+    const source = unitTable[from];
+    const target = unitTable[to];
+    if (source !== undefined && target !== undefined && source.kind === target.kind) {
+      const base = source.kind === 'length' ? value * source.m : source.kind === 'mass' ? value * source.kg : value * source.l;
+      const answer = source.kind === 'length' ? base / target.m : source.kind === 'mass' ? base / target.kg : base / target.l;
+      return value + ' ' + from + ' is ' + Number(answer.toFixed(4)) + ' ' + to + '.';
+    }
+    return 'i can convert length (mm, cm, m, km, in, ft, yd, miles), mass (mg, g, kg, lb, oz), volume (ml, l, gallons) and c/f.';
+  }
+
+  // The moon: position in the synodic cycle gives phase, next full and next new.
+  const SYNODIC = 29.530588853;
+  const NEW_MOON_EPOCH = Date.UTC(2000, 0, 6, 18, 14);
+  function moonPhase(at) {
+    const days = (at - NEW_MOON_EPOCH) / 86400000;
+    const phase = ((days % SYNODIC) + SYNODIC) % SYNODIC / SYNODIC;
+    return phase;
+  }
+  function nextMoon(targetPhase, from) {
+    const days = (from - NEW_MOON_EPOCH) / 86400000;
+    const current = ((days % SYNODIC) + SYNODIC) % SYNODIC;
+    let ahead = targetPhase * SYNODIC - current;
+    if (ahead <= 0.05) ahead += SYNODIC;
+    return new Date(from + ahead * 86400000);
+  }
+  if (/moon|full moon|new moon|lunar/.test(said)) {
+    const now = new Date();
+    const phase = moonPhase(now.getTime());
+    const names = ['new moon', 'waxing crescent', 'first quarter', 'waxing gibbous', 'full moon', 'waning gibbous', 'last quarter', 'waning crescent'];
+    const name = names[Math.round(phase * 8) % 8];
+    const illumination = Math.round((1 - Math.cos(phase * 2 * Math.PI)) / 2 * 100);
+    const nextFull = nextMoon(0.5, now.getTime());
+    const nextNew = nextMoon(0, now.getTime());
+    if (/next full/.test(said)) return 'the next full moon is ' + nextFull.toDateString() + ' (about ' + Math.round((nextFull - now) / 86400000) + ' days).';
+    if (/next new/.test(said)) return 'the next new moon is ' + nextNew.toDateString() + '.';
+    return 'tonight the moon is ' + name + ', about ' + illumination + '% lit. the next full moon is ' + nextFull.toDateString() + '; the next new moon is ' + nextNew.toDateString() + '.';
+  }
+  const eclipseTable = [
+    ['2026-02-17', 'annular solar eclipse'], ['2026-03-03', 'total lunar eclipse'],
+    ['2026-08-12', 'total solar eclipse'], ['2026-08-28', 'partial lunar eclipse'],
+  ];
+  if (/eclipse/.test(said)) {
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = eclipseTable.filter(([date]) => date >= today);
+    if (upcoming.length === 0) return 'my eclipse table ends in 2026. eclipses need accurate tables; i can add later years when you want.';
+    return 'from my table: ' + upcoming.slice(0, 2).map(([date, type]) => date + ' — ' + type).join('; ') + '. eclipse times depend on where you are.';
+  }
+  const zodiac = [
+    ['capricorn', 1, 1, 1, 19], ['aquarius', 1, 20, 2, 18], ['pisces', 2, 19, 3, 20],
+    ['aries', 3, 21, 4, 19], ['taurus', 4, 20, 5, 20], ['gemini', 5, 21, 6, 20],
+    ['cancer', 6, 21, 7, 22], ['leo', 7, 23, 8, 22], ['virgo', 8, 23, 9, 22],
+    ['libra', 9, 23, 10, 22], ['scorpio', 10, 23, 11, 21], ['sagittarius', 11, 22, 12, 21],
+    ['capricorn', 12, 22, 12, 31],
+  ];
+  const zodiacSaid = /zodiac.*?(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:of\s*)?(january|february|march|april|may|june|july|august|september|october|november|december)|(january|february|march|april|may|june|july|august|september|october|november|december)\s*(\d{1,2})/i.exec(said);
+  if (zodiacSaid !== null) {
+    const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const monthName = (zodiacSaid[2] || zodiacSaid[3] || '').toLowerCase();
+    const day = Number(zodiacSaid[1] || zodiacSaid[4] || 0);
+    const month = monthNames.indexOf(monthName) + 1;
+    if (month > 0 && day >= 1 && day <= 31) {
+      const found = zodiac.find(([name, m1, d1, m2, d2]) => (month === m1 && day >= d1) || (month === m2 && day <= d2));
+      return (found !== undefined ? 'that is ' + found[0] + ' (sun sign).' : 'that date has no sign.') + ' the moon is a different sign, of course.';
+    }
+    return 'say the date like "zodiac for august 12".';
+  }
+  if (/constellations?|big dipper|orion|north star/.test(said)) {
+    return 'northern sky: the Big Dipper in the north-west points to Polaris; Orion dominates winter evenings with the belt of three stars; the summer triangle is Vega, Deneb and Altair. zodiac constellations follow the sun path: aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagittarius, capricorn, aquarius, pisces.';
+  }
+
+  // --- tic-tac-toe: the engine plays a perfect game ---
+  const tttLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let tttBoard = null;
+  function tttWinner(position) {
+    for (const [a, b, c] of tttLines) {
+      if (position[a] !== '' && position[a] === position[b] && position[a] === position[c]) return position[a];
+    }
+    return position.every(cell => cell !== '') ? 'draw' : '';
+  }
+  function tttBest(position, player) {
+    const winner = tttWinner(position);
+    if (winner === 'X') return { score: 1 };
+    if (winner === 'O') return { score: -1 };
+    if (winner === 'draw') return { score: 0 };
+    let best = { score: player === 'O' ? 2 : -2 };
+    for (let i = 0; i < 9; i += 1) {
+      if (position[i] !== '') continue;
+      position[i] = player;
+      const result = tttBest(position, player === 'X' ? 'O' : 'X');
+      position[i] = '';
+      const score = result.score;
+      if (player === 'O' ? score > best.score : score < best.score) best = { score, move: i };
+      if (player === 'O' ? score === 1 : score === -1) break;
+    }
+    return best;
+  }
+  function tttRender() {
+    if (tttBoard === null) return '';
+    const glyph = { X: 'X', O: 'O', '': '·' };
+    return [0, 3, 6].map(row => glyph[tttBoard[row]] + ' ' + glyph[tttBoard[row + 1]] + ' ' + glyph[tttBoard[row + 2]]).join('\n');
+  }
+  if (/tic ?tac ?toe|noughts and crosses/.test(said)) {
+    tttBoard = new Array(9).fill('');
+    return 'tic-tac-toe. you are X. say a square 1-9 (top row 1 2 3, bottom 7 8 9).\n' + tttRender();
+  }
+  const tttMove = /^(?:play |move )?([1-9])$|^(top|middle|bottom) (left|centre|center|right)$/.exec(said);
+  if (tttBoard !== null && tttMove !== null) {
+    let cell = -1;
+    if (tttMove[1] !== undefined) cell = Number(tttMove[1]) - 1;
+    else {
+      const rows = { top: 0, middle: 1, bottom: 2 };
+      const cols = { left: 0, centre: 1, center: 1, right: 2 };
+      cell = (rows[tttMove[2]] ?? 0) * 3 + (cols[tttMove[3]] ?? 0);
+    }
+    if (tttBoard[cell] !== '') return 'that square is taken.';
+    tttBoard[cell] = 'X';
+    const afterPlayer = tttWinner(tttBoard);
+    if (afterPlayer !== '') return afterPlayer === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'you win. say "tic tac toe" to play again.';
+    const reply = tttBest(tttBoard, 'O');
+    if (reply.move !== undefined) tttBoard[reply.move] = 'O';
+    const afterEngine = tttWinner(tttBoard);
+    if (afterEngine !== '') return afterEngine === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'i win. say "tic tac toe" to play again.';
+    return 'my move.\n' + tttRender();
+  }
+
+  // --- word search generator: a real grid, offline ---
+  const wordThemes = {
+    space: ['COMET', 'ORBIT', 'LUNAR', 'SOLAR', 'NEBULA', 'ROCKET', 'SATURN', 'METEOR', 'ECLIPSE', 'GALAXY'],
+    animals: ['BADGER', 'COYOTE', 'FALCON', 'OTTER', 'RAVEN', 'MOOSE', 'LYNX', 'BEAVER', 'SALMON', 'HERON'],
+    survival: ['TINDER', 'SIGNAL', 'SHELTER', 'WATER', 'FIRST', 'SHELTER', 'WHISTLE', 'COMPASS'],
+    food: ['BANNOCK', 'JERKY', 'STEW', 'BREAD', 'CHEESE', 'APPLE', 'HONEY', 'OATS'],
+    tools: ['HAMMER', 'WRENCH', 'PLIERS', 'CHISEL', 'LEVEL', 'TAPE', 'DRILL', 'VISE'],
+    chess: ['CASTLE', 'KNIGHT', 'BISHOP', 'ROOK', 'QUEEN', 'KING', 'PAWN', 'CHECK'],
+    electric: ['CABLE', 'BREAKER', 'FUSE', 'VOLT', 'AMPERE', 'GROUND', 'CIRCUIT', 'OHMS'],
+  };
+  if (/word ?search|wordsearch/.test(said)) {
+    const themeMatch = /(space|animals?|survival|food|tools?|chess|electric\w*)/.exec(said);
+    const theme = themeMatch !== null ? themeMatch[1].replace(/s$/, '') : 'space';
+    const words = (wordThemes[theme] || wordThemes.space).slice(0, 8);
+    const size = 12;
+    const grid = Array.from({ length: size }, () => new Array(size).fill(''));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const directions = [[1, 0], [0, 1], [1, 1], [-1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1]];
+    const placed = [];
+    for (const word of words) {
+      let placedWord = false;
+      for (let attempt = 0; attempt < 80 && !placedWord; attempt += 1) {
+        const [dr, dc] = directions[Math.floor(Math.random() * directions.length)];
+        const row = Math.floor(Math.random() * size);
+        const col = Math.floor(Math.random() * size);
+        const endRow = row + dr * (word.length - 1);
+        const endCol = col + dc * (word.length - 1);
+        if (endRow < 0 || endRow >= size || endCol < 0 || endCol >= size) continue;
+        let fits = true;
+        for (let i = 0; i < word.length; i += 1) {
+          const cell = grid[row + dr * i][col + dc * i];
+          if (cell !== '' && cell !== word[i]) { fits = false; break; }
+        }
+        if (!fits) continue;
+        for (let i = 0; i < word.length; i += 1) grid[row + dr * i][col + dc * i] = word[i];
+        placed.push(word);
+        placedWord = true;
+      }
+    }
+    for (let r = 0; r < size; r += 1) for (let c = 0; c < size; c += 1) {
+      if (grid[r][c] === '') grid[r][c] = alphabet[Math.floor(Math.random() * 26)];
+    }
+    const lines = grid.map(row => row.join(' '));
+    return 'word search (' + theme + ') — find: ' + placed.join(', ') + '\n' + lines.join('\n') + '\nsay "make another word search about food".';
+  }
+
   // ---------------------------------------------------------------- the private vault
   // Values kept only on this phone, encrypted by the Android Keystore via the bridge.
   const vaultHost = window.MassaiHost;
@@ -8076,7 +8271,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
