@@ -1207,3 +1207,21 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
 - **Regression**: /commands, /guide, /install, /mind, /survival, /trading, /stocks, /local-models, /setup,
   /permissions, /limits, /spotify, /player, /ask, /enter all 200; guards: /api/plant 403 anonymous,
   /api/stocks/push 403 without the secret; known answer "what is 2+2" → "It is four." (groq, cost $0).
+
+## Chess that talks, and the electrical field maths (deploy `689fbb3`)
+
+- **Electrical offline**: Ohm's law / power, copper resistance per gauge (AWG + mm²), voltage drop, cable
+  sizing. Voice answers verified: "cable size for 20 amps at 30 metres on 12 volts" → 2/0 AWG (67.43 mm²),
+  0.31 V (2.6%); "voltage drop on 10 awg at 20 amps over 30 metres on 12 volts" → 3.93 V (32.8%, too much);
+  "awg chart"; "ampacity of 12 gauge". `/electrical` has the full table + live calculator.
+- **Chess**: fully verbal. "play chess", "pawn to e4", "knight to f3", "e2 to e4", "castle", "hint",
+  "teach me chess", "play yourself", "level beginner|intermediate|advanced|master", "your move", "new game".
+  The opponent announces its moves aloud ("i play e7 to e5"), levels map to shallow searches with blunder
+  chances, and the teacher suggests a move for the player at the current position.
+- **Self-play book**: "play yourself" / "train" plays quick engine-vs-engine games and records the first
+  plies into `massai_chess_book` in localStorage — verified 80 plies, 8 positions learned, book of 4 keys.
+  It is opening variety, not a trained network; honest about that.
+- **Bugs found while building**: king attack detection recursed through castling checks (stack overflow) —
+  fixed with direct attack geometry; `text` alias for command blocks written against the other variable.
+- Verified after deploy: level set, verbal pawn/knight/square moves accepted, hint and teacher reachable,
+  self-play returns counts, page has zero JS errors.
