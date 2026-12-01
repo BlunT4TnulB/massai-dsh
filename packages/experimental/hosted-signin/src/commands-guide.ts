@@ -42,6 +42,18 @@ export const GUIDE_SECTIONS: ReadonlyArray<{ title: string; items: ReadonlyArray
     ['"torch" · "alarm 7am"', 'the small daily things'],
     ['"what are my recent notifications"', 'with notification access granted'],
   ] },
+  { title: 'Home, car, build', items: [
+    ['"what does p0420 mean" · "check engine light"', 'common OBD2 codes and what to check first'],
+    ['"where is the water shutoff" · "gas shutoff" · "electrical panel"', 'the shut-offs, and the safety rules'],
+    ['"box 14 x 24 x 12"', 'subwoofer box airspace, with 3/4-inch walls'],
+    ['/repair', 'warning lights, codes, utilities, box and wiring calculators'],
+  ] },
+  { title: 'Your private vault', items: [
+    ['"remember my blood type is O positive"', 'stored encrypted on this phone only, never uploaded'],
+    ['"what is my emergency contact"', 'recall it offline'],
+    ['"my vault" · "forget my old address"', 'list, then remove'],
+    ['"save this place as home" · "save work at 53.5, -113.5"', 'saved places; "open home in maps"'],
+  ] },
   { title: 'Electrical, offline', items: [
     ['"ohms law"', 'V = I × R and P = V × I'],
     ['"voltage drop on 10 awg at 20 amps over 30 metres on 12 volts"', 'the arithmetic, with a warning if it is too much'],

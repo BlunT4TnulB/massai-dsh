@@ -2040,6 +2040,125 @@ function offlineAnswer(question) {
   // reading the same normalised question.
   const text = said;
 
+  // ---------------------------------------------------------------- the private vault
+  // Values kept only on this phone, encrypted by the Android Keystore via the bridge.
+  const vaultHost = window.MassaiHost;
+  const vaultReady = vaultHost && vaultHost.vaultPut && vaultHost.vaultGet;
+  const rememberSaid = /^(?:remember|save|keep) (?:that )?(?:my |our )?(.+?)(?: is| are| =|:)\s*(.+)$/.exec(said);
+  if (rememberSaid !== null && rememberSaid[1] !== undefined && rememberSaid[2] !== undefined) {
+    const label = rememberSaid[1].trim();
+    const value = rememberSaid[2].trim();
+    if (!vaultReady) return 'the vault lives in the app on the phone, not in the browser.';
+    try {
+      vaultHost.vaultPut(label, value);
+      return 'kept in the vault: ' + label + '. stored encrypted on this phone only, never uploaded. say "what is my ' + label + '" to recall it.';
+    } catch (error) { return 'the vault did not take it.'; }
+  }
+  const vaultAsk = /^(?:what is|what.'s|read|recall) my (.+)$/.exec(said);
+  if (vaultAsk !== null && vaultAsk[1] !== undefined) {
+    const label = vaultAsk[1].trim();
+    if (!vaultReady) return 'the vault lives in the app on the phone.';
+    try {
+      const value = String(vaultHost.vaultGet(label) || '');
+      if (value === '') return 'nothing called ' + label + ' is in the vault. say "remember my ' + label + ' is ...".';
+      return label + ': ' + value + ' (from the vault on this phone).';
+    } catch (error) { return 'the vault did not answer.'; }
+  }
+  if (/^(?:what.'s in )?my vault$|what do you have saved privately|private notes?$/.test(said)) {
+    if (!vaultReady) return 'the vault lives in the app on the phone.';
+    try {
+      const list = String(vaultHost.vaultList() || '');
+      if (list === '') return 'the vault is empty. say "remember my blood type is ...".';
+      return 'in the vault: ' + list.split(';').join(', ') + '. say "what is my <label>" to read one.';
+    } catch (error) { return 'the vault did not answer.'; }
+  }
+  const forgetSaid = /^forget (?:my |our )?(.+)$/.exec(said);
+  if (forgetSaid !== null && forgetSaid[1] !== undefined) {
+    if (!vaultReady) return 'the vault lives in the app on the phone.';
+    try {
+      const removed = vaultHost.vaultRemove(forgetSaid[1].trim());
+      return removed ? 'forgotten: ' + forgetSaid[1].trim() + '.' : 'nothing called ' + forgetSaid[1].trim() + ' was in the vault.';
+    } catch (error) { return 'the vault did not answer.'; }
+  }
+
+  // ---------------------------------------------------------------- home, car, build
+  // The light on the dash, the shut-off in the basement, the box in the trunk.
+  const OBD = {
+    P0300: 'random or multiple cylinder misfire. do not drive hard; check plugs, coils, vacuum leaks, fuel pressure. a flashing check-engine light means stop.',
+    P0301: 'misfire on cylinder 1. swap coil and plug with another cylinder to see if the code follows.',
+    P0171: 'bank 1 too lean: look for a vacuum leak, dirty MAF, weak fuel pump or clogged filter before replacing parts.',
+    P0420: 'catalyst efficiency below threshold. often the downstream O2 sensor or an exhaust leak; confirm before replacing the converter.',
+    P0128: 'coolant below thermostat range: usually a stuck-open thermostat, a cheap part.',
+    P0442: 'small evaporative leak: start with the fuel cap, then hoses and purge valve.',
+    P0455: 'large evaporative leak: often the fuel cap left loose or a disconnected hose.',
+    P0101: 'mass air flow range fault: clean the MAF with MAF cleaner only, check for air leaks after the sensor.',
+    P0335: 'crankshaft position sensor: no-start or stalling, often a tow.',
+    U0100: 'lost communication with the engine control module: check battery, grounds, CAN wiring and fuses first.',
+  };
+  const codeFound = /\b([pbu c]\d{4})\b/i.exec(said);
+  if (codeFound !== null && codeFound[1] !== undefined) {
+    const code = codeFound[1].toUpperCase();
+    const meaning = OBD[code]
+      || OBD[code.replace(/^P0(\d)(\d\d)$/, 'P0$1$2')]
+      || undefined;
+    return meaning !== undefined
+      ? code + ': ' + meaning + ' (read the freeze-frame data and confirm before buying parts.)'
+      : code + ': i do not have that one stored. a scanner with live data and the freeze-frame is the right next step.';
+  }
+  if (/check engine|warning light|dashboard light|dash light/.test(said)) {
+    return 'steady amber check-engine: a fault is stored, read it soon. flashing amber: stop driving. red oil can: oil pressure, stop safely and switch off. red thermometer: overheating, stop and let it cool. red battery: charging system. red brake: handbrake then fluid. amber tyre: pressure. blue thermometer: cold, normal. ask me a code like "what does p0420 mean".';
+  }
+  const boxMatch = /box\s*(?:volume|air ?space)?\s*(?:of|is|at)?\s*(\d+(?:\.\d+)?)\s*(?:x|by)\s*(\d+(?:\.\d+)?)\s*(?:x|by)\s*(\d+(?:\.\d+)?)\s*(?:in|inch|inches)?/i.exec(said);
+  if (boxMatch !== null) {
+    const h = Number(boxMatch[1]); const w = Number(boxMatch[2]); const d = Number(boxMatch[3]);
+    const t = 0.75;
+    const gross = ((h - 2 * t) * (w - 2 * t) * (d - 2 * t)) / 1728;
+    const port = /port\s*(\d+(?:\.\d+)?)\s*(?:cu ?ft|cubic feet)/i.exec(said);
+    const displacement = /(?:driver|sub)\s*(?:disp\w*)?\s*(\d+(?:\.\d+)?)\s*(?:cu ?ft|cubic feet)/i.exec(said);
+    const net = gross - (port !== null && port[1] !== undefined ? Number(port[1]) : 0)
+      - (displacement !== null && displacement[1] !== undefined ? Number(displacement[1]) : 0);
+    return 'a box ' + h + ' x ' + w + ' x ' + d + ' inches with 3/4 inch walls is about ' + gross.toFixed(2)
+      + ' cubic feet gross' + (net !== gross ? ', ' + net.toFixed(2) + ' net' : '') + ' ('
+      + (gross * 28.3168).toFixed(1) + ' litres gross). the driver displacement and port volume must come off that.';
+  }
+  if (/water (main )?shut.?off|where.?s the water shut|gas (meter|shut.?off)|electrical panel|breaker panel/.test(said)) {
+    if (/gas/.test(said)) return 'the gas valve is on the pipe beside the meter; a quarter turn puts the handle across the pipe. if you smell gas: no switches, no phones, get everyone out, then call from outside.';
+    if (/electric|breaker/.test(said)) return 'find the main breaker at the top of the panel. switch the individual circuits off first, then the main. never touch a wet panel. if in doubt, call an electrician.';
+    return 'the water main is usually where the pipe enters near the meter or front wall. turn clockwise to close, then open a tap to drain the line. know its location before you need it.';
+  }
+  if (/where is my|my places|saved places|open my place/.test(said)) {
+    const places = (function () {
+      try { const raw = JSON.parse(window.localStorage.getItem('massai_places') || '[]'); return Array.isArray(raw) ? raw : [] }
+      catch (error) { return [] }
+    })();
+    if (places.length === 0) return 'you have not saved any places yet. say "save this place as home".';
+    const wanted = /(?:where is my|open my place)\s+(.+)$/.exec(said);
+    if (wanted !== null && wanted[1] !== undefined) {
+      const name = wanted[1].trim();
+      const found = places.find(function (place) { return String(place.name).toLowerCase() === name; });
+      if (found === undefined) return 'no place called ' + name + ' is saved. saved: ' + places.map(p => p.name).join(', ') + '.';
+      if (found.lat !== undefined && found.lon !== undefined) {
+        try { if (window.MassaiHost && window.MassaiHost.openUrl) window.MassaiHost.openUrl('geo:' + found.lat + ',' + found.lon + '?q=' + encodeURIComponent(found.name)); } catch (error) { void error }
+        return found.name + ' is at ' + found.lat + ', ' + found.lon + '. opening the map.';
+      }
+      return found.name + (found.note ? ': ' + found.note : ' has no coordinates saved.');
+    }
+    return 'saved places: ' + places.map(function (place) {
+      return place.name + (place.lat !== undefined ? ' (' + place.lat + ', ' + place.lon + ')' : '');
+    }).join(' · ') + '. say "open <name> in maps".';
+  }
+  const savePlace = /save (?:this place|a place|place) as (.+?)(?: at (-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?))?$/.exec(said)
+    || /save (.+?) at (-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/.exec(said);
+  if (savePlace !== null && savePlace[1] !== undefined) {
+    const place = { name: savePlace[1].trim(), lat: savePlace[2] !== undefined ? Number(savePlace[2]) : undefined, lon: savePlace[3] !== undefined ? Number(savePlace[3]) : undefined, note: '' };
+    try {
+      const raw = JSON.parse(window.localStorage.getItem('massai_places') || '[]');
+      const list = Array.isArray(raw) ? raw.filter(function (item) { return String(item.name).toLowerCase() !== place.name.toLowerCase() }) : [];
+      list.push(place);
+      window.localStorage.setItem('massai_places', JSON.stringify(list.slice(-30)));
+    } catch (error) { void error }
+    return 'saved ' + place.name + (place.lat !== undefined ? ' at ' + place.lat + ', ' + place.lon : ' (add coordinates next time with "at 53.5, -113.5")') + '.';
+  }
   // ---------------------------------------------------------------- electrical
   // Copper at 20 C. Ohm's law plus the question that matters in the field: cable size.
   const RHO = 0.017241;
@@ -6325,6 +6444,7 @@ function togglePanel() {
     + '<button data-eq="bass-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass −</button>'
     + '<button data-eq="treble+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble +</button>'
     + '<button data-eq="treble-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble −</button></div>';
+  html += '<div style="margin:6px 0"><b>vault</b> — ' + (window.MassaiHost && window.MassaiHost.vaultCount ? (window.MassaiHost.vaultCount() + ' private items on this phone') : 'app only') + '</div>';
   html += '<div style="margin:6px 0"><b>phone brain</b> — ' + AICORE_STATE + ' (Gemini Nano via AICore;'
     + ' the Pixel answers with it when available, no model file)</div>';
   html += '<div style="margin:6px 0"><b>local unit</b> — '
@@ -7854,7 +7974,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

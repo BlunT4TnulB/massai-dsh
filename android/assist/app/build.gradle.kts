@@ -11,8 +11,8 @@ android {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 23
-    versionName = "2.21"
+    versionCode = 24
+    versionName = "2.22"
     // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -47,4 +47,6 @@ dependencies {
   // The phone brain: Gemini Nano through AICore (Pixel and friends). Small AAR, no model file;
   // every call is feature-detected, so unsupported phones simply fall back to the GGUF unit.
   implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
+  // The private vault: AndroidX EncryptedSharedPreferences, key held by the Keystore.
+  implementation("androidx.security:security-crypto:1.1.0-alpha06")
 }

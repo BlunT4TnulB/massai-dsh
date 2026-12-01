@@ -35,6 +35,7 @@ import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { GUIDE_SECTIONS } from './commands-guide.ts'
 import { COPPER_RHO, OHMS, WIRES } from './electric.ts'
+import { OBD_CODES, UTILITIES, WARNING_LIGHTS } from './repair.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
@@ -3267,6 +3268,87 @@ voice in the mind — "walk me through cpr", "first aid", "purify water", "start
 warmth → water → signals → food. Panic is the first enemy; slow breathing is a survival skill.</p>
 ${renderKit()}
 <p class="tiny"><a href="/mind">the mind</a> · <a href="/trading">trading playbook</a> · <a href="/permissions">permissions</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // Home, vehicle and build reference: the things that break, and what the light means.
+  ctx.webServer.register({
+    kind: 'exact', path: '/repair', auth: 'anonymous',
+    handler: (_req, res) => {
+      const lights = WARNING_LIGHTS.map(([light, meaning]) => '<tr><td>' + light + '</td><td>' + meaning + '</td></tr>').join('')
+      const codes = OBD_CODES.map(item => '<tr><td>' + item.code + '</td><td>' + item.meaning + '</td><td>' + item.advice + '</td></tr>').join('')
+      const utilities = UTILITIES.map(([item, how]) => '<li><b>' + item + '</b> — ' + how + '</li>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Repair & home — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.4rem 1rem 4rem}
+main{max-width:44rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:.95rem;margin:.1rem 0 .4rem;color:#c9b389}table{width:100%;border-collapse:collapse;font-size:.8rem}
+th,td{text-align:left;padding:.3rem .4rem;border-bottom:1px solid #1c1813;vertical-align:top}th{color:#9a8e7a}
+li{margin:.3rem 0;font-size:.87rem;color:#d6cbb6}input,select{background:#14110d;border:1px solid #3a332a;color:#EDE7DA;border-radius:8px;padding:.4rem;width:100%;font-size:.9rem}
+label{display:block;font-size:.78rem;color:#9a8e7a;margin:.3rem 0 .1rem}.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem}
+#boxout,#wireout{margin-top:.5rem;padding:.6rem;border-radius:8px;background:#14110d;border:1px solid #2a241c;font-size:.88rem;min-height:2rem}
+.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.85rem}.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head>
+<body><main><h1>Repair & home — offline</h1>
+<p class="tiny">The light, the shut-off, the numbers. This is guidance, not a service manual or a code book: your
+vehicle's manual and local building code win.</p>
+<section><h2>Utilities — shut-offs</h2><ul>${utilities}</ul></section>
+<section><h2>Vehicle warning lights</h2><table><thead><tr><th>light</th><th>what it means</th></tr></thead><tbody>${lights}</tbody></table></section>
+<section><h2>Common OBD2 codes</h2><table><thead><tr><th>code</th><th>meaning</th><th>first thing to check</th></tr></thead><tbody>${codes}</tbody></table></section>
+<section><h2>Subwoofer box airspace</h2>
+<div class="grid">
+<label>height (in)<input id="bh" type="number" value="14"></label>
+<label>width (in)<input id="bw" type="number" value="24"></label>
+<label>depth (in)<input id="bd" type="number" value="12"></label>
+</div>
+<div class="grid" style="margin-top:.4rem">
+<label>material (in)<input id="bt" type="number" value="0.75" step="0.05"></label>
+<label>port volume (cu ft, optional)<input id="bp" type="number" value="0" step="0.1"></label>
+<label>driver displacement (cu ft, optional)<input id="bdd" type="number" value="0" step="0.1"></label>
+</div>
+<div id="boxout">—</div>
+<p class="tiny">Net volume = internal H×W×D → cubic feet, minus port and driver displacement. Tuning and port
+length are design choices; this is the volume arithmetic only.</p>
+<section><h2>Speaker wiring - final impedance</h2>
+<div class="grid"><label>coils<input id="wc" type="number" value="2"></label>
+<label>impedance each (Ω)<input id="wz" type="number" value="4"></label>
+<label>wiring<select id="wm"><option value="parallel">parallel</option><option value="series">series</option></select></label></div>
+<div id="wireout">—</div>
+<p class="tiny">Parallel: Z = 1 / (1/Z1 + 1/Z2 + …). Series: Z = Z1 + Z2 + … .</section>
+<section class="warn"><b>Construction:</b> framing spans, headers, and stair geometry are governed by local
+code and load; do not size structural members from this page. Ask a builder or the authority having
+jurisdiction. The box arithmetic above is safe for enclosure volume only.</section>
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/electrical">electrical</a> · <a href="/survival">survival</a> ·
+<a href="/commands">commands</a></p>
+<script>
+function boxCalc() {
+  var h = Number(document.getElementById('bh').value) || 0;
+  var w = Number(document.getElementById('bw').value) || 0;
+  var d = Number(document.getElementById('bd').value) || 0;
+  var t = Number(document.getElementById('bt').value) || 0;
+  var port = Number(document.getElementById('bp').value) || 0;
+  var disp = Number(document.getElementById('bdd').value) || 0;
+  var ih = Math.max(0, h - 2 * t), iw = Math.max(0, w - 2 * t), id = Math.max(0, d - 2 * t);
+  var gross = ih * iw * id / 1728;
+  var net = gross - port - disp;
+  document.getElementById('boxout').textContent = 'internal ' + ih.toFixed(2) + ' x ' + iw.toFixed(2) + ' x '
+    + id.toFixed(2) + ' in -> ' + gross.toFixed(2) + ' cu ft gross, net ' + net.toFixed(2) + ' cu ft ('
+    + (net * 28.3168).toFixed(1) + ' litres).';
+}
+function wireCalc() {
+  var coils = Math.max(1, Number(document.getElementById('wc').value) || 1);
+  var z = Math.max(0.1, Number(document.getElementById('wz').value) || 1);
+  var mode = document.getElementById('wm').value;
+  var total = mode === 'parallel' ? z / coils : z * coils;
+  document.getElementById('wireout').textContent = coils + ' coils at ' + z + ' ohm ' + mode + ' -> '
+    + total.toFixed(2) + ' ohm final.';
+}
+['bh','bw','bd','bt','bp','bdd'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', boxCalc) });
+['wc','wz','wm'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', wireCalc) });
+boxCalc(); wireCalc();
+</script>
 </main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
       res.end(_req.method === 'HEAD' ? undefined : html)

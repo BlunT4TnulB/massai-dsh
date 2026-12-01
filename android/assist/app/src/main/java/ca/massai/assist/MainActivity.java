@@ -1190,6 +1190,27 @@ public class MainActivity extends Activity {
       try { return AcousticEchoCanceler.isAvailable(); } catch (Throwable error) { return false; }
     }
 
+    /** The private vault: encrypted on this phone, never uploaded. */
+    @JavascriptInterface public boolean vaultPut(String label, String value) {
+      try { return VaultStore.put(this, label, value); } catch (Throwable error) { return false; }
+    }
+
+    @JavascriptInterface public String vaultGet(String label) {
+      try { return VaultStore.get(this, label); } catch (Throwable error) { return ""; }
+    }
+
+    @JavascriptInterface public boolean vaultRemove(String label) {
+      try { return VaultStore.remove(this, label); } catch (Throwable error) { return false; }
+    }
+
+    @JavascriptInterface public String vaultList() {
+      try { return VaultStore.list(this); } catch (Throwable error) { return ""; }
+    }
+
+    @JavascriptInterface public int vaultCount() {
+      try { return VaultStore.count(this); } catch (Throwable error) { return 0; }
+    }
+
     /** The phone's own brain (Gemini Nano through AICore): status, download, ask, image. */
     @JavascriptInterface public boolean aicoreAvailable() {
       try { return MassaiAicore.available(); } catch (Throwable error) { return false; }
