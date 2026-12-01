@@ -42,14 +42,35 @@ export const WIRES: readonly Wire[] = [
 ]
 /** Copper resistivity in Ω·mm²/m at 20 °C. */
 export const COPPER_RHO = 0.017241
+/** Aluminium resistivity in Ω·mm²/m at 20 °C — about 1.64× copper. */
+export const ALUMINIUM_RHO = 0.028264
+
+/** Aluminium ampacity per gauge (NEC-style 75 °C approximations); empty means not usual. */
+export const ALUMINIUM_AMPACITY: Record<string, number> = {
+  '12 AWG': 15, '10 AWG': 25, '8 AWG': 35, '6 AWG': 40, '4 AWG': 55, '2 AWG': 75,
+  '1/0 AWG': 100, '2/0 AWG': 115, '3/0 AWG': 130, '4/0 AWG': 150,
+  '4 mm²': 22, '6 mm²': 28, '10 mm²': 38, '16 mm²': 50, '25 mm²': 65, '35 mm²': 82,
+  '50 mm²': 100, '70 mm²': 125, '95 mm²': 150, '120 mm²': 175,
+}
+
+/** Ohm's law, both metals, stated once. */
+export const METAL_NOTE = 'Copper: 0.01724 Ω·mm²/m. Aluminium: 0.02826 Ω·mm²/m — about 1.64× the '
+  + 'resistance, so a longer or larger aluminium run is needed for the same drop, and its ampacity is lower '
+  + 'for the same size. Aluminium needs connectors rated for it, antioxidant paste and the correct torque; '
+  + 'never terminate it under a copper-only lug.'
+
+export function ampacityOf(wire: Wire, material: 'copper' | 'aluminium'): number {
+  if (material === 'copper') return wire.ampacity
+  return ALUMINIUM_AMPACITY[wire.name] ?? Math.round(wire.ampacity * 0.8)
+}
 
 /** Ohm's law and power, as one line. */
 export const OHMS = 'V = I × R · P = V × I · R = V / I · I = V / R. '
   + 'In a d.c. or single-phase two-wire run, voltage drop = 2 × I × L × R per metre; three-phase uses √3 × I × L × R. '
 
 /** Compute voltage drop for a named wire; returns volts and percent. */
-export function voltageDrop(wire: Wire, amps: number, metres: number, volts: number): { drop: number; percent: number } {
-  const ohmsPerMetre = COPPER_RHO / wire.mm2
+export function voltageDrop(wire: Wire, amps: number, metres: number, volts: number, material: 'copper' | 'aluminium' = 'copper'): { drop: number; percent: number } {
+  const ohmsPerMetre = (material === 'aluminium' ? ALUMINIUM_RHO : COPPER_RHO) / wire.mm2
   const drop = 2 * amps * metres * ohmsPerMetre
   return { drop, percent: volts > 0 ? (drop / volts) * 100 : 0 }
 }

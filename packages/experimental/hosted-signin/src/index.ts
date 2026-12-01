@@ -34,7 +34,7 @@ import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession 
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { GUIDE_SECTIONS } from './commands-guide.ts'
-import { COPPER_RHO, OHMS, WIRES } from './electric.ts'
+import { ALUMINIUM_AMPACITY, ALUMINIUM_RHO, ampacityOf, COPPER_RHO, METAL_NOTE, OHMS, WIRES } from './electric.ts'
 import { OBD_CODES, UTILITIES, WARNING_LIGHTS } from './repair.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
@@ -3360,7 +3360,8 @@ boxCalc(); wireCalc();
     kind: 'exact', path: '/electrical', auth: 'anonymous',
     handler: (_req, res) => {
       const rows = WIRES.map(wire => '<tr><td>' + wire.name + '</td><td>' + wire.mm2.toFixed(2) + '</td><td>'
-        + (COPPER_RHO / wire.mm2 * 1000).toFixed(2) + '</td><td>' + wire.ampacity + '</td></tr>').join('')
+        + (COPPER_RHO / wire.mm2 * 1000).toFixed(2) + '</td><td>' + (ALUMINIUM_RHO / wire.mm2 * 1000).toFixed(2)
+        + '</td><td>' + wire.ampacity + '</td><td>' + ampacityOf(wire, 'aluminium') + '</td></tr>').join('')
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Electrical — Massai</title>
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.5rem 1.1rem 4rem}
@@ -3379,6 +3380,7 @@ the wire's own rating.</p>
 <label>Load (A)<input id="amps" type="number" value="20" inputmode="decimal"></label>
 <label>Distance, one way (m)<input id="dist" type="number" value="30" inputmode="decimal"></label>
 <label>System volts<input id="volts" type="number" value="12" inputmode="decimal"></label>
+<label>Metal<select id="metal"><option value="copper">copper</option><option value="aluminium">aluminium</option></select></label>
 <label>Wire (optional)<select id="wire"><option value="">choose automatically</option>${WIRES.map(w => '<option value="' + w.name + '">' + w.name + '</option>').join('')}</select></label>
 </div>
 <div id="out">—</div>
@@ -3387,16 +3389,21 @@ the wire's own rating.</p>
 <p>V = I × R &nbsp;·&nbsp; P = V × I &nbsp;·&nbsp; R = V / I &nbsp;·&nbsp; I = V / R</p>
 <p>Voltage drop, d.c./single-phase: <b>2 × I × L × R</b>; three-phase: <b>√3 × I × L × R</b>.
 Keep 12 V runs under ~3%, mains under ~5%.</p></section>
-<section><h2>Copper resistance and ampacity</h2>
-<table><thead><tr><th>Wire</th><th>mm²</th><th>Ω / km</th><th>Ampacity (guide)</th></tr></thead><tbody>${rows}</tbody></table></section>
+<section><h2>Resistance and ampacity — copper and aluminium</h2>
+<table><thead><tr><th>Wire</th><th>mm²</th><th>Cu Ω/km</th><th>Al Ω/km</th><th>Cu amps</th><th>Al amps</th></tr></thead><tbody>${rows}</tbody></table>
+<p class="tiny">${METAL_NOTE}</p></section>
 <p class="warn" style="border:1px solid #5a2a1a;border-radius:10px;padding:.8rem 1rem">Mains electricity kills.
 Isolate, lock off, prove dead. If you are not trained, use an electrician. This page is arithmetic, not a
 code book.</p>
 <p class="tiny"><a href="/mind">the mind</a> · <a href="/commands">commands</a> · <a href="/survival">survival</a></p>
 <script>
-var wires = ${JSON.stringify(WIRES.map(w => ({ name: w.name, mm2: w.mm2, amp: w.ampacity })))};
-var rho = ${COPPER_RHO};
-function drop(wire, amps, m, volts) { var r = rho / wire.mm2; var v = 2 * amps * m * r; return { v: v, pct: volts > 0 ? v / volts * 100 : 0 } }
+var wires = ${JSON.stringify(WIRES.map(w => ({ name: w.name, mm2: w.mm2, amp: w.ampacity, alAmp: ampacityOf(w, 'aluminium') })))};
+var rhoCu = ${COPPER_RHO};
+var rhoAl = ${ALUMINIUM_RHO};
+function metal() { return document.getElementById('metal').value === 'aluminium' ? 'aluminium' : 'copper' }
+function rhoOf() { return metal() === 'aluminium' ? rhoAl : rhoCu }
+function ampOf(wire) { return metal() === 'aluminium' ? wire.alAmp : wire.amp }
+function drop(wire, amps, m, volts) { var r = rhoOf() / wire.mm2; var v = 2 * amps * m * r; return { v: v, pct: volts > 0 ? v / volts * 100 : 0 } }
 function calc() {
   var amps = Number(document.getElementById('amps').value) || 0;
   var m = Number(document.getElementById('dist').value) || 0;
@@ -3407,21 +3414,21 @@ function calc() {
   if (chosen) {
     var w = sorted.find(function (x) { return x.name === chosen });
     var d = drop(w, amps, m, volts);
-    out.textContent = 'You chose ' + w.name + ': ' + d.v.toFixed(2) + ' V drop (' + d.pct.toFixed(1) + '%), '
-      + 'ampacity guide ' + w.amp + ' A' + (amps > w.amp ? ' — ABOVE this wire’s rating.' : '.');
+    out.textContent = 'You chose ' + w.name + ' in ' + metal() + ': ' + d.v.toFixed(2) + ' V drop (' + d.pct.toFixed(1) + '%), '
+      + 'ampacity guide ' + ampOf(w) + ' A' + (amps > ampOf(w) ? ' — ABOVE this wire’s rating.' : '.');
     return;
   }
   var allowed = volts <= 48 ? 0.03 : 0.05;
-  var need = 2 * amps * m * rho / Math.max(0.1, volts * allowed);
-  var byAmp = sorted.find(function (x) { return x.amp >= amps }) || sorted[sorted.length - 1];
+  var need = 2 * amps * m * rhoOf() / Math.max(0.1, volts * allowed);
+  var byAmp = sorted.find(function (x) { return ampOf(x) >= amps }) || sorted[sorted.length - 1];
   var byDrop = sorted.find(function (x) { return x.mm2 >= need }) || sorted[sorted.length - 1];
   var pick = byDrop.mm2 > byAmp.mm2 ? byDrop : byAmp;
   var d2 = drop(pick, amps, m, volts);
-  out.textContent = 'For ' + amps + ' A at ' + m + ' m on ' + volts + ' V: ' + pick.name + ' ('
+  out.textContent = 'For ' + amps + ' A at ' + m + ' m on ' + volts + ' V in ' + metal() + ': ' + pick.name + ' ('
     + pick.mm2.toFixed(2) + ' mm²) → ' + d2.v.toFixed(2) + ' V drop (' + d2.pct.toFixed(1) + '%), '
-    + 'ampacity guide ' + pick.amp + ' A. Keep run under ' + (allowed * 100) + '%.';
+    + 'ampacity guide ' + ampOf(pick) + ' A. Keep run under ' + (allowed * 100) + '%.';
 }
-['amps','dist','volts','wire'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', calc) });
+['amps','dist','volts','metal','wire'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', calc) });
 calc();
 </script>
 </main></body></html>`)

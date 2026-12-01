@@ -2169,25 +2169,6 @@ function offlineAnswer(question) {
     tttBoard = new Array(9).fill('');
     return 'tic-tac-toe. you are X. say a square 1-9 (top row 1 2 3, bottom 7 8 9).\n' + tttRender();
   }
-  const tttMove = /^(?:play |move )?([1-9])$|^(top|middle|bottom) (left|centre|center|right)$/.exec(said);
-  if (tttBoard !== null && tttMove !== null) {
-    let cell = -1;
-    if (tttMove[1] !== undefined) cell = Number(tttMove[1]) - 1;
-    else {
-      const rows = { top: 0, middle: 1, bottom: 2 };
-      const cols = { left: 0, centre: 1, center: 1, right: 2 };
-      cell = (rows[tttMove[2]] ?? 0) * 3 + (cols[tttMove[3]] ?? 0);
-    }
-    if (tttBoard[cell] !== '') return 'that square is taken.';
-    tttBoard[cell] = 'X';
-    const afterPlayer = tttWinner(tttBoard);
-    if (afterPlayer !== '') return afterPlayer === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'you win. say "tic tac toe" to play again.';
-    const reply = tttBest(tttBoard, 'O');
-    if (reply.move !== undefined) tttBoard[reply.move] = 'O';
-    const afterEngine = tttWinner(tttBoard);
-    if (afterEngine !== '') return afterEngine === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'i win. say "tic tac toe" to play again.';
-    return 'my move.\n' + tttRender();
-  }
 
   // --- word search generator: a real grid, offline ---
   const wordThemes = {
@@ -2357,6 +2338,11 @@ function offlineAnswer(question) {
   // ---------------------------------------------------------------- electrical
   // Copper at 20 C. Ohm's law plus the question that matters in the field: cable size.
   const RHO = 0.017241;
+  const RHO_AL = 0.028264;
+  const AL_AMPACITY = { '12 AWG': 15, '10 AWG': 25, '8 AWG': 35, '6 AWG': 40, '4 AWG': 55, '2 AWG': 75, '1/0 AWG': 100, '2/0 AWG': 115, '3/0 AWG': 130, '4/0 AWG': 150, '4 mm²': 22, '6 mm²': 28, '10 mm²': 38, '16 mm²': 50, '25 mm²': 65, '35 mm²': 82, '50 mm²': 100, '70 mm²': 125, '95 mm²': 150, '120 mm²': 175 };
+  const metalOf = function (textValue) { return /aluminium|aluminum/.test(textValue) ? 'aluminium' : 'copper' };
+  const rhoOf = function (metal) { return metal === 'aluminium' ? RHO_AL : RHO };
+  const ampOf = function (wire, metal) { return metal === 'aluminium' ? (AL_AMPACITY[wire[0]] ?? Math.round(wire[2] * 0.8)) : wire[2] };
   const WIRES = [
     ['30 AWG', 0.0509, 0.5], ['28 AWG', 0.081, 0.8], ['26 AWG', 0.1281, 1.3], ['24 AWG', 0.2047, 2.1],
     ['22 AWG', 0.3243, 3.3], ['20 AWG', 0.518, 5], ['18 AWG', 0.823, 8], ['16 AWG', 1.309, 11],
@@ -2382,6 +2368,9 @@ function offlineAnswer(question) {
     const found = pattern.exec(text);
     return found === null ? undefined : Number(found[1]);
   };
+  if (/aluminium|aluminum/.test(said) && /copper/.test(said)) {
+    return 'copper is 0.01724 ohm per mm² per metre; aluminium is 0.02826, about 1.64 times more resistance, and its ampacity is lower for the same size. aluminium needs connectors rated for it, antioxidant paste and the correct torque — never a copper-only lug. for a long run, expect a bigger aluminium size than copper.';
+  }
   if (/ohm'?s? law|v ?= ?ir|voltage equals current/i.test(said)) {
     return 'Ohm\'s law: V = I × R, and power P = V × I. So a 2 ohm load at 3 amps drops 6 volts and dissipates 18 watts. '
       + 'For a cable run, voltage drop = 2 × current × length × resistance per metre (d.c. or single phase); three-phase uses √3.';
@@ -2404,9 +2393,10 @@ function offlineAnswer(question) {
     const volts = num(said, /(\d+(?:\.\d+)?)\s?(?:v|volts?)\b/i) ?? 12;
     if (wire !== null && amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
       const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
-      const drop = 2 * amps * metres * ohmsPerMetre(wire[1]);
+      const metal = metalOf(said);
+      const drop = 2 * amps * metres * (rhoOf(metal) / wire[1]);
       const pct = volts > 0 ? (drop / volts) * 100 : 0;
-      return wire[0] + ' at ' + amps + ' A over ' + metres.toFixed(1) + ' m: ' + drop.toFixed(2) + ' V drop ('
+      return wire[0] + (metal === 'aluminium' ? ' aluminium' : '') + ' at ' + amps + ' A over ' + metres.toFixed(1) + ' m: ' + drop.toFixed(2) + ' V drop ('
         + pct.toFixed(1) + '% of ' + volts + ' V). ' + (pct > 5 ? 'that is too much — go bigger.' : 'that is acceptable for most runs.');
     }
     return 'say it like: "voltage drop on 10 awg at 20 amps over 30 metres on 12 volts".';
@@ -2418,22 +2408,46 @@ function offlineAnswer(question) {
     if (amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
       const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
       const allowed = volts <= 48 ? 0.03 : 0.05;
-      const need = (2 * amps * metres * RHO) / Math.max(0.1, volts * allowed);
+      const metal = metalOf(said);
+      const need = (2 * amps * metres * rhoOf(metal)) / Math.max(0.1, volts * allowed);
       const sorted = WIRES.slice().sort(function (a, b) { return a[1] - b[1] });
-      const byAmp = sorted.find(function (wire) { return wire[2] >= amps; }) ?? sorted[sorted.length - 1];
+      const byAmp = sorted.find(function (wire) { return ampOf(wire, metal) >= amps; }) ?? sorted[sorted.length - 1];
       const byDrop = sorted.find(function (wire) { return wire[1] >= need; }) ?? sorted[sorted.length - 1];
       const pick = byDrop[1] > byAmp[1] ? byDrop : byAmp;
-      const drop = 2 * amps * metres * ohmsPerMetre(pick[1]);
+      const drop = 2 * amps * metres * (rhoOf(metal) / pick[1]);
       const pct = volts > 0 ? (drop / volts) * 100 : 0;
-      return 'for ' + amps + ' A at ' + metres.toFixed(1) + ' m on ' + volts + ' V: ' + pick[0] + ' ('
+      return 'for ' + amps + ' A at ' + metres.toFixed(1) + ' m on ' + volts + ' V in ' + metal + ': ' + pick[0] + ' ('
         + pick[1].toFixed(2) + ' mm²), about ' + drop.toFixed(2) + ' V drop (' + pct.toFixed(1) + '%). '
-        + 'ampacity for that wire is about ' + pick[2] + ' A. keep the run under ' + (allowed * 100) + '%.';
+        + 'ampacity for that wire is about ' + ampOf(pick, metal) + ' A. keep the run under ' + (allowed * 100) + '%.';
     }
     return 'say it like: "cable size for 20 amps at 30 metres on 12 volts".';
   }
 
 
   const now = new Date();
+  // A bare square is a tic-tac-toe move when that game is open.
+  {
+    const move = /^(?:play |move )?([1-9])$|^(top|middle|bottom) (left|centre|center|right)$/.exec(said);
+    if (tttBoard !== null && move !== null) {
+      let cell = -1;
+      if (move[1] !== undefined) cell = Number(move[1]) - 1;
+      else {
+        const rows = { top: 0, middle: 1, bottom: 2 };
+        const cols = { left: 0, centre: 1, center: 1, right: 2 };
+        cell = (rows[move[2]] ?? 0) * 3 + (cols[move[3]] ?? 0);
+      }
+      if (tttBoard[cell] !== '') return 'that square is taken.';
+      tttBoard[cell] = 'X';
+      const afterPlayer = tttWinner(tttBoard);
+      if (afterPlayer !== '') return afterPlayer === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'you win. say "tic tac toe" to play again.';
+      const reply = tttBest(tttBoard, 'O');
+      if (reply.move !== undefined) tttBoard[reply.move] = 'O';
+      const afterEngine = tttWinner(tttBoard);
+      if (afterEngine !== '') return afterEngine === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'i win. say "tic tac toe" to play again.';
+      return 'my move.\n' + tttRender();
+    }
+  }
+
   // time and date
   if (/^(what time is it|what'?s the time|the time)$/.test(said)) {
     return 'it is ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
