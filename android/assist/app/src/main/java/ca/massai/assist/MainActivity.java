@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
     MainActivity activity = INSTANCE;
     if (activity == null) return;
     activity.runOnUiThread(() -> {
-      try { activity.webView.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+      try { activity.web.evaluateJavascript(js, null); } catch (Throwable ignored) { }
     });
   }
 
