@@ -15,7 +15,7 @@ android {
     versionName = "2.19"
     // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
     ndk {
-      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      abiFilters += listOf("arm64-v8a")
     }
     externalNativeBuild {
       cmake {
