@@ -20,8 +20,6 @@ struct Mind {
   int n_ctx = 4096;
 };
 
-static long read_stdin(const char *) { return 0; }
-
 extern "C" JNIEXPORT jlong JNICALL
 Java_ca_massai_assist_MassaiLlama_nativeLoad(JNIEnv * env, jobject, jstring path, jint threads, jint n_ctx) {
   const char * cpath = env->GetStringUTFChars(path, nullptr);
@@ -29,7 +27,6 @@ Java_ca_massai_assist_MassaiLlama_nativeLoad(JNIEnv * env, jobject, jstring path
   llama_backend_init();
   llama_model_params mparams = llama_model_default_params();
   mparams.n_gpu_layers = 0;
-  mparams.use_mmap = true;
   llama_model * model = llama_model_load_from_file(cpath, mparams);
   env->ReleaseStringUTFChars(path, cpath);
   if (model == nullptr) {
