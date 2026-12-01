@@ -34,7 +34,7 @@ import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession 
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { GUIDE_SECTIONS } from './commands-guide.ts'
-import { cableSize, COPPER_RHO, OHMS, voltageDrop, WIRES } from './electric.ts'
+import { COPPER_RHO, OHMS, WIRES } from './electric.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
