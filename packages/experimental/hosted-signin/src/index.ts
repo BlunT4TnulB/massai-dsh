@@ -34,7 +34,7 @@ import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession 
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { GUIDE_SECTIONS } from './commands-guide.ts'
-import { ALUMINIUM_AMPACITY, ALUMINIUM_RHO, ampacityOf, COPPER_RHO, METAL_NOTE, OHMS, WIRES } from './electric.ts'
+import { ALUMINIUM_RHO, ampacityOf, COPPER_RHO, METAL_NOTE, OHMS, WIRES } from './electric.ts'
 import { OBD_CODES, UTILITIES, WARNING_LIGHTS } from './repair.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
