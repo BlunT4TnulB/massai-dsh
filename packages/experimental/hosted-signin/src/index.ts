@@ -34,8 +34,6 @@ import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession 
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
-import { runSql } from './persistence.ts'
-import { SURVIVAL } from './survival.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
 import { assistPageHtml } from './assist-page.ts'
@@ -3337,7 +3335,7 @@ h2{font-size:.9rem;margin:0 0 .4rem;color:#c9b389}pre{white-space:pre-wrap;font:
 <h1>My scanner</h1><p class="tiny">The daily scan output the Scanner-Tool sends. Ask the mind: "what does my scanner show".</p>
 ${body}<p class="tiny"><a href="/trading">trading playbook</a> · <a href="/mind">the mind</a></p></main></body></html>`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
-      res.end(_req.method === 'HEAD' ? undefined : html)
+      res.end(req.method === 'HEAD' ? undefined : html)
     },
   })
 
