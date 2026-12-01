@@ -1100,3 +1100,29 @@ permission. The way around it is to not use the system recogniser.
   offline; commands "play rain/ocean/space", "stop the sound"; menu entries. Verified returns.
 - **Chat bar cleanup live**: wake word, live chat, music mode moved into the dials panel; chat bar is a bare
   input again (page has `voiceModeState` / `refreshVoicePanel` / `data-voice`, no mode buttons).
+
+## Music, opened all the way (deploys `d1dcf64`, `757d7b2`)
+
+- **Scenes the mind makes itself**: rain · rain on a metal roof · fire (rumble + irregular crackles) ·
+  forest (birds) · summer night (crickets) · wind · ocean swell · space drone · **any healing frequency**
+  ("play a 528 hz healing frequency") — all synthesised with WebAudio, no files, no network.
+  Verified returns: "playing a fire…", "playing rain on a metal roof…", "playing 528 hertz…",
+  "as it happens: rain. the mind chose it.", "the room is quiet again."
+- **Massai's own spectrum**: a radial analyser around the sphere draws its own bars while a scene plays,
+  and a quiet shockwave every ~2.8 s — the head-unit idea, but with the mind still the centrepiece.
+- **Music HUD**: small panel with ⏮ ▶/❚❚ ⏭ and a **✦ scene button** beside the controls; polls
+  `/api/spotify/state`, shows what Spotify is playing, falls back to naming the current scene; pulses a
+  shockwave every ~2.6 s while music is playing; hides itself when nothing is on.
+- **Full transport through Spotify's API**: play · pause · next · previous · volume N · shuffle on/off ·
+  repeat one/all/off · seek to m:ss · save/like this song · add this to playlist X · play <anything> (search).
+  Media keys remain the fallback when Spotify is not connected.
+- **API**: `/api/spotify/{state,search,control,play,save,add,devices,token,device}` — all signed-in,
+  401 without a connection.
+- **The remaining ledger** lives at `/workspaces/Ai coder dashboard/REMAINING.md` and
+  `docs/handoff/REMAINING.md`: done / waiting-on-you / next-build, so nothing is lost.
+
+### DJ X, honestly
+Spotify's DJ X exposes **no public API or data share**; there is nothing to authenticate against. Massai
+will keep its own counts from Spotify's `/me/top` and `/me/player/recently-played` endpoints (needs the
+`user-top-read` + `user-read-recently-played` scopes and a stats table) — that can list most-played songs,
+artists, minutes, and build "my most played" playlists. On the ledger as the next Spotify build.
