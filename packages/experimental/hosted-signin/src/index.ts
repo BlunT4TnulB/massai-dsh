@@ -33,7 +33,7 @@ import { agentsOf, classifyToolCall, countsOf, focusOf, kindsOf, readActivity, r
 import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession } from './hive.ts'
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
-import { GUIDE_SECTIONS } from './guide.ts'
+import { GUIDE_SECTIONS } from './commands-guide.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
@@ -3274,13 +3274,13 @@ ${renderKit()}
 
   // The guide: every voice command and page, written for a friend.
   ctx.webServer.register({
-    kind: 'exact', path: '/guide', auth: 'anonymous',
+    kind: 'exact', path: '/commands', auth: 'anonymous',
     handler: (_req, res) => {
       const sections = GUIDE_SECTIONS.map(section => '<section><h2>' + section.title + '</h2><dl>'
         + section.items.map(([command, meaning]) => '<dt>' + command + '</dt><dd>' + meaning + '</dd>').join('')
         + '</dl></section>').join('')
       const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Guide — Massai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Commands — Massai</title>
 <style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.5rem 1.1rem 4rem}
 main{max-width:42rem;margin:0 auto}h1{font-size:1.2rem;margin:0 0 .2rem}section{border:1px solid #241f19;border-radius:10px;padding:.7rem 1rem;margin:.7rem 0}
 h2{font-size:.95rem;margin:.1rem 0 .4rem;color:#c9b389}dt{font-family:ui-monospace,monospace;font-size:.82rem;color:#E7DCC6;margin:.4rem 0 .05rem}
@@ -3879,7 +3879,7 @@ answers with a name, a confidence and a warning. Never eat a wild plant on an ap
 look edible.</p>
 <p class="note"><b>YouTube.</b> "play some Dougie on youtube", "newest video from @channel" — with a
 <code>YOUTUBE_API_KEY</code> it finds and opens the video; without one it opens the search.</p>
-<p class="note"><b>What to say:</b> the whole command list is at <a href="/guide">/guide</a>.</p>
+<p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 2.21 is crash-hardened</b>: on phones without Google's speech service (some rugged

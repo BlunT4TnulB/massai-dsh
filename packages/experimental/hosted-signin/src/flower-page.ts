@@ -1402,7 +1402,7 @@ function obey(raw) {
     return reply('local music lives in the app.');
   }
   if (/what can you do|^guide$|help me use you|list your (commands|skills)/.test(text)) {
-    shrinkThen('/guide');
+    shrinkThen('/commands');
     return reply('the guide — what to say, and where the switches are.');
   }
   // Themes, matrix rain and the kaleidoscope
