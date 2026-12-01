@@ -11,8 +11,8 @@ android {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 21
-    versionName = "2.19"
+    versionCode = 22
+    versionName = "2.20"
     // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
-  // No libraries on purpose: a WebView, a speech recogniser and a voice are enough,
-  // and every dependency is weight in an app that must open in under a second.
+  // The phone brain: Gemini Nano through AICore (Pixel and friends). Small AAR, no model file;
+  // every call is feature-detected, so unsupported phones simply fall back to the GGUF unit.
+  implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
 }

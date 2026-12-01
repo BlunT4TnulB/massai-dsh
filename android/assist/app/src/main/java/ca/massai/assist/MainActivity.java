@@ -1190,6 +1190,62 @@ public class MainActivity extends Activity {
       try { return AcousticEchoCanceler.isAvailable(); } catch (Throwable error) { return false; }
     }
 
+    /** The phone's own brain (Gemini Nano through AICore): status, download, ask, image. */
+    @JavascriptInterface public boolean aicoreAvailable() {
+      try { return MassaiAicore.available(); } catch (Throwable error) { return false; }
+    }
+
+    @JavascriptInterface public void aicoreStatus() {
+      try {
+        MassaiAicore.checkStatus((state, note) -> postJs("window.__massaiAicoreStatus && window.__massaiAicoreStatus("
+            + JSONObject.quote(state) + "," + JSONObject.quote(note) + ")"));
+      } catch (Throwable error) {
+        postJs("window.__massaiAicoreStatus && window.__massaiAicoreStatus('unavailable',"
+            + JSONObject.quote(String.valueOf(error)) + ")");
+      }
+    }
+
+    @JavascriptInterface public void aicoreDownload() {
+      try {
+        MassaiAicore.download((state, note) -> postJs("window.__massaiAicoreStatus && window.__massaiAicoreStatus("
+            + JSONObject.quote(state) + "," + JSONObject.quote(note) + ")"));
+      } catch (Throwable error) {
+        postJs("window.__massaiAicoreStatus && window.__massaiAicoreStatus('unavailable',"
+            + JSONObject.quote(String.valueOf(error)) + ")");
+      }
+    }
+
+    @JavascriptInterface public void aicoreAsk(String prompt) {
+      try {
+        MassaiAicore.ask(prompt == null ? "" : prompt, new MassaiAicore.Result() {
+          @Override public void onAnswer(String text) {
+            postJs("window.__massaiAicoreAnswer && window.__massaiAicoreAnswer(" + JSONObject.quote(text) + ")");
+          }
+          @Override public void onError(String message) {
+            postJs("window.__massaiAicoreError && window.__massaiAicoreError(" + JSONObject.quote(message) + ")");
+          }
+        });
+      } catch (Throwable error) {
+        postJs("window.__massaiAicoreError && window.__massaiAicoreError(" + JSONObject.quote(String.valueOf(error)) + ")");
+      }
+    }
+
+    @JavascriptInterface public void aicoreImage(String base64, String prompt) {
+      try {
+        MassaiAicore.askImage(base64 == null ? "" : base64, prompt == null ? "describe this image" : prompt,
+            new MassaiAicore.Result() {
+              @Override public void onAnswer(String text) {
+                postJs("window.__massaiAicoreImage && window.__massaiAicoreImage(" + JSONObject.quote(text) + ")");
+              }
+              @Override public void onError(String message) {
+                postJs("window.__massaiAicoreError && window.__massaiAicoreError(" + JSONObject.quote(message) + ")");
+              }
+            });
+      } catch (Throwable error) {
+        postJs("window.__massaiAicoreError && window.__massaiAicoreError(" + JSONObject.quote(String.valueOf(error)) + ")");
+      }
+    }
+
     /** Is a device model loaded and able to answer? */
     @JavascriptInterface public boolean localModelReady() {
       try { return MassaiLlama.ready(); } catch (Throwable error) { return false; }

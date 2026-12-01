@@ -176,6 +176,12 @@ function applyTheme(name) {
   flashNote('theme: ' + theme.label);
   return theme.label;
 }
+(function checkPhoneBrain() {
+  setTimeout(function () {
+    try { if (window.MassaiHost && window.MassaiHost.aicoreStatus) window.MassaiHost.aicoreStatus() } catch (error) { void error }
+  }, 2200);
+})();
+
 (function loadLocalPref() {
   try { MIND.localAnswers = window.localStorage.getItem('massai_local_answers') === '1' } catch (error) { void error }
 })();
@@ -2511,6 +2517,31 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
+  // The phone's own brain: AICore / Gemini Nano on supported phones.
+  if (/phone brain|aicore|gemini nano/.test(text) && /status|ready|available|what|how|check/.test(text)) {
+    try {
+      const host = window.MassaiHost;
+      if (!host || !host.aicoreStatus) return reply('the phone brain lives in the app, on the phone.');
+      host.aicoreStatus();
+      return reply('checking the phone brain…');
+    } catch (error) { return reply('the phone brain is for the app, on the phone.') }
+  }
+  if (/download (the )?phone brain|download gemini nano/.test(text)) {
+    try {
+      const host = window.MassaiHost;
+      if (!host || !host.aicoreDownload) return reply('the phone brain lives in the app.');
+      host.aicoreDownload();
+      return reply('asking the phone to fetch its brain — it may want wifi.');
+    } catch (error) { return reply('the phone brain lives in the app.') }
+  }
+  if (/use (the )?phone brain|prefer (the )?phone brain/.test(text)) {
+    try {
+      const host = window.MassaiHost;
+      if (!host || !host.aicoreStatus) return reply('the phone brain lives in the app.');
+      host.aicoreStatus();
+      return reply('the phone brain is preferred whenever it is available.');
+    } catch (error) { return reply('the phone brain lives in the app.') }
+  }
   // The local unit: load it, unload it, or route answers to it on purpose.
   if (/^load (the )?local (unit|model)$|^start the local unit$/.test(text)) {
     try {
@@ -2797,6 +2828,33 @@ function convertUnits(said) {
 }
 
 // The device model answers through these: the phone calls back into the page.
+let AICORE_STATE = 'unknown';
+window.__massaiAicoreStatus = function (state, note) {
+  AICORE_STATE = String(state || 'unavailable');
+  try { flashNote('phone brain: ' + AICORE_STATE + (note ? ' (' + note + ')' : '')); } catch (error) { void error }
+  try { if (typeof refreshVoicePanel === 'function') refreshVoicePanel(); } catch (error) { void error }
+};
+window.__massaiAicoreAnswer = function (text) {
+  if (typeof text !== 'string' || text.trim() === '') { window.__massaiAicoreError('nothing came back'); return }
+  rememberTurn('assistant', text.trim());
+  say(text.trim());
+};
+window.__massaiAicoreImage = function (text) {
+  if (typeof text !== 'string' || text.trim() === '') { say('the phone brain could not read that photo.'); return }
+  say(text.trim() + ' never eat a wild plant on my word — many deadly plants look edible.');
+};
+window.__massaiAicoreError = function (message) {
+  // fall back: the GGUF unit if it is loaded, otherwise say what happened
+  try {
+    const host = window.MassaiHost;
+    if (host && host.localModelReady && host.localModelReady() && host.localAsk) {
+      const question = window.__massaiAicoreQuestion || '';
+      if (question !== '') { flashNote('the phone brain is out of quota; using the local unit.'); host.localAsk(question, 240); return; }
+    }
+  } catch (error) { void error }
+  say('the phone brain could not answer: ' + String(message || 'unknown').slice(0, 120));
+};
+
 window.__massaiLocalAnswer = function (text) {
   if (typeof text !== 'string' || text.trim() === '') { say('the local unit had nothing to say.'); return }
   const cleaned = text.trim();
@@ -2830,6 +2888,17 @@ function askTheMind(question) {
     say(localFirst);
     return;
   }
+  // The phone's own brain (Gemini Nano via AICore) is the fastest zero-file option.
+  try {
+    const host = window.MassaiHost;
+    if (host && host.aicoreAvailable && host.aicoreAvailable() && host.aicoreAsk) {
+      flashNote('the phone brain is thinking…');
+      rememberTurn('user', question);
+      window.__massaiAicoreQuestion = question;
+      host.aicoreAsk(question);
+      return;
+    }
+  } catch (error) { void error }
   // The device model: installed GGUF weights, running here, with or without a line.
   try {
     const host = window.MassaiHost;
@@ -3094,6 +3163,12 @@ function plantPhotoPicker() {
     const reader = new FileReader();
     reader.onload = function () {
       flashNote('looking at it…');
+      const hostA = window.MassaiHost;
+      if (hostA && hostA.aicoreAvailable && hostA.aicoreAvailable() && hostA.aicoreImage) {
+        hostA.aicoreImage(String(reader.result).split(',')[1] || '',
+          'Identify the plant in this photo in one short sentence, then say whether it is likely toxic.');
+        return;
+      }
       fetch('/api/plant', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ image: String(reader.result).split(',')[1] || '', mime: file.type || 'image/jpeg' }),
@@ -5517,6 +5592,8 @@ function togglePanel() {
     + '<button data-eq="bass-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass −</button>'
     + '<button data-eq="treble+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble +</button>'
     + '<button data-eq="treble-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble −</button></div>';
+  html += '<div style="margin:6px 0"><b>phone brain</b> — ' + AICORE_STATE + ' (Gemini Nano via AICore;'
+    + ' the Pixel answers with it when available, no model file)</div>';
   html += '<div style="margin:6px 0"><b>local unit</b> — '
     + (window.MassaiHost && window.MassaiHost.localModelReady && window.MassaiHost.localModelReady()
       ? 'loaded; answers here when offline or when you choose it'
