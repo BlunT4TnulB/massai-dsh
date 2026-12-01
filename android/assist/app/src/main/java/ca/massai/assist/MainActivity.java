@@ -63,6 +63,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
