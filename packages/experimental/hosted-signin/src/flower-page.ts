@@ -3387,6 +3387,7 @@ const CHESS = (function () {
   return { open, close, reset, moveVoice: playVoiceMove };
 })();
 
+window.__massaiOffline = function (question) { return offlineAnswer(String(question ?? '')) };
 window.__massaiAsk = function (question) { return askTheMind(String(question ?? '')) };
 
 function askTheMind(question) {
