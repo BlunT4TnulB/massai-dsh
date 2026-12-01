@@ -2036,8 +2036,8 @@ function rememberTurn(role, text) {
 /** The offline brain: everything the mind can do with no line at all. */
 function offlineAnswer(question) {
   const said = question.toLowerCase().replace(/[?!.]+$/g, '').trim();
-  // Some later commands were written against a `text` variable; keep one alias so they
-  // all read the same normalised question.
+  // Some command blocks were written against a text variable; one alias keeps them
+  // reading the same normalised question.
   const text = said;
   const now = new Date();
   // time and date
