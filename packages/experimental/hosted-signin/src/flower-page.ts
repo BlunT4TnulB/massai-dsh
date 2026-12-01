@@ -1216,6 +1216,73 @@ function obey(raw) {
     }
   }
 
+  // The equaliser. It shapes the phone's own player; Spotify's stream belongs to another app.
+  const hostEq = window.MassaiHost;
+  const eqReady = function () {
+    try { return !!(hostEq && hostEq.eqInfo && String(hostEq.eqInfo()) !== 'none') } catch (error) { return false }
+  };
+  const eqNear = function (hz) {
+    try {
+      const info = String(hostEq.eqInfo()).split('|');
+      const centres = (info[1] || '').split(',').map(Number);
+      let best = 0;
+      let distance = Infinity;
+      for (let i = 0; i < centres.length; i += 1) {
+        const d = Math.abs(centres[i] - hz);
+        if (d < distance) { distance = d; best = i }
+      }
+      return { band: best, centre: centres[best] };
+    } catch (error) { return { band: 0, centre: 60 } }
+  };
+  const eqAdjust = function (band, delta) {
+    try {
+      const levels = String(hostEq.eqLevels()).split(',').map(Number);
+      const current = Number.isFinite(levels[band]) ? levels[band] : 0;
+      const wanted = Math.max(-1500, Math.min(1500, current + delta));
+      return hostEq.eqBand(band, wanted);
+    } catch (error) { return false }
+  };
+  if (/equalizer|equaliser|^eq$|^my eq$/.test(text) && !/spotify/.test(text)) {
+    if (!eqReady()) return reply('play something from my files first — the equaliser shapes that player.');
+    try {
+      const info = String(hostEq.eqInfo()).split('|');
+      const centres = (info[1] || '').split(',').join(', ');
+      const levels = String(hostEq.eqLevels()).split(',').map(Number).map(function (value) { return (value / 100).toFixed(1) + ' dB' }).join(', ');
+      return reply(info[0] + ' bands at ' + centres + ' Hz; now: ' + levels + '. say "bass up" or "increase 60 hz".');
+    } catch (error) { return reply('the equaliser is not answering.') }
+  }
+  if (/eq preset (flat|bass|treble|vocal|night)/.test(text) || /equalizer preset (flat|bass|treble|vocal|night)/.test(text)) {
+    const preset = /(flat|bass|treble|vocal|night)/.exec(text);
+    if (!eqReady()) return reply('start one of my songs first.');
+    const ok = hostEq.eqPreset(preset !== null ? preset[1] : 'flat');
+    return reply(ok ? 'preset: ' + (preset !== null ? preset[1] : 'flat') + '.' : 'the equaliser did not take it.');
+  }
+  if (/^(bass|treble) (up|down)( a notch| one notch)?$/.test(text) || /^more (bass|treble)$/.test(text) || /^less (bass|treble)$/.test(text)) {
+    if (!eqReady()) return reply('start one of my songs first.');
+    const direction = /up|more/.test(text) ? 1 : -1;
+    const band = /bass/.test(text) ? 0 : 4;
+    eqAdjust(band, direction * 250);
+    return reply((/bass/.test(text) ? 'bass' : 'treble') + ' ' + (direction > 0 ? 'up' : 'down') + '.');
+  }
+  const eqHz = /(increase|raise|boost|lower|cut|reduce) (\d{2,5}) ?hz(?: (?:by )?(\d{1,3}) ?(?:db|decibels)?)?/.exec(text);
+  if (eqHz !== null && eqHz[1] !== undefined && eqHz[2] !== undefined) {
+    if (!eqReady()) return reply('start one of my songs first.');
+    const up = /increase|raise|boost/.test(eqHz[1]);
+    const hz = Number(eqHz[2]);
+    const by = eqHz[3] !== undefined ? Number(eqHz[3]) * 100 : 250;
+    const target = eqNear(hz);
+    eqAdjust(target.band, up ? by : -by);
+    return reply((up ? 'raised' : 'lowered') + ' ' + target.centre + ' Hz by ' + (by / 100).toFixed(1) + ' dB.');
+  }
+  if (/spotify equalizer|equalize spotify|eq spotify/.test(text)) {
+    try {
+      const result = hostEq && hostEq.eqSystemAttempt ? String(hostEq.eqSystemAttempt()) : 'no';
+      if (result === 'noroot') return reply('spotify is another app\'s stream; shaping it needs root. say "play my music" to use my equaliser instead.');
+      if (result === 'maybe') return reply('root is here — i can try the system mixer on some builds, but spotify may still ignore it.');
+      return reply('this phone refuses a system-wide equaliser. my own player has one.');
+    } catch (error) { return reply('the system equaliser refused.') }
+  }
+
   // The person's own music, on this phone. Needs the audio permission, not root.
   const hostMedia = window.MassaiHost;
   if (/^(play|start) my music$/.test(text) || /^play (some )?local music$/.test(text)) {
@@ -5185,6 +5252,16 @@ function togglePanel() {
     + 'border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">music mode: off</button>'
     + '<p style="margin:2px 0 0;font-size:10px;color:#6f6553;line-height:1.5">Off by default: the microphone '
     + 'is quiet until you hold the mind, tap the mic, or turn one of these on. You can also just ask.</p>';
+  html += head('the sound');
+  html += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px">';
+  for (const preset of ['flat', 'bass', 'treble', 'vocal', 'night']) {
+    html += '<button data-eq="' + preset + '" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+      + 'background:#1a1714;color:#E7DCC6;cursor:pointer">' + preset + '</button>';
+  }
+  html += '<button data-eq="bass+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass +</button>'
+    + '<button data-eq="bass-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass −</button>'
+    + '<button data-eq="treble+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble +</button>'
+    + '<button data-eq="treble-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble −</button></div>';
   html += head('the world');
   html += '<label style="display:flex;align-items:center;gap:8px;margin:4px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">activity</span>'
@@ -5227,6 +5304,23 @@ function togglePanel() {
   setTimeout(refreshVoicePanel, 700);
   panel.addEventListener('click', function (event) {
     const target = event.target;
+    if (target !== null && target.getAttribute('data-eq') !== null) {
+      const action = target.getAttribute('data-eq') ?? '';
+      try {
+        if (action.endsWith('+') || action.endsWith('-')) {
+          const direction = action.endsWith('+') ? 1 : -1;
+          const band = action.startsWith('bass') ? 0 : 4;
+          if (window.MassaiHost && window.MassaiHost.eqLevels && window.MassaiHost.eqBand) {
+            const levels = String(window.MassaiHost.eqLevels()).split(',').map(Number);
+            window.MassaiHost.eqBand(band, (Number.isFinite(levels[band]) ? levels[band] : 0) + direction * 250);
+          }
+        } else if (window.MassaiHost && window.MassaiHost.eqPreset) {
+          window.MassaiHost.eqPreset(action);
+        }
+        flashNote('equaliser: ' + action);
+      } catch (error) { void error }
+      return;
+    }
     if (target !== null && target.getAttribute('data-theme') !== null) {
       applyTheme(target.getAttribute('data-theme'));
       for (const button of panel.querySelectorAll('[data-theme]')) {

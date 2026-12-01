@@ -23,6 +23,7 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaPlayer;
+import android.media.audiofx.Equalizer;
 import android.content.ContentUris;
 import android.provider.MediaStore;
 import android.media.audiofx.AcousticEchoCanceler;
@@ -277,6 +278,9 @@ public class MainActivity extends Activity {
   private AudioRecord freeRecorder = null;
   /** Local music: the person's own files, through MediaStore, played by the phone. */
   private MediaPlayer localPlayer = null;
+  /** The equaliser attached to our own player: presets and per-band control. */
+  private Equalizer equalizer = null;
+  private float[] eqBandsSaved = null;
   private final List<String[]> localTracks = new ArrayList<>();
   private int localIndex = -1;
   private Thread freeThread = null;
@@ -1244,6 +1248,7 @@ public class MainActivity extends Activity {
         player.prepare();
         player.start();
         localPlayer = player;
+        attachEqualizer(player);
         return track[0] + "|" + track[1];
       } catch (Throwable error) { return "error"; }
     }
@@ -1280,8 +1285,113 @@ public class MainActivity extends Activity {
         player.prepare();
         player.start();
         localPlayer = player;
+        attachEqualizer(player);
         return track[0] + "|" + track[1];
       } catch (Throwable error) { return "error"; }
+    }
+
+    /** Attach (or reattach) the equaliser to the current player and restore its shape. */
+    private void attachEqualizer(MediaPlayer player) {
+      try {
+        if (equalizer != null) { try { equalizer.release(); } catch (Throwable ignored) { } equalizer = null; }
+        if (player == null) return;
+        Equalizer next = new Equalizer(0, player.getAudioSessionId());
+        next.setEnabled(true);
+        equalizer = next;
+        if (eqBandsSaved != null) {
+          short[] range = next.getBandLevelRange();
+          for (int band = 0; band < next.getNumberOfBands() && band < eqBandsSaved.length; band += 1) {
+            float level = Math.max(range[0], Math.min(range[1], eqBandsSaved[band]));
+            next.setBandLevel((short) band, (short) level);
+          }
+        }
+      } catch (Throwable ignored) { equalizer = null; }
+    }
+
+    /** The equaliser's own bands: count|centres in Hz|range in millibels. */
+    @JavascriptInterface public String eqInfo() {
+      try {
+        if (equalizer == null) return "none";
+        short[] range = equalizer.getBandLevelRange();
+        StringBuilder out = new StringBuilder();
+        out.append(equalizer.getNumberOfBands()).append('|');
+        StringBuilder centres = new StringBuilder();
+        for (short band = 0; band < equalizer.getNumberOfBands(); band += 1) {
+          int hz = equalizer.getCenterFreq(band) / 1000;
+          if (centres.length() > 0) centres.append(',');
+          centres.append(hz);
+        }
+        out.append(centres).append('|').append(range[0]).append(',').append(range[1]);
+        return out.toString();
+      } catch (Throwable error) { return "none"; }
+    }
+
+    /** The current levels, in millibels, comma separated. */
+    @JavascriptInterface public String eqLevels() {
+      try {
+        if (equalizer == null) return "none";
+        StringBuilder out = new StringBuilder();
+        for (short band = 0; band < equalizer.getNumberOfBands(); band += 1) {
+          if (out.length() > 0) out.append(',');
+          out.append(equalizer.getBandLevel(band));
+        }
+        return out.toString();
+      } catch (Throwable error) { return "none"; }
+    }
+
+    /** Presets, chosen by name. Levels are in millibels, as the platform's EQ wants. */
+    @JavascriptInterface public boolean eqPreset(String name) {
+      try {
+        if (equalizer == null || localPlayer == null) return false;
+        String wanted = name == null ? "flat" : name.trim().toLowerCase(Locale.ROOT);
+        short[] range = equalizer.getBandLevelRange();
+        int bands = equalizer.getNumberOfBands();
+        float[] levels = new float[bands];
+        if (wanted.equals("bass")) { for (int i = 0; i < bands; i += 1) levels[i] = i == 0 ? 900 : i == 1 ? 600 : i == 2 ? 200 : i == 3 ? -100 : -200; }
+        else if (wanted.equals("treble")) { for (int i = 0; i < bands; i += 1) levels[i] = i == 0 ? -200 : i == 1 ? -100 : i == 2 ? 100 : i == 3 ? 500 : 800; }
+        else if (wanted.equals("vocal")) { for (int i = 0; i < bands; i += 1) levels[i] = i == 0 ? -200 : i == 1 ? 0 : i == 2 ? 700 : i == 3 ? 500 : -100; }
+        else if (wanted.equals("night")) { for (int i = 0; i < bands; i += 1) levels[i] = i == 0 ? 300 : i == 1 ? 150 : i == 2 ? -250 : i == 3 ? -300 : -350; }
+        else { for (int i = 0; i < bands; i += 1) levels[i] = 0; }
+        eqBandsSaved = levels;
+        for (int i = 0; i < bands; i += 1) {
+          short level = (short) Math.max(range[0], Math.min(range[1], levels[i]));
+          equalizer.setBandLevel((short) i, level);
+        }
+        try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("eq_bands", joinLevels(levels)).putString("eq_preset", wanted).apply(); } catch (Throwable ignored) { }
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Set one band by its index in eqInfo's list (level in millibels). */
+    @JavascriptInterface public boolean eqBand(int band, int level) {
+      try {
+        if (equalizer == null) return false;
+        short[] range = equalizer.getBandLevelRange();
+        if (band < 0 || band >= equalizer.getNumberOfBands()) return false;
+        short wanted = (short) Math.max(range[0], Math.min(range[1], level));
+        equalizer.setBandLevel((short) band, wanted);
+        if (eqBandsSaved == null) eqBandsSaved = new float[equalizer.getNumberOfBands()];
+        eqBandsSaved[band] = wanted;
+        try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("eq_bands", joinLevels(eqBandsSaved)).putString("eq_preset", "custom").apply(); } catch (Throwable ignored) { }
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    private String joinLevels(float[] levels) {
+      StringBuilder out = new StringBuilder();
+      for (float level : levels) { if (out.length() > 0) out.append(','); out.append(Math.round(level)); }
+      return out.toString();
+    }
+
+    /** Try to equalise the phone's overall output. Only possible on some rooted builds. */
+    @JavascriptInterface public String eqSystemAttempt() {
+      try {
+        if (!rooted()) return "noroot";
+        Equalizer system = new Equalizer(0, 0);
+        system.setEnabled(true);
+        system.release();
+        return "maybe";
+      } catch (Throwable error) { return "no"; }
     }
 
     /** Set the music stream volume to an absolute level (0–100). */
