@@ -2039,6 +2039,86 @@ function offlineAnswer(question) {
   // Some command blocks were written against a text variable; one alias keeps them
   // reading the same normalised question.
   const text = said;
+
+  // ---------------------------------------------------------------- electrical
+  // Copper at 20 C. Ohm's law plus the question that matters in the field: cable size.
+  const RHO = 0.017241;
+  const WIRES = [
+    ['30 AWG', 0.0509, 0.5], ['28 AWG', 0.081, 0.8], ['26 AWG', 0.1281, 1.3], ['24 AWG', 0.2047, 2.1],
+    ['22 AWG', 0.3243, 3.3], ['20 AWG', 0.518, 5], ['18 AWG', 0.823, 8], ['16 AWG', 1.309, 11],
+    ['14 AWG', 2.081, 15], ['12 AWG', 3.309, 20], ['10 AWG', 5.261, 30], ['8 AWG', 8.367, 40],
+    ['6 AWG', 13.3, 55], ['4 AWG', 21.15, 70], ['2 AWG', 33.62, 95], ['1/0 AWG', 53.49, 125],
+    ['2/0 AWG', 67.43, 145], ['3/0 AWG', 85.01, 165], ['4/0 AWG', 107.2, 195],
+    ['0.5 mm²', 0.5, 3], ['0.75 mm²', 0.75, 6], ['1.0 mm²', 1, 10], ['1.5 mm²', 1.5, 14],
+    ['2.5 mm²', 2.5, 18], ['4 mm²', 4, 25], ['6 mm²', 6, 32], ['10 mm²', 10, 45],
+    ['16 mm²', 16, 60], ['25 mm²', 25, 80], ['35 mm²', 35, 100], ['50 mm²', 50, 125],
+    ['70 mm²', 70, 160], ['95 mm²', 95, 200], ['120 mm²', 120, 240],
+  ];
+  const ohmsPerMetre = function (mm2) { return RHO / mm2 };
+  const findWire = function (text) {
+    const token = /(\d{1,2}\s?awg|\d\/0\s?awg|\d+(?:\.\d+)?\s?mm(?:²|2))/i.exec(text);
+    if (token === null || token[1] === undefined) return null;
+    const wanted = token[1].toLowerCase().replace('mm2', 'mm²').replace(/\s+/g, '');
+    return WIRES.find(function (wire) {
+      return wire[0].toLowerCase().replace(/\s+/g, '') === wanted;
+    }) ?? null;
+  };
+  const ftToM = function (unit) { return /^ft|feet|foot$/i.test(unit) ? 0.3048 : 1 };
+  const num = function (text, pattern) {
+    const found = pattern.exec(text);
+    return found === null ? undefined : Number(found[1]);
+  };
+  if (/ohm'?s? law|v ?= ?ir|voltage equals current/i.test(said)) {
+    return 'Ohm\'s law: V = I × R, and power P = V × I. So a 2 ohm load at 3 amps drops 6 volts and dissipates 18 watts. '
+      + 'For a cable run, voltage drop = 2 × current × length × resistance per metre (d.c. or single phase); three-phase uses √3.';
+  }
+  if (/(awg|wire gauge|cable resistance|resistance per (metre|meter))/.test(said) && !/size|gauge for|voltage drop/.test(said)) {
+    return 'Copper resistance (20 C): 18 AWG 0.82 mm² / 21 ohm per km · 16 AWG 1.31 / 13.4 · 14 AWG 2.08 / 8.4 · '
+      + '12 AWG 3.31 / 5.2 · 10 AWG 5.26 / 3.3 · 8 AWG 8.37 / 2.1 · 6 AWG 13.3 / 1.3 · 4 AWG 21.2 / 0.83 · '
+      + '2 AWG 33.6 / 0.52. Ampacity is a guide, not a code ruling.';
+  }
+  const ampacityOf = /(?:ampacity|how many amps|rating) (?:of|for) (?:(\d{1,2})\s?(?:awg|gauge)|([\d.]+)\s?mm(?:²|2))/i.exec(said);
+  if (ampacityOf !== null) {
+    const wire = findWire(said);
+    if (wire !== null) return wire[0] + ' carries about ' + wire[2] + ' amps in typical free air; bundled, hot or long runs need derating, and local code decides.';
+  }
+  const dropSaid = /voltage drop/i.test(said) || /drop (?:on|with|of)/i.test(said);
+  if (dropSaid) {
+    const wire = findWire(said);
+    const amps = num(said, /(\d+(?:\.\d+)?)\s?(?:a|amps?|amperes?)\b/i);
+    const distMatch = /(\d+(?:\.\d+)?)\s?(m|metres?|meters?|ft|feet|foot)\b/i.exec(said);
+    const volts = num(said, /(\d+(?:\.\d+)?)\s?(?:v|volts?)\b/i) ?? 12;
+    if (wire !== null && amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
+      const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
+      const drop = 2 * amps * metres * ohmsPerMetre(wire[1]);
+      const pct = volts > 0 ? (drop / volts) * 100 : 0;
+      return wire[0] + ' at ' + amps + ' A over ' + metres.toFixed(1) + ' m: ' + drop.toFixed(2) + ' V drop ('
+        + pct.toFixed(1) + '% of ' + volts + ' V). ' + (pct > 5 ? 'that is too much — go bigger.' : 'that is acceptable for most runs.');
+    }
+    return 'say it like: "voltage drop on 10 awg at 20 amps over 30 metres on 12 volts".';
+  }
+  if (/(cable|wire) (size|gauge)|what (gauge|size)|gauge for/i.test(said)) {
+    const amps = num(said, /(\d+(?:\.\d+)?)\s?(?:a|amps?|amperes?)\b/i);
+    const distMatch = /(\d+(?:\.\d+)?)\s?(m|metres?|meters?|ft|feet|foot)\b/i.exec(said);
+    const volts = num(said, /(\d+(?:\.\d+)?)\s?(?:v|volts?)\b/i) ?? 12;
+    if (amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
+      const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
+      const allowed = volts <= 48 ? 0.03 : 0.05;
+      const need = (2 * amps * metres * RHO) / Math.max(0.1, volts * allowed);
+      const sorted = WIRES.slice().sort(function (a, b) { return a[1] - b[1] });
+      const byAmp = sorted.find(function (wire) { return wire[2] >= amps; }) ?? sorted[sorted.length - 1];
+      const byDrop = sorted.find(function (wire) { return wire[1] >= need; }) ?? sorted[sorted.length - 1];
+      const pick = byDrop[1] > byAmp[1] ? byDrop : byAmp;
+      const drop = 2 * amps * metres * ohmsPerMetre(pick[1]);
+      const pct = volts > 0 ? (drop / volts) * 100 : 0;
+      return 'for ' + amps + ' A at ' + metres.toFixed(1) + ' m on ' + volts + ' V: ' + pick[0] + ' ('
+        + pick[1].toFixed(2) + ' mm²), about ' + drop.toFixed(2) + ' V drop (' + pct.toFixed(1) + '%). '
+        + 'ampacity for that wire is about ' + pick[2] + ' A. keep the run under ' + (allowed * 100) + '%.';
+    }
+    return 'say it like: "cable size for 20 amps at 30 metres on 12 volts".';
+  }
+
+
   const now = new Date();
   // time and date
   if (/^(what time is it|what'?s the time|the time)$/.test(said)) {
@@ -2633,84 +2713,6 @@ function offlineAnswer(question) {
       })
       .catch(function () { say('the scanner is out of reach.'); });
     return 'checking your scans.';
-  }
-
-  // ---------------------------------------------------------------- electrical
-  // Copper at 20 C. Ohm's law plus the question that matters in the field: cable size.
-  const RHO = 0.017241;
-  const WIRES = [
-    ['30 AWG', 0.0509, 0.5], ['28 AWG', 0.081, 0.8], ['26 AWG', 0.1281, 1.3], ['24 AWG', 0.2047, 2.1],
-    ['22 AWG', 0.3243, 3.3], ['20 AWG', 0.518, 5], ['18 AWG', 0.823, 8], ['16 AWG', 1.309, 11],
-    ['14 AWG', 2.081, 15], ['12 AWG', 3.309, 20], ['10 AWG', 5.261, 30], ['8 AWG', 8.367, 40],
-    ['6 AWG', 13.3, 55], ['4 AWG', 21.15, 70], ['2 AWG', 33.62, 95], ['1/0 AWG', 53.49, 125],
-    ['2/0 AWG', 67.43, 145], ['3/0 AWG', 85.01, 165], ['4/0 AWG', 107.2, 195],
-    ['0.5 mm²', 0.5, 3], ['0.75 mm²', 0.75, 6], ['1.0 mm²', 1, 10], ['1.5 mm²', 1.5, 14],
-    ['2.5 mm²', 2.5, 18], ['4 mm²', 4, 25], ['6 mm²', 6, 32], ['10 mm²', 10, 45],
-    ['16 mm²', 16, 60], ['25 mm²', 25, 80], ['35 mm²', 35, 100], ['50 mm²', 50, 125],
-    ['70 mm²', 70, 160], ['95 mm²', 95, 200], ['120 mm²', 120, 240],
-  ];
-  const ohmsPerMetre = function (mm2) { return RHO / mm2 };
-  const findWire = function (text) {
-    const token = /(\d{1,2}\s?awg|\d\/0\s?awg|\d+(?:\.\d+)?\s?mm(?:²|2))/i.exec(text);
-    if (token === null || token[1] === undefined) return null;
-    const wanted = token[1].toLowerCase().replace('mm2', 'mm²').replace(/\s+/g, '');
-    return WIRES.find(function (wire) {
-      return wire[0].toLowerCase().replace(/\s+/g, '') === wanted;
-    }) ?? null;
-  };
-  const ftToM = function (unit) { return /^ft|feet|foot$/i.test(unit) ? 0.3048 : 1 };
-  const num = function (text, pattern) {
-    const found = pattern.exec(text);
-    return found === null ? undefined : Number(found[1]);
-  };
-  if (/ohm'?s? law|v ?= ?ir|voltage equals current/i.test(said)) {
-    return 'Ohm\'s law: V = I × R, and power P = V × I. So a 2 ohm load at 3 amps drops 6 volts and dissipates 18 watts. '
-      + 'For a cable run, voltage drop = 2 × current × length × resistance per metre (d.c. or single phase); three-phase uses √3.';
-  }
-  if (/(awg|wire gauge|cable resistance|resistance per (metre|meter))/.test(said) && !/size|gauge for|voltage drop/.test(said)) {
-    return 'Copper resistance (20 C): 18 AWG 0.82 mm² / 21 ohm per km · 16 AWG 1.31 / 13.4 · 14 AWG 2.08 / 8.4 · '
-      + '12 AWG 3.31 / 5.2 · 10 AWG 5.26 / 3.3 · 8 AWG 8.37 / 2.1 · 6 AWG 13.3 / 1.3 · 4 AWG 21.2 / 0.83 · '
-      + '2 AWG 33.6 / 0.52. Ampacity is a guide, not a code ruling.';
-  }
-  const ampacityOf = /(?:ampacity|how many amps|rating) (?:of|for) (?:(\d{1,2})\s?(?:awg|gauge)|([\d.]+)\s?mm(?:²|2))/i.exec(said);
-  if (ampacityOf !== null) {
-    const wire = findWire(said);
-    if (wire !== null) return wire[0] + ' carries about ' + wire[2] + ' amps in typical free air; bundled, hot or long runs need derating, and local code decides.';
-  }
-  const dropSaid = /voltage drop/i.test(said) || /drop (?:on|with|of)/i.test(said);
-  if (dropSaid) {
-    const wire = findWire(said);
-    const amps = num(said, /(\d+(?:\.\d+)?)\s?(?:a|amps?|amperes?)\b/i);
-    const distMatch = /(\d+(?:\.\d+)?)\s?(m|metres?|meters?|ft|feet|foot)\b/i.exec(said);
-    const volts = num(said, /(\d+(?:\.\d+)?)\s?(?:v|volts?)\b/i) ?? 12;
-    if (wire !== null && amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
-      const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
-      const drop = 2 * amps * metres * ohmsPerMetre(wire[1]);
-      const pct = volts > 0 ? (drop / volts) * 100 : 0;
-      return wire[0] + ' at ' + amps + ' A over ' + metres.toFixed(1) + ' m: ' + drop.toFixed(2) + ' V drop ('
-        + pct.toFixed(1) + '% of ' + volts + ' V). ' + (pct > 5 ? 'that is too much — go bigger.' : 'that is acceptable for most runs.');
-    }
-    return 'say it like: "voltage drop on 10 awg at 20 amps over 30 metres on 12 volts".';
-  }
-  if (/(cable|wire) (size|gauge)|what (gauge|size)|gauge for/i.test(said)) {
-    const amps = num(said, /(\d+(?:\.\d+)?)\s?(?:a|amps?|amperes?)\b/i);
-    const distMatch = /(\d+(?:\.\d+)?)\s?(m|metres?|meters?|ft|feet|foot)\b/i.exec(said);
-    const volts = num(said, /(\d+(?:\.\d+)?)\s?(?:v|volts?)\b/i) ?? 12;
-    if (amps !== undefined && distMatch !== null && distMatch[1] !== undefined) {
-      const metres = Number(distMatch[1]) * ftToM(distMatch[2] ?? 'm');
-      const allowed = volts <= 48 ? 0.03 : 0.05;
-      const need = (2 * amps * metres * RHO) / Math.max(0.1, volts * allowed);
-      const sorted = WIRES.slice().sort(function (a, b) { return a[1] - b[1] });
-      const byAmp = sorted.find(function (wire) { return wire[2] >= amps; }) ?? sorted[sorted.length - 1];
-      const byDrop = sorted.find(function (wire) { return wire[1] >= need; }) ?? sorted[sorted.length - 1];
-      const pick = byDrop[1] > byAmp[1] ? byDrop : byAmp;
-      const drop = 2 * amps * metres * ohmsPerMetre(pick[1]);
-      const pct = volts > 0 ? (drop / volts) * 100 : 0;
-      return 'for ' + amps + ' A at ' + metres.toFixed(1) + ' m on ' + volts + ' V: ' + pick[0] + ' ('
-        + pick[1].toFixed(2) + ' mm²), about ' + drop.toFixed(2) + ' V drop (' + pct.toFixed(1) + '%). '
-        + 'ampacity for that wire is about ' + pick[2] + ' A. keep the run under ' + (allowed * 100) + '%.';
-    }
-    return 'say it like: "cable size for 20 amps at 30 metres on 12 volts".';
   }
 
   // ---------------------------------------------------------------- trading
