@@ -2527,6 +2527,18 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
+  // Chess: a small offline opponent.
+  if (/^(play )?chess$|^play chess with me$/.test(text)) {
+    CHESS.open();
+    return reply('chess. you are white — tap a piece, then its square. say "move e2 to e4" if you like.');
+  }
+  if (/^new (game|chess)$/.test(text) || /^restart chess$/.test(text)) {
+    CHESS.reset();
+    CHESS.open();
+    return reply('a fresh board. you are white.');
+  }
+  if (/^close chess$|^stop chess$/.test(text)) { CHESS.close(); return reply('board closed.'); }
+  if (/^move [a-h][1-8]/.test(text)) return reply(CHESS.moveVoice(text));
   // The phone's own brain: AICore / Gemini Nano on supported phones.
   if (/phone brain|aicore|gemini nano/.test(text) && /status|ready|available|what|how|check/.test(text)) {
     try {
@@ -2981,6 +2993,396 @@ window.__massaiLocalLoaded = function (ok, info) {
 window.__massaiLocalError = function (message) {
   say('the local unit failed: ' + String(message || 'unknown error'));
 };
+
+
+// ---------------------------------------------------------------- chess
+// A small opponent, running entirely here: legal moves, a shallow search, and a
+// board you can tap. It is a club beginner with a decent eye, not a grandmaster.
+const CHESS = (function () {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+  let board = [];
+  let turn = 'w';
+  let castling = { K: true, Q: true, k: true, q: true };
+  let ep = -1;
+  let history = [];
+  const values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+  const files = 'abcdefgh';
+  const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+
+  function parseStart() {
+    board = new Array(64).fill('');
+    const rows = START.split('/');
+    for (let r = 0; r < 8; r += 1) {
+      let file = 0;
+      for (const ch of rows[r]) {
+        if (/\d/.test(ch)) file += Number(ch);
+        else { board[r * 8 + file] = ch; file += 1; }
+      }
+    }
+    turn = 'w';
+    castling = { K: true, Q: true, k: true, q: true };
+    ep = -1;
+    history = [];
+  }
+
+  const isWhite = (piece) => piece !== '' && piece === piece.toUpperCase();
+  const colorOf = (piece) => piece === '' ? '' : (isWhite(piece) ? 'w' : 'b');
+  const own = (piece, color) => piece !== '' && colorOf(piece) === color;
+
+  function pawnMoves(from, color) {
+    const out = [];
+    const dir = color === 'w' ? -8 : 8;
+    const startRank = color === 'w' ? 6 : 1;
+    const promoRow = color === 'w' ? 0 : 7;
+    const one = from + dir;
+    if (one >= 0 && one < 64 && board[one] === '') {
+      if (Math.floor(one / 8) === promoRow) { out.push([one, 'q']); }
+      else out.push([one, '']);
+      const two = from + dir * 2;
+      if (Math.floor(from / 8) === startRank && board[two] === '') out.push([two, '']);
+    }
+    for (const df of [-1, 1]) {
+      const target = from + dir + df;
+      if (target < 0 || target > 63) continue;
+      if (Math.abs((target % 8) - (from % 8)) !== 1) continue;
+      if (board[target] !== '' && !own(board[target], color)) {
+        if (Math.floor(target / 8) === promoRow) out.push([target, 'q']);
+        else out.push([target, '']);
+      } else if (board[target] === '' && target === ep) {
+        out.push([target, 'ep']);
+      }
+    }
+    return out;
+  }
+
+  const offsets = {
+    n: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]],
+    b: [[1, 1], [1, -1], [-1, 1], [-1, -1]],
+    r: [[1, 0], [-1, 0], [0, 1], [0, -1]],
+    q: [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]],
+    k: [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]],
+  };
+
+  function slideMoves(from, color, dirs) {
+    const out = [];
+    const row = Math.floor(from / 8);
+    const col = from % 8;
+    for (const [dr, dc] of dirs) {
+      let r = row + dr;
+      let c = col + dc;
+      while (r >= 0 && r < 8 && c >= 0 && c < 8) {
+        const target = r * 8 + c;
+        if (board[target] === '') out.push([target, '']);
+        else { if (!own(board[target], color)) out.push([target, '']); break; }
+        r += dr; c += dc;
+      }
+    }
+    return out;
+  }
+
+  function pseudoMoves(from, color) {
+    const piece = board[from];
+    if (piece === '' || colorOf(piece) !== color) return [];
+    const kind = piece.toLowerCase();
+    if (kind === 'p') return pawnMoves(from, color);
+    if (kind === 'n' || kind === 'k') {
+      const out = [];
+      const row = Math.floor(from / 8);
+      const col = from % 8;
+      for (const [dr, dc] of offsets[kind]) {
+        const r = row + dr;
+        const c = col + dc;
+        if (r < 0 || r > 7 || c < 0 || c > 7) continue;
+        const target = r * 8 + c;
+        if (!own(board[target], color)) out.push([target, '']);
+      }
+      if (kind === 'k') {
+        const rights = color === 'w' ? ['K', 'Q'] : ['k', 'q'];
+        if (castling[rights[0]] && board[from + 1] === '' && board[from + 2] === '' && !attacked(from, color === 'w' ? 'b' : 'w') && !attacked(from + 1, color === 'w' ? 'b' : 'w')) out.push([from + 2, 'castleK']);
+        if (castling[rights[1]] && board[from - 1] === '' && board[from - 2] === '' && board[from - 3] === '' && !attacked(from, color === 'w' ? 'b' : 'w') && !attacked(from - 1, color === 'w' ? 'b' : 'w')) out.push([from - 2, 'castleQ']);
+      }
+      return out;
+    }
+    return slideMoves(from, color, offsets[kind]);
+  }
+
+  function attacked(sq, byColor) {
+    for (let i = 0; i < 64; i += 1) {
+      if (board[i] === '' || colorOf(board[i]) !== byColor) continue;
+      if (board[i].toLowerCase() === 'p') {
+        const dir = byColor === 'w' ? -8 : 8;
+        for (const df of [-1, 1]) {
+          const t = i + dir + df;
+          if (t >= 0 && t < 64 && Math.abs((t % 8) - (i % 8)) === 1 && t === sq) return true;
+        }
+        continue;
+      }
+      for (const [target] of pseudoMoves(i, byColor)) {
+        if (target === sq) return true;
+      }
+    }
+    return false;
+  }
+
+  function kingSquare(color) {
+    const king = color === 'w' ? 'K' : 'k';
+    for (let i = 0; i < 64; i += 1) if (board[i] === king) return i;
+    return -1;
+  }
+
+  function apply(from, to, promo) {
+    const piece = board[from];
+    const color = colorOf(piece);
+    const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+    board[from] = '';
+    if (promo === 'ep') {
+      const captured = to + (color === 'w' ? 8 : -8);
+      board[captured] = '';
+    }
+    let placed = piece;
+    if (piece.toLowerCase() === 'p' && (Math.floor(to / 8) === 0 || Math.floor(to / 8) === 7)) {
+      placed = color === 'w' ? 'Q' : 'q';
+    }
+    board[to] = placed;
+    if (promo === 'castleK') { board[to + 2] = ''; board[to - 1] = color === 'w' ? 'R' : 'r'; }
+    if (promo === 'castleQ') { board[to - 2] = ''; board[to + 1] = color === 'w' ? 'R' : 'r'; }
+    if (piece.toLowerCase() === 'k') { if (color === 'w') { castling.K = false; castling.Q = false; } else { castling.k = false; castling.q = false; } }
+    if (piece.toLowerCase() === 'r') {
+      if (from === 63) castling.K = false;
+      if (from === 56) castling.Q = false;
+      if (from === 7) castling.k = false;
+      if (from === 0) castling.q = false;
+    }
+    if (to === 63) castling.K = false;
+    if (to === 56) castling.Q = false;
+    if (to === 7) castling.k = false;
+    if (to === 0) castling.q = false;
+    ep = piece.toLowerCase() === 'p' && Math.abs(to - from) === 16 ? (from + to) / 2 : -1;
+    turn = color === 'w' ? 'b' : 'w';
+    history.push(snapshot);
+    return true;
+  }
+
+  function legalMoves(color) {
+    const out = [];
+    for (let i = 0; i < 64; i += 1) {
+      if (board[i] === '' || colorOf(board[i]) !== color) continue;
+      for (const [to, promo] of pseudoMoves(i, color)) {
+        const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+        apply(i, to, promo);
+        const king = kingSquare(color);
+        if (king < 0 || !attacked(king, color === 'w' ? 'b' : 'w')) out.push([i, to, promo]);
+        board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep;
+        history.pop();
+      }
+    }
+    return out;
+  }
+
+  const pst = {
+    p: [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+    n: [50, 40, 30, 30, 30, 30, 40, 50, 40, 20, 0, 0, 0, 0, 20, 40, 30, 0, 10, 15, 15, 10, 0, 30, 30, 5, 15, 20, 20, 15, 5, 30, 30, 0, 15, 20, 20, 15, 0, 30, 30, 5, 10, 15, 15, 10, 5, 30, 40, 20, 0, 5, 5, 0, 20, 40, 50, 40, 30, 30, 30, 30, 40, 50],
+  };
+
+  function evaluate() {
+    let score = 0;
+    for (let i = 0; i < 64; i += 1) {
+      const piece = board[i];
+      if (piece === '') continue;
+      const kind = piece.toLowerCase();
+      let value = values[kind];
+      if (kind === 'p' || kind === 'n') {
+        const table = pst[kind];
+        value += isWhite(piece) ? table[i] : table[63 - i];
+      }
+      score += isWhite(piece) ? value : -value;
+    }
+    return score;
+  }
+  const sign = (color) => color === 'w' ? 1 : -1;
+
+  function search(color, depth, alpha, beta, deadline) {
+    const moves = legalMoves(color);
+    if (moves.length === 0) {
+      const king = kingSquare(color);
+      const check = king >= 0 && attacked(king, color === 'w' ? 'b' : 'w');
+      return check ? -99999 : 0;
+    }
+    if (depth <= 0 || performance.now() > deadline) return sign(color) * evaluate();
+    moves.sort((a, b) => (board[b[1]] === '' ? 0 : 10) - (board[a[1]] === '' ? 0 : 10));
+    let best = -100000;
+    for (const [from, to, promo] of moves) {
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      apply(from, to, promo);
+      const score = -search(turn, depth - 1, -beta, -alpha, deadline);
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop();
+      if (score > best) best = score;
+      if (score > alpha) alpha = score;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  function bestMove() {
+    const moves = legalMoves(turn);
+    if (moves.length === 0) return null;
+    const deadline = performance.now() + 500;
+    let best = null;
+    let bestScore = -100000;
+    for (const [from, to, promo] of moves) {
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      apply(from, to, promo);
+      const score = -search(turn, 3, -100000, 100000, deadline) + (Math.random() * 6 - 3);
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop();
+      if (score > bestScore) { bestScore = score; best = [from, to, promo]; }
+    }
+    return best;
+  }
+
+  function nameOf(index) { return files[index % 8] + String(8 - Math.floor(index / 8)); }
+  function indexOf(name) {
+    const match = /^([a-h])([1-8])$/.exec(String(name).toLowerCase().trim());
+    if (match === null) return -1;
+    return (8 - Number(match[2])) * 8 + (files.indexOf(match[1]));
+  }
+
+  function playerMove(from, to) {
+    const legal = legalMoves(turn);
+    const found = legal.find((move) => move[0] === from && move[1] === to);
+    if (found === undefined) return false;
+    apply(found[0], found[1], found[2]);
+    return true;
+  }
+
+  function statusText() {
+    if (legalMoves(turn).length === 0) {
+      const king = kingSquare(turn);
+      const check = king >= 0 && attacked(king, turn === 'w' ? 'b' : 'w');
+      return check ? (turn === 'w' ? 'checkmate — i win.' : 'checkmate — you win.') : 'stalemate.';
+    }
+    return turn === 'w' ? 'your move (white).' : 'my move…';
+  }
+
+  // --- the board on the glass ---
+  let panel = null;
+  let selected = -1;
+  let statusEl = null;
+  let thinking = false;
+
+  function buildPanel() {
+    panel = document.createElement('div');
+    panel.id = 'chessPanel';
+    panel.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;'
+      + 'background:rgba(5,5,7,.92);backdrop-filter:blur(6px);padding:12px;gap:8px';
+    const boardEl = document.createElement('div');
+    boardEl.id = 'chessBoard';
+    boardEl.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);width:min(92vw,min(62vh,26rem));aspect-ratio:1;'
+      + 'border:1px solid #3a332a;border-radius:8px;overflow:hidden';
+    statusEl = document.createElement('div');
+    statusEl.id = 'chessStatus';
+    statusEl.style.cssText = 'color:#e7dcc6;font:500 .9rem system-ui;min-height:1.4em';
+    const buttons = document.createElement('div');
+    buttons.style.cssText = 'display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center';
+    for (const [label, action] of [['new game', () => reset()], ['close', () => close()]]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.style.cssText = 'padding:.45rem .9rem;border-radius:9px;border:1px solid #3a332a;background:#14110d;color:#EDE7DA;font:600 .8rem system-ui;cursor:pointer';
+      button.addEventListener('click', action);
+      buttons.appendChild(button);
+    }
+    panel.appendChild(boardEl);
+    panel.appendChild(statusEl);
+    panel.appendChild(buttons);
+    panel.addEventListener('click', (event) => { if (event.target === panel) close(); });
+    document.body.appendChild(panel);
+    render(boardEl);
+  }
+
+  function render(boardEl) {
+    boardEl.innerHTML = '';
+    for (let i = 0; i < 64; i += 1) {
+      const square = document.createElement('button');
+      square.type = 'button';
+      const light = (Math.floor(i / 8) + i % 8) % 2 === 0;
+      square.style.cssText = 'aspect-ratio:1;border:0;font-size:min(5vw,1.7rem);line-height:1;cursor:pointer;'
+        + 'background:' + (light ? '#8a7a5f' : '#3b3126') + ';color:' + (isWhite(board[i]) ? '#fff' : '#111');
+      if (selected === i) square.style.outline = '3px solid #7ee2a8';
+      square.textContent = board[i] === '' ? '' : glyph[board[i]];
+      square.setAttribute('aria-label', nameOf(i));
+      square.addEventListener('click', () => tap(i));
+      boardEl.appendChild(square);
+    }
+    if (statusEl !== null) statusEl.textContent = statusText();
+  }
+
+  function tap(index) {
+    if (thinking) return;
+    if (selected < 0) {
+      if (board[index] !== '' && colorOf(board[index]) === turn) { selected = index; render(document.getElementById('chessBoard')); }
+      return;
+    }
+    if (selected === index) { selected = -1; render(document.getElementById('chessBoard')); return; }
+    if (playerMove(selected, index)) {
+      selected = -1;
+      render(document.getElementById('chessBoard'));
+      if (legalMoves(turn).length === 0) { render(document.getElementById('chessBoard')); return; }
+      thinking = true;
+      setTimeout(reply, 120);
+    } else {
+      selected = -1;
+      render(document.getElementById('chessBoard'));
+    }
+  }
+
+  function reply() {
+    const move = bestMove();
+    if (move !== null) apply(move[0], move[1], move[2]);
+    thinking = false;
+    if (panel !== null) render(document.getElementById('chessBoard'));
+  }
+
+  function playVoiceMove(text) {
+    const move = /move\s+([a-h][1-8])\s*(?:to|-)?\s*([a-h][1-8])/i.exec(text);
+    if (move === null) return 'say it like: "move e2 to e4".';
+    const from = indexOf(move[1] ?? '');
+    const to = indexOf(move[2] ?? '');
+    if (from < 0 || to < 0) return 'those squares do not exist.';
+    if (!playerMove(from, to)) return 'that is not a legal move.';
+    if (selected === -1 && panel === null) open();
+    if (panel !== null) render(document.getElementById('chessBoard'));
+    setTimeout(reply, 150);
+    return 'played ' + move[1] + ' to ' + move[2] + '.';
+  }
+
+  function open() {
+    if (panel === null) buildPanel();
+    selected = -1;
+    render(document.getElementById('chessBoard'));
+  }
+  function close() {
+    if (panel !== null) { panel.remove(); panel = null; statusEl = null; }
+  }
+  function reset() {
+    parseStart();
+    selected = -1;
+    thinking = false;
+    if (panel !== null) render(document.getElementById('chessBoard'));
+  }
+  parseStart();
+  window.__massaiChess = {
+    reset: reset,
+    open: open,
+    close: close,
+    move: function (from, to) { const ok = playerMove(indexOf(from), indexOf(to)); if (panel !== null) render(document.getElementById('chessBoard')); return ok; },
+    best: function () { const m = bestMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
+    board: function () { return board.join(''); },
+    turn: function () { return turn; },
+    legal: function () { return legalMoves(turn).length; },
+    moveVoice: playVoiceMove,
+  };
+  return { open, close, reset, moveVoice: playVoiceMove };
+})();
 
 window.__massaiAsk = function (question) { return askTheMind(String(question ?? '')) };
 
@@ -7239,7 +7641,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['What to say', 'what can you do'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');

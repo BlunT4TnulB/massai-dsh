@@ -61,8 +61,8 @@ export function cableSize(amps: number, metres: number, volts: number): { wire: 
   const sorted = [...WIRES].sort((a, b) => a.mm2 - b.mm2)
   const ampacity = sorted.find(wire => wire.ampacity >= amps) ?? sorted[sorted.length - 1]
   const byDrop = sorted.find(wire => wire.mm2 >= requiredMm2) ?? sorted[sorted.length - 1]
+  if (ampacity === undefined || byDrop === undefined) return undefined
   const chosen = byDrop.mm2 > ampacity.mm2 ? byDrop : ampacity
-  if (chosen === undefined) return undefined
   const drop = voltageDrop(chosen, amps, metres, volts)
   return { wire: chosen, drop: drop.drop, percent: drop.percent, requiredMm2 }
 }
