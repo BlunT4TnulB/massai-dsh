@@ -2056,9 +2056,9 @@ function offlineAnswer(question) {
   ];
   const ohmsPerMetre = function (mm2) { return RHO / mm2 };
   const findWire = function (text) {
-    const token = /(\d{1,2}\s?awg|\d\/0\s?awg|\d+(?:\.\d+)?\s?mm(?:²|2))/i.exec(text);
+    const token = /(\d{1,2}\s?(?:awg|gauge)|\d\/0\s?awg|\d+(?:\.\d+)?\s?mm(?:²|2))/i.exec(text);
     if (token === null || token[1] === undefined) return null;
-    const wanted = token[1].toLowerCase().replace('mm2', 'mm²').replace(/\s+/g, '');
+    const wanted = token[1].toLowerCase().replace('mm2', 'mm²').replace(/\s+/g, '').replace('gauge', 'awg');
     return WIRES.find(function (wire) {
       return wire[0].toLowerCase().replace(/\s+/g, '') === wanted;
     }) ?? null;
