@@ -1248,12 +1248,12 @@ public class MainActivity extends Activity {
     }
 
     @JavascriptInterface public boolean pauseLocalMusic() {
-      try { if (localPlayer != null && localPlayer.isPlaying()) { localPlayer.pause(); return true } } catch (Throwable ignored) { }
+      try { if (localPlayer != null && localPlayer.isPlaying()) { localPlayer.pause(); return true; } } catch (Throwable ignored) { }
       return false;
     }
 
     @JavascriptInterface public boolean resumeLocalMusic() {
-      try { if (localPlayer != null && !localPlayer.isPlaying()) { localPlayer.start(); return true } } catch (Throwable ignored) { }
+      try { if (localPlayer != null && !localPlayer.isPlaying()) { localPlayer.start(); return true; } } catch (Throwable ignored) { }
       return false;
     }
 
