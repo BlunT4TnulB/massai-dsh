@@ -1151,8 +1151,9 @@ function obey(raw) {
   const playWhat = /^play (.+)$/.exec(text);
   if (playWhat !== null && playWhat[1] !== undefined) {
     const query = playWhat[1].trim();
-    // not an app name and not a scene: ask Spotify to find it
-    if (!/(spotify|youtube|maps|camera|drive|netflix)/.test(query)) {
+    // not an app name, not a scene, not a tone: ask Spotify to find it
+    if (!/(spotify|youtube|maps|camera|drive|netflix)/.test(query)
+      && !/(rain|fire|forest|night|wind|ocean|roof|metal|hz|hertz|frequency|healing|solfeggio|soothing|chill|ambience)/.test(query)) {
       void spotifyCall('/api/spotify/play', { query: query }).then(function (body) {
         reply(body && body.ok === true ? 'playing ' + query + '.' : 'spotify is not connected. open /spotify.');
       });
