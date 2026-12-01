@@ -2610,18 +2610,36 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
-  // Chess: a small offline opponent.
+  // Chess: a small offline opponent, levels, a teacher, and self-play.
   if (/^(play )?chess$|^play chess with me$/.test(text)) {
     CHESS.open();
-    return reply('chess. you are white — tap a piece, then its square. say "move e2 to e4" if you like.');
+    return reply('chess. you are white — say "pawn to e4", "knight to f3" or "e2 to e4". '
+      + 'levels: beginner, intermediate, advanced, master.');
   }
   if (/^new (game|chess)$/.test(text) || /^restart chess$/.test(text)) {
     CHESS.reset();
     CHESS.open();
-    return reply('a fresh board. you are white.');
+    return reply('a fresh board. you are white. level: ' + CHESS.level() + '.');
   }
   if (/^close chess$|^stop chess$/.test(text)) { CHESS.close(); return reply('board closed.'); }
-  if (/^move [a-h][1-8]/.test(text)) return reply(CHESS.moveVoice(text));
+  if (/^(chess )?level (beginner|intermediate|advanced|master)$/.test(text)) {
+    const wanted = /(beginner|intermediate|advanced|master)/.exec(text);
+    CHESS.setLevel(wanted !== null ? wanted[1] : 'intermediate');
+    CHESS.open();
+    return reply('level: ' + CHESS.level() + '.');
+  }
+  if (/^(hint|teach me|what should i play)/.test(text)) return reply(CHESS.hint());
+  if (/^teach me (chess|the game)$/.test(text)) return reply(CHESS.teach());
+  if (/^(play yourself|self play|train)( \d+)?$/.test(text) || /^practi[cs]e chess$/.test(text)) {
+    return reply(CHESS.selfPlay(6));
+  }
+  if (/^your (move|turn)$/.test(text)) { CHESS.open(); return reply('my move.'); }
+  if (/^(help|my moves)$/.test(text) && document.getElementById('chessPanel') !== null) return reply(CHESS.help());
+  if (/^(move|play) /.test(text) && /[a-h][1-8]|pawn|knight|bishop|rook|queen|king|castle/.test(text)) {
+    const spoken = CHESS.spokenMove(text);
+    CHESS.open();
+    return reply(spoken.reply);
+  }
   // The phone's own brain: AICore / Gemini Nano on supported phones.
   if (/phone brain|aicore|gemini nano/.test(text) && /status|ready|available|what|how|check/.test(text)) {
     try {
@@ -3228,20 +3246,181 @@ const CHESS = (function () {
     return best;
   }
 
-  function bestMove() {
+  // Four opponents, from forgiving to genuinely hard, and a tiny book it fills itself.
+  const LEVELS = {
+    beginner: { depth: 1, noise: 140, blunder: 0.30 },
+    intermediate: { depth: 2, noise: 45, blunder: 0.08 },
+    advanced: { depth: 3, noise: 8, blunder: 0.01 },
+    master: { depth: 4, noise: 0, blunder: 0, deadline: 900 },
+  };
+  let level = 'intermediate';
+  let book = {};
+  try {
+    const saved = JSON.parse(window.localStorage.getItem('massai_chess_book') || '{}');
+    if (saved && typeof saved === 'object') book = saved;
+  } catch (error) { void error }
+  function bookKey() { return board.join('') + '|' + turn; }
+  function saveBook() {
+    try { window.localStorage.setItem('massai_chess_book', JSON.stringify(book)) } catch (error) { void error }
+  }
+  function bookMove() {
+    const options = book[bookKey()];
+    if (!options || options.length === 0) return null;
+    const name = options[Math.floor(Math.random() * options.length)];
+    const legal = legalMoves(turn);
+    return legal.find((move) => nameOf(move[0]) + nameOf(move[1]) === name) ?? null;
+  }
+
+  function bestMove(chosenLevel) {
+    const settings = LEVELS[chosenLevel || level] || LEVELS.intermediate;
     const moves = legalMoves(turn);
     if (moves.length === 0) return null;
-    const deadline = performance.now() + 500;
+    if (settings.blunder > 0 && Math.random() < settings.blunder) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+    const deadline = performance.now() + (settings.deadline || 500);
     let best = null;
     let bestScore = -100000;
     for (const [from, to, promo] of moves) {
       const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
       apply(from, to, promo);
-      const score = -search(turn, 3, -100000, 100000, deadline) + (Math.random() * 6 - 3);
+      const score = -search(turn, settings.depth, -100000, 100000, deadline)
+        + (Math.random() * 2 - 1) * settings.noise;
       board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop();
       if (score > bestScore) { bestScore = score; best = [from, to, promo]; }
     }
     return best;
+  }
+
+  // --- speaking the game ---
+  const pieceNames = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  function describeMove(from, to) {
+    const piece = board[to] === '' ? board[from] : board[to];
+    const captured = history.length > 0 ? null : null;
+    const kind = board[to] === '' ? '' : pieceNames[board[to].toLowerCase()];
+    const mover = pieceNames[(kind === '' ? board[from] : board[to]).toLowerCase()];
+    return (kind === '' ? mover + ' to ' + nameOf(to) : 'takes the ' + kind + ' on ' + nameOf(to));
+  }
+
+  function spokenMove(text) {
+    const lower = text.toLowerCase().trim();
+    if (/castle|castles/.test(lower)) {
+      const king = kingSquare(turn);
+      const legal = legalMoves(turn);
+      const castle = legal.find((move) => move[0] === king && (move[2] === 'castleK' || move[2] === 'castleQ'));
+      if (castle === undefined) return { ok: false, reply: 'castling is not available right now.' };
+      apply(castle[0], castle[1], castle[2]);
+      if (panel !== null) render(document.getElementById('chessBoard'));
+      return { ok: true, reply: 'castled. ' + afterPlayer() };
+    }
+    // squares: "e2 to e4", "e2 e4", "move e2 e4"
+    const pair = /([a-h][1-8])[^a-h1-8]*([a-h][1-8])/.exec(lower);
+    if (pair !== null) {
+      const from = indexOf(pair[1] ?? '');
+      const to = indexOf(pair[2] ?? '');
+      const legal = legalMoves(turn);
+      const found = legal.find((move) => move[0] === from && move[1] === to);
+      if (found === undefined) return { ok: false, reply: 'that is not a legal move. say "help" for your moves.' };
+      apply(found[0], found[1], found[2]);
+      if (panel !== null) render(document.getElementById('chessBoard'));
+      return { ok: true, reply: 'played ' + pair[1] + ' to ' + pair[2] + '. ' + afterPlayer() };
+    }
+    // piece and destination: "knight to f3", "pawn e4", "take the bishop on c4"
+    const pieces = /(pawn|knight|bishop|rook|queen|king)/.exec(lower);
+    const dest = /([a-h][1-8])\s*$/.exec(lower);
+    if (pieces !== null && dest !== null) {
+      const kindOf = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
+      const kind = kindOf[pieces[1]];
+      const target = indexOf(dest[1] ?? '');
+      const legal = legalMoves(turn);
+      const options = legal.filter((move) => {
+        const piece = board[move[0]];
+        return piece !== '' && piece.toLowerCase() === kind && move[1] === target;
+      });
+      if (options.length === 0) return { ok: false, reply: 'no ' + pieces[1] + ' can go to ' + dest[1] + '.' };
+      if (options.length > 1) {
+        const froms = options.map((move) => nameOf(move[0])).join(' or ');
+        return { ok: false, reply: 'which ' + pieces[1] + ': from ' + froms + '?' };
+      }
+      const only = options[0];
+      apply(only[0], only[1], only[2]);
+      if (panel !== null) render(document.getElementById('chessBoard'));
+      return { ok: true, reply: 'played ' + pieces[1] + ' to ' + dest[1] + '. ' + afterPlayer() };
+    }
+    return { ok: false, reply: 'i did not catch a move. try "pawn to e4", "knight to f3", or "e2 to e4".' };
+  }
+
+  function afterPlayer() {
+    if (legalMoves(turn).length === 0) return statusText();
+    setTimeout(reply, 140);
+    return '';
+  }
+
+  function legalHelp() {
+    const moves = legalMoves(turn);
+    if (moves.length === 0) return statusText();
+    return 'you can play: ' + moves.slice(0, 14).map((move) => nameOf(move[0]) + '-' + nameOf(move[1])).join(', ') + (moves.length > 14 ? '…' : '') + '.';
+  }
+
+  function hint() {
+    const move = bestMove(level === 'master' ? 'advanced' : level);
+    if (move === null) return 'no move left.';
+    return 'try ' + nameOf(move[0]) + ' to ' + nameOf(move[1]) + '.';
+  }
+
+  function announce(move) {
+    if (move === null) return 'i have nothing.';
+    return 'i play ' + nameOf(move[0]) + ' to ' + nameOf(move[1]) + '.';
+  }
+
+  function reply() {
+    let move = bookMove();
+    if (move === null) move = bestMove(level);
+    if (move !== null) {
+      const spoken = announce(move);
+      apply(move[0], move[1], move[2]);
+      if (panel !== null) render(document.getElementById('chessBoard'));
+      if (typeof say === 'function') say(spoken + ' ' + statusText());
+    }
+    thinking = false;
+  }
+
+  function selfPlay(games) {
+    const total = Math.max(1, Math.min(30, Number(games) || 1));
+    let played = 0;
+    let recorded = 0;
+    for (let game = 0; game < total; game += 1) {
+      parseStart();
+      for (let ply = 0; ply < 40; ply += 1) {
+        if (ply < 4) {
+          const key = bookKey();
+          const move = bestMove('intermediate');
+          if (move === null) break;
+          const name = nameOf(move[0]) + nameOf(move[1]);
+          book[key] = book[key] || [];
+          if (!book[key].includes(name)) { book[key].push(name); recorded += 1; }
+          apply(move[0], move[1], move[2]);
+        } else {
+          const move = bestMove('advanced');
+          if (move === null) break;
+          apply(move[0], move[1], move[2]);
+        }
+        played += 1;
+      }
+    }
+    saveBook();
+    parseStart();
+    if (panel !== null) render(document.getElementById('chessBoard'));
+    return 'played ' + played + ' plies against myself and learned ' + recorded + ' positions. book now has ' + Object.keys(book).length + '.';
+  }
+
+  function teachingLine() {
+    const move = bestMove('advanced');
+    if (move === null) return statusText();
+    const from = nameOf(move[0]);
+    const to = nameOf(move[1]);
+    const piece = board[move[0]] === '' ? 'piece' : pieceNames[board[move[0]].toLowerCase()];
+    return 'a good ' + piece + ' move is ' + from + ' to ' + to + '. it helps control the centre and keeps your pieces active.';
   }
 
   function nameOf(index) { return files[index % 8] + String(8 - Math.floor(index / 8)); }
@@ -3340,12 +3519,7 @@ const CHESS = (function () {
     }
   }
 
-  function reply() {
-    const move = bestMove();
-    if (move !== null) apply(move[0], move[1], move[2]);
-    thinking = false;
-    if (panel !== null) render(document.getElementById('chessBoard'));
-  }
+
 
   function playVoiceMove(text) {
     const move = /move\s+([a-h][1-8])\s*(?:to|-)?\s*([a-h][1-8])/i.exec(text);
@@ -3380,13 +3554,21 @@ const CHESS = (function () {
     open: open,
     close: close,
     move: function (from, to) { const ok = playerMove(indexOf(from), indexOf(to)); if (panel !== null) render(document.getElementById('chessBoard')); return ok; },
-    best: function () { const m = bestMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
+    best: function (which) { const m = bestMove(which); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     board: function () { return board.join(''); },
     turn: function () { return turn; },
     legal: function () { return legalMoves(turn).length; },
     moveVoice: playVoiceMove,
+    speak: function (text) { const result = spokenMove(text); if (panel !== null) render(document.getElementById('chessBoard')); return result; },
+    setLevel: function (name) { if (LEVELS[name]) { level = name; return level; } return level; },
+    level: function () { return level; },
+    hint: hint,
+    teach: teachingLine,
+    selfPlay: selfPlay,
+    bookSize: function () { return Object.keys(book).length; },
+    help: legalHelp,
   };
-  return { open, close, reset, moveVoice: playVoiceMove };
+  return { open, close, reset, moveVoice: playVoiceMove, spokenMove: spokenMove, setLevel: (name) => { if (LEVELS[name]) level = name; return level }, hint: hint, selfPlay: selfPlay, level: () => level };
 })();
 
 window.__massaiOffline = function (question) { return offlineAnswer(String(question ?? '')) };
