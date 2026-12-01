@@ -1151,3 +1151,21 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
   `/workspaces/Ai coder dashboard/massai.env` (now the authoritative full list, 29 keys) and verified:
   scanner push 200, owner `/vitals` 200, Google redirect carries the client id. Lesson recorded: write the
   whole list, never the GET result alone.
+
+## The local unit — llama.cpp inside the APK (deploy `5a0eb62`, APK 2.19)
+
+- **Native engine**: llama.cpp (master, pinned by CI clone) compiled into the assistant for **arm64-v8a**
+  via NDK 26.1 + CMake; `libmassai_llama.so` plus ggml/llama libs are inside the APK (17.4 MB total,
+  sha256 df45abe6…, served at `/install.apk?v=2.19` and verified end to end).
+- **JNI bridge** (`MassaiLlama.java`): load (any GGUF), generate (one answer at a time, fresh KV per answer so
+  nothing leaks between questions), unload. Loading and generation run on worker threads; results return to
+  the WebView through `window.__massaiLocalAnswer` / `__massaiLocalLoaded` / `__massaiLocalError`.
+- **The mind**: when a model is loaded it answers **on the phone** — automatically when offline, or always
+  with "local answers on". Commands: "load the local unit", "unload the local unit", "local unit status",
+  "local answers on/off". Settings shows the local-unit state. Model packs come from `/local-models`
+  (Qwen2.5-0.5B 0.46 GiB … Qwen2.5-3B 1.96 GiB, Phi-3.5-mini 2.23 GiB, Qwen3-1.7B 1.71 GiB).
+- **Known limits, honestly**: arm64 only (every current phone is 64-bit; the 32-bit build was dropped to halve
+  the APK); chats are one-shot with a plain "User: … Assistant:" prompt until per-model chat templates land;
+  generation is not streamed yet (answer appears when done); a 3B on 8 GB is tight, 0.5B–1.5B is the sweet
+  spot on the Armor, 3B is comfortable on the Pixel 10; debug-signed, so uninstall the old app before 2.19.
+- **Next**: per-model prompt templates, token streaming, and the AICore path on supported Pixels.
