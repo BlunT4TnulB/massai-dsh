@@ -153,6 +153,41 @@ function flowerPaths() {
 }
 const FLOWER = flowerPaths();
 
+// A theme is a colour of air, not a picture behind anything: the halo, the fog and the
+// whole scene take it, so the body sits inside the mood rather than in front of it.
+const THEMES = {
+  ember:  { label: 'ember',  bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(88,44,16,.55), rgba(8,8,10,1) 72%)', filter: 'none' },
+  nebula: { label: 'nebula', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(64,28,88,.6), rgba(8,7,12,1) 72%)', filter: 'hue-rotate(250deg) saturate(1.45)' },
+  sea:    { label: 'deep sea', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(12,58,74,.6), rgba(4,9,12,1) 72%)', filter: 'hue-rotate(150deg) saturate(1.3)' },
+  forest: { label: 'forest', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(20,58,30,.6), rgba(5,10,7,1) 72%)', filter: 'hue-rotate(85deg) saturate(1.25)' },
+  storm:  { label: 'storm',  bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(40,48,62,.6), rgba(6,7,9,1) 72%)', filter: 'hue-rotate(195deg) saturate(0.65) brightness(1.08)' },
+  candle: { label: 'candle', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(94,62,18,.55), rgba(9,7,4,1) 72%)', filter: 'sepia(0.45) saturate(1.35) brightness(1.06)' },
+  void:   { label: 'void',   bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(15,15,18,.7), rgba(2,2,3,1) 72%)', filter: 'saturate(0.12) brightness(0.92)' },
+};
+let THEME = 'ember';
+function applyTheme(name) {
+  const theme = THEMES[name] ?? THEMES.ember;
+  THEME = Object.prototype.hasOwnProperty.call(THEMES, name) ? name : 'ember';
+  try { window.localStorage.setItem('massai_theme', THEME) } catch (error) { void error }
+  try {
+    document.body.style.background = theme.bg;
+    canvas.style.filter = theme.filter === 'none' ? '' : theme.filter;
+  } catch (error) { void error }
+  flashNote('theme: ' + theme.label);
+  return theme.label;
+}
+(function loadTheme() {
+  try {
+    const saved = window.localStorage.getItem('massai_theme');
+    if (saved !== null && Object.prototype.hasOwnProperty.call(THEMES, saved)) {
+      const theme = THEMES[saved];
+      THEME = saved;
+      document.body.style.background = theme.bg;
+      canvas.style.filter = theme.filter === 'none' ? '' : theme.filter;
+    }
+  } catch (error) { void error }
+})();
+
 const GOLD = '247,205,140';
 const GREEN = '126,226,168';
 const BLUE = '158,203,255';
@@ -1161,6 +1196,37 @@ function obey(raw) {
     }
   }
 
+  // Themes, matrix rain and the kaleidoscope
+  if (/^theme(s)?$/.test(text) || /^(list|show) themes$/.test(text)) {
+    return reply('themes: ' + Object.keys(THEMES).map(function (key) { return THEMES[key].label }).join(', ') + '. say "theme ember".');
+  }
+  if (/^(random )?theme (.+)$/.test(text)) {
+    const wanted = (/^(random )?theme (.+)$/.exec(text) ?? [])[2] ?? '';
+    const key = /random/.test(text)
+      ? Object.keys(THEMES)[Math.floor(Math.random() * Object.keys(THEMES).length)]
+      : Object.keys(THEMES).find(function (name) { return THEMES[name].label === wanted || name === wanted; });
+    if (key === undefined) return reply('no theme called ' + wanted + '. say "themes" to hear them.');
+    return reply('theme: ' + applyTheme(key) + '.');
+  }
+  if (/^matrix( rain)?( on| off)?$/.test(text) || /^matrix (green|amber|ice|white|violet|ember)$/.test(text)) {
+    const tone = /(green|amber|ice|white|violet|ember)/.exec(text);
+    const on = !/ off$/.test(text);
+    setMatrix(on, tone !== null ? tone[1] : MATRIX_TONE);
+    return reply(on ? 'matrix rain, ' + MATRIX_TONE + '.' : 'matrix rain off.');
+  }
+  if (/^matrix (faster|slower|denser|sparser)$/.test(text)) {
+    if (/faster/.test(text)) MATRIX_SPEED = Math.min(3, MATRIX_SPEED + 0.35);
+    if (/slower/.test(text)) MATRIX_SPEED = Math.max(0.3, MATRIX_SPEED - 0.35);
+    if (/denser/.test(text)) MATRIX_DENSITY = Math.min(2.5, MATRIX_DENSITY + 0.35);
+    if (/sparser/.test(text)) MATRIX_DENSITY = Math.max(0.4, MATRIX_DENSITY - 0.35);
+    setMatrix(MATRIX, MATRIX_TONE);
+    return reply('matrix: speed ' + MATRIX_SPEED.toFixed(1) + ', density ' + MATRIX_DENSITY.toFixed(1) + '.');
+  }
+  if (/^kaleidoscope (on|off)$/.test(text) || /^(turn on|turn off) (the )?kaleidoscope$/.test(text)) {
+    KALEIDO_STATE.on = !/ off$/.test(text);
+    try { window.localStorage.setItem('massai_kaleido', KALEIDO_STATE.on ? '1' : '0') } catch (error) { void error }
+    return reply('kaleidoscope ' + (KALEIDO_STATE.on ? 'on.' : 'off.'));
+  }
   // Sound the mind makes itself works as a command too, not only inside a question.
   if (/^play (rain|ocean|waves|space|the rain|the ocean)$/.test(text) || /^ambience( rain| ocean| space)?$/.test(text)) {
     const which = /rain/.test(text) ? 'rain' : /ocean|waves/.test(text) ? 'ocean' : 'space';
@@ -4273,6 +4339,127 @@ async function listenToRoom() {
 
 let lastShockAt = 0;
 let lastBoltAt = 0;
+// --- the scene around it: matrix rain, and a kaleidoscope --------------------
+// Both are drawn by the mind, around the mind. Nothing is a picture behind a sphere.
+const matrixCanvas = document.createElement('canvas');
+const matrixCtx = matrixCanvas.getContext('2d');
+let matrixColumns = [];
+let MATRIX = false;
+let MATRIX_TONE = 'green';
+let MATRIX_SPEED = 1;
+let MATRIX_DENSITY = 1;
+const KALEIDO_STATE = { on: false, segments: 6 };
+const kaleidoCanvas = document.createElement('canvas');
+const kaleidoCtx = kaleidoCanvas.getContext('2d');
+const MATRIX_TONES = {
+  green: '126,226,168', amber: '247,205,140', ice: '158,203,255',
+  white: '240,240,245', ember: '255,120,60', violet: '190,140,255',
+};
+const MATRIX_GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789$+-*/=<>¦｜ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍ'.split('');
+
+function resetMatrix() {
+  matrixCanvas.width = Math.floor(VW);
+  matrixCanvas.height = Math.floor(VH);
+  const step = Math.max(10, 16 / MATRIX_DENSITY);
+  const count = Math.ceil(VW / step);
+  matrixColumns = [];
+  for (let i = 0; i < count; i += 1) {
+    matrixColumns.push({ x: i * step, y: Math.random() * VH, speed: (0.5 + Math.random() * 1.2) * MATRIX_SPEED });
+  }
+  matrixCtx.fillStyle = '#05060a';
+  matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+}
+
+function drawMatrix(now) {
+  if (!MATRIX) return;
+  if (matrixCanvas.width !== Math.floor(VW) || matrixCanvas.height !== Math.floor(VH)) resetMatrix();
+  const step = Math.max(10, 16 / MATRIX_DENSITY);
+  // a slow fade leaves the trails; the glyphs are the only bright thing
+  matrixCtx.fillStyle = 'rgba(5,6,10,0.14)';
+  matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+  matrixCtx.font = Math.round(step * 0.92) + 'px ui-monospace, monospace';
+  matrixCtx.textBaseline = 'top';
+  const tone = MATRIX_TONES[MATRIX_TONE] ?? MATRIX_TONES.green;
+  for (const column of matrixColumns) {
+    const glyph = MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+    const head = Math.random() < 0.06;
+    matrixCtx.fillStyle = head ? 'rgba(240,255,245,0.85)' : 'rgba(' + tone + ',0.55)';
+    matrixCtx.fillText(glyph, column.x, column.y);
+    column.y += column.speed * 2.2;
+    if (column.y > matrixCanvas.height + step && Math.random() < 0.02) {
+      column.y = -step;
+      column.speed = (0.5 + Math.random() * 1.2) * MATRIX_SPEED;
+    }
+  }
+  // the rain lives around the sphere: fade it toward the centre so the body stays the subject
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(matrixCanvas, 0, 0, VW, VH);
+  ctx.globalCompositeOperation = 'destination-out';
+  const cx = VW / 2 + panX;
+  const cy = VH * ANCHOR + panY;
+  const hole = ctx.createRadialGradient(cx, cy, Math.min(VW, VH) * 0.10, cx, cy, Math.min(VW, VH) * 0.55);
+  hole.addColorStop(0, 'rgba(0,0,0,0.9)');
+  hole.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hole;
+  ctx.fillRect(0, 0, VW, VH);
+  ctx.restore();
+}
+
+function drawKaleidoscope() {
+  if (!KALEIDO_STATE.on) return;
+  const w = Math.floor(VW);
+  const h = Math.floor(VH);
+  if (kaleidoCanvas.width !== w || kaleidoCanvas.height !== h) {
+    kaleidoCanvas.width = w;
+    kaleidoCanvas.height = h;
+  }
+  kaleidoCtx.clearRect(0, 0, w, h);
+  kaleidoCtx.drawImage(canvas, 0, 0, w, h);
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  const segments = KALEIDO_STATE.segments;
+  const cx = w / 2;
+  const cy = h / 2;
+  for (let i = 0; i < segments; i += 1) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((i / segments) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, Math.max(w, h), -Math.PI / segments, Math.PI / segments);
+    ctx.closePath();
+    ctx.clip();
+    ctx.scale(i % 2 === 0 ? 1 : -1, 1);
+    ctx.drawImage(kaleidoCanvas, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function setMatrix(on, tone) {
+  MATRIX = on;
+  if (tone !== undefined) MATRIX_TONE = tone;
+  if (MATRIX) resetMatrix();
+  try {
+    window.localStorage.setItem('massai_matrix', JSON.stringify({ on: MATRIX, tone: MATRIX_TONE, speed: MATRIX_SPEED, density: MATRIX_DENSITY }));
+  } catch (error) { void error }
+  flashNote(MATRIX ? 'matrix rain: ' + MATRIX_TONE : 'matrix rain off');
+}
+(function loadSceneModes() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem('massai_matrix') || 'null');
+    if (saved !== null) {
+      MATRIX = saved.on === true;
+      MATRIX_TONE = typeof saved.tone === 'string' ? saved.tone : 'green';
+      MATRIX_SPEED = Number(saved.speed) > 0 ? Number(saved.speed) : 1;
+      MATRIX_DENSITY = Number(saved.density) > 0 ? Number(saved.density) : 1;
+      if (MATRIX) resetMatrix();
+    }
+    if (window.localStorage.getItem('massai_kaleido') === '1') KALEIDO_STATE.on = true;
+  } catch (error) { void error }
+})();
+
 function frame(now) {
   const dt = Math.min(64, now - last);
   last = now;
@@ -4468,6 +4655,7 @@ function frame(now) {
   if (!LITE) drawNebula(now);
   if (!LITE) drawDust(now);
   drawHalo(now);
+  drawMatrix(now);
   drawTrail(now);
 
   // Five octaves at once. Each is the same body at scale zoom * OCTAVE^k; the
@@ -4862,6 +5050,18 @@ function togglePanel() {
     + 'background:#1a1714;color:#E7DCC6;cursor:pointer">train it — say it three times</button>'
     + '<p style="margin:2px 0 0;font-size:10px;color:#6f6553;line-height:1.5">Whatever the microphone '
     + 'hears is learned as a variant. It also answers to \"massai\", always.</p>';
+  html += head('the scene');
+  html += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px">';
+  for (const key of Object.keys(THEMES)) {
+    html += '<button data-theme="' + key + '" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+      + 'background:' + (THEME === key ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">' + THEMES[key].label + '</button>';
+  }
+  html += '</div>';
+  html += '<button data-scene="matrix" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+    + 'background:#1a1714;color:#E7DCC6;cursor:pointer">matrix rain: ' + (MATRIX ? MATRIX_TONE : 'off') + '</button>'
+    + '<button data-scene="kaleido" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+    + 'background:' + (KALEIDO_STATE.on ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">kaleidoscope: '
+    + (KALEIDO_STATE.on ? 'on' : 'off') + '</button>';
   html += head('the voice');
   html += '<button data-voice="wake" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;'
     + 'border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">wake word: off</button>'
@@ -4913,6 +5113,26 @@ function togglePanel() {
   setTimeout(refreshVoicePanel, 700);
   panel.addEventListener('click', function (event) {
     const target = event.target;
+    if (target !== null && target.getAttribute('data-theme') !== null) {
+      applyTheme(target.getAttribute('data-theme'));
+      for (const button of panel.querySelectorAll('[data-theme]')) {
+        button.style.background = button.getAttribute('data-theme') === THEME ? '#2a1f12' : '#1a1714';
+      }
+      return;
+    }
+    if (target !== null && target.getAttribute('data-scene') !== null) {
+      if (target.getAttribute('data-scene') === 'matrix') {
+        setMatrix(!MATRIX, MATRIX_TONE === 'green' ? 'amber' : MATRIX_TONE === 'amber' ? 'ice' : MATRIX_TONE === 'ice' ? 'violet' : 'green');
+        target.textContent = 'matrix rain: ' + (MATRIX ? MATRIX_TONE : 'off');
+        target.style.background = MATRIX ? '#2a1f12' : '#1a1714';
+      } else {
+        KALEIDO_STATE.on = !KALEIDO_STATE.on;
+        try { window.localStorage.setItem('massai_kaleido', KALEIDO_STATE.on ? '1' : '0') } catch (error) { void error }
+        target.textContent = 'kaleidoscope: ' + (KALEIDO_STATE.on ? 'on' : 'off');
+        target.style.background = KALEIDO_STATE.on ? '#2a1f12' : '#1a1714';
+      }
+      return;
+    }
     if (target !== null && target.getAttribute('data-voice') !== null) {
       const which = target.getAttribute('data-voice');
       try {
@@ -6354,7 +6574,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
+    ['Mind', [['Themes', 'themes'], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
     ['Info', [['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
