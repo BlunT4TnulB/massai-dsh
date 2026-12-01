@@ -33,6 +33,7 @@ import { agentsOf, classifyToolCall, countsOf, focusOf, kindsOf, readActivity, r
 import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession } from './hive.ts'
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
+import { GUIDE_SECTIONS } from './guide.ts'
 import { TRADING, TRADING_NOTE } from './trading.ts'
 import { KIT } from './survival-kit.ts'
 import { askPageHtml } from './ask-page.ts'
@@ -3271,6 +3272,31 @@ ${renderKit()}
     },
   })
 
+  // The guide: every voice command and page, written for a friend.
+  ctx.webServer.register({
+    kind: 'exact', path: '/guide', auth: 'anonymous',
+    handler: (_req, res) => {
+      const sections = GUIDE_SECTIONS.map(section => '<section><h2>' + section.title + '</h2><dl>'
+        + section.items.map(([command, meaning]) => '<dt>' + command + '</dt><dd>' + meaning + '</dd>').join('')
+        + '</dl></section>').join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Guide — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.55 system-ui,sans-serif;padding:1.5rem 1.1rem 4rem}
+main{max-width:42rem;margin:0 auto}h1{font-size:1.2rem;margin:0 0 .2rem}section{border:1px solid #241f19;border-radius:10px;padding:.7rem 1rem;margin:.7rem 0}
+h2{font-size:.95rem;margin:.1rem 0 .4rem;color:#c9b389}dt{font-family:ui-monospace,monospace;font-size:.82rem;color:#E7DCC6;margin:.4rem 0 .05rem}
+dd{margin:0 0 .35rem;font-size:.86rem;color:#9a8e7a}.tiny{font-size:.78rem;color:#8d8270}a{color:#D9A05B}</style></head>
+<body><main><h1>Massai — what to say</h1>
+<p class="tiny">The mind is the centre. These are its words; most work without a line. The switches live in
+the dials panel and the pages below.</p>${sections}
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/local-models">models</a> · <a href="/permissions">permissions</a>
+· <a href="/setup">setup</a> · <a href="/limits">limits</a> · <a href="/survival">survival</a> ·
+<a href="/trading">trading</a> · <a href="/install">install</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
   // My scanner: the stock scanner pushes snapshots here; only the owner reads them.
   ctx.webServer.register({
     kind: 'exact', path: '/api/stocks/push', auth: 'anonymous',
@@ -3768,7 +3794,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.20.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.21.apk"',
           'cache-control': 'no-store, max-age=0',
         })
         res.end(req.method === 'HEAD' ? undefined : body)
@@ -3799,7 +3825,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.20">Download Massai 2.20 →</a>
+<a class="big" href="/install.apk?v=2.21">Download Massai 2.21 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -3853,9 +3879,10 @@ answers with a name, a confidence and a warning. Never eat a wild plant on an ap
 look edible.</p>
 <p class="note"><b>YouTube.</b> "play some Dougie on youtube", "newest video from @channel" — with a
 <code>YOUTUBE_API_KEY</code> it finds and opens the video; without one it opens the search.</p>
+<p class="note"><b>What to say:</b> the whole command list is at <a href="/guide">/guide</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.20 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.21 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>315 KB</b> is a cached older file, not this one. The button
