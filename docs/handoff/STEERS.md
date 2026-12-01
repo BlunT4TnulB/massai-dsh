@@ -1169,3 +1169,20 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
   generation is not streamed yet (answer appears when done); a 3B on 8 GB is tight, 0.5B–1.5B is the sweet
   spot on the Armor, 3B is comfortable on the Pixel 10; debug-signed, so uninstall the old app before 2.19.
 - **Next**: per-model prompt templates, token streaming, and the AICore path on supported Pixels.
+
+## The phone brain — Gemini Nano via AICore (deploy `0f0e204`, APK 2.20)
+
+- **Dependency**: `com.google.mlkit:genai-prompt:1.0.0-beta2` (ML Kit GenAI Prompt API), AndroidX enabled.
+- **`MassaiAicore.java`**: `checkStatus()` (AVAILABLE / DOWNLOADABLE / DOWNLOADING / UNAVAILABLE),
+  `download()` with progress, `generateContent` for text, and `generateContent(image, text)` for photos.
+  Every call is feature-detected; unsupported phones report "unavailable" and nothing else changes.
+- **Routing in the mind**: when AICore reports AVAILABLE, general questions go to the phone brain first
+  (zero model files, NPU-accelerated); on error it falls back to the loaded GGUF unit (and tells you it did).
+  Plant photos use AICore image understanding when available, else `/api/plant`.
+- **Voice**: "phone brain status", "download the phone brain", "use the phone brain". Settings shows
+  `phone brain: <state>` above the local unit. Startup checks automatically.
+- **APK 2.20**: 22.4 MB, sha256 083742f9…, verified byte-for-byte on the served download; llama.cpp (arm64)
+  and ML Kit both inside. Install page says 2.20.
+- **Honest limits**: beta API with a per-app inference quota; needs a supported AICore device (Pixel
+  Tensor and friends — the Armor 22 reports unavailable and keeps GGUF); output limit ~4k tokens; no
+  custom system prompt; streaming not yet used.
