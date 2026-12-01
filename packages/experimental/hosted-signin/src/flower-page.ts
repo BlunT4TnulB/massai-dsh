@@ -1283,6 +1283,48 @@ function obey(raw) {
     } catch (error) { return reply('the system equaliser refused.') }
   }
 
+  // YouTube: search, or the newest video from a channel, then hand it to the phone to play.
+  const openYoutube = function (target) {
+    try {
+      if (window.MassaiHost && window.MassaiHost.openUrl) { window.MassaiHost.openUrl(target); return true }
+    } catch (error) { void error }
+    try { window.open(target, '_blank'); return true } catch (error) { return false }
+  };
+  const newest = /newest (video )?(from|by|on) (?:the )?(.+)$/.exec(text);
+  if (newest !== null && newest[3] !== undefined) {
+    const channel = newest[3].trim().replace(/ channel$/, '');
+    fetch('/api/youtube?channel=' + encodeURIComponent(channel))
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body && body.ok === true && body.newest && body.newest.id) {
+          openYoutube('https://www.youtube.com/watch?v=' + body.newest.id);
+          say('the newest from ' + (body.newest.channel || channel) + ': ' + (body.newest.title || '') + '.');
+          return;
+        }
+        if (body && body.fallback) { openYoutube(body.fallback); say('i have no youtube key, so i opened the search.'); return }
+        say((body && body.error) || 'i could not find that channel.');
+      })
+      .catch(function () { say('youtube is out of reach.'); });
+    return reply('looking for the newest.');
+  }
+  const yt = /(?:play|find|put on) (.+?) (?:on|from) youtube/.exec(text) || /^youtube (.+)$/.exec(text);
+  if (yt !== null && yt[1] !== undefined) {
+    const query = yt[1].trim();
+    fetch('/api/youtube?q=' + encodeURIComponent(query))
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body && body.ok === true && Array.isArray(body.items) && body.items.length > 0) {
+          const first = body.items[0];
+          openYoutube('https://www.youtube.com/watch?v=' + first.id);
+          say('playing ' + (first.title || query) + ' by ' + (first.channel || 'youtube') + '.');
+          return;
+        }
+        if (body && body.fallback) { openYoutube(body.fallback); say('i have no youtube key, so i opened the search.'); return }
+        say((body && body.error) || 'youtube did not answer.');
+      })
+      .catch(function () { say('youtube is out of reach.'); });
+    return reply('looking for ' + query + '.');
+  }
   // The person's own music, on this phone. Needs the audio permission, not root.
   const hostMedia = window.MassaiHost;
   if (/^(play|start) my music$/.test(text) || /^play (some )?local music$/.test(text)) {
@@ -2426,6 +2468,44 @@ function offlineAnswer(question) {
     stopAmbience(0.6);
     return 'the room is quiet again.';
   }
+  // ---------------------------------------------------------------- survival
+  // Short, offline, and deliberately conservative. It never replaces training.
+  const SURVIVAL = {
+    water: 'Water. Assume all surface water is contaminated: boil one full minute (three above 2000 m). No fire? Filter through cloth, then two drops of unscented bleach per litre (four if cloudy), wait thirty minutes. Never drink sea water or urine. In heat, rest by day and travel at night.',
+    fire: 'Fire. Dry, sheltered site, cleared to bare earth — never in a tent. Tinder first (dry grass, birch bark, lint), then pencil-thick twigs, then wrist-thick dry wood. Keep a gap for air. No matches? ferro rod, battery and steel wool, or flint. Wet wood: split to the dry core.',
+    shelter: 'Shelter. Priority at night is staying dry and out of the wind; insulation under you matters more than above. A lean-to wants branches layered bottom-up like shingles. Small is warm. Never sleep directly on snow.',
+    firstAid: 'First aid. Call for help first if there is any signal. Bleeding: press hard directly on the wound ten minutes without peeking, elevate if possible. Burns: cool running water twenty minutes, no ice or butter. CPR: thirty hard fast compressions to two breaths if trained, otherwise continuous compressions. Do not move a suspected neck or back injury unless they are in danger.',
+    cold: 'Cold. Early signs: shivering, clumsy hands, confusion — act before shivering stops. Get out of wind and wet, insulate from the ground, warm the core first (armpits, neck, groin). Warm drinks if conscious; never rub limbs or give alcohol.',
+    heat: 'Heat. Heat exhaustion: heavy sweating, weakness, nausea — shade, loose clothing, sip water with a pinch of salt. Heat stroke: hot dry skin, confusion, collapse — a medical emergency; cool aggressively while getting help.',
+    signals: 'Signals. Three of anything means distress: three whistles, three fires, three flashes. Mirror in daylight, fire at night. Stay put when lost unless you have a reason. Ground signals: V for help, X for medical help.',
+    food: 'Food. Cook meat thoroughly. Avoid mushrooms and unknown plants entirely — a mistake can kill. Insects: avoid bright, hairy or strong-smelling ones, and cook everything.',
+    navigation: 'Navigation. Sun rises east and sets west; the north star at night. Water flows downhill — follow it toward people. Mark your trail and look back often.',
+    storm: 'Storms. Lightning: get low, away from lone trees and ridges, feet together. Flood: high ground immediately, never walk or drive through moving water. Earthquake: drop, cover, hold on.',
+  };
+  const survivalKey = /water|purif|thirst/.test(said) ? 'water'
+    : /fire|spark|match/.test(said) ? 'fire'
+    : /shelter|stay warm/.test(said) ? 'shelter'
+    : /first aid|bleed|wound|burn|cpr|sprain|broken/.test(said) ? 'firstAid'
+    : /cold|hypotherm|frost/.test(said) ? 'cold'
+    : /heat|heatstroke|sunstroke/.test(said) ? 'heat'
+    : /signal|rescue|lost|whistle/.test(said) ? 'signals'
+    : /food|poison|mushroom/.test(said) ? 'food'
+    : /navigat|direction|compass|north/.test(said) ? 'navigation'
+    : /storm|lightning|flood|earthquake/.test(said) ? 'storm'
+    : undefined;
+  if (/survival|survive|emergency/.test(said) && survivalKey === undefined) {
+    return 'Survival, in priority order: shelter and warmth, then water, then signals, then food. Ask me about any of them — "purify water", "start a fire", "first aid", "signals". Everything here works offline, and it never replaces real training.';
+  }
+  if (survivalKey !== undefined && /how|what|survival|help|should|do i|tips|steps/.test(said)) {
+    return SURVIVAL[survivalKey];
+  }
+  if (/show me a plant|identify (this|a) plant|what plant is this|is this plant poisonous/.test(said)) {
+    try {
+      const picker = document.getElementById('plantPhoto');
+      if (picker !== null) picker.click();
+      return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
+    } catch (error) { void error }
+  }
   // riddles are already local
   if (/riddle/.test(said)) {
     const pick = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
@@ -2857,6 +2937,37 @@ function startHud() {
   hudUpdate();
 }
 setTimeout(startHud, 1500);
+
+// A photo of a plant comes here: online only, and always with the warning.
+function plantPhotoPicker() {
+  const picker = document.getElementById('plantPhoto');
+  if (picker === null) return;
+  picker.addEventListener('change', function () {
+    const file = picker.files && picker.files[0];
+    if (file === undefined) return;
+    picker.value = '';
+    if (navigator.onLine === false) { flashNote('identifying a plant needs the line.'); return }
+    const reader = new FileReader();
+    reader.onload = function () {
+      flashNote('looking at it…');
+      fetch('/api/plant', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ image: String(reader.result).split(',')[1] || '', mime: file.type || 'image/jpeg' }),
+      })
+        .then(function (response) { return response.json() })
+        .then(function (body) {
+          if (!body || body.ok !== true) { say('i could not look at that photo. ' + ((body && body.error) || '')); return }
+          const confidence = body.confidence === 'high' ? 'fairly sure' : body.confidence === 'medium' ? 'somewhat sure' : 'not sure at all';
+          say('i think it is ' + body.plant + (body.latin ? ' (' + body.latin + ')' : '') + ' — ' + confidence
+            + '. ' + (body.toxic === 'yes' ? 'it may be toxic. ' : body.toxic === 'no' ? 'it is reported as non-toxic, but that is not a promise. ' : 'i cannot say whether it is safe. ')
+            + 'never eat a wild plant on my word.');
+        })
+        .catch(function () { say('the vision line is out of reach.'); });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+setTimeout(plantPhotoPicker, 1200);
 
 function openSay() {
   let input = document.getElementById('mindSay');
@@ -6720,6 +6831,7 @@ body.screensaver .voice.speaking { opacity: .9; }
 </div>
 <button id="mindTalk" type="button" aria-label="Talk to Massai" title="Talk to Massai">✎</button>
 <a id="guestChip" href="/enter?next=%2Fmind" hidden>guest — sign in so i remember your name</a>
+<input id="plantPhoto" type="file" accept="image/*" capture="environment" style="display:none">
 <div id="musicHud" hidden>
   <div class="mh-text"><span id="mhTrack">—</span><small id="mhArtist"></small></div>
   <div class="mh-buttons">
@@ -6783,7 +6895,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['Survival', 'survival'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

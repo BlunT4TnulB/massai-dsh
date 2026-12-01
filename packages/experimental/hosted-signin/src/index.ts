@@ -33,6 +33,7 @@ import { agentsOf, classifyToolCall, countsOf, focusOf, kindsOf, readActivity, r
 import { hiveNodes, hiveSummary, queueNote, sessionFor, takeNotes, touchSession } from './hive.ts'
 import { confessionAt, readVitals, vitalsNotice } from './vitals.ts'
 import { flowerPageHtml } from './flower-page.ts'
+import { survivalAnswer, SURVIVAL } from './survival.ts'
 import { askPageHtml } from './ask-page.ts'
 import { assistPageHtml } from './assist-page.ts'
 import { limitsPageHtml } from './limits-page.ts'
@@ -2032,6 +2033,12 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     { id: 'qwen15', name: 'Qwen2.5-1.5B-Instruct', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', size: '1.04 GiB', need: '~4 GB free RAM', tier: 2,
       url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
       page: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF' },
+    { id: 'phi35', name: 'Phi-3.5-mini-instruct', file: 'Phi-3.5-mini-instruct-Q4_K_M.gguf', size: '2.23 GiB', need: '~6 GB free RAM', tier: 3,
+      url: 'https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf',
+      page: 'https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF' },
+    { id: 'qwen3_17', name: 'Qwen3-1.7B', file: 'Qwen3-1.7B-Q8_0.gguf', size: '1.71 GiB', need: '~5 GB free RAM', tier: 2,
+      url: 'https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen3-1.7B-GGUF' },
     { id: 'qwen3b', name: 'Qwen2.5-3B-Instruct', file: 'qwen2.5-3b-instruct-q4_k_m.gguf', size: '1.96 GiB', need: '~6 GB free RAM', tier: 3,
       url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
       page: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF' },
@@ -2149,7 +2156,9 @@ refresh();
     handler: (req, res) => {
       const google = (process.env.GOOGLE_CLIENT_ID ?? '') !== '' && (process.env.GOOGLE_CLIENT_SECRET ?? '') !== ''
       const spotify = spotifyConfigured()
+      const youtube = (process.env.YOUTUBE_API_KEY ?? '') !== ''
       const rows: Array<[string, boolean, string, string]> = [
+        ['YouTube search / newest video', youtube, 'a YouTube Data API v3 key', 'YOUTUBE_API_KEY (API key, not OAuth)'],
         ['Google sign-in', google, 'the front door button', 'https://massai-itu.ca/auth/google/callback'],
         ['Google Drive', google, 'per-person drive.file backup', 'https://massai-itu.ca/auth/google/drive/callback'],
         ['Spotify', spotify, 'favourites, playlists, playback', 'https://massai-itu.ca/auth/spotify/callback'],
@@ -3139,6 +3148,130 @@ Answer as much or as little as you like — every question has an option, and ev
       catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
     },
   })
+  // Plant photo identification: convenience only, with the danger stated everywhere.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/plant', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const own = isOwnerRequest(req)
+      const member = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (!own && member === '' && creatorFromRequest(req) === '') { respond(res, 403, { ok: false, error: 'sign in first' }); return }
+      const key = process.env.GEMINI_API_KEY ?? ''
+      if (key === '') { respond(res, 503, { ok: false, error: 'no vision service configured' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { image?: unknown; mime?: unknown }
+        const image = String(body.image ?? '')
+        const mime = String(body.mime ?? 'image/jpeg')
+        if (image.length < 512) { respond(res, 400, { ok: false, error: 'no photo' }); return }
+        if (image.length > 8_000_000) { respond(res, 413, { ok: false, error: 'that photo is too large' }); return }
+        const model = process.env.GEMINI_MODEL ?? 'gemini-flash-latest'
+        const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [
+              { text: 'Identify the plant in this photo as best you can. Answer ONLY as JSON: '
+                + '{"plant":"common name","latin":"genus species or empty","confidence":"low|medium|high","toxic":"yes|no|unknown","note":"one short sentence of caution"}. '
+                + 'If you cannot identify it, plant must be "unknown" and toxic "unknown". Never guess a name you are not reasonably sure of.' },
+              { inline_data: { mime_type: mime, data: image } },
+            ] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 300 },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        })
+        const text = await gemini.text()
+        if (!gemini.ok) { respond(res, 502, { ok: false, error: 'the vision line did not answer' }); return }
+        let parsed: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } = {}
+        try { parsed = JSON.parse(text) } catch { respond(res, 502, { ok: false, error: 'unreadable answer' }); return }
+        const said = (parsed.candidates?.[0]?.content?.parts ?? []).map(part => String(part.text ?? '')).join(' ').trim()
+        const jsonText = said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)
+        let result: { plant?: string; latin?: string; confidence?: string; toxic?: string; note?: string } = {}
+        try { result = JSON.parse(jsonText) } catch { result = { plant: 'unknown', toxic: 'unknown' } }
+        respond(res, 200, {
+          ok: true,
+          plant: String(result.plant ?? 'unknown').slice(0, 80),
+          latin: String(result.latin ?? '').slice(0, 80),
+          confidence: String(result.confidence ?? 'low').slice(0, 10),
+          toxic: String(result.toxic ?? 'unknown').slice(0, 10),
+          note: String(result.note ?? '').slice(0, 240),
+          warning: 'Never eat a wild plant based on an app. Identification from a photo is uncertain; some deadly plants look like edible ones. This is for interest only.',
+        }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'identification failed' })
+      }
+    },
+  })
+
+  // The offline survival kit, printable and readable without a connection once loaded.
+  ctx.webServer.register({
+    kind: 'exact', path: '/survival', auth: 'anonymous',
+    handler: (_req, res) => {
+      const sections = Object.keys(SURVIVAL).map(key => {
+        const topic = SURVIVAL[key]!
+        return '<section><h2>' + topic.title + '</h2><ol>' + topic.steps.map(step => '<li>' + step + '</li>').join('') + '</ol></section>'
+      }).join('')
+      const html = Buffer.from(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Survival — Massai</title>
+<style>body{margin:0;background:#0b0a09;color:#EDE7DA;font:15px/1.6 system-ui,sans-serif;padding:1.6rem 1.1rem 4rem}
+main{max-width:38rem;margin:0 auto}h1{font-size:1.2rem}section{border:1px solid #241f19;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:.95rem;margin:0 0 .3rem;color:#c9b389}li{margin:.25rem 0;color:#d6cbb6;font-size:.9rem}
+.warn{border-color:#5a2a1a;color:#e8a58f;font-size:.86rem}.tiny{font-size:.78rem;color:#8d8270}
+a{color:#D9A05B}</style></head><body><main>
+<h1>Survival — the offline kit</h1>
+<p class="tiny">Short steps for the gap before help. Not a substitute for training. The same knowledge
+answers by voice in the mind, with no connection.</p>
+<section class="warn"><b>Priority order:</b> shelter and warmth → water → signals → food. Panic is the first
+enemy; slow breathing is a survival skill.</section>
+${sections}
+<section><h2>Plants</h2><ol><li>Never eat a wild plant you cannot identify with certainty.</li>
+<li>The mind can look at a photo ("show me a plant") but photo identification is uncertain — some deadly
+plants resemble edible ones.</li><li>Most poisonings are from confusing a safe plant with a dangerous one.
+When in doubt, do not eat it.</li></ol></section>
+<p class="tiny"><a href="/mind">the mind</a> · <a href="/permissions">permissions</a></p>
+</main></body></html>`)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': String(html.byteLength), 'cache-control': 'no-store' })
+      res.end(_req.method === 'HEAD' ? undefined : html)
+    },
+  })
+
+  // YouTube: search and newest-video need a key; without one the page can still open a search.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/youtube', auth: 'anonymous',
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'https://placeholder')
+      const query = String(url.searchParams.get('q') ?? '').slice(0, 120)
+      const channel = String(url.searchParams.get('channel') ?? '').slice(0, 80)
+      const key = process.env.YOUTUBE_API_KEY ?? ''
+      if (key === '') {
+        respond(res, 503, { ok: false, error: 'no YouTube key configured', fallback: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query || channel) })
+        return
+      }
+      try {
+        const api = async (path: string): Promise<any> => {
+          const response = await fetch('https://www.googleapis.com/youtube/v3/' + path + (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key), { signal: AbortSignal.timeout(15_000) })
+          const body = await response.json() as any
+          if (!response.ok) throw new Error(body?.error?.message ?? 'youtube refused')
+          return body
+        }
+        if (channel !== '') {
+          const found = await api('channels?part=id&forHandle=' + encodeURIComponent(channel.replace(/^@/, '')))
+          const channelId = found.items?.[0]?.id
+          if (channelId === undefined) { respond(res, 404, { ok: false, error: 'no channel called ' + channel }); return }
+          const newest = await api('search?part=snippet&channelId=' + encodeURIComponent(channelId) + '&order=date&maxResults=1&type=video')
+          const item = newest.items?.[0]
+          if (item === undefined) { respond(res, 404, { ok: false, error: 'no videos on that channel' }); return }
+          respond(res, 200, { ok: true, newest: { id: item.id?.videoId, title: item.snippet?.title, channel: item.snippet?.channelTitle } }, { 'cache-control': 'no-store' })
+          return
+        }
+        if (query === '') { respond(res, 400, { ok: false, error: 'what should i look for?' }); return }
+        const found = await api('search?part=snippet&type=video&maxResults=3&q=' + encodeURIComponent(query))
+        const items = (found.items ?? []).map((item: any) => ({ id: item.id?.videoId, title: item.snippet?.title, channel: item.snippet?.channelTitle }))
+        respond(res, 200, { ok: true, items }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'youtube did not answer' })
+      }
+    },
+  })
+
   // Voice memos: the phone records, this transcribes with Gemini's audio input, and the
   // words come back to be kept as a note. Audio is not stored on the server.
   ctx.webServer.register({
@@ -3606,8 +3739,16 @@ Only a script you asked for runs; nothing is read in the background.</p>
 phone's memory and cores, recommends the largest pack that fits, and <b>downloads it into the app's own
 storage</b> with a progress notification — then one tap deletes it. The inference core that runs the pack
 inside Massai is the next build; the phone, the pack and the switch are ready.</p>
-<p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive
-and Spotify are switched on, and the exact redirect URIs to register.</p>
+<p class="note"><b>Offline survival.</b> <a href="/survival">/survival</a> is the kit — water, fire, shelter,
+first aid, cold, heat, signals, food, navigation, storms. The same answers work by voice in the mind with
+no connection: "purify water", "start a fire", "first aid". It never replaces real training.</p>
+<p class="note"><b>Show it a plant.</b> "show me a plant" opens the camera, sends the photo to Gemini and
+answers with a name, a confidence and a warning. Never eat a wild plant on an app's word — some deadly plants
+look edible.</p>
+<p class="note"><b>YouTube.</b> "play some Dougie on youtube", "newest video from @channel" — with a
+<code>YOUTUBE_API_KEY</code> it finds and opens the video; without one it opens the search.</p>
+<p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
+Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 2.16 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
