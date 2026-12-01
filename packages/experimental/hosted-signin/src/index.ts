@@ -3298,7 +3298,7 @@ ${renderKit()}
   ctx.webServer.register({
     kind: 'exact', path: '/api/stocks/latest', auth: 'anonymous',
     handler: async (req, res) => {
-      if (!isOwnerRequest(req)) { respond(res, 403, { ok: false, error: 'scanner data is the owner's' }); return }
+      if (!isOwnerRequest(req)) { respond(res, 403, { ok: false, error: "scanner data is the owner\u2019s" }); return }
       try {
         const rows = await runSql("SELECT kind, generated_at, payload, received_at::text AS received FROM massai_scans ORDER BY received_at DESC LIMIT 12")
         respond(res, 200, { ok: true, scans: rows }, { 'cache-control': 'no-store' })
