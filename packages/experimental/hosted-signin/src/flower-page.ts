@@ -183,7 +183,11 @@ function applyTheme(name) {
 })();
 
 (function loadLocalPref() {
-  try { MIND.localAnswers = window.localStorage.getItem('massai_local_answers') === '1' } catch (error) { void error }
+  try {
+    MIND.localAnswers = window.localStorage.getItem('massai_local_answers') === '1';
+    MIND.onDevicePreferred = window.localStorage.getItem('massai_on_device') === '1';
+    MIND.localUnitPreferred = window.localStorage.getItem('massai_local_unit') === '1';
+  } catch (error) { void error }
 })();
 
 (function loadTheme() {
@@ -485,7 +489,9 @@ const MIND_DEFAULTS = {
   presence: 0.7,     // 0 plain assistant · 1 oracle
   lookItUp: true,    // consult a public reference before answering
   speechGap: 1,
-  localAnswers: false,      // how long between things said (× the base gap)
+  localAnswers: false,
+  onDevicePreferred: false,
+  localUnitPreferred: false,      // how long between things said (× the base gap)
   heartbeat: true,   // let real activity quicken the breath
   remember: true,    // greet you with the last star you held, and notice you returning
   notice: true,      // let the view drift toward the pointer
@@ -2538,8 +2544,14 @@ function offlineAnswer(question) {
     try {
       const host = window.MassaiHost;
       if (!host || !host.aicoreStatus) return reply('the phone brain lives in the app.');
+      MIND.onDevicePreferred = true;
+      MIND.localUnitPreferred = false;
+      try {
+        window.localStorage.setItem('massai_on_device', '1');
+        window.localStorage.setItem('massai_local_unit', '0');
+      } catch (error) { void error }
       host.aicoreStatus();
-      return reply('the phone brain is preferred whenever it is available.');
+      return reply('the phone brain is preferred — on-device answers, even online.');
     } catch (error) { return reply('the phone brain lives in the app.') }
   }
   // The local unit: load it, unload it, or route answers to it on purpose.
@@ -2560,10 +2572,29 @@ function offlineAnswer(question) {
       return reply(ready ? 'the local unit is loaded and answering here.' : 'no local unit is loaded. say "load the local unit", or install one at /local-models.');
     } catch (error) { return reply('local units live in the app.') }
   }
-  if (/^local answers? (on|off)$|^use the local (unit|model)$|^always answer locally$/.test(text)) {
+  if (/^local answers? (on|off)$|^always answer locally$/.test(text)) {
     MIND.localAnswers = !/ off$/.test(text) && !/^local answers off$/.test(text);
     try { window.localStorage.setItem('massai_local_answers', MIND.localAnswers ? '1' : '0') } catch (error) { void error }
     return reply(MIND.localAnswers ? 'local answers on — i will use the device model even online.' : 'local answers off — i use it only when offline.');
+  }
+  if (/use the local (unit|model)|prefer the local (unit|model)$/.test(text)) {
+    MIND.localUnitPreferred = true;
+    MIND.onDevicePreferred = true;
+    try {
+      window.localStorage.setItem('massai_local_unit', '1');
+      window.localStorage.setItem('massai_on_device', '1');
+    } catch (error) { void error }
+    const ready = !!(window.MassaiHost && window.MassaiHost.localModelReady && window.MassaiHost.localModelReady());
+    return reply(ready ? 'the local unit is preferred.' : 'the local unit is preferred — load one first with "load the local unit".');
+  }
+  if (/use the server|back to the cloud|use the cloud/.test(text)) {
+    MIND.onDevicePreferred = false;
+    MIND.localUnitPreferred = false;
+    try {
+      window.localStorage.setItem('massai_on_device', '0');
+      window.localStorage.setItem('massai_local_unit', '0');
+    } catch (error) { void error }
+    return reply('back to the server when there is a line; on-device only when offline.');
   }
   // The stock scanner, when its workflow pushes snapshots to Massai.
   if (/what does my scanner show|my scanner|stock scanner|scanner data|latest scan|what did my scanner find/.test(said)) {
@@ -2888,10 +2919,14 @@ function askTheMind(question) {
     say(localFirst);
     return;
   }
+  // On-device first when there is no line, or when the person asked for on-device.
+  // Online and not asked, the server answers — it is stronger, and costs fractions of a cent.
+  const wantOnDevice = navigator.onLine === false || MIND.onDevicePreferred === true;
   // The phone's own brain (Gemini Nano via AICore) is the fastest zero-file option.
   try {
     const host = window.MassaiHost;
-    if (host && host.aicoreAvailable && host.aicoreAvailable() && host.aicoreAsk) {
+    if (wantOnDevice && MIND.localUnitPreferred !== true
+      && host && host.aicoreAvailable && host.aicoreAvailable() && host.aicoreAsk) {
       flashNote('the phone brain is thinking…');
       rememberTurn('user', question);
       window.__massaiAicoreQuestion = question;
@@ -2903,7 +2938,7 @@ function askTheMind(question) {
   try {
     const host = window.MassaiHost;
     if (host && host.localModelReady && host.localModelReady()
-      && (navigator.onLine === false || MIND.localAnswers === true)) {
+      && (navigator.onLine === false || MIND.localAnswers === true || MIND.localUnitPreferred === true)) {
       flashNote('the local unit is thinking…');
       rememberTurn('user', question);
       host.localAsk(question, 240);
