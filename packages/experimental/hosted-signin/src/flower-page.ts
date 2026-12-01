@@ -3130,18 +3130,42 @@ const CHESS = (function () {
   }
 
   function attacked(sq, byColor) {
+    // Must not call pseudoMoves for kings: king pseudo-moves check castling through
+    // attacked(), which would recurse forever. Kings attack only their neighbours.
     for (let i = 0; i < 64; i += 1) {
-      if (board[i] === '' || colorOf(board[i]) !== byColor) continue;
-      if (board[i].toLowerCase() === 'p') {
-        const dir = byColor === 'w' ? -8 : 8;
-        for (const df of [-1, 1]) {
-          const t = i + dir + df;
-          if (t >= 0 && t < 64 && Math.abs((t % 8) - (i % 8)) === 1 && t === sq) return true;
-        }
+      const piece = board[i];
+      if (piece === '' || colorOf(piece) !== byColor) continue;
+      const kind = piece.toLowerCase();
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      const targetRow = Math.floor(sq / 8);
+      const targetCol = sq % 8;
+      if (kind === 'k') {
+        if (Math.abs(row - targetRow) <= 1 && Math.abs(col - targetCol) <= 1) return true;
         continue;
       }
-      for (const [target] of pseudoMoves(i, byColor)) {
-        if (target === sq) return true;
+      if (kind === 'p') {
+        const dir = byColor === 'w' ? -1 : 1;
+        if (row + dir === targetRow && Math.abs(col - targetCol) === 1) return true;
+        continue;
+      }
+      if (kind === 'n') {
+        const dr = Math.abs(row - targetRow);
+        const dc = Math.abs(col - targetCol);
+        if ((dr === 1 && dc === 2) || (dr === 2 && dc === 1)) return true;
+        continue;
+      }
+      const dirs = kind === 'b' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+        : kind === 'r' ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        : [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const [dr, dc] of dirs) {
+        let r = row + dr;
+        let c = col + dc;
+        while (r >= 0 && r < 8 && c >= 0 && c < 8) {
+          if (r === targetRow && c === targetCol) return true;
+          if (board[r * 8 + c] !== '') break;
+          r += dr; c += dc;
+        }
       }
     }
     return false;
