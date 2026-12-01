@@ -1186,3 +1186,24 @@ artists, minutes, and build "my most played" playlists. On the ledger as the nex
 - **Honest limits**: beta API with a per-app inference quota; needs a supported AICore device (Pixel
   Tensor and friends — the Armor 22 reports unavailable and keeps GGUF); output limit ~4k tokens; no
   custom system prompt; streaming not yet used.
+
+## Morning work: better small models, safety, guide, cache (APK 2.21, deploy `f16e060`)
+
+- **Chat templates per family** (`MassaiLlama.java`): Qwen (`<|im_start|>`), Llama-3 (`<|start_header_id|>`),
+  Gemma (`<start_of_turn>`), Phi (`<|user|>`), and a plain fallback. Output is cleaned of template
+  artefacts before it reaches the page. Short system instruction: warm, plain, at most three sentences,
+  never invent facts.
+- **Memory guard**: before loading a pack the app compares the file size × 2 with `ActivityManager`
+  available RAM and refuses with a spoken reason ("needs about X MB, this phone has Y free — try 0.5B/1B")
+  instead of risking a process kill.
+- **APK 2.21**: 22,466,161 bytes, sha256 afd957fd…, contains templates, guard, AICore, llama.cpp; bundles the
+  current mind (including the new brain routing). Served only when versioned, at `/install.apk?v=2.21`.
+- **The installer is now edge-cacheable** for versioned URLs (`public, max-age=31536000, immutable`):
+  Cloudflare reports HIT/age on the second request. (The slow downloads seen in the sandbox are this
+  environment's egress ~8–33 KB/s, not the phone.)
+- **Pages**: `/commands` is the voice-command list (say "what can you do"); the original setup guide at
+  `/guide` was restored after a collision (my new page had overwritten `guide.ts`; CI caught it, both now
+  exist and are verified 200).
+- **Regression**: /commands, /guide, /install, /mind, /survival, /trading, /stocks, /local-models, /setup,
+  /permissions, /limits, /spotify, /player, /ask, /enter all 200; guards: /api/plant 403 anonymous,
+  /api/stocks/push 403 without the secret; known answer "what is 2+2" → "It is four." (groq, cost $0).
