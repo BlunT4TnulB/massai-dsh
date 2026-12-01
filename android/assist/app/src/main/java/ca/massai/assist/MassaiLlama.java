@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class MassaiLlama {
   private static final AtomicLong HANDLE = new AtomicLong(0);
+  private static volatile String modelName = "";
 
   static {
     System.loadLibrary("massai_llama");
@@ -29,6 +30,7 @@ public final class MassaiLlama {
     long handle = nativeLoad(path, threads, nCtx);
     if (handle == 0) return false;
     HANDLE.set(handle);
+    modelName = path == null ? "" : path;
     return true;
   }
 
@@ -37,10 +39,46 @@ public final class MassaiLlama {
     if (old != 0) nativeFree(old);
   }
 
+  /** The instruction the small models are reminded of; kept short, because context is precious. */
+  private static final String SYSTEM = "You are Massai, a warm, plain-spoken assistant on the person's own phone. "
+      + "Answer in at most three short sentences unless asked for more. Never invent facts; say when unsure.";
+
+  /** Wrap a question in the chat format the loaded model was trained on. */
+  private static String template(String question) {
+    String name = modelName.toLowerCase(java.util.Locale.ROOT);
+    if (name.contains("gemma")) {
+      return "<start_of_turn>user\n" + SYSTEM + "\n\n" + question + "<end_of_turn>\n<start_of_turn>model\n";
+    }
+    if (name.contains("llama-3") || name.contains("llama3") || name.contains("llama_3")) {
+      return "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n" + SYSTEM
+          + "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n" + question
+          + "<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n";
+    }
+    if (name.contains("qwen")) {
+      return "<|im_start|>system\n" + SYSTEM + "<|im_end|>\n<|im_start|>user\n" + question
+          + "<|im_end|>\n<|im_start|>assistant\n";
+    }
+    if (name.contains("phi")) {
+      return "<|user|>\n" + question + "<|end|>\n<|assistant|>\n";
+    }
+    return "User: " + question + "\nAssistant:";
+  }
+
+  /** Trim anything the template left behind, so the page never speaks markup. */
+  private static String clean(String raw) {
+    if (raw == null) return "";
+    String text = raw.trim();
+    for (String stop : new String[]{"<|im_end|>", "<|eot_id|>", "<end_of_turn>", "<|end|>", "<|im_start|>", "<|start_header_id|>", "\nUser:", "\nuser:"}) {
+      int at = text.indexOf(stop);
+      if (at >= 0) text = text.substring(0, at);
+    }
+    return text.trim();
+  }
+
   /** Generate one answer; call from a background thread. */
   public static String generate(String prompt, int maxTokens) {
     long handle = HANDLE.get();
     if (handle == 0) return "";
-    return nativeGenerate(handle, prompt, maxTokens);
+    return clean(nativeGenerate(handle, template(prompt), maxTokens));
   }
 }

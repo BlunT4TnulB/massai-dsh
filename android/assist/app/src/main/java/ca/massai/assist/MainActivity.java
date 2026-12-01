@@ -1267,6 +1267,24 @@ public class MainActivity extends Activity {
       } catch (Throwable error) { return "none"; }
     }
 
+    /** Refuse a model that cannot fit; a killed process is a worse answer than a clear refusal. */
+    private String memoryRefusal(java.io.File model) {
+      try {
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        if (manager == null) return null;
+        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        long need = model.length() * 2L;
+        if (info.availMem < need) {
+          long freeMb = info.availMem / (1024 * 1024);
+          long needMb = need / (1024 * 1024);
+          return "not enough free memory: " + model.getName() + " needs about " + needMb
+              + " MB and this phone has " + freeMb + " MB free. try a smaller pack (0.5B or 1B).";
+        }
+      } catch (Throwable ignored) { }
+      return null;
+    }
+
     /** Load the newest installed model on a worker thread. */
     @JavascriptInterface public void localModelLoadLatest() {
       new Thread(() -> {
@@ -1279,6 +1297,11 @@ public class MainActivity extends Activity {
           }
           java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
           File chosen = files[0];
+          String refusal = memoryRefusal(chosen);
+          if (refusal != null) {
+            postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(false," + JSONObject.quote(refusal) + ")");
+            return;
+          }
           int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors()));
           boolean ok = MassaiLlama.load(chosen.getAbsolutePath(), threads, 4096);
           postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(" + ok + "," + JSONObject.quote(chosen.getName()) + ")");
@@ -1292,6 +1315,11 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void localModelLoad(String path) {
       new Thread(() -> {
         try {
+          String refusal = path == null ? "no model" : memoryRefusal(new java.io.File(path));
+          if (refusal != null) {
+            postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(false," + JSONObject.quote(refusal) + ")");
+            return;
+          }
           int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors()));
           boolean ok = path != null && MassaiLlama.load(path, threads, 4096);
           postJs("window.__massaiLocalLoaded && window.__massaiLocalLoaded(" + ok + "," + JSONObject.quote(String.valueOf(path)) + ")");
