@@ -3427,9 +3427,8 @@ const CHESS = (function () {
   }
 
   function search(color, depth, alpha, beta, deadline) {
-    const key = ttKey() + '|' + depth;
-    const cached = TT.get(key);
-    if (cached !== undefined) return cached;
+    // No transposition table: caching values from different windows corrupts a shallow
+    // search, and quiescence is the real gain here. Correct beats clever.
     const moves = legalMoves(color);
     if (moves.length === 0) {
       const king = kingSquare(color);
@@ -3453,8 +3452,6 @@ const CHESS = (function () {
       if (score > alpha) alpha = score;
       if (alpha >= beta) break;
     }
-    if (TT.size > 180000) TT.clear();
-    TT.set(key, best);
     return best;
   }
 
