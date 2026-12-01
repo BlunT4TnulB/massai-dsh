@@ -3147,6 +3147,7 @@ const CHESS = (function () {
   let castling = { K: true, Q: true, k: true, q: true };
   let ep = -1;
   let history = [];
+  let moveLog = [];
   const values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   const files = 'abcdefgh';
   const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
@@ -3165,6 +3166,7 @@ const CHESS = (function () {
     castling = { K: true, Q: true, k: true, q: true };
     ep = -1;
     history = [];
+    moveLog = [];
   }
 
   const isWhite = (piece) => piece !== '' && piece === piece.toUpperCase();
@@ -3326,6 +3328,7 @@ const CHESS = (function () {
     ep = piece.toLowerCase() === 'p' && Math.abs(to - from) === 16 ? (from + to) / 2 : -1;
     turn = color === 'w' ? 'b' : 'w';
     history.push(snapshot);
+    moveLog.push(nameOf(from) + nameOf(to));
     return true;
   }
 
@@ -3339,7 +3342,7 @@ const CHESS = (function () {
         const king = kingSquare(color);
         if (king < 0 || !attacked(king, color === 'w' ? 'b' : 'w')) out.push([i, to, promo]);
         board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep;
-        history.pop();
+        history.pop(); moveLog.pop();
       }
     }
     return out;
@@ -3352,6 +3355,8 @@ const CHESS = (function () {
 
   function evaluate() {
     let score = 0;
+    let whiteBishops = 0;
+    let blackBishops = 0;
     for (let i = 0; i < 64; i += 1) {
       const piece = board[i];
       if (piece === '') continue;
@@ -3361,13 +3366,70 @@ const CHESS = (function () {
         const table = pst[kind];
         value += isWhite(piece) ? table[i] : table[63 - i];
       }
+      if (kind === 'b') { if (isWhite(piece)) whiteBishops += 1; else blackBishops += 1; }
+      if (kind === 'p') {
+        // Passed pawns are worth real points; blocked ones are worth nothing.
+        const row = Math.floor(i / 8);
+        const col = i % 8;
+        let passed = true;
+        for (let rr = row - (isWhite(piece) ? 1 : -1); rr >= 0 && rr <= 7; rr += isWhite(piece) ? -1 : 1) {
+          for (let cc = Math.max(0, col - 1); cc <= Math.min(7, col + 1); cc += 1) {
+            const enemy = board[rr * 8 + cc];
+            if (enemy !== '' && enemy.toLowerCase() === 'p' && isWhite(enemy) !== isWhite(piece)) { passed = false; break; }
+          }
+          if (!passed) break;
+        }
+        if (passed) {
+          const progress = isWhite(piece) ? 6 - row : row - 1;
+          value += Math.max(0, progress) * 18;
+        }
+      }
       score += isWhite(piece) ? value : -value;
+    }
+    if (whiteBishops >= 2) score += 30;
+    if (blackBishops >= 2) score -= 30;
+    // King safety: castled kings are worth a little, exposed ones cost.
+    for (const color of ['w', 'b']) {
+      const king = kingSquare(color);
+      if (king < 0) continue;
+      const row = Math.floor(king / 8);
+      const col = king % 8;
+      const home = color === 'w' ? 7 : 0;
+      const safety = row === home && (col <= 2 || col >= 6) ? 35 : 0;
+      score += color === 'w' ? safety : -safety;
     }
     return score;
   }
   const sign = (color) => color === 'w' ? 1 : -1;
 
+  // A small transposition table and a capture-only quiescence search: the two cheapest
+  // ways to make a shallow engine play like a much deeper one.
+  const TT = new Map();
+  function ttKey() {
+    return board.join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '')
+      + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
+  }
+  function quiesce(color, alpha, beta, depth) {
+    const stand = sign(color) * evaluate();
+    if (depth <= 0 || stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    const moves = legalMoves(color).filter((move) => board[move[1]] !== '' || move[2] === 'ep');
+    moves.sort((a, b) => values[board[b[1]] === '' ? 'p' : board[b[1]].toLowerCase()[0]] - values[board[a[1]] === '' ? 'p' : board[a[1]].toLowerCase()[0]]);
+    for (const [from, to, promo] of moves.slice(0, 8)) {
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      apply(from, to, promo);
+      const score = -quiesce(turn, -beta, -alpha, depth - 1);
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop(); moveLog.pop();
+      if (score >= beta) return beta;
+      if (score > alpha) alpha = score;
+    }
+    return alpha;
+  }
+
   function search(color, depth, alpha, beta, deadline) {
+    const key = ttKey() + '|' + depth;
+    const cached = TT.get(key);
+    if (cached !== undefined) return cached;
     const moves = legalMoves(color);
     if (moves.length === 0) {
       const king = kingSquare(color);
@@ -3375,17 +3437,24 @@ const CHESS = (function () {
       return check ? -99999 : 0;
     }
     if (depth <= 0 || performance.now() > deadline) return sign(color) * evaluate();
-    moves.sort((a, b) => (board[b[1]] === '' ? 0 : 10) - (board[a[1]] === '' ? 0 : 10));
+    // Captures and checks first: they are where the tactics are.
+    moves.sort((a, b) => {
+      const aScore = (board[a[1]] === '' ? 0 : 80) + (a[2] !== '' ? 20 : 0);
+      const bScore = (board[b[1]] === '' ? 0 : 80) + (b[2] !== '' ? 20 : 0);
+      return bScore - aScore;
+    });
     let best = -100000;
     for (const [from, to, promo] of moves) {
       const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
       apply(from, to, promo);
       const score = -search(turn, depth - 1, -beta, -alpha, deadline);
-      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop();
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop(); moveLog.pop();
       if (score > best) best = score;
       if (score > alpha) alpha = score;
       if (alpha >= beta) break;
     }
+    if (TT.size > 180000) TT.clear();
+    TT.set(key, best);
     return best;
   }
 
@@ -3396,6 +3465,40 @@ const CHESS = (function () {
     advanced: { depth: 3, noise: 8, blunder: 0.01 },
     master: { depth: 4, noise: 0, blunder: 0, deadline: 900 },
   };
+  // A tiny curated opening library: a few lines per first move, chosen by prefix.
+  // This is the real "book": tens of kilobytes instead of gigabytes, and honest.
+  const OPENING_LINES = [
+    ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'd2d3'],            // Italian
+    ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6', 'b5a4'],            // Spanish
+    ['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4', 'f3d4'],            // Sicilian
+    ['e2e4', 'c7c5', 'b1c3', 'b8c6', 'g2g3', 'g7g6'],                     // Closed Sicilian
+    ['e2e4', 'e7e6', 'd2d4', 'd7d5', 'b1c3', 'g8f6'],                     // French
+    ['e2e4', 'c7c6', 'd2d4', 'd7d5', 'b1c3', 'd5e4'],                     // Caro-Kann
+    ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'b1c3', 'd5a5'],                     // Scandinavian
+    ['e2e4', 'g8f6', 'e4e5', 'f6d5', 'd2d4', 'd7d6'],                     // Alekhine
+    ['d2d4', 'd7d5', 'c2c4', 'e7e6', 'b1c3', 'g8f6'],                     // QGD
+    ['d2d4', 'd7d5', 'c2c4', 'c7c6', 'g1f3', 'g8f6'],                     // Slav
+    ['d2d4', 'g8f6', 'c2c4', 'g7g6', 'b1c3', 'f8g7'],                     // King's Indian
+    ['d2d4', 'g8f6', 'c2c4', 'e7e6', 'b1c3', 'f8b4'],                     // Nimzo
+    ['c2c4', 'e7e5', 'b1c3', 'g8f6', 'g2g3', 'd7d5'],                     // English
+    ['g1f3', 'd7d5', 'd2d4', 'g8f6', 'c2c4', 'e7e6'],                     // Reti
+  ];
+  function openingMove() {
+    if (moveLog.length > 8) return null;
+    const candidates = [];
+    for (const line of OPENING_LINES) {
+      let matches = true;
+      for (let i = 0; i < moveLog.length; i += 1) {
+        if (line[i] !== moveLog[i]) { matches = false; break; }
+      }
+      if (matches && line.length > moveLog.length) candidates.push(line[moveLog.length]);
+    }
+    if (candidates.length === 0) return null;
+    const name = candidates[Math.floor(Math.random() * candidates.length)];
+    const legal = legalMoves(turn);
+    return legal.find((move) => nameOf(move[0]) + nameOf(move[1]) === name) ?? null;
+  }
+
   let level = 'intermediate';
   let book = {};
   try {
@@ -3517,7 +3620,8 @@ const CHESS = (function () {
   }
 
   function reply() {
-    let move = bookMove();
+    let move = null;
+    if (level === 'advanced' || level === 'master') move = bookMove() ?? openingMove();
     if (move === null) move = bestMove(level);
     if (move !== null) {
       const spoken = announce(move);
@@ -3709,6 +3813,7 @@ const CHESS = (function () {
     teach: teachingLine,
     selfPlay: selfPlay,
     bookSize: function () { return Object.keys(book).length; },
+    opening: function () { const m = openingMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     help: legalHelp,
   };
   return { open, close, reset, moveVoice: playVoiceMove, spokenMove: spokenMove, setLevel: (name) => { if (LEVELS[name]) level = name; return level }, hint: hint, selfPlay: selfPlay, level: () => level };
