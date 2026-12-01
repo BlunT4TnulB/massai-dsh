@@ -11,7 +11,7 @@ import com.google.mlkit.genai.common.GenAiException;
 import com.google.mlkit.genai.prompt.GenerateContentRequest;
 import com.google.mlkit.genai.prompt.GenerateContentResponse;
 import com.google.mlkit.genai.prompt.Generation;
-import com.google.mlkit.genai.prompt.GenerativeModelFutures;
+import com.google.mlkit.genai.prompt.java.GenerativeModelFutures;
 import com.google.mlkit.genai.prompt.ImagePart;
 import com.google.mlkit.genai.prompt.TextPart;
 
