@@ -55,3 +55,15 @@
 - [done] page/API regression pass, guards (401/403/400), installer hash checks
 - [build] Device passes for: Accessibility macros, music mode, memos, notifications, first-launch door
 - [done] Docs: STEERS.md, RESUME.md, INSTALL.md, docs/inventory-bridge.md, docs/google-signin.md
+
+## Decision log
+
+- **Clerk — shelved (2026-12-01).** Not pursuing managed auth now. Reason: Google OAuth + guest + creator
+  word + owner marker already cover the door; a production Clerk instance needs its own Google app anyway,
+  a production domain, and ~$25/mo, and it would fragment identity (Clerk `c-<sub>` is not mapped to
+  `massai_accounts`). The scaffolding (`/api/clerk/signin`, `/api/__clerk`, test keys) stays dormant and
+  untouched. Revisit only if email+password / MFA / social-provider breadth becomes the bottleneck; then map
+  Clerk users to accounts and keep owner/creator local.
+- **Scanner bridge — done by the agent.** `MASSAI_SCAN_SECRET` added to `Scanner-Tool` Actions secrets and the
+  "Push snapshots to Massai" step added to morning, afternoon and manual workflows (validated YAML; end-to-end
+  push tested 200; sample rows removed).
