@@ -2255,6 +2255,138 @@ function offlineAnswer(question) {
   if (/^(my )?hand$/.test(said) && window.__massaiGoFish) return GOFISH.hand();
   if (/^(my )?books$|^go fish score$/.test(said)) return GOFISH.books();
 
+  // ---------------------------------------------------------------- sudoku + word scramble
+  const SUDOKU = window.__massaiSudoku || (window.__massaiSudoku = (function () {
+    let solution = [], puzzle = [], board = [];
+    function empty() { return new Array(81).fill(0); }
+    function valid(grid, index, value) {
+      const row = Math.floor(index / 9), col = index % 9;
+      for (let i = 0; i < 9; i += 1) {
+        if (grid[row * 9 + i] === value) return false;
+        if (grid[i * 9 + col] === value) return false;
+      }
+      const br = Math.floor(row / 3) * 3, bc = Math.floor(col / 3) * 3;
+      for (let r = br; r < br + 3; r += 1) for (let c = bc; c < bc + 3; c += 1) {
+        if (grid[r * 9 + c] === value) return false;
+      }
+      return true;
+    }
+    function solve(grid) {
+      for (let i = 0; i < 81; i += 1) {
+        if (grid[i] !== 0) continue;
+        const digits = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+        for (const digit of digits) {
+          if (!valid(grid, i, digit)) continue;
+          grid[i] = digit;
+          if (solve(grid)) return true;
+          grid[i] = 0;
+        }
+        return false;
+      }
+      return true;
+    }
+    function countSolutions(grid, limit) {
+      for (let i = 0; i < 81; i += 1) {
+        if (grid[i] !== 0) continue;
+        let found = 0;
+        const digits = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+        for (const digit of digits) {
+          if (!valid(grid, i, digit)) continue;
+          grid[i] = digit;
+          found += countSolutions(grid, limit - found);
+          grid[i] = 0;
+          if (found >= limit) return found;
+        }
+        return found;
+      }
+      return 1;
+    }
+    function make(difficulty) {
+      solution = empty();
+      solve(solution);
+      puzzle = solution.slice();
+      const holes = difficulty === 'hard' ? 55 : difficulty === 'medium' ? 45 : 35;
+      let removed = 0;
+      let guard = 0;
+      while (removed < holes && guard < 400) {
+        guard += 1;
+        const at = Math.floor(Math.random() * 81);
+        if (puzzle[at] === 0) continue;
+        const keep = puzzle[at];
+        puzzle[at] = 0;
+        const test = puzzle.slice();
+        if (countSolutions(test, 2) !== 1) puzzle[at] = keep;
+        else removed += 1;
+      }
+      board = puzzle.slice();
+    }
+    function render() {
+      const lines = [];
+      for (let r = 0; r < 9; r += 1) {
+        const cells = board.slice(r * 9, r * 9 + 9).map(v => v === 0 ? String.fromCharCode(9701) : String(v));
+        lines.push(String(r + 1) + ' ' + cells.join(' '));
+      }
+      lines.push('  c1 c2 c3 c4 c5 c6 c7 c8 c9');
+      return 'sudoku\n' + lines.join('\n');
+    }
+    function start(difficulty) { make(difficulty || 'easy'); return 'sudoku (' + (difficulty || 'easy') + '). say "set row 3 column 5 to 7", "sudoku hint", or "show sudoku".\n' + render(); }
+    function setCell(row, col, value) {
+      if (row < 1 || row > 9 || col < 1 || col > 9 || value < 1 || value > 9) return 'rows 1-9, columns 1-9, digits 1-9.';
+      const at = (row - 1) * 9 + (col - 1);
+      if (puzzle[at] !== 0) return 'that cell is a given.';
+      board[at] = value;
+      return render();
+    }
+    function hint() {
+      for (let i = 0; i < 81; i += 1) if (board[i] === 0) { board[i] = solution[i]; return 'filled one for you. ' + render(); }
+      return 'the board is full.';
+    }
+    function check() {
+      const filled = board.filter(v => v !== 0).length;
+      if (board.every((v, i) => v === solution[i])) return 'solved! ' + filled + ' cells. say "play sudoku" for another.';
+      let wrong = 0;
+      for (let i = 0; i < 81; i += 1) if (board[i] !== 0 && board[i] !== solution[i]) wrong += 1;
+      return filled + ' filled, ' + wrong + ' wrong.';
+    }
+    return { start, setCell, render, hint, check };
+  })());
+  if (/^(play )?sudoku( (easy|medium|hard))?$/.test(said)) {
+    const difficulty = /(easy|medium|hard)/.exec(said);
+    return SUDOKU.start(difficulty !== null ? difficulty[1] : 'easy');
+  }
+  const sudokuSet = /(?:set )?row (\d) column (\d) (?:to |is )?([1-9])/.exec(said) || /(?:r|row)(\d)(?:c|col)(\d) ?(?:to |= ?)?([1-9])/.exec(said);
+  if (sudokuSet !== null && sudokuSet[1] !== undefined && sudokuSet[2] !== undefined && sudokuSet[3] !== undefined) return SUDOKU.setCell(Number(sudokuSet[1]), Number(sudokuSet[2]), Number(sudokuSet[3]));
+  if (/^show sudoku$|^the sudoku board$/.test(said)) return SUDOKU.render();
+  if (/^sudoku hint$|^hint$/.test(said)) return SUDOKU.hint();
+  if (/^check sudoku$|^check the sudoku$/.test(said)) return SUDOKU.check();
+
+  // Word scramble
+  const SCRAMBLE = window.__massaiScramble || (window.__massaiScramble = (function () {
+    let answer = '';
+    function pick() {
+      const candidates = DICT.filter(w => w.length >= 5 && w.length <= 8);
+      answer = candidates[Math.floor(Math.random() * candidates.length)] || 'massai';
+      const letters = answer.split('');
+      for (let i = letters.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [letters[i], letters[j]] = [letters[j], letters[i]];
+      }
+      return letters.join(' ');
+    }
+    return {
+      start: function () { return 'word scramble: ' + pick() + '. say "guess word ...".'; },
+      guess: function (word) {
+        if (String(word).toLowerCase() === answer) { const old = answer; return 'correct — ' + old + '! new scramble: ' + pick() + '.'; }
+        return 'not it. the letters are still ' + answer.split('').sort().join(' ') + '…';
+      },
+      answer: function () { return 'the answer is ' + answer + '.'; },
+    };
+  })());
+  if (/word scramble|scrambled word/.test(said)) return SCRAMBLE.start();
+  const scrambleGuess = /^guess word ([a-z]{3,10})$/.exec(said);
+  if (scrambleGuess !== null && scrambleGuess[1] !== undefined) return SCRAMBLE.guess(scrambleGuess[1]);
+  if (/scramble answer|give me the scramble answer/.test(said)) return SCRAMBLE.answer();
+
   // ---------------------------------------------------------------- childhood classics
   // Rock, paper, scissors
   const RPS = window.__massaiRps || (window.__massaiRps = { you: 0, me: 0 });
@@ -9008,7 +9140,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
