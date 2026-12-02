@@ -2317,6 +2317,7 @@ function offlineAnswer(question) {
     function rollDie() { return 1 + Math.floor(Math.random() * 6); }
     function roll() {
       if (rolls >= 3) return 'no rolls left — say "score it".';
+      if (dice.length === 0) dice = [0, 1, 2, 3, 4].map(() => rollDie());
       rolls += 1;
       dice = dice.map((value, index) => kept.includes(index + 1) ? value : rollDie());
       return 'roll ' + rolls + ': ' + dice.join(' ') + (rolls === 3 ? '. say "score it".' : '. say "keep 1 3" or "roll".');
