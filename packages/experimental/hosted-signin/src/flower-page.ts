@@ -2042,6 +2042,209 @@ function offlineAnswer(question) {
   // And some were written against the voice path's reply(); here it is just the answer.
   const reply = function (value) { return value; };
 
+  // ---------------------------------------------------------------- game panels
+  // One shell (GAME_PANEL) and one shared skin; each game below is a small adapter that
+  // turns its own state into a grid and its taps into its own move calls. Nothing here
+  // keeps state: the game modules above are the truth.
+  const GO_UI = window.__massaiGoUI || (window.__massaiGoUI = (function () {
+    function name(i) { return 'abcdefghi'[i % 9] + String(9 - Math.floor(i / 9)); }
+    function draw() {
+      const snap = GO.snapshot();
+      const cells = [];
+      for (let i = 0; i < 81; i += 1) {
+        const value = snap.board[i];
+        cells.push({
+          text: value === 1 ? '●' : value === 2 ? '○' : '',
+          cls: (Math.floor(i / 9) + i % 9) % 2 === 0 ? 'light' : 'dark',
+          aria: name(i),
+          tap: () => { if (value === 0) say(GO.playCoord(name(i))); },
+        });
+      }
+      GAME_PANEL.open({
+        title: 'go 9x9', note: 'you ●', status: snap.turn === 1 ? 'your move - tap, or say "d4"' : 'massai is thinking…',
+        cols: 9, cells: cells,
+        buttons: [
+          { label: 'score', tap: () => say(GO.score()) },
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { GO.reset(); draw(); } },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { open: draw, draw: draw };
+  })());
+
+  const CHECKERS_UI = window.__massaiCheckersUI || (window.__massaiCheckersUI = (function () {
+    const glyph = { r: 'x', R: 'X', b: 'o', B: 'O' };
+    let selected = -1;
+    function draw() {
+      const snap = CHECKERS.snapshot();
+      const cells = [];
+      for (let i = 0; i < 64; i += 1) {
+        const dark = (Math.floor(i / 8) + i % 8) % 2 === 1;
+        cells.push({
+          text: glyph[snap.board[i]] || '',
+          cls: (dark ? 'dark' : 'light') + (selected === i ? ' sel' : ''),
+          aria: nameOf64(i),
+          tap: () => {
+            if (selected < 0) {
+              if (snap.board[i] === 'r' || snap.board[i] === 'R') { selected = i; draw(); }
+              return;
+            }
+            if (i === selected) { selected = -1; draw(); return; }
+            const out = CHECKERS.play(nameOf64(selected), nameOf64(i));
+            selected = -1;
+            draw();
+            say(out);
+          },
+        });
+      }
+      GAME_PANEL.open({
+        title: 'checkers', note: 'you x - massai o', status: 'tap a red piece, then where it goes',
+        cols: 8, cells: cells,
+        buttons: [
+          { label: 'legal', tap: () => say('legal moves: ' + CHECKERS.legal() + '.') },
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { CHECKERS.reset(); selected = -1; draw(); } },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { open: () => { CHECKERS.reset(); selected = -1; draw(); }, draw: draw };
+  })());
+
+  const BATTLESHIP_UI = window.__massaiBattleshipUI || (window.__massaiBattleshipUI = (function () {
+    function name(i) { return 'abcdef'[i % 6] + String(6 - Math.floor(i / 6)); }
+    function draw() {
+      const snap = BATTLESHIP.snapshot();
+      const cells = [];
+      for (let i = 0; i < 36; i += 1) {
+        const ship = snap.ships.find((candidate) => candidate.cells.indexOf(i) >= 0);
+        const sunk = ship !== undefined && ship.hits === ship.cells.length;
+        let text = '';
+        if (snap.shots[i]) text = ship !== undefined ? 'X' : 'o';
+        else if (sunk) text = 'S';
+        cells.push({
+          text: text,
+          cls: (Math.floor(i / 6) + i % 6) % 2 === 0 ? 'light' : 'dark',
+          aria: name(i),
+          tap: () => { if (!snap.shots[i]) { const out = BATTLESHIP.fire(name(i)); draw(); say(out); } },
+        });
+      }
+      GAME_PANEL.open({
+        title: 'battleship', note: '6x6 - three ships',
+        status: snap.ships.filter((candidate) => candidate.hits < candidate.cells.length).length + ' ships afloat - tap a cell or say "fire b4"',
+        cols: 6, cells: cells,
+        buttons: [
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { BATTLESHIP.reset(); draw(); } },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { open: () => { BATTLESHIP.reset(); draw(); }, draw: draw };
+  })());
+
+  const YAHTZEE_UI = window.__massaiYahtzeeUI || (window.__massaiYahtzeeUI = (function () {
+    function draw() {
+      const snap = YAHTZEE.snapshot();
+      const cells = [];
+      for (let position = 1; position <= 5; position += 1) {
+        const value = snap.dice[position - 1];
+        const kept = snap.kept.indexOf(position) >= 0;
+        cells.push({
+          text: value === undefined ? '·' : String(value),
+          cls: 'light' + (kept ? ' sel' : ''),
+          aria: 'die ' + position + (kept ? ' kept' : ''),
+          tap: () => {
+            const next = snap.kept.slice();
+            const at = next.indexOf(position);
+            if (at >= 0) next.splice(at, 1); else next.push(position);
+            YAHTZEE.keep(next.join(' '));
+            draw();
+          },
+        });
+      }
+      GAME_PANEL.open({
+        title: 'yahtzee', note: 'total ' + snap.total + ' - round ' + (snap.round + 1),
+        status: snap.dice.length === 0 ? 'say "roll" or tap roll' : 'roll ' + snap.rolls + ' - tap dice to keep, then roll again',
+        cols: 5, cells: cells, aspect: '5 / 3',
+        buttons: [
+          { label: 'roll', tap: () => { say(YAHTZEE.roll()); draw(); } },
+          { label: 'score it', tap: () => { say(YAHTZEE.score()); draw(); } },
+          { label: 'skin', skin: true },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { draw: draw };
+  })());
+
+  const CARDS_UI = window.__massaiCardsUI || (window.__massaiCardsUI = (function () {
+    function war() {
+      const snap = WAR.snapshot();
+      const cells = [
+        { text: String(snap.you), cls: 'light', aria: 'your cards' },
+        { text: 'v', cls: 'dark', aria: 'versus' },
+        { text: String(snap.me), cls: 'light', aria: 'my cards' },
+      ];
+      GAME_PANEL.open({
+        title: 'war', note: 'pot ' + snap.pot, status: 'round ' + snap.round + ' - say "flip" or tap flip',
+        cols: 3, cells: cells, aspect: '3 / 2',
+        buttons: [
+          { label: 'flip', tap: () => { say(WAR.flip()); war(); } },
+          { label: 'skin', skin: true },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    function fish() {
+      const snap = GOFISH.snapshot();
+      const cells = snap.hand.map((card) => ({ text: card, cls: 'light', aria: card }));
+      GAME_PANEL.open({
+        title: 'go fish', note: 'books ' + snap.books.you.length + ' - ' + snap.books.me.length,
+        status: 'deck ' + snap.deck + ' - your hand above',
+        cols: Math.max(2, Math.min(4, cells.length)), cells: cells, aspect: 'auto',
+        buttons: [
+          { label: 'skin', skin: true },
+          { label: 'hand', tap: () => say(GOFISH.hand()) },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { war: war, fish: fish };
+  })());
+
+  const SCRABBLE_UI = window.__massaiScrabbleUI || (window.__massaiScrabbleUI = (function () {
+    function draw() {
+      const snap = SCRABBLE.snapshot();
+      const N = 15;
+      const cells = [];
+      for (let i = 0; i < N * N; i += 1) {
+        const letter = snap.board[i] || '';
+        const centre = i === Math.floor((N * N) / 2) && letter === '';
+        cells.push({
+          text: letter || (centre ? '★' : ''),
+          cls: (Math.floor(i / N) + i % N) % 2 === 0 ? 'light' : 'dark',
+          aria: 'square ' + (i + 1),
+        });
+      }
+      GAME_PANEL.open({
+        title: 'scrabble', note: 'bag ' + snap.bag,
+        status: 'rack: ' + snap.rack.join(' ') + ' - say "play word CAT across h8"',
+        cols: 15, cells: cells,
+        buttons: [
+          { label: 'rack', tap: () => say(SCRABBLE.rack()) },
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { SCRABBLE.start(); draw(); } },
+          { label: 'close', tap: () => GAME_PANEL.close() },
+        ],
+      });
+    }
+    return { open: () => { SCRABBLE.start(); draw(); }, draw: draw };
+  })());
+
+
   // ---------------------------------------------------------------- dictionary and words
   // Ten thousand common English words, three to eight letters, shipped inside the page so
   // spelling checks and word games work with no connection.
@@ -2166,7 +2369,7 @@ function offlineAnswer(question) {
       } else if (pot.length > 0) line += ' say "flip" for the tie-breaker.';
       return line;
     }
-    return { start, flip, counts: () => 'you ' + player.length + ', me ' + ai.length };
+    return { start, flip, counts: () => 'you ' + player.length + ', me ' + ai.length, snapshot: () => ({ you: player.length, me: ai.length, pot: pot.length, round: round, over: over }) };
   })());
 
   // Go Fish: ask for a rank, matches come over, otherwise draw.
@@ -2242,12 +2445,13 @@ function offlineAnswer(question) {
       playerAsk,
       hand: function () { return 'you: ' + player.map(cardText).join(', '); },
       books: function () { return 'your books: ' + (books.you.length ? books.you.join(', ') : 'none') + ' · my books: ' + (books.me.length ? books.me.join(', ') : 'none') + ' · deck ' + deck.length; },
+      snapshot: function () { return { hand: player.map(cardText), books: { you: books.you.slice(), me: books.me.slice() }, deck: deck.length, turn: turn, over: over }; },
     };
   })());
 
-  if (/^(play )?war$|^card war$/.test(said)) return WAR.start();
-  if (/^(flip|flip a card|next card)$/.test(said)) return WAR.flip();
-  if (/^(play )?go ?fish$/.test(said)) return GOFISH.start();
+  if (/^(play )?war$|^card war$/.test(said)) { const out = WAR.start(); CARDS_UI.war(); return out; }
+  if (/^(flip|flip a card|next card)$/.test(said)) { const out = WAR.flip(); CARDS_UI.war(); return out; }
+  if (/^(play )?go ?fish$/.test(said)) { const out = GOFISH.start(); CARDS_UI.fish(); return out; }
   const fishAsk = /(?:do you have (?:any )?|got any |ask for )([2-9]|10|jacks?|queens?|kings?|aces?)/.exec(said);
   if (fishAsk !== null && fishAsk[1] !== undefined) {
     const rank = rankOf(fishAsk[1]);
@@ -2412,12 +2616,13 @@ function offlineAnswer(question) {
       render: render,
       pass: function () { return aiPlay() + '\n' + render(); },
       rack: function () { return 'rack: ' + mine.join(' ') + ' · bag ' + bag.length; },
+      snapshot: function () { return { board: board.slice(), rack: mine.slice(), bag: bag.length }; },
     };
   })());
-  if (/^(play )?scrabble$/.test(said)) return SCRABBLE.start();
-  if (/^play (?:word )?[a-z]{2,15} (?:across|down) [a-o]\d{1,2}$/.test(said)) return SCRABBLE.play(said);
+  if (/^(play )?scrabble$/.test(said)) { const out = SCRABBLE.start(); SCRABBLE_UI.draw(); return out; }
+  if (/^play (?:word )?[a-z]{2,15} (?:across|down) [a-o]\d{1,2}$/.test(said)) { const out = SCRABBLE.play(said); SCRABBLE_UI.draw(); return out; }
   if (/^(my )?rack$/.test(said)) return SCRABBLE.rack();
-  if (/^scrabble pass$/.test(said)) return SCRABBLE.pass();
+  if (/^scrabble pass$/.test(said)) { const out = SCRABBLE.pass(); SCRABBLE_UI.draw(); return out; }
 
   // ---------------------------------------------------------------- mind gym
   // Practice, not diagnosis: these are drills that measure what you just did, stored on the phone.
@@ -2825,6 +3030,7 @@ function offlineAnswer(question) {
       render: render,
       board: function () { return board.join(''); },
       state: function () { return 'player pieces ' + board.join('').split('').filter(c => c.toLowerCase() === 'r').length + ', massai ' + board.join('').split('').filter(c => c.toLowerCase() === 'b').length; },
+      snapshot: function () { return { board: board.slice(), legal: legal('r').map(m => ({ from: m.from, to: m.to })) }; },
     };
   })());
   function coordOf64(text) {
@@ -2835,11 +3041,14 @@ function offlineAnswer(question) {
   function nameOf64(index) { return 'abcdefgh'[index % 8] + String(8 - Math.floor(index / 8)); }
   if (/^(play )?checkers$|^draughts$/.test(said)) {
     CHECKERS.reset();
+    CHECKERS_UI.draw();
     return 'checkers. you are x, moving up. say "move c3 to d4" or "legal".\n' + CHECKERS.render();
   }
   const checkersMove = /^move ([a-h][1-8]) (?:to |-)([a-h][1-8])$/.exec(said);
   if (checkersMove !== null && checkersMove[1] !== undefined && checkersMove[2] !== undefined) {
-    return CHECKERS.play(checkersMove[1], checkersMove[2]);
+    const out = CHECKERS.play(checkersMove[1], checkersMove[2]);
+    CHECKERS_UI.draw();
+    return out;
   }
   if (/^legal$|^checkers legal$/.test(said) && window.__massaiCheckersOpen !== false) {
     return 'legal moves: ' + CHECKERS.legal() + '.';
@@ -2915,14 +3124,16 @@ function offlineAnswer(question) {
       fire: function (text) { return fire(text) + '\n' + render(); },
       render: render,
       shipsLeft: function () { return ships.filter(s => s.hits < s.cells.length).length; },
+      snapshot: function () { return { shots: shots.slice(), ships: ships.map(s => ({ cells: s.cells.slice(), hits: s.hits })) }; },
     };
   })());
   if (/^(play )?battleship$|^battleship game$/.test(said)) {
     BATTLESHIP.reset();
+    BATTLESHIP_UI.draw();
     return 'battleship, 6 by 6, three ships (3,2,2). say "fire b4".\n' + BATTLESHIP.render();
   }
   const fireSaid = /^(?:fire|shoot|hit) ([a-f][1-6])$/i.exec(said);
-  if (fireSaid !== null && fireSaid[1] !== undefined) return BATTLESHIP.fire(fireSaid[1]);
+  if (fireSaid !== null && fireSaid[1] !== undefined) { const out = BATTLESHIP.fire(fireSaid[1]); BATTLESHIP_UI.draw(); return out; }
 
   // ---------------------------------------------------------------- yahtzee
   const YAHTZEE = window.__massaiYahtzeeGame || (window.__massaiYahtzeeGame = (function () {
@@ -2989,62 +3200,653 @@ function offlineAnswer(question) {
         return 'scored ' + best.name + ' for ' + best.score + '. total ' + total + '.' + over + ' say "roll".';
       },
       state: function () { return 'dice ' + dice.join(' ') + ', rolls ' + rolls + ', total ' + total + ', round ' + round + '.'; },
+      snapshot: function () { return { dice: dice.slice(), kept: kept.slice(), rolls: rolls, total: total, round: round }; },
+      keepAt: function (position) { return YAHTZEE.keep(position); },
     };
   })());
-  if (/^(play )?yahtzee$/.test(said)) { window.__massaiActiveGame = 'yahtzee'; return YAHTZEE.start(); }
+  if (/^(play )?yahtzee$/.test(said)) { window.__massaiActiveGame = 'yahtzee'; const out = YAHTZEE.start(); YAHTZEE_UI.draw(); return out; }
   if (/^(roll|roll the dice|shake)$/.test(said)) {
     if (window.__massaiActiveGame === 'snakes' && window.__massaiSnakes) return window.__massaiSnakes.step();
-    return YAHTZEE.roll();
+    const out = YAHTZEE.roll();
+    YAHTZEE_UI.draw();
+    return out;
   }
-  if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) return YAHTZEE.keep(said);
-  if (/^score it$|^take the score$/.test(said)) return YAHTZEE.score();
+  if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) { const out = YAHTZEE.keep(said); YAHTZEE_UI.draw(); return out; }
+  if (/^score it$|^take the score$/.test(said)) { const out = YAHTZEE.score(); YAHTZEE_UI.draw(); return out; }
+
+  // ---------------------------------------------------------------- minesweeper
+  // Ten mines in an 8x8 field. The first tap is always safe, and the squares around
+  // it are safe too, because a child should be able to start without losing. Taps
+  // dig, the flag button marks, and every number is read aloud in words if asked.
+  const MINESWEEPER = window.__massaiMinesweeper || (window.__massaiMinesweeper = (function () {
+    const N = 8;
+    const MINES = 10;
+    let mines = new Set();
+    let revealed = new Set();
+    let flags = new Set();
+    let started = false;
+    let over = false;
+    let won = false;
+    let flagMode = false;
+    let panel = null;
+    function squareName(i) { return 'abcdefgh'[i % N] + String(N - Math.floor(i / N)); }
+    function squareIndex(name) {
+      const match = /^([a-h])([1-8])$/.exec(String(name).toLowerCase().trim());
+      if (match === null) return -1;
+      return (N - Number(match[2])) * N + 'abcdefgh'.indexOf(match[1]);
+    }
+    function neighbours(i) {
+      const row = Math.floor(i / N), col = i % N, out = [];
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const r = row + dr, c = col + dc;
+          if (r < 0 || r >= N || c < 0 || c >= N) continue;
+          out.push(r * N + c);
+        }
+      }
+      return out;
+    }
+    function count(i) { let total = 0; for (const n of neighbours(i)) if (mines.has(n)) total += 1; return total; }
+    function place(safe) {
+      const avoid = new Set([safe, ...neighbours(safe)]);
+      const candidates = [];
+      for (let i = 0; i < N * N; i += 1) if (!avoid.has(i)) candidates.push(i);
+      for (let i = candidates.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const swap = candidates[i]; candidates[i] = candidates[j]; candidates[j] = swap;
+      }
+      mines = new Set(candidates.slice(0, MINES));
+      started = true;
+    }
+    function reset() {
+      mines = new Set();
+      revealed = new Set();
+      flags = new Set();
+      started = false;
+      over = false;
+      won = false;
+      flagMode = false;
+      return 'a fresh field: eight by eight, ten mines, and the first tap is safe. say "reveal e4" or tap a square.';
+    }
+    function voiceCount(i) {
+      const total = count(i);
+      if (total === 0) return 'clear - no mines around it.';
+      return total + (total === 1 ? ' mine' : ' mines') + ' around it.';
+    }
+    function dig(i) {
+      if (over || won) return 'the field is finished. say "new minefield".';
+      if (i < 0 || i >= N * N) return 'that square is off the field.';
+      if (flags.has(i)) return 'that one is flagged. say "unflag ' + squareName(i) + '" first.';
+      if (revealed.has(i)) return 'that one is already open.';
+      if (!started) place(i);
+      if (mines.has(i)) {
+        over = true;
+        for (const mine of mines) revealed.add(mine);
+        draw();
+        return 'boom. that was a mine. the field is: ' + openedSummary() + ' say "new minefield" to try again.';
+      }
+      const stack = [i];
+      while (stack.length > 0) {
+        const at = stack.pop();
+        if (revealed.has(at) || mines.has(at)) continue;
+        revealed.add(at);
+        if (count(at) === 0) {
+          for (const n of neighbours(at)) if (!revealed.has(n) && !flags.has(n)) stack.push(n);
+        }
+      }
+      checkWin();
+      draw();
+      if (won) return 'you cleared it. all ten mines found and every safe square open. that was a good game.';
+      return squareName(i) + ': ' + voiceCount(i) + ' ' + progress();
+    }
+    function flag(i) {
+      if (over || won) return 'the field is finished. say "new minefield".';
+      if (i < 0 || i >= N * N) return 'that square is off the field.';
+      if (revealed.has(i)) return 'that one is already open.';
+      if (flags.has(i)) { flags.delete(i); draw(); return 'unflagged ' + squareName(i) + '. ' + progress(); }
+      flags.add(i);
+      draw();
+      return 'flagged ' + squareName(i) + '. ' + progress();
+    }
+    function checkWin() {
+      for (let i = 0; i < N * N; i += 1) {
+        if (mines.has(i)) continue;
+        if (!revealed.has(i)) return;
+      }
+      won = true;
+    }
+    function progress() {
+      let safeOpen = 0;
+      for (let i = 0; i < N * N; i += 1) if (revealed.has(i) && !mines.has(i)) safeOpen += 1;
+      return 'flagged ' + flags.size + ' of ' + MINES + ', open ' + safeOpen + ' of ' + (N * N - MINES) + '.';
+    }
+    function openedSummary() { return progress(); }
+    function draw() {
+      if (panel === null) return;
+      GAME_PANEL.open(spec());
+    }
+    function spec() {
+      const cells = [];
+      for (let i = 0; i < N * N; i += 1) {
+        const light = (Math.floor(i / N) + i % N) % 2 === 0;
+        const opened = revealed.has(i);
+        const isMine = mines.has(i);
+        let text = '';
+        let cls = light ? 'light' : 'dark';
+        if (opened && isMine) { text = '✹'; cls += ' rev'; }
+        else if (opened) {
+          const total = count(i);
+          text = total === 0 ? '·' : String(total);
+          cls += ' rev' + (total > 0 ? ' gp-n' + total : '');
+        } else if (flags.has(i)) { text = '⚑'; cls += ' flag'; }
+        cells.push({
+          text: text,
+          cls: cls,
+          aria: squareName(i) + (opened ? ' open' : flags.has(i) ? ' flagged' : ' hidden'),
+          tap: () => {
+            if (flagMode) say(flag(i));
+            else say(dig(i));
+          },
+        });
+      }
+      return {
+        title: '✹ minesweeper',
+        note: MINES + ' mines',
+        status: over ? 'boom - that was a mine. say "new minefield".' : won ? 'cleared. all safe squares open.' : progress(),
+        cols: N,
+        cells: cells,
+        buttons: [
+          { label: flagMode ? 'flag: on' : 'flag: off', tap: () => { flagMode = !flagMode; draw(); } },
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { reset(); draw(); } },
+          { label: 'close', tap: () => { GAME_PANEL.close(); panel = null; } },
+        ],
+      };
+    }
+    function open() {
+      if (panel !== null && GAME_PANEL.isOpen() && !over && !won) {
+        draw();
+        return 'minesweeper — ' + progress();
+      }
+      reset();
+      panel = true;
+      draw();
+      return 'minesweeper. tap a square to dig, or say "reveal e4" and "flag e4". ten mines, first tap safe.';
+    }
+    function close() { GAME_PANEL.close(); panel = null; }
+    function stateText() { return over ? 'over' : won ? 'cleared' : progress(); }
+    function active() { return panel !== null && GAME_PANEL.isOpen(); }
+    function restart() { const script = reset(); panel = true; draw(); return script; }
+    return { open: open, close: close, reset: reset, restart: restart, dig: dig, flag: flag, spec: spec, draw: draw, state: stateText, active: active, digAt: (name) => dig(squareIndex(name)), flagAt: (name) => flag(squareIndex(name)) };
+  })());
+  if (/^(play )?minesweeper$|^minefield$/.test(said)) return MINESWEEPER.open();
+  if (/^(new|fresh) minefield$|^new minesweeper$/.test(said)) return MINESWEEPER.restart();
+  if (/^close minesweeper$/.test(said)) { MINESWEEPER.close(); return 'field closed.'; }
+  if (/^(reveal|dig|open|probe) ([a-h][1-8])$/.test(said)) return MINESWEEPER.digAt(said.slice(said.lastIndexOf(' ') + 1));
+  if (/^flag ([a-h][1-8])$|^mark ([a-h][1-8])$/.test(said)) return MINESWEEPER.flagAt(said.slice(said.lastIndexOf(' ') + 1));
+  if (/^unflag ([a-h][1-8])$|^unmark ([a-h][1-8])$/.test(said)) return MINESWEEPER.flagAt(said.slice(said.lastIndexOf(' ') + 1));
+
+  // ---------------------------------------------------------------- mastermind
+  // Four pegs, six colours, ten guesses. The code is chosen here and never sent
+  // anywhere; "exact" means right colour in the right place, "close" right colour
+  // in the wrong one.
+  const MASTERMIND = window.__massaiMastermind || (window.__massaiMastermind = (function () {
+    const COLORS = ['red', 'green', 'blue', 'yellow', 'orange', 'purple'];
+    const SHORT = { r: 'red', g: 'green', b: 'blue', y: 'yellow', o: 'orange', p: 'purple' };
+    let secret = [];
+    let guesses = [];
+    function pick() {
+      secret = [];
+      for (let i = 0; i < 4; i += 1) secret.push(COLORS[Math.floor(Math.random() * COLORS.length)]);
+    }
+    function parse(text) {
+      const picked = [];
+      const words = String(text).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/);
+      for (const word of words) {
+        if (COLORS.includes(word)) picked.push(word);
+        else if (word.length === 1 && SHORT[word] !== undefined) picked.push(SHORT[word]);
+      }
+      return picked;
+    }
+    function score(guess) {
+      let exact = 0, close = 0;
+      const secretLeft = [], guessLeft = [];
+      for (let i = 0; i < 4; i += 1) {
+        if (guess[i] === secret[i]) exact += 1;
+        else { secretLeft.push(secret[i]); guessLeft.push(guess[i]); }
+      }
+      for (const color of guessLeft) {
+        const at = secretLeft.indexOf(color);
+        if (at >= 0) { close += 1; secretLeft.splice(at, 1); }
+      }
+      return { exact: exact, close: close };
+    }
+    function start() {
+      pick();
+      guesses = [];
+      return 'mastermind: four pegs, six colours - red, green, blue, yellow, orange, purple. ten guesses. say "guess red green blue yellow".';
+    }
+    function guess(text) {
+      if (secret.length !== 4) pick();
+      const picked = parse(text);
+      if (picked.length !== 4) return 'give me four colours: red, green, blue, yellow, orange, purple - for example "guess red green blue yellow".';
+      const result = score(picked);
+      guesses.push(picked.join(' '));
+      const count = guesses.length;
+      if (result.exact === 4) {
+        pick();
+        guesses = [];
+        return 'that is the code - four exact. cracked in ' + count + (count === 1 ? ' guess' : ' guesses') + '. say "play mastermind" for another.';
+      }
+      if (count >= 10) {
+        const answer = secret.join(' ');
+        pick();
+        guesses = [];
+        return 'out of guesses - the code was ' + answer + '. say "play mastermind" to try again.';
+      }
+      return picked.join(' ') + ' - ' + result.exact + ' exact, ' + result.close + ' close. ' + (10 - count) + ' guesses left.';
+    }
+    function reveal() {
+      const answer = secret.join(' ');
+      pick();
+      guesses = [];
+      return 'the code was ' + answer + '. a fresh one is waiting - say "play mastermind".';
+    }
+    return { start: start, guess: guess, reveal: reveal };
+  })());
+  if (/^(play )?mastermind$|^code ?break(er)?$/.test(said)) return MASTERMIND.start();
+  if (/^guess /.test(said)) return MASTERMIND.guess(said);
+  if (/^reveal (the )?code$|^show (me )?the code$/.test(said)) return MASTERMIND.reveal();
+
+  // ---------------------------------------------------------------- 2048
+  // The whole game is one 4x4 grid: slide, merge equal neighbours, a new 2 or 4
+  // appears. It is voice and touch; the panel uses the same shared skins.
+  const G2048 = window.__massai2048 || (window.__massai2048 = (function () {
+    let grid = [];
+    let score = 0;
+    let best = 0;
+    function empty() { const out = []; for (let i = 0; i < 16; i += 1) if (grid[i] === 0) out.push(i); return out; }
+    function spawn() {
+      const places = empty();
+      if (places.length === 0) return;
+      grid[places[Math.floor(Math.random() * places.length)]] = Math.random() < 0.9 ? 2 : 4;
+    }
+    function reset() {
+      grid = new Array(16).fill(0);
+      score = 0;
+      spawn();
+      spawn();
+      return gridText();
+    }
+    function lines(dir) {
+      const all = [];
+      for (let k = 0; k < 4; k += 1) {
+        const line = [];
+        for (let j = 0; j < 4; j += 1) {
+          let r = 0, c = 0;
+          if (dir === 'left') { r = k; c = j; }
+          else if (dir === 'right') { r = k; c = 3 - j; }
+          else if (dir === 'up') { r = j; c = k; }
+          else { r = 3 - j; c = k; }
+          line.push(r * 4 + c);
+        }
+        all.push(line);
+      }
+      return all;
+    }
+    function move(dir) {
+      if (grid.length !== 16) reset();
+      let moved = false;
+      for (const line of lines(dir)) {
+        const values = line.map((i) => grid[i]).filter((value) => value !== 0);
+        const merged = [];
+        for (let i = 0; i < values.length; i += 1) {
+          if (i + 1 < values.length && values[i] === values[i + 1]) {
+            merged.push(values[i] * 2);
+            score += values[i] * 2;
+            i += 1;
+          } else merged.push(values[i]);
+        }
+        while (merged.length < 4) merged.push(0);
+        for (let j = 0; j < 4; j += 1) {
+          if (grid[line[j]] !== merged[j]) moved = true;
+          grid[line[j]] = merged[j];
+        }
+      }
+      if (moved) spawn();
+      if (score > best) best = score;
+      draw();
+      if (moved && !canMove()) return 'no moves left. final score ' + score + ', best ' + best + '. say "new 2048".\n' + gridText();
+      return (moved ? 'swiped ' + dir + '. score ' + score + '. ' : 'nothing moves that way. ') + '\n' + gridText();
+    }
+    function canMove() {
+      for (let i = 0; i < 16; i += 1) if (grid[i] === 0) return true;
+      for (let r = 0; r < 4; r += 1) {
+        for (let c = 0; c < 4; c += 1) {
+          const value = grid[r * 4 + c];
+          if (c < 3 && grid[r * 4 + c + 1] === value) return true;
+          if (r < 3 && grid[(r + 1) * 4 + c] === value) return true;
+        }
+      }
+      return false;
+    }
+    function gridText() {
+      const rows = [];
+      for (let r = 0; r < 4; r += 1) {
+        const row = [];
+        for (let c = 0; c < 4; c += 1) row.push(grid[r * 4 + c] === 0 ? '.' : String(grid[r * 4 + c]));
+        rows.push(row.join(' '));
+      }
+      return rows.join('\n');
+    }
+    function spec() {
+      const cells = [];
+      for (let i = 0; i < 16; i += 1) {
+        const value = grid[i] === undefined ? 0 : grid[i];
+        const light = (Math.floor(i / 4) + i % 4) % 2 === 0;
+        let cls = light ? 'light' : 'dark';
+        if (value >= 128) cls += ' gp-n5';
+        else if (value >= 32) cls += ' gp-n3';
+        else if (value >= 8) cls += ' gp-n2';
+        else if (value >= 4) cls += ' gp-n1';
+        cells.push({ text: value === 0 ? '' : String(value), cls: cls, aria: 'cell ' + (i + 1) });
+      }
+      return {
+        title: '2048',
+        note: 'best ' + best,
+        status: 'score ' + score + ' - say "swipe left" or tap an arrow',
+        cols: 4,
+        cells: cells,
+        buttons: [
+          { label: '↑', tap: () => say(move('up')) },
+          { label: '←', tap: () => say(move('left')) },
+          { label: '↓', tap: () => say(move('down')) },
+          { label: '→', tap: () => say(move('right')) },
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { reset(); say(gridText() + '\nscore 0.'); draw(); } },
+          { label: 'close', tap: () => { GAME_PANEL.close(); } },
+        ],
+      };
+    }
+    function draw() {
+      if (window.__massaiGamePanel === undefined) return;
+      try { GAME_PANEL.open(spec()); } catch (error) { void error }
+    }
+    function start() {
+      reset();
+      draw();
+      return '2048. swipe left, right, up or down - and arrows on the board. merge equal tiles to reach 2048.\n' + gridText() + '\nscore 0.';
+    }
+    return { start: start, move: move, reset: reset, text: gridText, score: () => score };
+  })());
+  if (/^(play )?2048$|^twenty ?forty ?eight$/.test(said)) return G2048.start();
+  if (/^swipe (left|right|up|down)$|^move (left|right|up|down)$/.test(said)) return G2048.move(/(left|right|up|down)$/.exec(said)[1]);
+  if (/^new 2048$|^reset 2048$/.test(said)) return G2048.start();
+
+  // ---------------------------------------------------------------- sos
+  // S-O-S on a 5x5 board. Placing a letter that completes SOS scores and keeps the
+  // turn; otherwise it passes. The field is shared and the opponent plays here.
+  const SOS = window.__massaiSos || (window.__massaiSos = (function () {
+    const N = 5;
+    let board = new Array(N * N).fill('');
+    let you = 0, massai = 0;
+    let turn = 'you';
+    let over = false;
+    function squareName(i) { return 'abcdefghijklmnopqrstuvwxyz'[i % N] + String(Math.floor(i / N) + 1); }
+    function squareIndex(name) {
+      const match = /^([a-e])([1-5])$/.exec(String(name).toLowerCase().trim());
+      if (match === null) return -1;
+      return (Number(match[2]) - 1) * N + 'abcde'.indexOf(match[1]);
+    }
+    function rays() {
+      const all = [];
+      for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
+        for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+          const line = [];
+          for (let step = 0; step < 3; step += 1) {
+            const rr = r + dr * step, cc = c + dc * step;
+            if (rr < 0 || rr >= N || cc < 0 || cc >= N) break;
+            line.push(rr * N + cc);
+          }
+          if (line.length === 3) all.push(line);
+        }
+      }
+      return all;
+    }
+    const TRIPLES = rays();
+    function scoreFor(i, letter) {
+      const saved = board[i];
+      board[i] = letter;
+      let total = 0;
+      for (const triple of TRIPLES) {
+        if (triple.indexOf(i) < 0) continue;
+        if (board[triple[0]] === 'S' && board[triple[1]] === 'O' && board[triple[2]] === 'S') total += 1;
+      }
+      board[i] = saved;
+      return total;
+    }
+    function full() { for (let i = 0; i < N * N; i += 1) if (board[i] === '') return false; return true; }
+    function boardText() {
+      const rows = ['  a b c d e'];
+      for (let r = 0; r < N; r += 1) {
+        const row = [String(r + 1)];
+        for (let c = 0; c < N; c += 1) row.push(board[r * N + c] === '' ? '·' : board[r * N + c]);
+        rows.push(row.join(' '));
+      }
+      return rows.join('\n');
+    }
+    function draw() {
+      const cells = [];
+      for (let i = 0; i < N * N; i += 1) {
+        const light = (Math.floor(i / N) + i % N) % 2 === 0;
+        cells.push({ text: board[i] === '' ? '' : board[i], cls: light ? 'light' : 'dark', aria: squareName(i) });
+      }
+      GAME_PANEL.open({
+        title: 'SOS',
+        note: 'you ' + you + ' - massai ' + massai,
+        status: over ? 'field full. say "new sos".' : turn === 'you' ? 'your turn: "place s at c3".' : 'massai is thinking…',
+        cols: N,
+        cells: cells,
+        buttons: [
+          { label: 'skin', skin: true },
+          { label: 'new', tap: () => { reset(); draw(); } },
+          { label: 'close', tap: () => { GAME_PANEL.close(); } },
+        ],
+      });
+    }
+    function finishIfFull() {
+      if (!full()) return '';
+      over = true;
+      return 'field full. you ' + you + ', massai ' + massai + ' - ' + (you > massai ? 'you win.' : you < massai ? 'i win. say "new sos".' : 'a draw.');
+    }
+    function massaiMove() {
+      let best = null, bestScore = -1;
+      for (let i = 0; i < N * N; i += 1) {
+        if (board[i] !== '') continue;
+        for (const letter of ['S', 'O']) {
+          const gained = scoreFor(i, letter);
+          if (gained > bestScore) { bestScore = gained; best = [i, letter]; }
+        }
+      }
+      if (best === null) return '';
+      board[best[0]] = best[1];
+      massai += bestScore;
+      if (bestScore === 0) turn = 'you';
+      return 'i place ' + best[1] + ' at ' + squareName(best[0]) + (bestScore > 0 ? ' - SOS! i score ' + bestScore + '.' : '.');
+    }
+    function place(text) {
+      if (over) return 'the field is full. say "new sos".';
+      const match = /(?:place )?(s|o)\b[^a-e]*([a-e][1-5])/.exec(text);
+      if (match === null) return 'say it like "place s at c3".';
+      const index = squareIndex(match[2]);
+      if (index < 0 || board[index] !== '') return 'that square is taken. pick an empty one.';
+      const letter = match[1].toUpperCase();
+      board[index] = letter;
+      const gained = scoreFor(index, letter);
+      you += gained;
+      const notes = ['you place ' + letter + ' at ' + match[2] + (gained > 0 ? ' - SOS! you score ' + gained + '.' : '.')];
+      turn = gained > 0 ? 'you' : 'massai';
+      if (!full() && turn === 'massai') notes.push(massaiMove());
+      const finished = finishIfFull();
+      if (finished !== '') notes.push(finished);
+      draw();
+      return notes.join(' ') + '\n' + boardText();
+    }
+    function reset() {
+      board = new Array(N * N).fill('');
+      you = 0; massai = 0; turn = 'you'; over = false;
+    }
+    function start() {
+      reset();
+      draw();
+      return 'SOS: five by five, take turns placing S or O, and every S-O-S line scores. say "place s at c3".\n' + boardText();
+    }
+    function close() { GAME_PANEL.close(); }
+    return { start: start, place: place, reset: reset, close: close, text: boardText, score: () => [you, massai] };
+  })());
+  if (/^(play )?sos$/.test(said)) return SOS.start();
+  if (/^place (s|o)\b/.test(said)) return SOS.place(said);
+  if (/^new sos$|^reset sos$/.test(said)) return SOS.start();
+  if (/^close sos$/.test(said)) { SOS.close(); return 'SOS closed.'; }
+
+  // ---------------------------------------------------------------- crossword
+  // A real little crossword: words are interlocked on crossing letters, then printed
+  // with numbered clues. "crossword hint" reveals a letter, "crossword answer" fills it.
+  const CROSSWORD = window.__massaiCrossword || (window.__massaiCrossword = (function () {
+    const WORDS = ['MASS', 'MIND', 'STONE', 'RELIC', 'BRASS', 'FLOWER', 'LIGHT', 'SILVER', 'RIVER', 'NORTH', 'EARTH', 'HEART', 'OCEAN', 'STORM', 'WINTER', 'GARDEN', 'CANDLE', 'FOREST', 'MIRROR', 'MEADOW'];
+    const CLUES = {
+      MASS: 'a body of matter; the crowd at a gathering',
+      MIND: 'the thinker behind the eyes',
+      STONE: 'hard mineral matter; the heirloom material',
+      RELIC: 'something old and powerful that survives',
+      BRASS: 'gold-coloured metal, polished for the heirloom board',
+      FLOWER: 'the bloom; also the of-life pattern',
+      LIGHT: 'what the mind is made of, here',
+      SILVER: 'bright metal, second place',
+      RIVER: 'water going one way, always',
+      NORTH: 'the top of the map',
+      EARTH: 'the ground; our planet',
+      HEART: 'the muscle that keeps the hours',
+      OCEAN: 'the big water',
+      STORM: 'weather with a temper',
+      WINTER: 'the cold quarter',
+      GARDEN: 'where things are grown on purpose',
+      CANDLE: 'wax and a flame',
+      FOREST: 'many trees together',
+      MIRROR: 'it shows you yourself',
+      MEADOW: 'grass and wildflowers, open',
+    };
+    const N = 13;
+    let grid = [];
+    let placed = [];
+    let revealed = new Set();
+    function blank() { grid = new Array(N * N).fill(''); revealed = new Set(); placed = []; }
+    function at(r, c) { return (r < 0 || r >= N || c < 0 || c >= N) ? null : grid[r * N + c]; }
+    function fits(word, row, col, dir) {
+      const dr = dir === 'down' ? 1 : 0, dc = dir === 'across' ? 1 : 0;
+      const across = dir === 'across' ? 1 : 0, down = dir === 'down' ? 1 : 0;
+      if (row < 0 || col < 0 || row + down * (word.length - 1) >= N || col + across * (word.length - 1) >= N) return false;
+      for (let i = 0; i < word.length; i += 1) {
+        const current = at(row + dr * i, col + dc * i);
+        if (current !== null && current !== '' && current !== word[i]) return false;
+      }
+      if (at(row - dr, col - dc) !== null && at(row - dr, col - dc) !== '') return false;
+      const endR = row + dr * word.length, endC = col + dc * word.length;
+      if (at(endR, endC) !== null && at(endR, endC) !== '') return false;
+      return true;
+    }
+    function write(word, row, col, dir) {
+      const dr = dir === 'down' ? 1 : 0, dc = dir === 'across' ? 1 : 0;
+      for (let i = 0; i < word.length; i += 1) grid[(row + dr * i) * N + col + dc * i] = word[i];
+      placed.push({ word: word, row: row, col: col, dir: dir });
+    }
+    function generate() {
+      blank();
+      const words = WORDS.slice().sort((a, b) => b.length - a.length);
+      const first = words.shift();
+      write(first, Math.floor(N / 2), Math.floor((N - first.length) / 2), 'across');
+      for (const word of words) {
+        let done = false;
+        for (const existing of placed.slice()) {
+          if (done) break;
+          for (let j = 0; j < existing.word.length && !done; j += 1) {
+            for (let i = 0; i < word.length && !done; i += 1) {
+              if (word[i] !== existing.word[j]) continue;
+              const nextDir = existing.dir === 'across' ? 'down' : 'across';
+              const startRow = existing.dir === 'across' ? existing.row - i : existing.row + j;
+              const startCol = existing.dir === 'across' ? existing.col + j : existing.col - i;
+              if (fits(word, startRow, startCol, nextDir)) {
+                write(word, startRow, startCol, nextDir);
+                done = true;
+              }
+            }
+          }
+        }
+      }
+      return placed.length;
+    }
+    function clueList() {
+      const lines = [];
+      let number = 1;
+      for (const entry of placed) {
+        lines.push(number + ' ' + entry.dir + ': ' + CLUES[entry.word] + ' (' + entry.word.length + ')');
+        number += 1;
+      }
+      return lines.join('\n');
+    }
+    function gridText(showLetters) {
+      const rows = [];
+      for (let r = 0; r < N; r += 1) {
+        const row = [];
+        for (let c = 0; c < N; c += 1) {
+          const letter = grid[r * N + c];
+          if (letter === '') { row.push('·'); continue; }
+          const key = r + ',' + c;
+          row.push(showLetters || revealed.has(key) ? letter : '□');
+        }
+        rows.push(row.join(' '));
+      }
+      return rows.join('\n');
+    }
+    function start() {
+      const count = generate();
+      return 'crossword - ' + count + ' words interlocked. clues:\n' + clueList() + '\n\n' + gridText(false) + '\n\nsay "crossword hint" to reveal a letter, "crossword answer" to fill it.';
+    }
+    function hint() {
+      const cells = [];
+      for (let i = 0; i < grid.length; i += 1) if (grid[i] !== '') {
+        const key = Math.floor(i / N) + ',' + (i % N);
+        if (!revealed.has(key)) cells.push(key);
+      }
+      if (cells.length === 0) return 'there is nothing left to reveal. say "crossword answer".';
+      const pick = cells[Math.floor(Math.random() * cells.length)];
+      revealed.add(pick);
+      return 'hint reveals ' + pick + '.\n' + gridText(false);
+    }
+    function answer() {
+      for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
+        if (grid[r * N + c] !== '') revealed.add(r + ',' + c);
+      }
+      return 'the answer:\n' + gridText(true);
+    }
+    return { start: start, hint: hint, answer: answer, text: () => gridText(true) };
+  })());
+  if (/^(play )?crossword$|^a crossword$/.test(said)) return CROSSWORD.start();
+  if (/^crossword (hint|clue)$/.test(said)) return CROSSWORD.hint();
+  if (/^crossword answer$|^solve (the )?crossword$/.test(said)) return CROSSWORD.answer();
+  if (/^(new )?crossword$/.test(said)) return CROSSWORD.start();
 
   // ---------------------------------------------------------------- chess board (visual)
-  // Two skins, both selectable: warm wood and gold, or cool glass and jade.
+  // One board, four skins worn as a class: wood and gold, glass and jade, heirloom
+  // (brass and stone, flower of life inlaid) and relic (cracked stone, verdigris,
+  // a phosphor trace on the last move). The skin is the shared global one.
   const CHESS_UI = window.__massaiChessUI || (window.__massaiChessUI = (function () {
     const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
     let panel = null;
     let selected = -1;
-    let skin = 'wood';
-    try { skin = window.localStorage.getItem('massai_game_skin') || 'wood' } catch (error) { void error }
-    const css = '<style id="massaiGameCss">'
-      + '#chessPanel{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;'
-      + 'background:rgba(4,4,6,.78);backdrop-filter:blur(10px);padding:14px}'
-      + '.cg{width:min(94vw,32rem);border-radius:18px;overflow:hidden;border:1px solid rgba(232,184,109,.28);'
-      + 'box-shadow:0 30px 80px rgba(0,0,0,.6)}'
-      + '.cg-header{display:flex;justify-content:space-between;align-items:center;padding:.6rem .8rem;'
-      + 'font:600 .8rem/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase}'
-      + '.cg-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1}'
-      + '.cg-sq{border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;'
-      + 'font-size:min(6.4vw,2rem);line-height:1;transition:filter .12s ease,transform .12s ease}'
-      + '.cg-sq.sel{outline:3px solid rgba(232,184,109,.9);outline-offset:-3px;transform:scale(.97)}'
-      + '.cg-sq.last::after{content:"";position:absolute;inset:0;background:rgba(232,184,109,.16)}'
-      + '.cg-sq{position:relative}'
-      + '.cg-footer{display:flex;gap:.4rem;justify-content:space-between;align-items:center;padding:.55rem .7rem}'
-      + '.cg-status{flex:1;font:italic .8rem Georgia,serif;opacity:.9;padding:0 .3rem}'
-      + '.cg-btn{border:1px solid rgba(232,184,109,.30);background:transparent;border-radius:10px;'
-      + 'padding:.35rem .6rem;font:600 .72rem system-ui;cursor:pointer;letter-spacing:.06em}'
-      + '.cg.wood .cg-frame{background:linear-gradient(160deg,#2b2015,#191410 70%);color:#EDE3CE}'
-      + '.cg.wood .cg-sq.light{background:#e6d2ae;color:#2a2013}.cg.wood .cg-sq.dark{background:#8a6a43;color:#1b140c}'
-      + '.cg.wood .cg-btn{color:#EDE3CE}'
-      + '.cg.jade .cg-frame{background:linear-gradient(160deg,#0d1c18,#070d0b 70%);color:#E7F1EA}'
-      + '.cg.jade .cg-sq.light{background:#21433b;color:#E7F1EA}.cg.jade .cg-sq.dark{background:#0e211d;color:#D8EFE4}'
-      + '.cg.jade .cg-btn{color:#E7F1EA;border-color:rgba(126,226,168,.35)}'
-      + '.cg.jade .cg-sq.sel{outline-color:rgba(126,226,168,.9)}'
-      + '.cg.jade .cg-sq.last::after{background:rgba(126,226,168,.14)}'
-      + '.cg.heirloom .cg-frame{background:radial-gradient(circle at 50% 40%,#2a2620,#14110d 70%);color:#F0E3C6;'
-      + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.45),inset 0 0 40px rgba(0,0,0,.7)}'
-      + '.cg.heirloom .cg-sq.light{background:radial-gradient(circle at 35% 25%,#d8bd8b,#b8945c 70%);color:#211809;'
-      + 'box-shadow:inset 0 0 0 1px rgba(74,52,24,.45)}'
-      + '.cg.heirloom .cg-sq.dark{background:radial-gradient(circle at 35% 25%,#3a352b,#211e17 70%);color:#EFDFBF;'
-      + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.18)}'
-      + '.cg.heirloom .cg-header{letter-spacing:.2em;color:#D4A85C}'
-      + '.cg.heirloom .cg-border{background:linear-gradient(90deg,#8a6a33,#d4a85c 40%,#8a6a33)}'
-      + '.cg.heirloom .cg-btn{color:#F0E3C6;border-color:rgba(212,168,92,.45)}'
-      + '.cg.heirloom .cg-sq.sel{outline-color:rgba(212,168,92,.95);box-shadow:0 0 18px rgba(212,168,92,.55)}'
-      + '.cg.heirloom .cg-sq.last::after{background:rgba(212,168,92,.20)}'
-      + '</style>';
-    function ensureCss() { if (document.getElementById('massaiGameCss') === null) { const box = document.createElement('div'); box.innerHTML = css; document.head.appendChild(box.firstChild); } }
+    let skin = gameSkin();
+    function skinClass(box) { box.className = 'cg ' + skin; }
     function squareName(i) { return 'abcdefgh'[i % 8] + String(8 - Math.floor(i / 8)); }
     function render() {
       if (panel === null) return;
@@ -3055,7 +3857,8 @@ function offlineAnswer(question) {
         const cell = document.createElement('button');
         cell.type = 'button';
         const light = (Math.floor(i / 8) + i % 8) % 2 === 0;
-        cell.className = 'cg-sq ' + (light ? 'light' : 'dark') + (selected === i ? ' sel' : '');
+        const last = Array.isArray(snap.last) && (snap.last[0] === i || snap.last[1] === i);
+        cell.className = 'cg-sq ' + (light ? 'light' : 'dark') + (selected === i ? ' sel' : '') + (last ? ' last' : '');
         cell.textContent = snap.board[i] === '' ? '' : glyph[snap.board[i]] || '';
         cell.setAttribute('aria-label', squareName(i));
         cell.addEventListener('click', () => tap(i));
@@ -3075,11 +3878,11 @@ function offlineAnswer(question) {
       if (!ok) render();
     }
     function open() {
-      ensureCss();
-      if (panel !== null) { render(); return; }
+      ensureGameCss();
+      if (panel !== null) { skinClass(panel.querySelector('.cg')); render(); return; }
       panel = document.createElement('div');
       panel.id = 'chessPanel';
-      panel.innerHTML = '<div class="cg ' + skin + '"><div class="cg-frame">'
+      panel.innerHTML = '<div class="cg"><div class="cg-frame">'
         + '<div class="cg-header"><span>♞ chess</span><span id="cgLevel"></span></div>'
         + '<div class="cg-board" id="cgBoard"></div>'
         + '<div class="cg-footer"><div class="cg-status" id="cgStatus"></div>'
@@ -3094,16 +3897,27 @@ function offlineAnswer(question) {
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
       document.getElementById('cgSkin').addEventListener('click', () => {
-        skin = skin === 'wood' ? 'jade' : skin === 'jade' ? 'heirloom' : 'wood';
-        try { window.localStorage.setItem('massai_game_skin', skin) } catch (error) { void error }
-        panel.querySelector('.cg').className = 'cg ' + skin;
+        skin = cycleGameSkin();
+        skinClass(panel.querySelector('.cg'));
       });
       document.getElementById('cgLevel').textContent = window.__massaiChess.level();
+      skinClass(panel.querySelector('.cg'));
       render();
     }
     function close() { if (panel !== null) { panel.remove(); panel = null; } }
     window.addEventListener('resize', () => { if (panel !== null) render(); });
-    return { open, close, render, skin: () => skin };
+    watchGameSkin((name) => {
+      skin = name;
+      if (panel !== null) { const box = panel.querySelector('.cg'); if (box !== null) skinClass(box); }
+    });
+    return {
+      open, close, render, isOpen: () => panel !== null, refresh: render,
+      skin: () => skin,
+      setSkin: (name) => {
+        skin = name;
+        if (panel !== null) { const box = panel.querySelector('.cg'); if (box !== null) skinClass(box); }
+      },
+    };
   })());
 
   // ---------------------------------------------------------------- go (9x9)
@@ -3241,17 +4055,19 @@ function offlineAnswer(question) {
       board: function () { return board.join(''); },
       render: render,
       turn: function () { return turn; },
+      snapshot: function () { return { board: board.slice(), turn: turn }; },
     };
   })());
   if (/^(play )?go$|^go game$|^play go with me$/.test(said)) {
     GO.reset();
+    GO_UI.draw();
     return 'go, 9 by 9. you are black. call a point like "d4" (columns a-i, rows 1-9). say "pass" or "score".\n' + GO.render();
   }
   if (/^(?:move |play |place )?([a-i][1-9])$/.test(said) || /^go ([a-i][1-9])$/.test(said)) {
     const coord = /([a-i][1-9])$/.exec(said);
-    if (coord !== null) return GO.playCoord(coord[1] ?? '');
+    if (coord !== null) { const out = GO.playCoord(coord[1] ?? ''); GO_UI.draw(); return out; }
   }
-  if (/^(pass|i pass)$/.test(said)) return GO.pass();
+  if (/^(pass|i pass)$/.test(said)) { const out = GO.pass(); GO_UI.draw(); return out; }
   if (/^go score$|^score the go game$/.test(said)) return GO.score();
   // ---------------------------------------------------------------- units, sky, games
   // Everything here is arithmetic in the page: no network, no download.
@@ -4162,12 +4978,11 @@ function offlineAnswer(question) {
     } catch (error) { void error }
   }
   if (/chess board|show me the chess board|visual chess/.test(text)) { CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
-  if (/^games look (wood|gold|jade|glass|heirloom|brass)$/.test(text)) {
-    const chosen = /heirloom|brass/.test(text) ? 'heirloom' : /jade|glass/.test(text) ? 'jade' : 'wood';
-    window.localStorage.setItem('massai_game_skin', chosen);
-    CHESS_UI.close();
-    CHESS_UI.open();
-    return reply('games look: ' + (chosen === 'heirloom' ? 'heirloom — brass and stone, the flower of life inlaid' : chosen === 'jade' ? 'glass and jade' : 'wood and gold') + '.');
+  if (/^games look (wood|gold|jade|glass|heirloom|brass|relic)$/.test(text)) {
+    const chosen = /relic/.test(text) ? 'relic' : /heirloom|brass/.test(text) ? 'heirloom' : /jade|glass/.test(text) ? 'jade' : 'wood';
+    setGameSkin(chosen);
+    if (window.__massaiChessUI !== undefined && window.__massaiChessUI.isOpen()) CHESS_UI.open();
+    return reply('games look: ' + skinLabel(chosen) + '.');
   }
   // Chess: a small offline opponent, levels, a teacher, and self-play.
   if (/^(play )?chess$|^play chess with me$/.test(text)) {
@@ -4577,6 +5392,185 @@ window.__massaiLocalError = function (message) {
 };
 
 
+// ---------------------------------------------------------------- game skins (shared)
+// Every board wears one of four looks. The look is a class on the panel wrapper, so a
+// new game inherits all four by using the classes below and nothing else.
+const GAME_SKINS = ['wood', 'jade', 'heirloom', 'relic'];
+const GAME_SKIN_STORAGE = 'massai_game_skin';
+function gameSkin() {
+  try {
+    const saved = window.localStorage.getItem(GAME_SKIN_STORAGE);
+    return GAME_SKINS.indexOf(saved) >= 0 ? saved : 'wood';
+  } catch (error) { return 'wood' }
+}
+const GAME_SKIN_WATCHERS = [];
+function watchGameSkin(fn) { GAME_SKIN_WATCHERS.push(fn); }
+function setGameSkin(name) {
+  if (GAME_SKINS.indexOf(name) < 0) return gameSkin();
+  try { window.localStorage.setItem(GAME_SKIN_STORAGE, name) } catch (error) { void error }
+  for (const watcher of GAME_SKIN_WATCHERS) { try { watcher(name) } catch (error) { void error } }
+  return name;
+}
+function cycleGameSkin() {
+  const at = GAME_SKINS.indexOf(gameSkin());
+  return setGameSkin(GAME_SKINS[(at + 1) % GAME_SKINS.length]);
+}
+function skinLabel(name) {
+  if (name === 'relic') return 'relic - cracked stone, verdigris bronze, a phosphor trace';
+  if (name === 'heirloom') return 'heirloom - brass and stone, the flower of life inlaid';
+  if (name === 'jade') return 'glass and jade';
+  return 'wood and gold';
+}
+const GAME_CSS = '<style id="massaiGameCss">'
+  + '#chessPanel,#gamePanel{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;'
+  + 'background:rgba(4,4,6,.78);backdrop-filter:blur(10px);padding:14px}'
+  + '#gamePanel{z-index:76}'
+  + '.cg{width:min(94vw,32rem);border-radius:18px;overflow:hidden;border:1px solid rgba(232,184,109,.28);'
+  + 'box-shadow:0 30px 80px rgba(0,0,0,.6)}'
+  + '.cg-header{display:flex;justify-content:space-between;align-items:center;padding:.6rem .8rem;'
+  + 'font:600 .8rem/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase}'
+  + '.cg-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1}'
+  + '.cg-sq{border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;'
+  + 'font-size:min(6.4vw,2rem);line-height:1;transition:filter .12s ease,transform .12s ease}'
+  + '.cg-sq.sel{outline:3px solid rgba(232,184,109,.9);outline-offset:-3px;transform:scale(.97)}'
+  + '.cg-sq.last::after{content:"";position:absolute;inset:0;background:rgba(232,184,109,.16)}'
+  + '.cg-sq{position:relative}'
+  + '.cg-footer{display:flex;gap:.4rem;justify-content:space-between;align-items:center;padding:.55rem .7rem}'
+  + '.gp-footer{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}'
+  + '.gp-card{width:100%}'
+  + '.cg-status{flex:1;font:italic .8rem Georgia,serif;opacity:.9;padding:0 .3rem}'
+  + '.cg-btn{border:1px solid rgba(232,184,109,.30);background:transparent;border-radius:10px;'
+  + 'padding:.35rem .6rem;font:600 .72rem system-ui;cursor:pointer;letter-spacing:.06em}'
+  + '.gp-board{display:grid;width:100%;aspect-ratio:1;touch-action:manipulation}'
+  + '.gp-cell{font:700 min(4.4vw,1.1rem)/1 system-ui;padding:0}'
+  + '.gp-cell.rev{background:rgba(8,10,9,.42)!important;cursor:default;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}'
+  + '.gp-cell.flag{color:#f0c060;text-shadow:0 0 10px rgba(240,192,96,.55)}'
+  + '.gp-cell .pip{display:block;font-size:.85em;opacity:.92}'
+  + '.gp-n1{color:#8fd0ff}.gp-n2{color:#8fe6a8}.gp-n3{color:#ff9d8a}.gp-n4{color:#c9a6ff}'
+  + '.gp-n5{color:#ffcf7a}.gp-n6{color:#7fe6df}.gp-n7{color:#f2f2f2}.gp-n8{color:#b7b7c4}'
+  + '.gp-note{font:italic .74rem Georgia,serif;opacity:.72;text-align:center;padding:.1rem .4rem .25rem}'
+  // Wood and gold.
+  + '.cg.wood .cg-frame{background:linear-gradient(160deg,#2b2015,#191410 70%);color:#EDE3CE}'
+  + '.cg.wood .cg-sq.light{background:#e6d2ae;color:#2a2013}.cg.wood .cg-sq.dark{background:#8a6a43;color:#1b140c}'
+  + '.cg.wood .cg-btn{color:#EDE3CE}'
+  + '.cg.wood .cg-header{color:#E8B86D}'
+  // Glass and jade.
+  + '.cg.jade .cg-frame{background:linear-gradient(160deg,#0d1c18,#070d0b 70%);color:#E7F1EA}'
+  + '.cg.jade .cg-sq.light{background:#21433b;color:#E7F1EA}.cg.jade .cg-sq.dark{background:#0e211d;color:#D8EFE4}'
+  + '.cg.jade .cg-btn{color:#E7F1EA;border-color:rgba(126,226,168,.35)}'
+  + '.cg.jade .cg-sq.sel{outline-color:rgba(126,226,168,.9)}'
+  + '.cg.jade .cg-sq.last::after{background:rgba(126,226,168,.14)}'
+  + '.cg.jade .cg-header{color:#7EE2A8}'
+  // Heirloom: brass rails, ivory and obsidian, the flower of life inlaid.
+  + '.cg.heirloom .cg-frame{background:radial-gradient(circle at 50% 40%,#2a2620,#14110d 70%);color:#F0E3C6;'
+  + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.45),inset 0 0 40px rgba(0,0,0,.7)}'
+  + '.cg.heirloom .cg-sq.light{background:radial-gradient(circle at 35% 25%,#d8bd8b,#b8945c 70%);color:#211809;'
+  + 'box-shadow:inset 0 0 0 1px rgba(74,52,24,.45)}'
+  + '.cg.heirloom .cg-sq.dark{background:radial-gradient(circle at 35% 25%,#3a352b,#211e17 70%);color:#EFDFBF;'
+  + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.18)}'
+  + '.cg.heirloom .cg-header{letter-spacing:.2em;color:#D4A85C}'
+  + '.cg.heirloom .cg-btn{color:#F0E3C6;border-color:rgba(212,168,92,.45)}'
+  + '.cg.heirloom .cg-sq.sel{outline-color:rgba(212,168,92,.95);box-shadow:0 0 18px rgba(212,168,92,.55)}'
+  + '.cg.heirloom .cg-sq.last::after{background:rgba(212,168,92,.20)}'
+  // Relic: cracked black stone, verdigris bronze, worn glyphs, a green-gold patina glow.
+  // A move leaves a phosphor trace that fades like breath on cold metal.
+  + '.cg.relic .cg-frame{background:radial-gradient(circle at 50% 38%,#1b241c,#070a07 72%);color:#DFF0D8;'
+  + 'box-shadow:inset 0 0 0 1px rgba(96,158,112,.42),inset 0 0 46px rgba(0,0,0,.82),0 0 26px rgba(74,140,94,.16)}'
+  + '.cg.relic .cg-sq.light{background:radial-gradient(circle at 36% 26%,#5d665a,#39423a 66%,#2b332c 100%);color:#0b100b;'
+  + 'box-shadow:inset 0 0 0 1px rgba(18,26,19,.85),inset 0 -6px 12px rgba(0,0,0,.30)}'
+  + '.cg.relic .cg-sq.dark{background:radial-gradient(circle at 36% 26%,#20281f,#121911 68%,#0b100b 100%);color:#CFE4C6;'
+  + 'box-shadow:inset 0 0 0 1px rgba(96,158,112,.16),inset 0 -6px 12px rgba(0,0,0,.42)}'
+  + '.cg.relic .cg-header{letter-spacing:.24em;color:#93BE93;text-shadow:0 0 12px rgba(122,224,152,.32)}'
+  + '.cg.relic .cg-btn{color:#DFF0D8;border-color:rgba(122,180,130,.45)}'
+  + '.cg.relic .cg-sq.sel{outline-color:rgba(152,238,176,.95);outline-offset:-3px;'
+  + 'box-shadow:0 0 20px rgba(118,222,150,.48),inset 0 0 14px rgba(118,222,150,.22)}'
+  + '.cg.relic .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(170,255,196,.42),rgba(118,222,150,.10) 70%);'
+  + 'box-shadow:inset 0 0 22px rgba(132,240,166,.55);animation:relicBreath 2.8s ease-out forwards}'
+  + '@keyframes relicBreath{0%{opacity:.95}55%{opacity:.45}100%{opacity:0}}'
+  + '</style>';
+function ensureGameCss() {
+  if (document.getElementById('massaiGameCss') !== null) return;
+  const box = document.createElement('div');
+  box.innerHTML = GAME_CSS;
+  document.head.appendChild(box.firstChild);
+}
+// Shared overlay shell: every game panel uses the same header/board/footer, so a
+// skin is one class change and a new game is a render function.
+const GAME_PANEL = window.__massaiGamePanel || (window.__massaiGamePanel = (function () {
+  let panel = null;
+  let spec = null;
+  let skin = gameSkin();
+  function paint() {
+    if (panel === null || spec === null) return;
+    const card = panel.querySelector('.gp-card');
+    if (card !== null) card.className = 'gp-card cg ' + skin;
+    const title = panel.querySelector('.gp-title');
+    if (title !== null) title.textContent = spec.title || '';
+    const note = panel.querySelector('.gp-note');
+    if (note !== null) note.textContent = spec.note || '';
+    const status = panel.querySelector('.gp-status');
+    if (status !== null) status.textContent = spec.status || '';
+    const board = panel.querySelector('.gp-board');
+    if (board !== null) {
+      board.innerHTML = '';
+      board.style.gridTemplateColumns = 'repeat(' + String(spec.cols || 8) + ',1fr)';
+      board.style.aspectRatio = spec.aspect || '1';
+      for (const cell of (spec.cells || [])) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cg-sq gp-cell ' + (cell.cls || '');
+        button.textContent = cell.text || '';
+        if (typeof cell.aria === 'string') button.setAttribute('aria-label', cell.aria);
+        if (typeof cell.tap === 'function') button.addEventListener('click', cell.tap);
+        else button.style.cursor = 'default';
+        board.appendChild(button);
+      }
+    }
+    const footer = panel.querySelector('.gp-footer');
+    if (footer !== null) {
+      footer.innerHTML = '';
+      for (const buttonSpec of (spec.buttons || [])) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cg-btn';
+        button.textContent = buttonSpec.label;
+        if (buttonSpec.skin === true) {
+          button.addEventListener('click', () => { skin = cycleGameSkin(); paint(); });
+        } else {
+          button.addEventListener('click', buttonSpec.tap);
+        }
+        footer.appendChild(button);
+      }
+    }
+    const extra = panel.querySelector('.gp-extra');
+    if (extra !== null) {
+      extra.innerHTML = spec.extra || '';
+      extra.onclick = spec.onExtra || null;
+    }
+  }
+  function open(next) {
+    ensureGameCss();
+    spec = next;
+    if (panel === null) {
+      panel = document.createElement('div');
+      panel.id = 'gamePanel';
+      panel.addEventListener('click', (event) => { if (event.target === panel) close(); });
+      panel.innerHTML = '<div class="gp-card cg ' + skin + '"><div class="cg-frame">'
+        + '<div class="cg-header"><span class="gp-title"></span><span class="gp-note"></span></div>'
+        + '<div class="gp-board"></div>'
+        + '<div class="gp-extra"></div>'
+        + '<div class="cg-footer"><div class="cg-status gp-status"></div><div class="gp-footer"></div></div>'
+        + '</div></div>';
+      document.body.appendChild(panel);
+    }
+    paint();
+  }
+  function refresh() { paint(); }
+  function close() { if (panel !== null) { panel.remove(); panel = null; spec = null; } }
+  watchGameSkin((name) => { skin = name; paint(); });
+  return { open: open, refresh: refresh, close: close, isOpen: () => panel !== null, setSkin: (name) => { skin = name; paint(); } };
+})());
+
 // ---------------------------------------------------------------- chess
 // A small opponent, running entirely here: legal moves, a shallow search, and a
 // board you can tap. It is a club beginner with a decent eye, not a grandmaster.
@@ -4588,6 +5582,7 @@ const CHESS = (function () {
   let ep = -1;
   let history = [];
   let moveLog = [];
+  let lastMove = null;
   const values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   const files = 'abcdefgh';
   const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
@@ -4607,6 +5602,7 @@ const CHESS = (function () {
     ep = -1;
     history = [];
     moveLog = [];
+    lastMove = null;
   }
 
   const isWhite = (piece) => piece !== '' && piece === piece.toUpperCase();
@@ -4769,6 +5765,7 @@ const CHESS = (function () {
     turn = color === 'w' ? 'b' : 'w';
     history.push(snapshot);
     moveLog.push(nameOf(from) + nameOf(to));
+    lastMove = [from, to];
     return true;
   }
 
@@ -4993,7 +5990,7 @@ const CHESS = (function () {
       const castle = legal.find((move) => move[0] === king && (move[2] === 'castleK' || move[2] === 'castleQ'));
       if (castle === undefined) return { ok: false, reply: 'castling is not available right now.' };
       apply(castle[0], castle[1], castle[2]);
-      if (panel !== null) render(document.getElementById('chessBoard'));
+      refreshBoard();
       return { ok: true, reply: 'castled. ' + afterPlayer() };
     }
     // squares: "e2 to e4", "e2 e4", "move e2 e4"
@@ -5005,7 +6002,7 @@ const CHESS = (function () {
       const found = legal.find((move) => move[0] === from && move[1] === to);
       if (found === undefined) return { ok: false, reply: 'that is not a legal move. say "help" for your moves.' };
       apply(found[0], found[1], found[2]);
-      if (panel !== null) render(document.getElementById('chessBoard'));
+      refreshBoard();
       return { ok: true, reply: 'played ' + pair[1] + ' to ' + pair[2] + '. ' + afterPlayer() };
     }
     // piece and destination: "knight to f3", "pawn e4", "take the bishop on c4"
@@ -5027,7 +6024,7 @@ const CHESS = (function () {
       }
       const only = options[0];
       apply(only[0], only[1], only[2]);
-      if (panel !== null) render(document.getElementById('chessBoard'));
+      refreshBoard();
       return { ok: true, reply: 'played ' + pieces[1] + ' to ' + dest[1] + '. ' + afterPlayer() };
     }
     return { ok: false, reply: 'i did not catch a move. try "pawn to e4", "knight to f3", or "e2 to e4".' };
@@ -5063,7 +6060,7 @@ const CHESS = (function () {
     if (move !== null) {
       const spoken = announce(move);
       apply(move[0], move[1], move[2]);
-      if (panel !== null) render(document.getElementById('chessBoard'));
+      refreshBoard();
       if (typeof say === 'function') say(spoken + ' ' + statusText());
     }
     thinking = false;
@@ -5094,7 +6091,7 @@ const CHESS = (function () {
     }
     saveBook();
     parseStart();
-    if (panel !== null) render(document.getElementById('chessBoard'));
+    refreshBoard();
     return 'played ' + played + ' plies against myself and learned ' + recorded + ' positions. book now has ' + Object.keys(book).length + '.';
   }
 
@@ -5132,78 +6129,13 @@ const CHESS = (function () {
   }
 
   // --- the board on the glass ---
-  let panel = null;
-  let selected = -1;
-  let statusEl = null;
+  // The painted board lives in CHESS_UI: one panel, four skins, tap or voice. This
+  // module keeps the rules and asks that one panel to repaint after every move.
   let thinking = false;
-
-  function buildPanel() {
-    panel = document.createElement('div');
-    panel.id = 'chessPanel';
-    panel.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;'
-      + 'background:rgba(5,5,7,.92);backdrop-filter:blur(6px);padding:12px;gap:8px';
-    const boardEl = document.createElement('div');
-    boardEl.id = 'chessBoard';
-    boardEl.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);width:min(92vw,min(62vh,26rem));aspect-ratio:1;'
-      + 'border:1px solid #3a332a;border-radius:8px;overflow:hidden';
-    statusEl = document.createElement('div');
-    statusEl.id = 'chessStatus';
-    statusEl.style.cssText = 'color:#e7dcc6;font:500 .9rem system-ui;min-height:1.4em';
-    const buttons = document.createElement('div');
-    buttons.style.cssText = 'display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center';
-    for (const [label, action] of [['new game', () => reset()], ['close', () => close()]]) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      button.style.cssText = 'padding:.45rem .9rem;border-radius:9px;border:1px solid #3a332a;background:#14110d;color:#EDE7DA;font:600 .8rem system-ui;cursor:pointer';
-      button.addEventListener('click', action);
-      buttons.appendChild(button);
-    }
-    panel.appendChild(boardEl);
-    panel.appendChild(statusEl);
-    panel.appendChild(buttons);
-    panel.addEventListener('click', (event) => { if (event.target === panel) close(); });
-    document.body.appendChild(panel);
-    render(boardEl);
+  function refreshBoard() {
+    const ui = window.__massaiChessUI;
+    if (ui && typeof ui.refresh === 'function' && ui.isOpen()) ui.refresh();
   }
-
-  function render(boardEl) {
-    boardEl.innerHTML = '';
-    for (let i = 0; i < 64; i += 1) {
-      const square = document.createElement('button');
-      square.type = 'button';
-      const light = (Math.floor(i / 8) + i % 8) % 2 === 0;
-      square.style.cssText = 'aspect-ratio:1;border:0;font-size:min(5vw,1.7rem);line-height:1;cursor:pointer;'
-        + 'background:' + (light ? '#8a7a5f' : '#3b3126') + ';color:' + (isWhite(board[i]) ? '#fff' : '#111');
-      if (selected === i) square.style.outline = '3px solid #7ee2a8';
-      square.textContent = board[i] === '' ? '' : glyph[board[i]];
-      square.setAttribute('aria-label', nameOf(i));
-      square.addEventListener('click', () => tap(i));
-      boardEl.appendChild(square);
-    }
-    if (statusEl !== null) statusEl.textContent = statusText();
-  }
-
-  function tap(index) {
-    if (thinking) return;
-    if (selected < 0) {
-      if (board[index] !== '' && colorOf(board[index]) === turn) { selected = index; render(document.getElementById('chessBoard')); }
-      return;
-    }
-    if (selected === index) { selected = -1; render(document.getElementById('chessBoard')); return; }
-    if (playerMove(selected, index)) {
-      selected = -1;
-      render(document.getElementById('chessBoard'));
-      if (legalMoves(turn).length === 0) { render(document.getElementById('chessBoard')); return; }
-      thinking = true;
-      setTimeout(reply, 120);
-    } else {
-      selected = -1;
-      render(document.getElementById('chessBoard'));
-    }
-  }
-
-
 
   function playVoiceMove(text) {
     const move = /move\s+([a-h][1-8])\s*(?:to|-)?\s*([a-h][1-8])/i.exec(text);
@@ -5212,32 +6144,26 @@ const CHESS = (function () {
     const to = indexOf(move[2] ?? '');
     if (from < 0 || to < 0) return 'those squares do not exist.';
     if (!playerMove(from, to)) return 'that is not a legal move.';
-    if (selected === -1 && panel === null) open();
-    if (panel !== null) render(document.getElementById('chessBoard'));
+    const ui = window.__massaiChessUI;
+    if (ui && !ui.isOpen()) ui.open();
+    refreshBoard();
     setTimeout(reply, 150);
     return 'played ' + move[1] + ' to ' + move[2] + '.';
   }
 
-  function open() {
-    if (panel === null) buildPanel();
-    selected = -1;
-    render(document.getElementById('chessBoard'));
-  }
-  function close() {
-    if (panel !== null) { panel.remove(); panel = null; statusEl = null; }
-  }
+  function open() { const ui = window.__massaiChessUI; if (ui) ui.open(); }
+  function close() { const ui = window.__massaiChessUI; if (ui) ui.close(); }
   function reset() {
     parseStart();
-    selected = -1;
     thinking = false;
-    if (panel !== null) render(document.getElementById('chessBoard'));
+    refreshBoard();
   }
   parseStart();
   window.__massaiChess = {
     reset: reset,
     open: open,
     close: close,
-    move: function (from, to) { const ok = playerMove(indexOf(from), indexOf(to)); if (panel !== null) render(document.getElementById('chessBoard')); return ok; },
+    move: function (from, to) { const ok = playerMove(indexOf(from), indexOf(to)); refreshBoard(); return ok; },
     best: function (which) { const m = bestMove(which); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     board: function () { return board.join(''); },
     turn: function () { return turn; },
@@ -5247,11 +6173,11 @@ const CHESS = (function () {
       const from = indexOf(fromText);
       const to = indexOf(toText);
       const ok = playerMove(from, to);
-      if (ok) { if (panel !== null) render(document.getElementById('chessBoard')); reply(); }
+      if (ok) { refreshBoard(); reply(); }
       return ok;
     },
-    snapshot: function () { return { board: board.slice(), turn, status: statusText() }; },
-    speak: function (text) { const result = spokenMove(text); if (panel !== null) render(document.getElementById('chessBoard')); return result; },
+    snapshot: function () { return { board: board.slice(), turn, status: statusText(), last: lastMove === null ? null : lastMove.slice() }; },
+    speak: function (text) { const result = spokenMove(text); refreshBoard(); return result; },
     setLevel: function (name) { if (LEVELS[name]) { level = name; return level; } return level; },
     level: function () { return level; },
     hint: hint,
@@ -9524,7 +10450,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look jade'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look relic'], ['Minesweeper', 'play minesweeper'], ['Mastermind', 'play mastermind'], ['2048', 'play 2048'], ['SOS', 'play sos'], ['Crossword', 'crossword'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
