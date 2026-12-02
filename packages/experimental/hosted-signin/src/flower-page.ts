@@ -2999,6 +2999,102 @@ function offlineAnswer(question) {
   if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) return YAHTZEE.keep(said);
   if (/^score it$|^take the score$/.test(said)) return YAHTZEE.score();
 
+  // ---------------------------------------------------------------- chess board (visual)
+  // Two skins, both selectable: warm wood and gold, or cool glass and jade.
+  const CHESS_UI = window.__massaiChessUI || (window.__massaiChessUI = (function () {
+    const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+    let panel = null;
+    let selected = -1;
+    let skin = 'wood';
+    try { skin = window.localStorage.getItem('massai_game_skin') || 'wood' } catch (error) { void error }
+    const css = '<style id="massaiGameCss">'
+      + '#chessPanel{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;'
+      + 'background:rgba(4,4,6,.78);backdrop-filter:blur(10px);padding:14px}'
+      + '.cg{width:min(94vw,32rem);border-radius:18px;overflow:hidden;border:1px solid rgba(232,184,109,.28);'
+      + 'box-shadow:0 30px 80px rgba(0,0,0,.6)}'
+      + '.cg-header{display:flex;justify-content:space-between;align-items:center;padding:.6rem .8rem;'
+      + 'font:600 .8rem/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase}'
+      + '.cg-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1}'
+      + '.cg-sq{border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;'
+      + 'font-size:min(6.4vw,2rem);line-height:1;transition:filter .12s ease,transform .12s ease}'
+      + '.cg-sq.sel{outline:3px solid rgba(232,184,109,.9);outline-offset:-3px;transform:scale(.97)}'
+      + '.cg-sq.last::after{content:"";position:absolute;inset:0;background:rgba(232,184,109,.16)}'
+      + '.cg-sq{position:relative}'
+      + '.cg-footer{display:flex;gap:.4rem;justify-content:space-between;align-items:center;padding:.55rem .7rem}'
+      + '.cg-status{flex:1;font:italic .8rem Georgia,serif;opacity:.9;padding:0 .3rem}'
+      + '.cg-btn{border:1px solid rgba(232,184,109,.30);background:transparent;border-radius:10px;'
+      + 'padding:.35rem .6rem;font:600 .72rem system-ui;cursor:pointer;letter-spacing:.06em}'
+      + '.cg.wood .cg-frame{background:linear-gradient(160deg,#2b2015,#191410 70%);color:#EDE3CE}'
+      + '.cg.wood .cg-sq.light{background:#e6d2ae;color:#2a2013}.cg.wood .cg-sq.dark{background:#8a6a43;color:#1b140c}'
+      + '.cg.wood .cg-btn{color:#EDE3CE}'
+      + '.cg.jade .cg-frame{background:linear-gradient(160deg,#0d1c18,#070d0b 70%);color:#E7F1EA}'
+      + '.cg.jade .cg-sq.light{background:#21433b;color:#E7F1EA}.cg.jade .cg-sq.dark{background:#0e211d;color:#D8EFE4}'
+      + '.cg.jade .cg-btn{color:#E7F1EA;border-color:rgba(126,226,168,.35)}'
+      + '.cg.jade .cg-sq.sel{outline-color:rgba(126,226,168,.9)}'
+      + '.cg.jade .cg-sq.last::after{background:rgba(126,226,168,.14)}'
+      + '</style>';
+    function ensureCss() { if (document.getElementById('massaiGameCss') === null) { const box = document.createElement('div'); box.innerHTML = css; document.head.appendChild(box.firstChild); } }
+    function squareName(i) { return 'abcdefgh'[i % 8] + String(8 - Math.floor(i / 8)); }
+    function render() {
+      if (panel === null) return;
+      const snap = window.__massaiChess.snapshot();
+      const boardEl = document.getElementById('cgBoard');
+      boardEl.innerHTML = '';
+      for (let i = 0; i < 64; i += 1) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        const light = (Math.floor(i / 8) + i % 8) % 2 === 0;
+        cell.className = 'cg-sq ' + (light ? 'light' : 'dark') + (selected === i ? ' sel' : '');
+        cell.textContent = snap.board[i] === '' ? '' : glyph[snap.board[i]] || '';
+        cell.setAttribute('aria-label', squareName(i));
+        cell.addEventListener('click', () => tap(i));
+        boardEl.appendChild(cell);
+      }
+      document.getElementById('cgStatus').textContent = snap.status;
+    }
+    function tap(i) {
+      const snap = window.__massaiChess.snapshot();
+      if (selected < 0) {
+        if (snap.board[i] !== '' && (snap.turn === 'w') === (snap.board[i] === snap.board[i].toUpperCase())) { selected = i; render(); }
+        return;
+      }
+      const ok = window.__massaiChess.uiMove(squareName(selected), squareName(i));
+      selected = -1;
+      render();
+      if (!ok) render();
+    }
+    function open() {
+      ensureCss();
+      if (panel !== null) { render(); return; }
+      panel = document.createElement('div');
+      panel.id = 'chessPanel';
+      panel.innerHTML = '<div class="cg ' + skin + '"><div class="cg-frame">'
+        + '<div class="cg-header"><span>♞ chess</span><span id="cgLevel"></span></div>'
+        + '<div class="cg-board" id="cgBoard"></div>'
+        + '<div class="cg-footer"><div class="cg-status" id="cgStatus"></div>'
+        + '<button class="cg-btn" id="cgSkin">skin</button>'
+        + '<button class="cg-btn" id="cgHint">hint</button>'
+        + '<button class="cg-btn" id="cgNew">new</button>'
+        + '<button class="cg-btn" id="cgClose">close</button></div>'
+        + '</div></div>';
+      document.body.appendChild(panel);
+      panel.addEventListener('click', (event) => { if (event.target === panel) close(); });
+      document.getElementById('cgClose').addEventListener('click', close);
+      document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
+      document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
+      document.getElementById('cgSkin').addEventListener('click', () => {
+        skin = skin === 'wood' ? 'jade' : 'wood';
+        try { window.localStorage.setItem('massai_game_skin', skin) } catch (error) { void error }
+        panel.querySelector('.cg').className = 'cg ' + skin;
+      });
+      document.getElementById('cgLevel').textContent = window.__massaiChess.level();
+      render();
+    }
+    function close() { if (panel !== null) { panel.remove(); panel = null; } }
+    window.addEventListener('resize', () => { if (panel !== null) render(); });
+    return { open, close, render, skin: () => skin };
+  })());
+
   // ---------------------------------------------------------------- go (9x9)
   // A real board: liberties, captures, suicide refused, repeated positions refused.
   const GO = window.__massaiGoGame || (window.__massaiGoGame = (function () {
@@ -4053,6 +4149,13 @@ function offlineAnswer(question) {
       if (picker !== null) picker.click();
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
+  }
+  if (/chess board|show me the chess board|visual chess/.test(text)) { CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/^games look (wood|gold|jade|glass)$/.test(text)) {
+    window.localStorage.setItem('massai_game_skin', /jade|glass/.test(text) ? 'jade' : 'wood');
+    CHESS_UI.close();
+    CHESS_UI.open();
+    return reply('games look: ' + (/jade|glass/.test(text) ? 'glass and jade' : 'wood and gold') + '.');
   }
   // Chess: a small offline opponent, levels, a teacher, and self-play.
   if (/^(play )?chess$|^play chess with me$/.test(text)) {
@@ -5128,6 +5231,14 @@ const CHESS = (function () {
     turn: function () { return turn; },
     legal: function () { return legalMoves(turn).length; },
     moveVoice: playVoiceMove,
+    uiMove: function (fromText, toText) {
+      const from = indexOf(fromText);
+      const to = indexOf(toText);
+      const ok = playerMove(from, to);
+      if (ok) { if (panel !== null) render(document.getElementById('chessBoard')); reply(); }
+      return ok;
+    },
+    snapshot: function () { return { board: board.slice(), turn, status: statusText() }; },
     speak: function (text) { const result = spokenMove(text); if (panel !== null) render(document.getElementById('chessBoard')); return result; },
     setLevel: function (name) { if (LEVELS[name]) { level = name; return level; } return level; },
     level: function () { return level; },
@@ -9401,7 +9512,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look jade'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
