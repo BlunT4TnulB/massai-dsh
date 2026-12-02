@@ -3959,7 +3959,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.23.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.24.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -3993,7 +3993,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.23b">Download Massai 2.23 →</a>
+<a class="big" href="/install.apk?v=2.24">Download Massai 2.24 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4050,7 +4050,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.23 is crash-hardened</b>: on phones without Google's speech service (some rugged
+<p class="note"><b>Version 2.24 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
 <p class="note">A download that still shows <b>23.4 MB</b> is a cached older file, not this one. The button

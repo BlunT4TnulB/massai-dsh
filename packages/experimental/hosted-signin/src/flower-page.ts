@@ -1226,6 +1226,7 @@ function obey(raw) {
     // not an app name, not a scene, not a tone: ask Spotify to find it
     if (!/(spotify|youtube|maps|camera|drive|netflix)/.test(query)
       && !/(chess|checkers|draughts|go fish|go|war|battleship|yahtzee|scrabble|sudoku|minesweeper|mastermind|sos|2048)/.test(query)
+      && !/^(a |some |any |another )?(game|games|game of|something|anything|surprise me|something fun)/.test(query)
       && !/(rain|fire|forest|night|wind|ocean|roof|metal|hz|hertz|frequency|healing|solfeggio|soothing|chill|ambience)/.test(query)) {
       void spotifyCall('/api/spotify/play', { query: query }).then(function (body) {
         reply(body && body.ok === true ? 'playing ' + query + '.' : 'spotify is not connected. open /spotify.');
@@ -2045,13 +2046,58 @@ function offlineAnswer(question) {
   // And some were written against the voice path's reply(); here it is just the answer.
   const reply = function (value) { return value; };
 
+  // ---------------------------------------------------------------- game invites
+  // "do you want to play chess", "can i play minesweeper", "what kind of game should we play" -
+  // one router understands the invitation, the request and the choice even when no command word
+  // is used, then hands the ordinary game handlers the canonical play command.
+  const CANONICAL_PLAY = /^(play|start) (chess|checkers|draughts|go|war|battleship|yahtzee|scrabble|sudoku|minesweeper|mastermind|sos|2048|hangman|tic tac toe|go fish|word search|word scramble|rock paper scissors|snakes and ladders|memory game|quick maths|pattern puzzles)$/;
+  const GAME_STARTS = [
+    ['minesweeper', 'play minesweeper'], ['mine sweeper', 'play minesweeper'], ['minefield', 'play minesweeper'],
+    ['tic tac toe', 'tic tac toe'], ['tic-tac-toe', 'tic tac toe'], ['noughts and crosses', 'tic tac toe'],
+    ['go fish', 'play go fish'], ['battleship', 'play battleship'],
+    ['checkers', 'play checkers'], ['draughts', 'play checkers'], ['chess', 'play chess'],
+    ['mastermind', 'play mastermind'], ['crossword', 'crossword'], ['scrabble', 'play scrabble'],
+    ['sudoku', 'play sudoku'], ['word search', 'make a word search'], ['wordsearch', 'make a word search'],
+    ['word scramble', 'word scramble'], ['anagram', 'words from the letters'], ['word games', 'words from the letters'],
+    ['2048', 'play 2048'], ['sos', 'play sos'], ['yahtzee', 'play yahtzee'], ['dice', 'play yahtzee'],
+    ['hangman', 'play hangman'], ['rock paper scissors', 'rock paper scissors'], ['rps', 'rock paper scissors'],
+    ['snakes and ladders', 'snakes and ladders'], ['snakes & ladders', 'snakes and ladders'],
+    ['memory game', 'memory game'], ['memory', 'memory game'], ['quick maths', 'quick maths'], ['maths', 'quick maths'],
+    ['pattern puzzles', 'pattern puzzles'], ['war', 'play war'], ['go', 'play go'],
+  ];
+  if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said)
+    && /(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us|want to|down to)\b|^(can|could|may|shall|will) i (play|try|have)\b|^(i('| woul)?d like to play|i want to play|i wanna play|let me play)\b|surprise me|pick (a|the) game|choose (a )?game|random game|any game|game/.test(said)) {
+    const foundGame = GAME_STARTS.find(([name]) => new RegExp('(^|[^a-z0-9])' + name + '([^a-z0-9]|$)').test(said));
+    const asksMenu = /what (kind|kinda|type|sort)( of)? game|what (game|games)|which game|game (ideas|suggestions)|suggest a game|what should we play|what can we play|pick a game|choose a game|surprise me|any game|random game|give me a game|play (a|some|any|another)? ?game|play something/.test(said)
+      || /^(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us) (want |like )?(to )?(play|have|start)( a| some| any)?( game)?$/.test(said.trim())
+      || /^i (want|would like|('| woul)d like|wanna) (to )?play$/.test(said.trim());
+    if (foundGame !== undefined) {
+      const lead = /^(can|could|may|shall|will) i/.test(said) ? 'of course. ' : 'i would. ';
+      return lead + offlineAnswer(foundGame[1]);
+    }
+    if (asksMenu) {
+      if (/surprise|random|any game|pick a game|pick the game|choose( a)? game/.test(said)) {
+        const pool = ['play chess', 'play minesweeper', 'play 2048', 'play mastermind', 'play sos', 'crossword',
+          'play scrabble', 'play go', 'play checkers', 'play battleship', 'play yahtzee'];
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        return 'alright. ' + offlineAnswer(pick);
+      }
+      return 'i do. quick and kind: "play minesweeper". a think: "play chess" or "play go". a tap: "play 2048". '
+        + 'words: "crossword" or "play scrabble". dice: "play yahtzee". say "surprise me" and i will pick.';
+    }
+    if (/(play|game)/.test(said)) {
+      return 'i do. pick one: chess, minesweeper, 2048, mastermind, SOS, crossword, scrabble, go, checkers, battleship, '
+        + 'yahtzee, sudoku - or say "surprise me".';
+    }
+  }
+
   // ---------------------------------------------------------------- the two words a game needs
   // "help" and "hint" are context words: they mean whatever board is open. Both come
   // before every other router so a game can answer even while the door is asking for a word.
   if (/^help$|^what can i say$|^commands$/.test(said)) {
     if (document.getElementById('chessPanel') !== null) return CHESS.help();
     return 'say what you need. games: "play chess", "chess board", "play minesweeper", "play mastermind", "play 2048", "play sos", "crossword", "play scrabble", "play go", "play checkers", "play battleship", "play yahtzee". '
-      + 'looks: "games look relic", "games look heirloom", "games look jade", "games look wood". '
+      + 'looks: "games look relic", "games look heirloom", "games look mint", "games look forge", "games look jade", "games look wood". '
       + 'and then "hint", "reveal e4", "flag d3", "swipe left", "roll".';
   }
   if (/^hint$/.test(said)) {
@@ -4172,13 +4218,13 @@ function offlineAnswer(question) {
     return 'i can convert length (mm, cm, m, km, in, ft, yd, miles), mass (mg, g, kg, lb, oz), volume (ml, l, gallons) and c/f.';
   }
 
-  // The moon: position in the synodic cycle gives phase, next full and next new.
+  // The sky, offline: the moon for any date, every eclipse through 2036 from NASA's tables, the
+  // zodiac as astronomy and tradition (never prediction), meteors, and finding north without a compass.
   const SYNODIC = 29.530588853;
   const NEW_MOON_EPOCH = Date.UTC(2000, 0, 6, 18, 14);
   function moonPhase(at) {
     const days = (at - NEW_MOON_EPOCH) / 86400000;
-    const phase = ((days % SYNODIC) + SYNODIC) % SYNODIC / SYNODIC;
-    return phase;
+    return ((days % SYNODIC) + SYNODIC) % SYNODIC / SYNODIC;
   }
   function nextMoon(targetPhase, from) {
     const days = (from - NEW_MOON_EPOCH) / 86400000;
@@ -4187,49 +4233,257 @@ function offlineAnswer(question) {
     if (ahead <= 0.05) ahead += SYNODIC;
     return new Date(from + ahead * 86400000);
   }
-  if (/moon|full moon|new moon|lunar/.test(said)) {
-    const now = new Date();
-    const phase = moonPhase(now.getTime());
-    const names = ['new moon', 'waxing crescent', 'first quarter', 'waxing gibbous', 'full moon', 'waning gibbous', 'last quarter', 'waning crescent'];
-    const name = names[Math.round(phase * 8) % 8];
-    const illumination = Math.round((1 - Math.cos(phase * 2 * Math.PI)) / 2 * 100);
-    const nextFull = nextMoon(0.5, now.getTime());
-    const nextNew = nextMoon(0, now.getTime());
-    if (/next full/.test(said)) return 'the next full moon is ' + nextFull.toDateString() + ' (about ' + Math.round((nextFull - now) / 86400000) + ' days).';
-    if (/next new/.test(said)) return 'the next new moon is ' + nextNew.toDateString() + '.';
-    return 'tonight the moon is ' + name + ', about ' + illumination + '% lit. the next full moon is ' + nextFull.toDateString() + '; the next new moon is ' + nextNew.toDateString() + '.';
+  const SKY_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december'];
+  const FULL_MOON_NAMES = ['wolf moon', 'snow moon', 'worm moon', 'pink moon', 'flower moon', 'strawberry moon',
+    'buck moon', 'sturgeon moon', 'harvest moon', 'hunter moon', 'beaver moon', 'cold moon'];
+  const PHASE_NAMES = ['new moon', 'waxing crescent', 'first quarter', 'waxing gibbous',
+    'full moon', 'waning gibbous', 'last quarter', 'waning crescent'];
+  function phaseName(phase) { return PHASE_NAMES[Math.round(phase * 8) % 8]; }
+  function litPercent(phase) { return Math.round((1 - Math.cos(phase * 2 * Math.PI)) / 2 * 100); }
+  function moonName(date) { return FULL_MOON_NAMES[date.getUTCMonth()]; }
+  function skyDate(text) {
+    let match = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
+    if (match !== null) return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+    match = /(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?/.exec(text);
+    if (match !== null) return new Date(Date.UTC(Number(match[3] || new Date().getUTCFullYear()), SKY_MONTHS.indexOf(match[2]), Number(match[1]), 12));
+    match = /(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?/.exec(text);
+    if (match !== null) return new Date(Date.UTC(Number(match[3] || new Date().getUTCFullYear()), SKY_MONTHS.indexOf(match[1]), Number(match[2]), 12));
+    if (/tomorrow/.test(text)) return new Date(Date.now() + 86400000);
+    if (/today|tonight|now/.test(text)) return new Date();
+    return null;
   }
-  const eclipseTable = [
-    ['2026-02-17', 'annular solar eclipse'], ['2026-03-03', 'total lunar eclipse'],
-    ['2026-08-12', 'total solar eclipse'], ['2026-08-28', 'partial lunar eclipse'],
+  const ECLIPSES = [
+    ['2026-02-17', 'annular solar', '12:13', '02m20s', 's Argentina & Chile, s Africa, Antarctica'],
+    ['2026-08-12', 'total solar', '17:47', '02m18s', 'n N. America, w Africa, Europe'],
+    ['2027-02-06', 'annular solar', '16:00', '07m51s', 'S. America, Antarctica, w & s Africa'],
+    ['2027-08-02', 'total solar', '10:07', '06m23s', 'Africa, Europe, Mid East, w & s Asia'],
+    ['2028-01-26', 'annular solar', '15:08', '10m27s', 'e N. America, C. & S. America, w Europe, nw Africa'],
+    ['2028-07-22', 'total solar', '02:56', '05m10s', 'SE Asia, E. Indies, Australia, N.Z.'],
+    ['2029-01-14', 'partial solar', '17:13', '-', 'N. America, C. America'],
+    ['2029-06-12', 'partial solar', '04:06', '-', 'Arctic, Scandanavia, Alaska, n Asia, n Canada'],
+    ['2029-07-11', 'partial solar', '15:37', '-', 's Chile, s Argentina'],
+    ['2029-12-05', 'partial solar', '15:03', '-', 's Argentina, s Chile, Antarctica'],
+    ['2030-06-01', 'annular solar', '06:29', '05m21s', 'Europe, n Africa, Mid East, Asia, Arctic, Alaska'],
+    ['2030-11-25', 'total solar', '06:51', '03m44s', 's Africa, s Indian Oc., E. Indies, Australia, Antarctica'],
+    ['2031-05-21', 'annular solar', '07:16', '05m26s', 'Africa, s Asia, E. Indies, Australia'],
+    ['2031-11-14', 'hybrid solar', '21:07', '01m08s', 'Pacific, s US, C. America, nw S. America'],
+    ['2032-05-09', 'annular solar', '13:26', '00m22s', 's S. America, s Africa'],
+    ['2032-11-03', 'partial solar', '05:34', '-', 'Asia'],
+    ['2033-03-30', 'total solar', '18:02', '02m37s', 'N. America'],
+    ['2033-09-23', 'partial solar', '13:54', '-', 's S. America, Antarctica'],
+    ['2034-03-20', 'total solar', '10:18', '04m09s', 'Africa, Europe, w Asia'],
+    ['2034-09-12', 'annular solar', '16:19', '02m58s', 'C. America, S. America'],
+    ['2035-03-09', 'annular solar', '23:05', '00m48s', 'Australia, New Zealand, s Pacific, Mexico, Antarctica'],
+    ['2035-09-02', 'total solar', '01:56', '02m54s', 'e Asia, Pacific'],
+    ['2036-02-27', 'partial solar', '04:46', '-', 'Antarctica, s Australia, New Zealand'],
+    ['2036-07-23', 'partial solar', '10:32', '-', 's Atlantic'],
+    ['2036-08-21', 'partial solar', '17:25', '-', 'Alaska, Canada, Arctic, w Europe, nw Africa'],
+    ['2026-03-03', 'total lunar', '11:34', '03h27m', 'e Asia, Australia, Pacific, Americas'],
+    ['2026-08-28', 'partial lunar', '04:14', '03h18m', 'e Pacific, Americas, Europe, Africa'],
+    ['2027-02-20', 'penumbral lunar', '23:14', '-', 'Americas, Europe, Africa, Asia'],
+    ['2027-07-18', 'penumbral lunar', '16:04', '-', 'e Africa, Asia, Australia, Pacific'],
+    ['2027-08-17', 'penumbral lunar', '07:14', '-', 'Pacific, Americas'],
+    ['2028-01-12', 'partial lunar', '04:14', '00h56m', 'Americas, Europe, Africa'],
+    ['2028-07-06', 'partial lunar', '18:20', '02h21m', 'Europe, Africa, Asia, Australia'],
+    ['2028-12-31', 'total lunar', '16:53', '03h29m', 'Europe, Africa, Asia, Australia, Pacific'],
+    ['2029-06-26', 'total lunar', '03:23', '03h40m', 'Americas, Europe, Africa, Mid East'],
+    ['2029-12-20', 'total lunar', '22:43', '03h33m', 'Americas, Europe, Africa, Asia'],
+    ['2030-06-15', 'partial lunar', '18:34', '02h24m', 'Europe, Africa, Asia, Australia'],
+    ['2030-12-09', 'penumbral lunar', '22:28', '-', 'Americas, Europe, Africa, Asia'],
+    ['2031-05-07', 'penumbral lunar', '03:52', '-', 'Americas, Europe, Africa'],
+    ['2031-06-05', 'penumbral lunar', '11:45', '-', 'East Indies, Australia, Pacific'],
+    ['2031-10-30', 'penumbral lunar', '07:46', '-', 'Americas'],
+    ['2032-04-25', 'total lunar', '15:14', '03h31m', 'e Africa, Asia, Australia, Pacific'],
+    ['2032-10-18', 'total lunar', '19:03', '03h16m', 'Africa, Europe, Asia, Australia'],
+    ['2033-04-14', 'total lunar', '19:13', '03h35m', 'Europe, Africa, Asia, Australia'],
+    ['2033-10-08', 'total lunar', '10:56', '03h22m', 'Asia, Australia, Pacific, Americas'],
+    ['2034-04-03', 'penumbral lunar', '19:06', '-', 'Europe, Africa, Asia, Australia'],
+    ['2034-09-28', 'partial lunar', '02:47', '00h27m', 'Americas, Europe, Africa'],
+    ['2035-02-22', 'penumbral lunar', '09:06', '-', 'e Asia, Pacific, Americas'],
+    ['2035-08-19', 'partial lunar', '01:12', '01h17m', 'Americas, Europe, Africa, Mid East'],
+    ['2036-02-11', 'total lunar', '22:13', '03h22m', 'Americas, Europe, Africa,, Asia, w Australia'],
+    ['2036-08-07', 'total lunar', '02:52', '03h51m', 'Americas, Europe, Africa, w Asia'],
   ];
+  function eclipseLine(entry) {
+    return entry[0] + ' ' + entry[1] + ', greatest ' + entry[2] + ' UTC'
+      + (entry[3] === '' ? '' : ', ' + entry[3]) + ' - ' + entry[4];
+  }
   if (/eclipse/.test(said)) {
     const today = new Date().toISOString().slice(0, 10);
-    const upcoming = eclipseTable.filter(([date]) => date >= today);
-    if (upcoming.length === 0) return 'my eclipse table ends in 2026. eclipses need accurate tables; i can add later years when you want.';
-    return 'from my table: ' + upcoming.slice(0, 2).map(([date, type]) => date + ' — ' + type).join('; ') + '. eclipse times depend on where you are.';
+    const wantSolar = /solar/.test(said);
+    const wantLunar = /lunar/.test(said);
+    const yearMatch = /(20\d\d)/.exec(said);
+    let pool = ECLIPSES.filter((entry) => entry[0] >= today
+      && (!wantSolar || /solar/.test(entry[1])) && (!wantLunar || /lunar/.test(entry[1])));
+    if (yearMatch !== null) pool = pool.filter((entry) => entry[0].indexOf(yearMatch[1]) === 0);
+    if (/all|list|table|every|calendar/.test(said)) pool = pool.slice(0, 10);
+    else if (/next/.test(said)) pool = pool.slice(0, 1);
+    else pool = pool.slice(0, 3);
+    if (pool.length === 0) return 'i have no ' + (wantSolar ? 'solar ' : wantLunar ? 'lunar ' : '') + 'eclipse in that year of my table (2026 to 2036).';
+    const prefix = yearMatch !== null ? 'the ' + yearMatch[1] + ' table: ' : pool.length === 1 ? 'the next one: ' : 'next in my table: ';
+    return prefix + pool.map(eclipseLine).join('; ') + '. times are UTC; what you see depends where you stand.';
   }
-  const zodiac = [
-    ['capricorn', 1, 1, 1, 19], ['aquarius', 1, 20, 2, 18], ['pisces', 2, 19, 3, 20],
-    ['aries', 3, 21, 4, 19], ['taurus', 4, 20, 5, 20], ['gemini', 5, 21, 6, 20],
-    ['cancer', 6, 21, 7, 22], ['leo', 7, 23, 8, 22], ['virgo', 8, 23, 9, 22],
-    ['libra', 9, 23, 10, 22], ['scorpio', 10, 23, 11, 21], ['sagittarius', 11, 22, 12, 21],
-    ['capricorn', 12, 22, 12, 31],
+  if (/moon|full moon|new moon|lunar/.test(said)) {
+    const now = new Date();
+    const askedAt = skyDate(said);
+    const at = askedAt || now;
+    const phase = moonPhase(at.getTime());
+    const nextFull = nextMoon(0.5, now.getTime());
+    const nextNew = nextMoon(0, now.getTime());
+    if (/next full/.test(said)) return 'the next full moon is the ' + moonName(nextFull) + ', on ' + nextFull.toDateString() + ' (about ' + Math.round((nextFull - now) / 86400000) + ' days).';
+    if (/next new/.test(said)) return 'the next new moon is ' + nextNew.toDateString() + '.';
+    if (/full/ .test(said) && /name/.test(said)) return 'full moon names through the year: ' + FULL_MOON_NAMES.join(', ') + '.';
+    if (askedAt !== null) return 'on ' + at.toDateString() + ' the moon is ' + phaseName(phase) + ', about ' + litPercent(phase) + '% lit.';
+    return 'tonight the moon is ' + phaseName(phase) + ', about ' + litPercent(phase) + '% lit. '
+      + 'the next full moon is the ' + moonName(nextFull) + ' on ' + nextFull.toDateString() + '; the next new moon is ' + nextNew.toDateString() + '.';
+  }
+  const ZODIAC = [
+    ['aries', 3, 21, 4, 19, 'fire', 'mars', 'the ram; Hamal is its brightest star'],
+    ['taurus', 4, 20, 5, 20, 'earth', 'venus', 'the bull; Aldebaran is its eye'],
+    ['gemini', 5, 21, 6, 20, 'air', 'mercury', 'the twins; Castor and Pollux'],
+    ['cancer', 6, 21, 7, 22, 'water', 'the moon', 'the crab; the Beehive cluster sits in it'],
+    ['leo', 7, 23, 8, 22, 'fire', 'the sun', 'the lion; Regulus at its heart'],
+    ['virgo', 8, 23, 9, 22, 'earth', 'mercury', 'the maiden; Spica in her hand'],
+    ['libra', 9, 23, 10, 22, 'air', 'venus', 'the scales'],
+    ['scorpio', 10, 23, 11, 21, 'water', 'mars', 'the scorpion; Antares is its heart'],
+    ['sagittarius', 11, 22, 12, 21, 'fire', 'jupiter', 'the archer; the Teapot of stars'],
+    ['capricorn', 12, 22, 1, 19, 'earth', 'saturn', 'the sea-goat'],
+    ['aquarius', 1, 20, 2, 18, 'air', 'saturn', 'the water-bearer'],
+    ['pisces', 2, 19, 3, 20, 'water', 'jupiter', 'the fishes'],
   ];
-  const zodiacSaid = /zodiac.*?(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:of\s*)?(january|february|march|april|may|june|july|august|september|october|november|december)|(january|february|march|april|may|june|july|august|september|october|november|december)\s*(\d{1,2})/i.exec(said);
-  if (zodiacSaid !== null) {
-    const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-    const monthName = (zodiacSaid[2] || zodiacSaid[3] || '').toLowerCase();
-    const day = Number(zodiacSaid[1] || zodiacSaid[4] || 0);
-    const month = monthNames.indexOf(monthName) + 1;
-    if (month > 0 && day >= 1 && day <= 31) {
-      const found = zodiac.find(([name, m1, d1, m2, d2]) => (month === m1 && day >= d1) || (month === m2 && day <= d2));
-      return (found !== undefined ? 'that is ' + found[0] + ' (sun sign).' : 'that date has no sign.') + ' the moon is a different sign, of course.';
-    }
-    return 'say the date like "zodiac for august 12".';
+  function signFor(date) {
+    const month = date.getUTCMonth() + 1;
+    const day = date.getUTCDate();
+    return ZODIAC.find((entry) => (month === entry[1] && day >= entry[2]) || (month === entry[3] && day <= entry[4])) || ZODIAC[0];
   }
-  if (/constellations?|big dipper|orion|north star/.test(said)) {
-    return 'northern sky: the Big Dipper in the north-west points to Polaris; Orion dominates winter evenings with the belt of three stars; the summer triangle is Vega, Deneb and Altair. zodiac constellations follow the sun path: aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagittarius, capricorn, aquarius, pisces.';
+  function signDates(sign) {
+    return SKY_MONTHS[sign[1] - 1] + ' ' + sign[2] + ' to ' + SKY_MONTHS[sign[3] - 1] + ' ' + sign[4];
+  }
+  const signAsked = ZODIAC.find((entry) => new RegExp('(^|[^a-z])' + entry[0] + '($|[^a-z])').test(said));
+  if (/zodiac|star sign|sun sign|horoscope|astrolog/.test(said)
+    || (signAsked !== undefined && /what|tell|about|mean|sign|born|character|trait|describe|compatible/.test(said))) {
+    const wanted = signAsked || ZODIAC.find((entry) => said.indexOf(entry[0]) >= 0);
+    if (/signs|all|list|table/.test(said)) {
+      return 'the twelve: ' + ZODIAC.map((entry) => entry[0] + ' (' + signDates(entry) + ')').join(', ')
+        + '. the sun also crosses Ophiuchus; the twelve-sign zodiac is tradition, not astronomy.';
+    }
+    if (wanted !== undefined) {
+      return wanted[0] + ': the sun is in it from ' + signDates(wanted) + '. element ' + wanted[5]
+        + ', ruled by ' + wanted[6] + ' in tradition; its constellation is ' + wanted[7]
+        + '. this is tradition, not a prediction.';
+    }
+    const askedAt = skyDate(said);
+    if (askedAt !== null) {
+      const sign = signFor(askedAt);
+      return 'that is ' + sign[0] + ' (sun sign) - ' + sign[5] + ' in tradition, ruled by ' + sign[6]
+        + '; the constellation is ' + sign[7] + '. astrology is tradition, not prediction.';
+    }
+    return 'say a date like "zodiac for august 12", or ask about a sign: aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagittarius, capricorn, aquarius, pisces.';
+  }
+  const SHOWERS = [
+    ['quadrantids', 1, 3, 'Bootes, low in the north before dawn', 'a short, sharp peak'],
+    ['lyrids', 4, 22, 'Lyra, rising late evening', 'fast and bright'],
+    ['eta aquariids', 5, 6, 'Aquarius before dawn', 'dust from Halley'],
+    ['delta aquariids', 7, 30, 'Aquarius, best after midnight', 'steady and dim'],
+    ['perseids', 8, 12, 'Perseus, after midnight', 'the summer favourite'],
+    ['draconids', 10, 8, 'Draco, early evening', 'a small, gentle shower'],
+    ['orionids', 10, 21, 'Orion, after midnight', 'dust from Halley again'],
+    ['leonids', 11, 17, 'Leo, after midnight', 'fast, with rare storms'],
+    ['geminids', 12, 14, 'Gemini, all night', 'the year brightest and steadiest'],
+    ['ursids', 12, 22, 'Ursa Minor, all night', 'a quiet close to the year'],
+  ];
+  if (/meteor|shooting star|quadrantid|lyrid|aquariid|perseid|draconid|orionid|leonid|geminid|ursid/.test(said)) {
+    const named = SHOWERS.find((entry) => said.indexOf(entry[0]) >= 0);
+    if (named !== undefined) {
+      return named[0] + ': peaks around ' + SKY_MONTHS[named[1] - 1] + ' ' + named[2] + ', radiant in '
+        + named[3] + ' - ' + named[4] + '. best after midnight, away from town light; no telescope needed.';
+    }
+    if (/all|list|every|year|calendar/.test(said)) {
+      return 'annual showers: ' + SHOWERS.map((entry) => entry[0] + ' (' + SKY_MONTHS[entry[1] - 1] + ' ' + entry[2] + ')').join(', ') + '.';
+    }
+    const now = new Date();
+    const nextOne = SHOWERS.map((entry) => {
+      let at = new Date(Date.UTC(now.getUTCFullYear(), entry[1] - 1, entry[2], 3));
+      if (at.getTime() < now.getTime()) at = new Date(Date.UTC(now.getUTCFullYear() + 1, entry[1] - 1, entry[2], 3));
+      return { entry: entry, at: at };
+    }).sort((left, right) => left.at - right.at)[0];
+    return 'the next shower is the ' + nextOne.entry[0] + ', peaking around ' + SKY_MONTHS[nextOne.entry[1] - 1] + ' '
+      + nextOne.entry[2] + ' - radiant in ' + nextOne.entry[3] + '. ' + nextOne.entry[4]
+      + '. best after midnight, away from town light.';
+  }
+  if (/find north|without a compass|shadow stick|navigate by (the )?stars|star navigation|north without/.test(said)) {
+    return 'find north without a compass: push a stick upright into flat ground and mark the tip of its shadow; wait fifteen minutes and mark it again. the line between the marks runs roughly east-west, so north is to the left when you face along it. at night, the Big Dipper points to Polaris, which sits still while the sky turns.';
+  }
+  if (/constellation|big dipper|orion|north star|polaris|southern cross|star map|night sky/.test(said)) {
+    if (/north star|polaris|navigate|without a compass|shadow stick|find north/.test(said)) {
+      return 'find north without a compass: push a stick upright into flat ground and mark the tip of its shadow; wait fifteen minutes and mark it again. the line between the marks runs roughly east-west, so north is to the left when you face along it. at night, the Big Dipper points to Polaris, which sits still while the sky turns.';
+    }
+    if (/southern|south/.test(said)) {
+      return 'southern sky: the Southern Cross points south - draw a line through its long axis and extend it about four and a half times its length to the south celestial pole; the Pointers, Alpha and Beta Centauri, help confirm it. the Magellanic Clouds are our satellite galaxies, visible on a dark night.';
+    }
+    return 'northern sky: the Big Dipper points to Polaris (due north). Orion rules winter evenings - three belt stars in a line, Betelgeuse red at one shoulder, Rigel blue at a foot. the summer triangle is Vega, Deneb and Altair. the zodiac constellations follow the sun path: aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagittarius, capricorn, aquarius, pisces.';
+  }
+
+  // ---------------------------------------------------------------- field reference
+  // Tools that work with no line: morse, the phonetic alphabet, resistor bands, three knots,
+  // and the old trick for finding north. Small, exact, no downloads.
+  const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.', h: '....',
+    i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', o: '---', p: '.--.', q: '--.-',
+    r: '.-.', s: '...', t: '-', u: '..-', v: '...-', w: '.--', x: '-..-', y: '-.--', z: '--..',
+    '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-', '5': '.....',
+    '6': '-....', '7': '--...', '8': '---..', '9': '----.' };
+  const MORSE_BACK = {};
+  for (const symbol of Object.keys(MORSE)) MORSE_BACK[MORSE[symbol]] = symbol;
+  const NATO = { a: 'alpha', b: 'bravo', c: 'charlie', d: 'delta', e: 'echo', f: 'foxtrot', g: 'golf',
+    h: 'hotel', i: 'india', j: 'juliett', k: 'kilo', l: 'lima', m: 'mike', n: 'november', o: 'oscar',
+    p: 'papa', q: 'quebec', r: 'romeo', s: 'sierra', t: 'tango', u: 'uniform', v: 'victor',
+    w: 'whiskey', x: 'x-ray', y: 'yankee', z: 'zulu' };
+  const BAND_COLOURS = { black: 0, brown: 1, red: 2, orange: 3, yellow: 4, green: 5, blue: 6, violet: 7, grey: 8, white: 9 };
+  const morseSaid = /(?:morse|dots and dashes)(?: code)? (?:for )?([a-z0-9 ]{1,40})/.exec(said);
+  if (morseSaid !== null) {
+    const letters = String(morseSaid[1]).trim();
+    return 'morse: ' + letters.split('').map((ch) => ch === ' ' ? '/' : (MORSE[ch] || '?')).join(' ');
+  }
+  const morseDecode = /(?:decode morse|morse decode) (.+)/.exec(String(question).toLowerCase());
+  if (morseDecode !== null) {
+    const chunks = String(morseDecode[1]).replace(/[^.\-\/ ]/g, ' ').split('/');
+    return 'decoded: ' + chunks.map((chunk) => chunk.trim().split(/\s+/).filter((code) => code !== '')
+      .map((code) => MORSE_BACK[code] || '?').join('')).join(' ');
+  }
+  const phoneticSaid = /(?:phonetic|nato)(?: alphabet)? (?:for |spell )?([a-z ]{1,30})/.exec(said);
+  if (phoneticSaid !== null) {
+    return 'phonetic: ' + String(phoneticSaid[1]).replace(/[^a-z]/g, '').split('')
+      .map((ch) => NATO[ch] || ch).join(' ');
+  }
+  const resistorSaid = /(?:resistor|resistance) (.+)/.exec(said);
+  if (resistorSaid !== null) {
+    const words = String(resistorSaid[1]).toLowerCase().split(/[\s,]+/).filter((word) => word !== '' && word !== 'and');
+    const colours = words.filter((word) => BAND_COLOURS[word] !== undefined).slice(0, 4);
+    if (colours.length >= 3) {
+      const value = (BAND_COLOURS[colours[0]] * 10 + BAND_COLOURS[colours[1]]) * Math.pow(10, BAND_COLOURS[colours[2]]);
+      const pretty = value >= 1000000 ? Number((value / 1000000).toFixed(2)) + ' Mohm'
+        : value >= 1000 ? Number((value / 1000).toFixed(2)) + ' kohm' : value + ' ohm';
+      const tolerance = words[3] === 'gold' ? '5 percent' : words[3] === 'silver' ? '10 percent' : '20 percent';
+      return colours.join(' ') + ' = ' + pretty + ', ' + tolerance + '.';
+    }
+    return 'name the bands in order, e.g. "resistor red red brown gold". brown 1, red 2, orange 3, yellow 4, green 5, blue 6, violet 7, grey 8, white 9.';
+  }
+  const knots = {
+    bowline: 'bowline: make a small loop in the standing part, pass the working end up through it, around behind the standing line, then back down through the loop - "the rabbit comes out of the hole, around the tree, back down the hole". it will not slip, and it unties after load.',
+    'clove hitch': 'clove hitch: pass the end over and around the post, cross it over itself, then around the post again and tuck the end under that crossing. fast and adjustable; use two half hitches if it may be pulled at an angle.',
+    'truckers hitch': "trucker's hitch: tie a loop in the rope about a third of the way from the anchor, pass the free end around the far anchor and back through that loop, then haul - it gives you a two-to-one advantage for cinching a load.",
+    'figure eight': 'figure eight: a stopper knot. make a bight, cross the working end over the standing part, wrap behind it, and pass the end down through the first loop. bulky, easy to untie, good for the end of a line.',
+    'sheet bend': 'sheet bend: join two ropes of different thickness. make a bight in the thicker rope, pass the thinner one up through it, around behind both parts of the bight, and tuck it under itself.',
+  };
+  const knotSaid = /(?:tie|how do i tie|knot) (?:a |an |the )?(bowline|clove hitch|truckers hitch|trucker's hitch|figure eight|sheet bend|taut line)/.exec(said);
+  if (knotSaid !== null) {
+    const named = knotSaid[1].replace('truckers', "trucker's");
+    const line = knots[named] || knots.bowline;
+    return line;
+  }
+  if (/tie a knot|how to tie|which knot/.test(said)) {
+    return 'knots i know: bowline (a loop that will not slip), clove hitch (fast onto a post), trucker\'s hitch (cinch a load), figure eight (a stopper), sheet bend (join two ropes). say "tie a bowline" for the steps.';
   }
 
   // --- tic-tac-toe: the engine plays a perfect game ---
@@ -4370,7 +4624,7 @@ function offlineAnswer(question) {
     P0335: 'crankshaft position sensor: no-start or stalling, often a tow.',
     U0100: 'lost communication with the engine control module: check battery, grounds, CAN wiring and fuses first.',
   };
-  const codeFound = /\b([pbu c]\d{4})\b/i.exec(said);
+  const codeFound = /(?:^|\s)([pcu]\d{4})(?:\s|$)/i.exec(said);
   if (codeFound !== null && codeFound[1] !== undefined) {
     const code = codeFound[1].toUpperCase();
     const meaning = OBD[code]
@@ -5040,8 +5294,12 @@ function offlineAnswer(question) {
     } catch (error) { void error }
   }
   if (/chess board|show me the chess board|visual chess/.test(text)) { window.__massaiActiveGame = 'chess'; CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
-  if (/^games look (wood|gold|jade|glass|heirloom|brass|relic)$/.test(text)) {
-    const chosen = /relic/.test(text) ? 'relic' : /heirloom|brass/.test(text) ? 'heirloom' : /jade|glass/.test(text) ? 'jade' : 'wood';
+  if (/^games look (wood|gold|jade|glass|heirloom|brass|relic|mint|silver|coin|forge|gunmetal|steel|iron|metal)$/.test(text)) {
+    const chosen = /relic/.test(text) ? 'relic'
+      : /mint|gold|silver|coin/.test(text) ? 'mint'
+      : /forge|gunmetal|steel|iron|metal/.test(text) ? 'forge'
+      : /heirloom|brass/.test(text) ? 'heirloom'
+      : /jade|glass/.test(text) ? 'jade' : 'wood';
     setGameSkin(chosen);
     if (window.__massaiChessUI !== undefined && window.__massaiChessUI.isOpen()) CHESS_UI.open();
     return reply('games look: ' + skinLabel(chosen) + '.');
@@ -5458,7 +5716,7 @@ window.__massaiLocalError = function (message) {
 // ---------------------------------------------------------------- game skins (shared)
 // Every board wears one of four looks. The look is a class on the panel wrapper, so a
 // new game inherits all four by using the classes below and nothing else.
-const GAME_SKINS = ['wood', 'jade', 'heirloom', 'relic'];
+const GAME_SKINS = ['wood', 'jade', 'heirloom', 'relic', 'mint', 'forge'];
 const GAME_SKIN_STORAGE = 'massai_game_skin';
 function gameSkin() {
   try {
@@ -5481,6 +5739,8 @@ function cycleGameSkin() {
 function skinLabel(name) {
   if (name === 'relic') return 'relic - cracked stone, verdigris bronze, a phosphor trace';
   if (name === 'heirloom') return 'heirloom - brass and stone, the flower of life inlaid';
+  if (name === 'mint') return 'mint - gold against silver, struck like a coin';
+  if (name === 'forge') return 'forge - dark and light gunmetal, ember-bright moves';
   if (name === 'jade') return 'glass and jade';
   return 'wood and gold';
 }
@@ -5551,6 +5811,34 @@ const GAME_CSS = '<style id="massaiGameCss">'
   + '.cg.relic .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(170,255,196,.42),rgba(118,222,150,.10) 70%);'
   + 'box-shadow:inset 0 0 22px rgba(132,240,166,.55);animation:relicBreath 2.8s ease-out forwards}'
   + '@keyframes relicBreath{0%{opacity:.95}55%{opacity:.45}100%{opacity:0}}'
+  // Mint: a struck coin. Gold against silver, both polished, the Massai mark pressed in metal.
+  + '.cg.mint .cg-frame{background:radial-gradient(circle at 50% 30%,#20242a,#0b0d10 72%);color:#F4E9CF;'
+  + 'box-shadow:inset 0 0 0 1px rgba(232,204,132,.55),inset 0 0 40px rgba(0,0,0,.72),0 0 26px rgba(214,180,96,.12)}'
+  + '.cg.mint .cg-sq.light{background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),'
+  + 'radial-gradient(circle at 30% 20%,#f7e3a9,#d9b45c 55%,#a87b2c 100%);color:#2a1d07;'
+  + 'box-shadow:inset 0 0 0 1px rgba(120,86,26,.55),inset 0 -6px 12px rgba(90,60,10,.25)}'
+  + '.cg.mint .cg-sq.dark{background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,0) 46%),'
+  + 'radial-gradient(circle at 30% 20%,#f2f4f7,#c3c9d3 55%,#7d8695 100%);color:#1a1d22;'
+  + 'box-shadow:inset 0 0 0 1px rgba(70,80,96,.55),inset 0 -6px 12px rgba(50,60,74,.30)}'
+  + '.cg.mint .cg-header{letter-spacing:.2em;color:#E7C77C;text-shadow:0 0 12px rgba(232,199,124,.25)}'
+  + '.cg.mint .cg-btn{color:#F4E9CF;border-color:rgba(232,199,124,.45)}'
+  + '.cg.mint .cg-sq.sel{outline-color:rgba(255,236,178,.95);box-shadow:0 0 18px rgba(255,226,150,.45)}'
+  + '.cg.mint .cg-sq.last::after{background:linear-gradient(90deg,rgba(255,240,190,.30),rgba(220,230,245,.22))}'
+  // Forge: gunmetal, dark against light, brushed steel and an ember where the last move fell.
+  + '.cg.forge .cg-frame{background:linear-gradient(160deg,#23272c,#0c0e10 70%);color:#DDE4EA;'
+  + 'box-shadow:inset 0 0 0 1px rgba(150,170,190,.35),inset 0 0 44px rgba(0,0,0,.86),0 0 24px rgba(90,130,170,.12)}'
+  + '.cg.forge .cg-sq.light{background:repeating-linear-gradient(173deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px),'
+  + 'radial-gradient(circle at 32% 22%,#8b95a1,#5a636e 58%,#3a414a 100%);color:#0f1216;'
+  + 'box-shadow:inset 0 0 0 1px rgba(20,24,28,.7),inset 0 -6px 12px rgba(0,0,0,.35)}'
+  + '.cg.forge .cg-sq.dark{background:repeating-linear-gradient(173deg,rgba(255,255,255,.03) 0 1px,transparent 1px 4px),'
+  + 'radial-gradient(circle at 32% 22%,#3b4148,#22272c 60%,#111417 100%);color:#DCE3E9;'
+  + 'box-shadow:inset 0 0 0 1px rgba(150,170,190,.12),inset 0 -6px 12px rgba(0,0,0,.4)}'
+  + '.cg.forge .cg-header{letter-spacing:.22em;color:#B9C6D2;text-shadow:0 0 10px rgba(160,190,220,.25)}'
+  + '.cg.forge .cg-btn{color:#DDE4EA;border-color:rgba(160,180,200,.4)}'
+  + '.cg.forge .cg-sq.sel{outline-color:rgba(255,170,110,.9);box-shadow:0 0 18px rgba(255,150,90,.35)}'
+  + '.cg.forge .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(255,176,120,.34),rgba(255,140,80,.08) 70%);'
+  + 'animation:forgeEmber 2.4s ease-out forwards}'
+  + '@keyframes forgeEmber{0%{opacity:.9}60%{opacity:.35}100%{opacity:0}}'
   + '</style>';
 function ensureGameCss() {
   if (document.getElementById('massaiGameCss') !== null) return;
@@ -10514,7 +10802,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look relic'], ['Minesweeper', 'play minesweeper'], ['Mastermind', 'play mastermind'], ['2048', 'play 2048'], ['SOS', 'play sos'], ['Crossword', 'crossword'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look relic'], ['Mint skin', 'games look mint'], ['Forge skin', 'games look forge'], ['Minesweeper', 'play minesweeper'], ['Mastermind', 'play mastermind'], ['2048', 'play 2048'], ['SOS', 'play sos'], ['Crossword', 'crossword'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Moon on a date', 'what phase is the moon on august 12 2026'], ['Eclipses', 'when is the next eclipse'], ['Meteor showers', 'meteor showers'], ['Zodiac', 'zodiac signs'], ['Morse', 'morse for sos'], ['Phonetic', 'phonetic for hello'], ['Resistor', 'resistor red red brown gold'], ['Tie a bowline', 'tie a bowline'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
