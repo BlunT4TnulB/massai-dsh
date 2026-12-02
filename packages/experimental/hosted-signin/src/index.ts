@@ -3993,7 +3993,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.24">Download Massai 2.24 →</a>
+<a class="big" href="/install.apk?v=2.24-741b08">Download Massai 2.24 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
