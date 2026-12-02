@@ -2115,7 +2115,7 @@ function offlineAnswer(question) {
   }
 
   // ---------------------------------------------------------------- checkers
-  const CHECKERS = (function () {
+  const CHECKERS = window.__massaiCheckersGame || (window.__massaiCheckersGame = (function () {
     let board = new Array(64).fill('');
     const dark = function (i) { return (Math.floor(i / 8) + (i % 8)) % 2 === 1; };
     function reset() {
@@ -2208,7 +2208,7 @@ function offlineAnswer(question) {
       board: function () { return board.join(''); },
       state: function () { return 'player pieces ' + board.join('').split('').filter(c => c.toLowerCase() === 'r').length + ', massai ' + board.join('').split('').filter(c => c.toLowerCase() === 'b').length; },
     };
-  })();
+  })());
   function coordOf64(text) {
     const match = /^([a-h])([1-8])$/.exec(String(text).toLowerCase().trim());
     if (match === null) return -1;
@@ -2228,7 +2228,7 @@ function offlineAnswer(question) {
   }
 
   // ---------------------------------------------------------------- battleship
-  const BATTLESHIP = (function () {
+  const BATTLESHIP = window.__massaiBattleshipGame || (window.__massaiBattleshipGame = (function () {
     const N = 6;
     const names = ['a', 'b', 'c', 'd', 'e', 'f'];
     let ships = []; // { cells: [..], hits: 0 }
@@ -2298,7 +2298,7 @@ function offlineAnswer(question) {
       render: render,
       shipsLeft: function () { return ships.filter(s => s.hits < s.cells.length).length; },
     };
-  })();
+  })());
   if (/^(play )?battleship$|^battleship game$/.test(said)) {
     BATTLESHIP.reset();
     return 'battleship, 6 by 6, three ships (3,2,2). say "fire b4".\n' + BATTLESHIP.render();
@@ -2307,7 +2307,7 @@ function offlineAnswer(question) {
   if (fireSaid !== null && fireSaid[1] !== undefined) return BATTLESHIP.fire(fireSaid[1]);
 
   // ---------------------------------------------------------------- yahtzee
-  const YAHTZEE = (function () {
+  const YAHTZEE = window.__massaiYahtzeeGame || (window.__massaiYahtzeeGame = (function () {
     let dice = [];
     let kept = [];
     let rolls = 0;
@@ -2371,7 +2371,7 @@ function offlineAnswer(question) {
       },
       state: function () { return 'dice ' + dice.join(' ') + ', rolls ' + rolls + ', total ' + total + ', round ' + round + '.'; },
     };
-  })();
+  })());
   if (/^(play )?yahtzee$/.test(said)) return YAHTZEE.start();
   if (/^(roll|roll the dice|shake)$/.test(said)) return YAHTZEE.roll();
   if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) return YAHTZEE.keep(said);
@@ -2379,7 +2379,7 @@ function offlineAnswer(question) {
 
   // ---------------------------------------------------------------- go (9x9)
   // A real board: liberties, captures, suicide refused, repeated positions refused.
-  const GO = (function () {
+  const GO = window.__massaiGoGame || (window.__massaiGoGame = (function () {
     const N = 9;
     let board = new Array(N * N).fill(0);
     let turn = 1; // 1 black (player), 2 white (massai)
@@ -2513,7 +2513,7 @@ function offlineAnswer(question) {
       render: render,
       turn: function () { return turn; },
     };
-  })();
+  })());
   if (/^(play )?go$|^go game$|^play go with me$/.test(said)) {
     GO.reset();
     return 'go, 9 by 9. you are black. call a point like "d4" (columns a-i, rows 1-9). say "pass" or "score".\n' + GO.render();
