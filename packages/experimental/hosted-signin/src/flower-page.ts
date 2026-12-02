@@ -2039,6 +2039,8 @@ function offlineAnswer(question) {
   // Some command blocks were written against a text variable; one alias keeps them
   // reading the same normalised question.
   const text = said;
+  // And some were written against the voice path's reply(); here it is just the answer.
+  const reply = function (value) { return value; };
 
   // ---------------------------------------------------------------- dictionary and words
   // Ten thousand common English words, three to eight letters, shipped inside the page so
@@ -3158,7 +3160,7 @@ function offlineAnswer(question) {
     liter: { kind: 'volume', l: 1 }, gallons: { kind: 'volume', l: 3.785411784 }, gallon: { kind: 'volume', l: 3.785411784 },
     gal: { kind: 'volume', l: 3.785411784 },
   };
-  const convertSaid = /(?:how many|what is|convert)\s+(-?\d+(?:\.\d+)?)\s*([a-z°]+)s?\s+(?:in|to|into|as)\s+([a-z°]+)s?/i.exec(said);
+  const convertSaid = /(?:how many|what is|convert)\s+(-?\d+(?:\.\d+)?)\s*([a-z°]+?)(?:s)?\s+(?:in|to|into|as)\s+([a-z°]+?)(?:s)?\s*$/i.exec(said);
   if (convertSaid !== null) {
     const value = Number(convertSaid[1]);
     const from = convertSaid[2].toLowerCase().replace('°', '');
