@@ -2255,6 +2255,168 @@ function offlineAnswer(question) {
   if (/^(my )?hand$/.test(said) && window.__massaiGoFish) return GOFISH.hand();
   if (/^(my )?books$|^go fish score$/.test(said)) return GOFISH.books();
 
+  // ---------------------------------------------------------------- scrabble
+  const SCRABBLE = window.__massaiScrabble || (window.__massaiScrabble = (function () {
+    const N = 15;
+    const TILES = { A:9,B:2,C:2,D:4,E:12,F:2,G:3,H:2,I:9,J:1,K:1,L:4,M:2,N:6,O:8,P:2,Q:1,R:6,S:4,T:6,U:4,V:2,W:2,X:1,Y:2,Z:1,' ':2 };
+    const VALUE = { A:1,B:3,C:3,D:2,E:1,F:4,G:2,H:4,I:1,J:8,K:5,L:1,M:3,N:1,O:1,P:3,Q:10,R:1,S:1,T:1,U:1,V:4,W:4,X:8,Y:4,Z:10,' ':0 };
+    const TW = [[0,0],[0,7],[0,14],[7,0],[7,14],[14,0],[14,7],[14,14]];
+    const DW = [[1,1],[2,2],[3,3],[4,4],[10,10],[11,11],[12,12],[13,13],[1,13],[2,12],[3,11],[4,10],[10,4],[11,3],[12,2],[13,1]];
+    const TL = [[1,5],[1,9],[5,1],[5,5],[5,9],[5,13],[9,1],[9,5],[9,9],[9,13],[13,5],[13,9]];
+    const DL = [[0,3],[0,11],[2,6],[2,8],[3,0],[3,7],[3,14],[6,2],[6,6],[6,8],[6,12],[7,3],[7,11],[8,2],[8,6],[8,8],[8,12],[11,0],[11,7],[11,14],[12,6],[12,8],[14,3],[14,11]];
+    const premium = function (r, c) {
+      if (TW.some(([a, b]) => a === r && b === c)) return 'TW';
+      if (DW.some(([a, b]) => a === r && b === c)) return 'DW';
+      if (TL.some(([a, b]) => a === r && b === c)) return 'TL';
+      if (DL.some(([a, b]) => a === r && b === c)) return 'DL';
+      return '';
+    };
+    let board = new Array(N * N).fill('');
+    let bag = [];
+    let mine = [];
+    let aiRack = [];
+    let over = false;
+    function fillBag() {
+      bag = [];
+      for (const letter of Object.keys(TILES)) for (let i = 0; i < TILES[letter]; i += 1) bag.push(letter);
+      for (let i = bag.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    }
+    function draw(rack, count) { for (let i = 0; i < count && bag.length > 0; i += 1) rack.push(bag.pop()); }
+    function starts() { fillBag(); board = new Array(N * N).fill(''); mine = []; aiRack = []; over = false; draw(mine, 7); draw(aiRack, 7); }
+    function render() {
+      const rows = [];
+      for (let r = 0; r < N; r += 1) {
+        let line = (r < 9 ? ' ' : '') + (r + 1) + ' ';
+        for (let c = 0; c < N; c += 1) {
+          const cell = board[r * N + c];
+          line += (cell === '' ? (premium(r, c) === 'TW' ? '3 ' : premium(r, c) === 'DW' ? '2 ' : premium(r, c) === 'TL' ? 't ' : premium(r, c) === 'DL' ? 'd ' : '· ') : cell + ' ');
+        }
+        rows.push(line);
+      }
+      rows.push('   a b c d e f g h i j k l m n o');
+      return 'scrabble\n' + rows.join('\n') + '\nrack: ' + mine.join(' ') + '  · say "play word CAT across h8"';
+    }
+    function coordOf(text) {
+      const match = /^([a-o])(\d{1,2})$/i.exec(String(text).toLowerCase().trim());
+      if (match === null) return null;
+      const row = Number(match[2]) - 1;
+      const col = 'abcdefghijklmno'.indexOf(match[1]);
+      if (row < 0 || row >= N || col < 0 || col >= N) return null;
+      return { row, col };
+    }
+    function placedCells(word, start, direction) {
+      const letters = word.toUpperCase().split('');
+      const cells = [];
+      for (let i = 0; i < letters.length; i += 1) {
+        const r = start.row + (direction === 'down' ? i : 0);
+        const c = start.col + (direction === 'across' ? i : 0);
+        if (r >= N || c >= N) return null;
+        const at = r * N + c;
+        const existing = board[at];
+        if (existing !== '' && existing !== letters[i]) return null;
+        cells.push({ r, c, at, letter: letters[i], existing: existing !== '' });
+      }
+      const firstMove = board.every(cell => cell === '');
+      if (firstMove) {
+        const coversCenter = cells.some(cell => cell.at === 7 * N + 7);
+        if (!coversCenter) return null;
+      } else if (!cells.some(cell => cell.existing)) return null;
+      // contiguity / no gap
+      for (let i = 0; i < cells.length; i += 1) {
+        const cell = cells[i];
+        if (!cell.existing) continue;
+        const before = direction === 'across' ? (cell.c - 1 >= 0 ? board[cell.r * N + cell.c - 1] : '') : (cell.r - 1 >= 0 ? board[(cell.r - 1) * N + cell.c] : '');
+        void before;
+      }
+      const gap = cells.some((cell, i) => i > 0 && (cells[i - 1].r !== cell.r || cells[i - 1].c !== cell.c));
+      if (gap) return null;
+      return cells;
+    }
+    function rackHas(letters) {
+      const copy = mine.slice();
+      for (const letter of letters) { const at = copy.indexOf(letter); if (at < 0) return false; copy.splice(at, 1); }
+      return true;
+    }
+    function scoreOf(cells, word) {
+      let wordMult = 1; let total = 0;
+      for (const cell of cells) {
+        if (cell.existing) { total += VALUE[cell.letter] || 0; continue; }
+        const prime = premium(cell.r, cell.c);
+        let letter = VALUE[cell.letter] || 0;
+        if (prime === 'DL') letter *= 2;
+        if (prime === 'TL') letter *= 3;
+        if (prime === 'DW') wordMult *= 2;
+        if (prime === 'TW') wordMult *= 3;
+        total += letter;
+      }
+      total *= wordMult;
+      if (cells.every(cell => !cell.existing) && cells.length >= 7) total += 50;
+      return total;
+    }
+    function aiPlay() {
+      if (bag.length === 0 && aiRack.length === 0) return 'i have no tiles.';
+      const candidates = DICT.filter(w => w.length >= 2 && w.length <= 5 && w.split('').every(ch => { const letter = ch.toUpperCase(); const copy = aiRack.slice(); const at = copy.indexOf(letter); return at >= 0; }));
+      // Build the rack check once properly
+      const words = DICT.filter(word => {
+        if (word.length < 2 || word.length > 5) return false;
+        const copy = aiRack.slice();
+        for (const ch of word.toUpperCase()) { const at = copy.indexOf(ch); if (at < 0) return false; copy.splice(at, 1); }
+        return true;
+      });
+      if (words.length === 0) { const card = bag.pop(); if (card !== undefined) aiRack.push(card); return 'i cannot play; i pass and draw.'; }
+      const firstMove = board.every(cell => cell === '');
+      const word = words[Math.floor(Math.random() * words.length)];
+      const direction = Math.random() < 0.5 ? 'across' : 'down';
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        const row = firstMove ? 7 : Math.floor(Math.random() * N);
+        const col = firstMove ? 7 : Math.floor(Math.random() * N);
+        const start = { row, col };
+        const cells = placedCells(word, start, direction);
+        if (cells === null) continue;
+        // remove used letters from rack
+        const letters = word.toUpperCase().split('');
+        if (!letters.every(ch => { const at = aiRack.indexOf(ch); if (at < 0) return false; return true; })) continue;
+        const copy = aiRack.slice();
+        for (const ch of letters) copy.splice(copy.indexOf(ch), 1);
+        aiRack = copy;
+        for (const cell of cells) board[cell.at] = cell.letter;
+        return 'i play ' + word.toUpperCase() + ' for ' + scoreOf(cells, word) + ' points.';
+      }
+      return 'i pass.';
+    }
+    function play(text) {
+      if (over) return 'the game is over. say "play scrabble" for a new one.';
+      const match = /play (?:word )?([a-z]{2,15}) (across|down) ([a-o]\d{1,2})/i.exec(text);
+      if (match === null) return 'say it like: "play word CAT across h8".';
+      const word = match[1].toUpperCase();
+      const direction = match[2].toLowerCase();
+      const start = coordOf(match[3] ?? '');
+      if (start === null) return 'that square does not exist.';
+      if (!rackHas(word.split(''))) return 'those letters are not all on your rack: ' + mine.join(' ') + '.';
+      const cells = placedCells(word, start, direction);
+      if (cells === null) return 'that word cannot go there (centre on the first move, touch a tile after, no gaps).';
+      if (!DICT_SET.has(match[1].toLowerCase())) return 'that is not in my dictionary.';
+      for (const cell of cells) board[cell.at] = cell.letter;
+      const copy = mine.slice();
+      for (const ch of word) copy.splice(copy.indexOf(ch), 1);
+      mine = copy;
+      draw(mine, 7 - mine.length);
+      const reply = aiPlay();
+      return 'you played ' + word + ' for ' + scoreOf(cells, word) + ' points. ' + reply + '\n' + render();
+    }
+    return {
+      start: function () { starts(); return render(); },
+      play: play,
+      render: render,
+      pass: function () { return aiPlay() + '\n' + render(); },
+      rack: function () { return 'rack: ' + mine.join(' ') + ' · bag ' + bag.length; },
+    };
+  })());
+  if (/^(play )?scrabble$/.test(said)) return SCRABBLE.start();
+  if (/^play (?:word )?[a-z]{2,15} (?:across|down) [a-o]\d{1,2}$/.test(said)) return SCRABBLE.play(said);
+  if (/^(my )?rack$/.test(said)) return SCRABBLE.rack();
+  if (/^scrabble pass$/.test(said)) return SCRABBLE.pass();
+
   // ---------------------------------------------------------------- mind gym
   // Practice, not diagnosis: these are drills that measure what you just did, stored on the phone.
   const GYM = window.__massaiGym || (window.__massaiGym = (function () {
@@ -9237,7 +9399,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
