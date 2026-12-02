@@ -2255,6 +2255,103 @@ function offlineAnswer(question) {
   if (/^(my )?hand$/.test(said) && window.__massaiGoFish) return GOFISH.hand();
   if (/^(my )?books$|^go fish score$/.test(said)) return GOFISH.books();
 
+  // ---------------------------------------------------------------- mind gym
+  // Practice, not diagnosis: these are drills that measure what you just did, stored on the phone.
+  const GYM = window.__massaiGym || (window.__massaiGym = (function () {
+    const load = function () {
+      try { return JSON.parse(window.localStorage.getItem('massai_gym') || '{}') } catch (error) { return {} }
+    };
+    const save = function (data) {
+      try { window.localStorage.setItem('massai_gym', JSON.stringify(data)) } catch (error) { void error }
+    };
+    let mode = '';
+    let sequence = [];
+    let step = 0;
+    let maths = [];
+    let mathsIndex = 0;
+    let mathsScore = 0;
+    let patternIndex = 0;
+    let patternScore = 0;
+    const PATTERNS = [
+      { q: '2, 4, 6, 8, what comes next?', options: '10 or 12 or 9', answer: '10' },
+      { q: '1, 3, 9, 27, what comes next?', options: '54 or 81 or 36', answer: '81' },
+      { q: '3, 7, 15, 31, what comes next?', options: '63 or 47 or 55', answer: '63' },
+      { q: 'red, blue, red, blue, what comes next?', options: 'red or blue or green', answer: 'red' },
+      { q: 'A, C, F, J, what comes next?', options: 'O or N or P', answer: 'O' },
+      { q: '5, 10, 20, 40, what comes next?', options: '60 or 80 or 70', answer: '80' },
+      { q: 'which is the odd one: apple, banana, carrot, plum?', options: 'carrot or apple or plum', answer: 'carrot' },
+      { q: '1, 1, 2, 3, 5, 8, what comes next?', options: '13 or 11 or 12', answer: '13' },
+    ];
+    function makeMaths() {
+      maths = [];
+      for (let i = 0; i < 5; i += 1) {
+        const a = 2 + Math.floor(Math.random() * 20);
+        const b = 2 + Math.floor(Math.random() * 20);
+        const plus = Math.random() < 0.5;
+        maths.push({ q: a + (plus ? ' + ' : ' - ') + b, answer: plus ? a + b : a - b });
+      }
+      mathsIndex = 0; mathsScore = 0;
+    }
+    function renderSequence() { return sequence.slice(0, step + 1).join(' '); }
+    return {
+      startSequence: function () {
+        sequence = [];
+        for (let i = 0; i < 4; i += 1) sequence.push(1 + Math.floor(Math.random() * 9));
+        step = 0; mode = 'sequence';
+        return 'memory game: i will say digits. repeat them in order. here they are: ' + sequence.join(' ') + '. say "repeat 4 7 2 1".';
+      },
+      repeat: function (text) {
+        const said = (String(text).match(/\d/g) || []).map(Number);
+        if (mode !== 'sequence') return 'say "memory game" first.';
+        if (said.join('') === sequence.join('')) {
+          const data = load(); data.sequence = Math.max(data.sequence || 0, sequence.length); save(data);
+          sequence.push(1 + Math.floor(Math.random() * 9));
+          return 'correct. next length ' + sequence.length + ': ' + sequence.join(' ') + '.';
+        }
+        const data = load(); data.sequence = Math.max(data.sequence || 0, sequence.length - 1); save(data);
+        return 'not quite. the sequence was ' + sequence.join(' ') + '. best so far ' + (load().sequence || 0) + ' digits.';
+      },
+      startMaths: function () { makeMaths(); mode = 'maths'; window.__massaiGymActive = 'maths'; return 'quick maths, five questions. what is ' + maths[0].q + '?'; },
+      answerMaths: function (text) {
+        if (mode !== 'maths') return 'say "quick maths" first.';
+        const value = Number((String(text).match(/-?\d+/) || [0])[0]);
+        if (value === maths[mathsIndex].answer) mathsScore += 1;
+        mathsIndex += 1;
+        if (mathsIndex >= maths.length) {
+          const data = load(); data.maths = Math.max(data.maths || 0, mathsScore); save(data);
+          mode = ''; window.__massaiGymActive = '';
+          return 'you got ' + mathsScore + ' of 5. best ' + (load().maths || 0) + ' of 5. say "quick maths" again.';
+        }
+        return 'what is ' + maths[mathsIndex].q + '?';
+      },
+      startPatterns: function () { mode = 'patterns'; window.__massaiGymActive = 'patterns'; patternIndex = 0; patternScore = 0; return 'pattern puzzles, ' + PATTERNS.length + ' questions. ' + PATTERNS[0].q + ' (' + PATTERNS[0].options + ')'; },
+      answerPatterns: function (text) {
+        if (mode !== 'patterns') return 'say "pattern puzzles" first.';
+        if (String(text).toLowerCase().includes(String(PATTERNS[patternIndex].answer).toLowerCase())) patternScore += 1;
+        patternIndex += 1;
+        if (patternIndex >= PATTERNS.length) {
+          const data = load(); data.patterns = Math.max(data.patterns || 0, patternScore); save(data); mode = ''; window.__massaiGymActive = '';
+          return 'you got ' + patternScore + ' of ' + PATTERNS.length + '. best ' + (load().patterns || 0) + '. this is practice, not a diagnosis.';
+        }
+        return PATTERNS[patternIndex].q + ' (' + PATTERNS[patternIndex].options + ')';
+      },
+      score: function () {
+        const data = load();
+        return 'your bests: memory sequence ' + (data.sequence || 0) + ' digits, quick maths ' + (data.maths || 0) + ' of 5, patterns ' + (data.patterns || 0) + ' correct. these are practice scores, not an IQ test.';
+      },
+      reset: function () { save({}); return 'mind gym scores cleared.'; },
+    };
+  })());
+  if (/memory game|sequence game/.test(said)) return GYM.startSequence();
+  if (/^repeat [\d ]+$/.test(said)) return GYM.repeat(said);
+  if (/quick maths|maths sprint|mental maths/.test(said)) return GYM.startMaths();
+  if (window.__massaiGymActive === 'maths' && !/mind score|reset mind gym|pattern puzzles|memory game/.test(said)) return GYM.answerMaths(said);
+  if (window.__massaiGymActive === 'patterns' && !/mind score|reset mind gym|memory game|quick maths/.test(said)) return GYM.answerPatterns(said);
+  if (/^(?:answer |it is |it's )?-?\d{1,3}$/.test(said) && window.__massaiGymActive === 'maths') return GYM.answerMaths(said);
+  if (/pattern puzzles|pattern test/.test(said)) return GYM.startPatterns();
+  if (/^mind score$|^mind gym$|my mind scores/.test(said)) return GYM.score();
+  if (/^reset mind gym$|^clear my mind scores$/.test(said)) return GYM.reset();
+
   // ---------------------------------------------------------------- sudoku + word scramble
   const SUDOKU = window.__massaiSudoku || (window.__massaiSudoku = (function () {
     let solution = [], puzzle = [], board = [];
@@ -9140,7 +9237,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
