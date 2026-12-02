@@ -1225,6 +1225,7 @@ function obey(raw) {
     const query = playWhat[1].trim();
     // not an app name, not a scene, not a tone: ask Spotify to find it
     if (!/(spotify|youtube|maps|camera|drive|netflix)/.test(query)
+      && !/(chess|checkers|draughts|go fish|go|war|battleship|yahtzee|scrabble|sudoku|minesweeper|mastermind|sos|2048)/.test(query)
       && !/(rain|fire|forest|night|wind|ocean|roof|metal|hz|hertz|frequency|healing|solfeggio|soothing|chill|ambience)/.test(query)) {
       void spotifyCall('/api/spotify/play', { query: query }).then(function (body) {
         reply(body && body.ok === true ? 'playing ' + query + '.' : 'spotify is not connected. open /spotify.');
@@ -1896,7 +1897,9 @@ function obey(raw) {
     'make', 'know', 'think', 'want', 'need', 'like', 'love', 'hate', 'keep', 'leave', 'come', 'goes',
     'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
     'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
-  if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && text.length >= 4
+  // Game words are commands, not passphrase attempts: a bare "reveal" must reach the board.
+  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score']);
+  if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && !GAME_WORDS.has(text) && text.length >= 4
     && !/^(mass|massa|massi|massy)$/.test(text)) {
     claimWord(text, '');
     return text;
@@ -2042,6 +2045,21 @@ function offlineAnswer(question) {
   // And some were written against the voice path's reply(); here it is just the answer.
   const reply = function (value) { return value; };
 
+  // ---------------------------------------------------------------- the two words a game needs
+  // "help" and "hint" are context words: they mean whatever board is open. Both come
+  // before every other router so a game can answer even while the door is asking for a word.
+  if (/^help$|^what can i say$|^commands$/.test(said)) {
+    if (document.getElementById('chessPanel') !== null) return CHESS.help();
+    return 'say what you need. games: "play chess", "chess board", "play minesweeper", "play mastermind", "play 2048", "play sos", "crossword", "play scrabble", "play go", "play checkers", "play battleship", "play yahtzee". '
+      + 'looks: "games look relic", "games look heirloom", "games look jade", "games look wood". '
+      + 'and then "hint", "reveal e4", "flag d3", "swipe left", "roll".';
+  }
+  if (/^hint$/.test(said)) {
+    if (document.getElementById('chessPanel') !== null) return CHESS.hint();
+    if (window.__massaiMinesweeper && window.__massaiMinesweeper.active() === true) return window.__massaiMinesweeper.hint();
+    return 'try "play chess" then "hint", or "play minesweeper" then "hint" for a safe square.';
+  }
+
   // ---------------------------------------------------------------- game panels
   // One shell (GAME_PANEL) and one shared skin; each game below is a small adapter that
   // turns its own state into a grid and its taps into its own move calls. Nothing here
@@ -2057,7 +2075,7 @@ function offlineAnswer(question) {
           text: value === 1 ? '●' : value === 2 ? '○' : '',
           cls: (Math.floor(i / 9) + i % 9) % 2 === 0 ? 'light' : 'dark',
           aria: name(i),
-          tap: () => { if (value === 0) say(GO.playCoord(name(i))); },
+          tap: () => { if (value === 0) { say(GO.playCoord(name(i))); draw(); } },
         });
       }
       GAME_PANEL.open({
@@ -2273,7 +2291,8 @@ function offlineAnswer(question) {
   }
   const checkWord = /^(?:is |define |spell |check )?([a-z]{2,15})(?: a word| a real word)?$/.exec(said)
     || /(?:dictionary|define|spell) ([a-z]{3,15})/.exec(said);
-  if (checkWord !== null && checkWord[1] !== undefined && /word|dictionary|spell|define/.test(said)) {
+  if (checkWord !== null && checkWord[1] !== undefined && /word|dictionary|spell|define/.test(said)
+    && !/^(crossword|sudoku|scrabble|minesweeper|mastermind|heirloom|relic)$/.test(said)) {
     const word = checkWord[1];
     return DICT_SET.has(word)
       ? word + ' is in my dictionary. scrabble score ' + scrabbleScore(word) + '.'
@@ -2823,7 +2842,7 @@ function offlineAnswer(question) {
   const sudokuSet = /(?:set )?row (\d) column (\d) (?:to |is )?([1-9])/.exec(said) || /(?:r|row)(\d)(?:c|col)(\d) ?(?:to |= ?)?([1-9])/.exec(said);
   if (sudokuSet !== null && sudokuSet[1] !== undefined && sudokuSet[2] !== undefined && sudokuSet[3] !== undefined) return SUDOKU.setCell(Number(sudokuSet[1]), Number(sudokuSet[2]), Number(sudokuSet[3]));
   if (/^show sudoku$|^the sudoku board$/.test(said)) return SUDOKU.render();
-  if (/^sudoku hint$|^hint$/.test(said)) return SUDOKU.hint();
+  if (/^sudoku hint$/.test(said)) return SUDOKU.hint();
   if (/^check sudoku$|^check the sudoku$/.test(said)) return SUDOKU.check();
 
   // Word scramble
@@ -3040,17 +3059,19 @@ function offlineAnswer(question) {
   }
   function nameOf64(index) { return 'abcdefgh'[index % 8] + String(8 - Math.floor(index / 8)); }
   if (/^(play )?checkers$|^draughts$/.test(said)) {
+    window.__massaiActiveGame = 'checkers';
     CHECKERS.reset();
     CHECKERS_UI.draw();
     return 'checkers. you are x, moving up. say "move c3 to d4" or "legal".\n' + CHECKERS.render();
   }
   const checkersMove = /^move ([a-h][1-8]) (?:to |-)([a-h][1-8])$/.exec(said);
-  if (checkersMove !== null && checkersMove[1] !== undefined && checkersMove[2] !== undefined) {
+  if (checkersMove !== null && checkersMove[1] !== undefined && checkersMove[2] !== undefined
+    && window.__massaiActiveGame === 'checkers') {
     const out = CHECKERS.play(checkersMove[1], checkersMove[2]);
     CHECKERS_UI.draw();
     return out;
   }
-  if (/^legal$|^checkers legal$/.test(said) && window.__massaiCheckersOpen !== false) {
+  if ((/^legal$/.test(said) && window.__massaiActiveGame === 'checkers') || /^checkers legal$/.test(said)) {
     return 'legal moves: ' + CHECKERS.legal() + '.';
   }
 
@@ -3304,10 +3325,34 @@ function offlineAnswer(question) {
       if (over || won) return 'the field is finished. say "new minefield".';
       if (i < 0 || i >= N * N) return 'that square is off the field.';
       if (revealed.has(i)) return 'that one is already open.';
-      if (flags.has(i)) { flags.delete(i); draw(); return 'unflagged ' + squareName(i) + '. ' + progress(); }
+      if (flags.has(i)) { flags.delete(i); draw(); return 'flag off ' + squareName(i) + '. ' + progress(); }
       flags.add(i);
       draw();
-      return 'flagged ' + squareName(i) + '. ' + progress();
+      return 'flag on ' + squareName(i) + '. ' + progress();
+    }
+    function digAny() {
+      if (over || won) return 'the field is finished. say "new minefield".';
+      const hidden = [];
+      for (let i = 0; i < N * N; i += 1) if (!revealed.has(i) && !flags.has(i)) hidden.push(i);
+      if (hidden.length === 0) return 'nothing is hidden. say "new minefield".';
+      const at = hidden[Math.floor(Math.random() * hidden.length)];
+      return 'reveal ' + squareName(at) + '. ' + dig(at);
+    }
+    function flagAny() {
+      if (over || won) return 'the field is finished. say "new minefield".';
+      const hidden = [];
+      for (let i = 0; i < N * N; i += 1) if (!revealed.has(i) && !flags.has(i)) hidden.push(i);
+      if (hidden.length === 0) return 'nothing left to mark. say "new minefield".';
+      return flag(hidden[Math.floor(Math.random() * hidden.length)]);
+    }
+    function hint() {
+      if (over || won) return 'the field is finished. say "new minefield".';
+      if (!started) return 'tap a square first - the first tap is always safe. or try "reveal e4".';
+      const safe = [];
+      for (let i = 0; i < N * N; i += 1) if (!mines.has(i) && !revealed.has(i) && !flags.has(i)) safe.push(i);
+      if (safe.length === 0) return 'there is nothing safe left to open.';
+      const at = safe[Math.floor(Math.random() * safe.length)];
+      return 'try ' + squareName(at) + ' - it is safe. ' + dig(at);
     }
     function checkWin() {
       for (let i = 0; i < N * N; i += 1) {
@@ -3378,7 +3423,7 @@ function offlineAnswer(question) {
     function stateText() { return over ? 'over' : won ? 'cleared' : progress(); }
     function active() { return panel !== null && GAME_PANEL.isOpen(); }
     function restart() { const script = reset(); panel = true; draw(); return script; }
-    return { open: open, close: close, reset: reset, restart: restart, dig: dig, flag: flag, spec: spec, draw: draw, state: stateText, active: active, digAt: (name) => dig(squareIndex(name)), flagAt: (name) => flag(squareIndex(name)) };
+    return { open: open, close: close, reset: reset, restart: restart, dig: dig, flag: flag, digAny: digAny, flagAny: flagAny, hint: hint, spec: spec, draw: draw, state: stateText, active: active, digAt: (name) => dig(squareIndex(name)), flagAt: (name) => flag(squareIndex(name)) };
   })());
   if (/^(play )?minesweeper$|^minefield$/.test(said)) return MINESWEEPER.open();
   if (/^(new|fresh) minefield$|^new minesweeper$/.test(said)) return MINESWEEPER.restart();
@@ -3386,6 +3431,8 @@ function offlineAnswer(question) {
   if (/^(reveal|dig|open|probe) ([a-h][1-8])$/.test(said)) return MINESWEEPER.digAt(said.slice(said.lastIndexOf(' ') + 1));
   if (/^flag ([a-h][1-8])$|^mark ([a-h][1-8])$/.test(said)) return MINESWEEPER.flagAt(said.slice(said.lastIndexOf(' ') + 1));
   if (/^unflag ([a-h][1-8])$|^unmark ([a-h][1-8])$/.test(said)) return MINESWEEPER.flagAt(said.slice(said.lastIndexOf(' ') + 1));
+  if (/^(reveal|dig|probe)$/.test(said)) return MINESWEEPER.digAny();
+  if (/^(flag|mark)$/.test(said)) return MINESWEEPER.flagAny();
 
   // ---------------------------------------------------------------- mastermind
   // Four pegs, six colours, ten guesses. The code is chosen here and never sent
@@ -4977,7 +5024,7 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
-  if (/chess board|show me the chess board|visual chess/.test(text)) { CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/chess board|show me the chess board|visual chess/.test(text)) { window.__massaiActiveGame = 'chess'; CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
   if (/^games look (wood|gold|jade|glass|heirloom|brass|relic)$/.test(text)) {
     const chosen = /relic/.test(text) ? 'relic' : /heirloom|brass/.test(text) ? 'heirloom' : /jade|glass/.test(text) ? 'jade' : 'wood';
     setGameSkin(chosen);
@@ -4986,6 +5033,7 @@ function offlineAnswer(question) {
   }
   // Chess: a small offline opponent, levels, a teacher, and self-play.
   if (/^(play )?chess$|^play chess with me$/.test(text)) {
+    window.__massaiActiveGame = 'chess';
     CHESS.open();
     return reply('chess. you are white — say "pawn to e4", "knight to f3" or "e2 to e4". '
       + 'levels: beginner, intermediate, advanced, master.');
