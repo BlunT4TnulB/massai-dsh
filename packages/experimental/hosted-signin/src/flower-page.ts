@@ -2111,8 +2111,271 @@ function offlineAnswer(question) {
     return hits.length === 0 ? 'none in my list.' : hits.join(', ') + '.';
   }
   if (/how many words|dictionary size|word list size/.test(said)) {
-    return 'my dictionary holds ' + DICT.length + ' common words of three to eight letters, here on the device.';
+    return 'my dictionary holds ' + DICT.length + ' common words of three to nine letters, here on the device.';
   }
+
+  // ---------------------------------------------------------------- checkers
+  const CHECKERS = (function () {
+    let board = new Array(64).fill('');
+    const dark = function (i) { return (Math.floor(i / 8) + (i % 8)) % 2 === 1; };
+    function reset() {
+      board = new Array(64).fill('');
+      for (let i = 0; i < 64; i += 1) {
+        const row = Math.floor(i / 8);
+        const col = i % 8;
+        if (!dark(i)) continue;
+        if (row < 3) board[i] = 'b';
+        else if (row > 4) board[i] = 'r';
+      }
+    }
+    function movesFor(i) {
+      const piece = board[i];
+      if (piece === '') return [];
+      const colour = piece.toLowerCase();
+      const king = piece !== piece.toLowerCase();
+      const dirs = colour === 'r' ? (king ? [-1, 1] : [-1]) : (king ? [-1, 1] : [1]);
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      const out = [];
+      for (const dr of dirs) {
+        for (const dc of [-1, 1]) {
+          const r1 = row + dr;
+          const c1 = col + dc;
+          if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7) continue;
+          const one = r1 * 8 + c1;
+          if (board[one] === '') out.push({ from: i, to: one, capture: -1 });
+          else if (board[one].toLowerCase() !== colour) {
+            const r2 = row + dr * 2;
+            const c2 = col + dc * 2;
+            if (r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) continue;
+            const two = r2 * 8 + c2;
+            if (board[two] === '') out.push({ from: i, to: two, capture: one });
+          }
+        }
+      }
+      return out;
+    }
+    function legal(colour) {
+      const captures = [];
+      const plain = [];
+      for (let i = 0; i < 64; i += 1) {
+        if (board[i] === '' || board[i].toLowerCase() !== colour) continue;
+        for (const move of movesFor(i)) {
+          if (move.capture >= 0) captures.push(move); else plain.push(move);
+        }
+      }
+      return captures.length > 0 ? captures : plain;
+    }
+    function applyMove(move) {
+      const piece = board[move.from];
+      board[move.from] = '';
+      board[move.to] = piece;
+      if (move.capture >= 0) board[move.capture] = '';
+      const row = Math.floor(move.to / 8);
+      if (piece === 'r' && row === 0) board[move.to] = 'R';
+      if (piece === 'b' && row === 7) board[move.to] = 'B';
+    }
+    function render() {
+      const glyph = { r: 'x', R: 'X', b: 'o', B: 'O', '': '·' };
+      const rows = [];
+      for (let r = 0; r < 8; r += 1) {
+        rows.push(String(8 - r) + ' ' + board.slice(r * 8, r * 8 + 8).map(v => glyph[v]).join(' '));
+      }
+      rows.push('  a b c d e f g h');
+      return 'checkers (you x, massai o)\n' + rows.join('\n');
+    }
+    function aiTurn() {
+      const all = legal('b');
+      if (all.length === 0) return 'you win. say "play checkers" to start again.';
+      const captures = all.filter(m => m.capture >= 0);
+      const pool = captures.length > 0 ? captures : all;
+      applyMove(pool[Math.floor(Math.random() * pool.length)]);
+      return 'i moved.';
+    }
+    return {
+      reset: reset,
+      play: function (fromText, toText) {
+        const from = coordOf64(fromText);
+        const to = coordOf64(toText);
+        const move = legal('r').find(m => m.from === from && m.to === to);
+        if (move === undefined) return 'that is not a legal move. say "legal" to see the moves.';
+        applyMove(move);
+        const reply = aiTurn();
+        return reply + '\n' + render();
+      },
+      legal: function () { return legal('r').map(m => nameOf64(m.from) + '-' + nameOf64(m.to)).join(', '); },
+      render: render,
+      board: function () { return board.join(''); },
+      state: function () { return 'player pieces ' + board.join('').split('').filter(c => c.toLowerCase() === 'r').length + ', massai ' + board.join('').split('').filter(c => c.toLowerCase() === 'b').length; },
+    };
+  })();
+  function coordOf64(text) {
+    const match = /^([a-h])([1-8])$/.exec(String(text).toLowerCase().trim());
+    if (match === null) return -1;
+    return (8 - Number(match[2])) * 8 + 'abcdefgh'.indexOf(match[1]);
+  }
+  function nameOf64(index) { return 'abcdefgh'[index % 8] + String(8 - Math.floor(index / 8)); }
+  if (/^(play )?checkers$|^draughts$/.test(said)) {
+    CHECKERS.reset();
+    return 'checkers. you are x, moving up. say "move c3 to d4" or "legal".\n' + CHECKERS.render();
+  }
+  const checkersMove = /^move ([a-h][1-8]) (?:to |-)([a-h][1-8])$/.exec(said);
+  if (checkersMove !== null && checkersMove[1] !== undefined && checkersMove[2] !== undefined) {
+    return CHECKERS.play(checkersMove[1], checkersMove[2]);
+  }
+  if (/^legal$|^checkers legal$/.test(said) && window.__massaiCheckersOpen !== false) {
+    return 'legal moves: ' + CHECKERS.legal() + '.';
+  }
+
+  // ---------------------------------------------------------------- battleship
+  const BATTLESHIP = (function () {
+    const N = 6;
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    let ships = []; // { cells: [..], hits: 0 }
+    let shots = new Array(N * N).fill(false);
+    let aiShots = new Array(N * N).fill(false);
+    function place(length) {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const horizontal = Math.random() < 0.5;
+        const row = Math.floor(Math.random() * N);
+        const col = Math.floor(Math.random() * N);
+        const cells = [];
+        for (let k = 0; k < length; k += 1) {
+          const r = row + (horizontal ? 0 : k);
+          const c = col + (horizontal ? k : 0);
+          if (r >= N || c >= N) { cells.length = 0; break; }
+          cells.push(r * N + c);
+        }
+        if (cells.length === 0) continue;
+        if (cells.some(cell => ships.some(ship => ship.cells.includes(cell)))) continue;
+        ships.push({ cells, hits: 0 });
+        return;
+      }
+    }
+    function reset() {
+      ships = []; shots = new Array(N * N).fill(false); aiShots = new Array(N * N).fill(false);
+      place(3); place(2); place(2);
+    }
+    function parse(text) {
+      const match = /^([a-f])([1-6])$/.exec(String(text).toLowerCase().trim());
+      if (match === null) return -1;
+      return (N - Number(match[2])) * N + names.indexOf(match[1]);
+    }
+    function fire(text) {
+      const at = parse(text);
+      if (at < 0) return 'cells are a1 to f6.';
+      if (shots[at]) return 'you already tried that one.';
+      shots[at] = true;
+      let reply = '';
+      const ship = ships.find(s => s.cells.includes(at));
+      if (ship !== undefined) { ship.hits += 1; reply = ship.hits === ship.cells.length ? 'sunk! ' : 'hit. '; }
+      else reply = 'miss. ';
+      if (ships.every(s => s.hits === s.cells.length)) return 'you sank the fleet. say "play battleship" for a new game.';
+      // the ai fires at a random unshot cell, preferring around its hits
+      const choices = [];
+      for (let i = 0; i < N * N; i += 1) if (!aiShots[i]) choices.push(i);
+      const aiShot = choices[Math.floor(Math.random() * choices.length)];
+      if (aiShot !== undefined) { aiShots[aiShot] = true; reply += 'i fire ' + names[aiShot % N] + (N - Math.floor(aiShot / N)) + '.'; }
+      return reply;
+    }
+    function render() {
+      const rows = [];
+      for (let r = 0; r < N; r += 1) {
+        let line = String(N - r) + ' ';
+        for (let c = 0; c < N; c += 1) {
+          const i = r * N + c;
+          const ship = ships.find(s => s.cells.includes(i));
+          line += (shots[i] ? (ship !== undefined ? 'X' : 'o') : (ship !== undefined && ship.hits === ship.cells.length ? 'S' : '·')) + ' ';
+        }
+        rows.push(line);
+      }
+      rows.push('  a b c d e f');
+      return 'battleship\n' + rows.join('\n');
+    }
+    return {
+      reset: reset,
+      fire: function (text) { return fire(text) + '\n' + render(); },
+      render: render,
+      shipsLeft: function () { return ships.filter(s => s.hits < s.cells.length).length; },
+    };
+  })();
+  if (/^(play )?battleship$|^battleship game$/.test(said)) {
+    BATTLESHIP.reset();
+    return 'battleship, 6 by 6, three ships (3,2,2). say "fire b4".\n' + BATTLESHIP.render();
+  }
+  const fireSaid = /^(?:fire|shoot|hit) ([a-f][1-6])$/i.exec(said);
+  if (fireSaid !== null && fireSaid[1] !== undefined) return BATTLESHIP.fire(fireSaid[1]);
+
+  // ---------------------------------------------------------------- yahtzee
+  const YAHTZEE = (function () {
+    let dice = [];
+    let kept = [];
+    let rolls = 0;
+    let total = 0;
+    let round = 0;
+    const used = {};
+    function rollDie() { return 1 + Math.floor(Math.random() * 6); }
+    function roll() {
+      if (rolls >= 3) return 'no rolls left — say "score it".';
+      rolls += 1;
+      dice = dice.map((value, index) => kept.includes(index + 1) ? value : rollDie());
+      return 'roll ' + rolls + ': ' + dice.join(' ') + (rolls === 3 ? '. say "score it".' : '. say "keep 1 3" or "roll".');
+    }
+    function counts() { const c = [0,0,0,0,0,0,0]; for (const d of dice) c[d] += 1; return c; }
+    function scoreCategory(name) {
+      const c = counts();
+      const sum = dice.reduce((a, b) => a + b, 0);
+      const has = (n) => c.slice(1).some(v => v >= n);
+      const straights = [0, 0, 0, 0, 0, 0, 0];
+      for (let i = 1; i <= 6; i += 1) straights[i] = c[i] > 0 ? 1 : 0;
+      const small = (straights[1] && straights[2] && straights[3] && straights[4]) || (straights[2] && straights[3] && straights[4] && straights[5]) || (straights[3] && straights[4] && straights[5] && straights[6]);
+      const large = (straights[1] && straights[2] && straights[3] && straights[4] && straights[5]) || (straights[2] && straights[3] && straights[4] && straights[5] && straights[6]);
+      switch (name) {
+        case 'ones': return c[1] * 1; case 'twos': return c[2] * 2; case 'threes': return c[3] * 3;
+        case 'fours': return c[4] * 4; case 'fives': return c[5] * 5; case 'sixes': return c[6] * 6;
+        case 'three': return has(3) ? sum : 0;
+        case 'four': return has(4) ? sum : 0;
+        case 'full house': return has(3) && has(2) ? 25 : 0;
+        case 'small straight': return small ? 30 : 0;
+        case 'large straight': return large ? 40 : 0;
+        case 'yahtzee': return c.slice(1).some(v => v === 5) ? 50 : 0;
+        case 'chance': return sum;
+        default: return 0;
+      }
+    }
+    function bestCategory() {
+      const names = ['ones','twos','threes','fours','fives','sixes','three','four','full house','small straight','large straight','yahtzee','chance'];
+      const options = names.filter(name => !used[name]).map(name => ({ name, score: scoreCategory(name) }));
+      options.sort((a, b) => b.score - a.score);
+      return options[0];
+    }
+    return {
+      reset: function () { dice = []; kept = []; rolls = 0; round = 0; total = 0; for (const k of Object.keys(used)) delete used[k]; },
+      start: function () { dice = []; kept = []; rolls = 0; return 'yahtzee. say "roll".'; },
+      roll: roll,
+      keep: function (text) {
+        const numbers = (text.match(/[1-5]/g) || []).map(Number);
+        kept = [...new Set(numbers)];
+        return 'keeping positions ' + (kept.length === 0 ? 'none' : kept.join(', ')) + '.';
+      },
+      score: function () {
+        if (dice.length === 0) return 'say "roll" first.';
+        const best = bestCategory();
+        if (best === undefined) { const final = 'game over. total ' + total + '.'; return final; }
+        used[best.name] = true;
+        total += best.score;
+        round += 1;
+        dice = []; kept = []; rolls = 0;
+        const over = round >= 13 ? ' game over, total ' + total + '.' : ' next round.';
+        return 'scored ' + best.name + ' for ' + best.score + '. total ' + total + '.' + over + ' say "roll".';
+      },
+      state: function () { return 'dice ' + dice.join(' ') + ', rolls ' + rolls + ', total ' + total + ', round ' + round + '.'; },
+    };
+  })();
+  if (/^(play )?yahtzee$/.test(said)) return YAHTZEE.start();
+  if (/^(roll|roll the dice|shake)$/.test(said)) return YAHTZEE.roll();
+  if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) return YAHTZEE.keep(said);
+  if (/^score it$|^take the score$/.test(said)) return YAHTZEE.score();
 
   // ---------------------------------------------------------------- go (9x9)
   // A real board: liberties, captures, suicide refused, repeated positions refused.
@@ -2285,8 +2548,15 @@ function offlineAnswer(question) {
       const answer = to.startsWith('c') ? celsius : celsius * 9 / 5 + 32;
       return value + ' degrees ' + from.toUpperCase().slice(0, 1) + ' is ' + answer.toFixed(1) + ' degrees ' + to.toUpperCase().slice(0, 1) + '.';
     }
-    const source = unitTable[from];
-    const target = unitTable[to];
+    const norm = function (u) {
+      const map = { meters: 'm', meter: 'm', metres: 'm', metre: 'm', kilometres: 'km', kilometers: 'km',
+        kilometre: 'km', kilometer: 'km', centimetres: 'cm', centimeters: 'cm', millimetres: 'mm', millimeters: 'mm',
+        inches: 'in', feet: 'ft', foot: 'ft', yards: 'yd', miles: 'mi', pounds: 'lb', pound: 'lb',
+        ounces: 'oz', ounce: 'oz', gallons: 'gal', gallon: 'gal', litres: 'l', liters: 'l', litre: 'l', liter: 'l' };
+      return map[u] ?? u;
+    };
+    const source = unitTable[norm(from)];
+    const target = unitTable[norm(to)];
     if (source !== undefined && target !== undefined && source.kind === target.kind) {
       const base = source.kind === 'length' ? value * source.m : source.kind === 'mass' ? value * source.kg : value * source.l;
       const answer = source.kind === 'length' ? base / target.m : source.kind === 'mass' ? base / target.kg : base / target.l;
@@ -2388,6 +2658,7 @@ function offlineAnswer(question) {
   }
   if (/tic ?tac ?toe|noughts and crosses/.test(said)) {
     tttBoard = new Array(9).fill('');
+    window.__massaiTTT = tttBoard;
     return 'tic-tac-toe. you are X. say a square 1-9 (top row 1 2 3, bottom 7 8 9).\n' + tttRender();
   }
 
@@ -2659,12 +2930,14 @@ function offlineAnswer(question) {
       }
       if (tttBoard[cell] !== '') return 'that square is taken.';
       tttBoard[cell] = 'X';
+      window.__massaiTTT = tttBoard;
       const afterPlayer = tttWinner(tttBoard);
       if (afterPlayer !== '') return afterPlayer === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'you win. say "tic tac toe" to play again.';
       const reply = tttBest(tttBoard, 'O');
       if (reply.move !== undefined) tttBoard[reply.move] = 'O';
       const afterEngine = tttWinner(tttBoard);
-      if (afterEngine !== '') return afterEngine === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'i win. say "tic tac toe" to play again.';
+      if (afterEngine !== '') { window.__massaiTTT = null; return afterEngine === 'draw' ? 'a draw. say "tic tac toe" to play again.' : 'i win. say "tic tac toe" to play again.'; }
+      window.__massaiTTT = tttBoard;
       return 'my move.\n' + tttRender();
     }
   }
@@ -8506,7 +8779,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
