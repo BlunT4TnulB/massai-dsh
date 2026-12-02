@@ -3032,6 +3032,17 @@ function offlineAnswer(question) {
       + '.cg.jade .cg-btn{color:#E7F1EA;border-color:rgba(126,226,168,.35)}'
       + '.cg.jade .cg-sq.sel{outline-color:rgba(126,226,168,.9)}'
       + '.cg.jade .cg-sq.last::after{background:rgba(126,226,168,.14)}'
+      + '.cg.heirloom .cg-frame{background:radial-gradient(circle at 50% 40%,#2a2620,#14110d 70%);color:#F0E3C6;'
+      + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.45),inset 0 0 40px rgba(0,0,0,.7)}'
+      + '.cg.heirloom .cg-sq.light{background:radial-gradient(circle at 35% 25%,#d8bd8b,#b8945c 70%);color:#211809;'
+      + 'box-shadow:inset 0 0 0 1px rgba(74,52,24,.45)}'
+      + '.cg.heirloom .cg-sq.dark{background:radial-gradient(circle at 35% 25%,#3a352b,#211e17 70%);color:#EFDFBF;'
+      + 'box-shadow:inset 0 0 0 1px rgba(212,168,92,.18)}'
+      + '.cg.heirloom .cg-header{letter-spacing:.2em;color:#D4A85C}'
+      + '.cg.heirloom .cg-border{background:linear-gradient(90deg,#8a6a33,#d4a85c 40%,#8a6a33)}'
+      + '.cg.heirloom .cg-btn{color:#F0E3C6;border-color:rgba(212,168,92,.45)}'
+      + '.cg.heirloom .cg-sq.sel{outline-color:rgba(212,168,92,.95);box-shadow:0 0 18px rgba(212,168,92,.55)}'
+      + '.cg.heirloom .cg-sq.last::after{background:rgba(212,168,92,.20)}'
       + '</style>';
     function ensureCss() { if (document.getElementById('massaiGameCss') === null) { const box = document.createElement('div'); box.innerHTML = css; document.head.appendChild(box.firstChild); } }
     function squareName(i) { return 'abcdefgh'[i % 8] + String(8 - Math.floor(i / 8)); }
@@ -3083,7 +3094,7 @@ function offlineAnswer(question) {
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
       document.getElementById('cgSkin').addEventListener('click', () => {
-        skin = skin === 'wood' ? 'jade' : 'wood';
+        skin = skin === 'wood' ? 'jade' : skin === 'jade' ? 'heirloom' : 'wood';
         try { window.localStorage.setItem('massai_game_skin', skin) } catch (error) { void error }
         panel.querySelector('.cg').className = 'cg ' + skin;
       });
@@ -4151,11 +4162,12 @@ function offlineAnswer(question) {
     } catch (error) { void error }
   }
   if (/chess board|show me the chess board|visual chess/.test(text)) { CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
-  if (/^games look (wood|gold|jade|glass)$/.test(text)) {
-    window.localStorage.setItem('massai_game_skin', /jade|glass/.test(text) ? 'jade' : 'wood');
+  if (/^games look (wood|gold|jade|glass|heirloom|brass)$/.test(text)) {
+    const chosen = /heirloom|brass/.test(text) ? 'heirloom' : /jade|glass/.test(text) ? 'jade' : 'wood';
+    window.localStorage.setItem('massai_game_skin', chosen);
     CHESS_UI.close();
     CHESS_UI.open();
-    return reply('games look: ' + (/jade|glass/.test(text) ? 'glass and jade' : 'wood and gold') + '.');
+    return reply('games look: ' + (chosen === 'heirloom' ? 'heirloom — brass and stone, the flower of life inlaid' : chosen === 'jade' ? 'glass and jade' : 'wood and gold') + '.');
   }
   // Chess: a small offline opponent, levels, a teacher, and self-play.
   if (/^(play )?chess$|^play chess with me$/.test(text)) {
