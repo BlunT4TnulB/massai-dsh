@@ -4005,7 +4005,7 @@ appear in the assistant list and replace Google — not just sit on your home sc
 </ol>
 <p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
 just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
-<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (2.2 MB), so the
+<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (2.3 MB), so the
 visualiser turns offline. This is the offline assistant, in full: notes · time and date · arithmetic ·
 unit conversions · a coin or a die · the battery · opening apps · riddles · reminders. Answers about the
 world resume when the line does.</p>
@@ -4053,7 +4053,7 @@ Spotify and YouTube are switched on, and the exact redirect URIs / keys to regis
 <p class="note"><b>Version 2.24 is crash-hardened</b>: on phones without Google's speech service (some rugged
 builds) it no longer falls over — it uses the page's own controls instead. Check the version in
 Settings → Apps → Massai; if it says 2.1 or lower you are holding an old build.</p>
-<p class="note">A download that still shows <b>23.4 MB</b> is a cached older file, not this one. The button
+<p class="note">A download that still shows <b>24.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
