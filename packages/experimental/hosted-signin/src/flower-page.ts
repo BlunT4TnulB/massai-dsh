@@ -2114,6 +2114,231 @@ function offlineAnswer(question) {
     return 'my dictionary holds ' + DICT.length + ' common words of three to nine letters, here on the device.';
   }
 
+  // ---------------------------------------------------------------- card games
+  const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+  const SUITS = ['hearts','diamonds','clubs','spades'];
+  const rankName = { J: 'jacks', Q: 'queens', K: 'kings', A: 'aces', 10: 'tens' };
+  const rankOf = function (word) {
+    const w = String(word || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (/^(2|3|4|5|6|7|8|9|10)$/.test(w)) return w;
+    if (w.startsWith('jack')) return 'J';
+    if (w.startsWith('queen')) return 'Q';
+    if (w.startsWith('king')) return 'K';
+    if (w.startsWith('ace')) return 'A';
+    return null;
+  };
+  const rankValue = { '2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10, J:11, Q:12, K:13, A:14 };
+  function newDeck() {
+    const deck = [];
+    for (const suit of SUITS) for (const rank of RANKS) deck.push({ rank, suit });
+    for (let i = deck.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+  const cardText = function (card) { return card === undefined ? 'nothing' : (card.rank === '10' ? 'ten' : card.rank) + ' of ' + card.suit; };
+
+  // War: flip, higher card wins both; ties go to a pot and the next flip decides.
+  const WAR = window.__massaiWar || (window.__massaiWar = (function () {
+    let player = [], ai = [], pot = [], round = 0, over = false;
+    function start() {
+      const deck = newDeck();
+      player = deck.slice(0, 26); ai = deck.slice(26); pot = []; round = 0; over = false;
+      return 'war! i split the deck. say "flip".\n';
+    }
+    function flip() {
+      if (over) return 'the game is over. say "play war" for a new one.';
+      if (player.length === 0 || ai.length === 0) { over = true; return (player.length === 0 ? 'i win the war.' : 'you win the war.') + ' say "play war" again.'; }
+      round += 1;
+      const mine = player.shift();
+      const yours = ai.shift();
+      let line = 'you ' + cardText(yours) + ', me ' + cardText(mine) + '. ';
+      if (rankValue[yours.rank] > rankValue[mine.rank]) { player.push(yours, mine, ...pot); pot = []; line += 'you take it.'; }
+      else if (rankValue[yours.rank] < rankValue[mine.rank]) { ai.push(yours, mine, ...pot); pot = []; line += 'i take it.'; }
+      else { pot.push(yours, mine); line += 'tie — it goes to the pot (' + pot.length + ' cards).'; }
+      line += ' cards: you ' + player.length + ', me ' + ai.length + '.';
+      if (player.length === 0 || ai.length === 0) {
+        over = true;
+        line += player.length === 0 ? ' i win the war.' : ' you win the war.';
+      } else if (pot.length > 0) line += ' say "flip" for the tie-breaker.';
+      return line;
+    }
+    return { start, flip, counts: () => 'you ' + player.length + ', me ' + ai.length };
+  })());
+
+  // Go Fish: ask for a rank, matches come over, otherwise draw.
+  const GOFISH = window.__massaiGoFish || (window.__massaiGoFish = (function () {
+    let player = [], ai = [], deck = [], books = { you: [], me: [] }, turn = 'you', over = false;
+    function deal() {
+      deck = newDeck(); player = deck.splice(0, 7); ai = deck.splice(0, 7);
+      books = { you: [], me: [] }; turn = 'you'; over = false;
+    }
+    function book(hand, who) {
+      const counts = {};
+      for (const card of hand) counts[card.rank] = (counts[card.rank] || 0) + 1;
+      for (const rank of Object.keys(counts)) {
+        if (counts[rank] === 4) {
+          for (let i = hand.length - 1; i >= 0; i -= 1) if (hand[i].rank === rank) hand.splice(i, 1);
+          if (!books[who].includes(rank)) books[who].push(rank);
+        }
+      }
+    }
+    function draw() {
+      return deck.length > 0 ? deck.shift() : null;
+    }
+    function finishCheck() {
+      if (books.you.length + books.me.length === 13 || (deck.length === 0 && player.length === 0 && ai.length === 0)) {
+        over = true;
+        const you = books.you.length, me = books.me.length;
+        return ' game over — you ' + you + ' books, me ' + me + '. ' + (you > me ? 'you win!' : me > you ? 'i win.' : 'a draw.');
+      }
+      return '';
+    }
+    function aiTurn() {
+      if (ai.length === 0) { const card = draw(); if (card !== null) ai.push(card); }
+      if (ai.length === 0) return 'i have no cards.';
+      const rank = ai[Math.floor(Math.random() * ai.length)].rank;
+      const name = rankName[rank] || rank;
+      const matches = player.filter(card => card.rank === rank);
+      let line = 'i ask: do you have any ' + name + '? ';
+      if (matches.length > 0) {
+        for (let i = player.length - 1; i >= 0; i -= 1) if (player[i].rank === rank) ai.push(player.splice(i, 1)[0]);
+        book(ai, 'me');
+        line += 'you give me ' + matches.length + '. my turn again.';
+        if (books.me.includes(rank)) line += ' i made a book!';
+      } else {
+        line += 'go fish — i draw. ';
+        const card = draw(); if (card !== null) ai.push(card);
+        line += 'your turn.';
+      }
+      turn = 'you';
+      return line;
+    }
+    function playerAsk(rank) {
+      if (over) return 'the game is over. say "play go fish" for a new one.';
+      if (turn !== 'you') return 'it is my turn. say "go fish" to continue.';
+      const matches = ai.filter(card => card.rank === rank);
+      let line = '';
+      if (matches.length > 0) {
+        for (let i = ai.length - 1; i >= 0; i -= 1) if (ai[i].rank === rank) player.push(ai.splice(i, 1)[0]);
+        book(player, 'you');
+        line = 'i had ' + matches.length + ' ' + (rankName[rank] || rank) + '. ' + (books.you.includes(rank) ? 'you made a book! ' : '') + 'ask again.';
+      } else {
+        line = 'go fish! ';
+        const card = draw();
+        if (card !== null) { player.push(card); line += 'you drew ' + cardText(card) + '. '; }
+        else line += 'the deck is empty. ';
+        book(player, 'you');
+        turn = 'ai';
+        line += aiTurn();
+      }
+      return line + finishCheck();
+    }
+    return {
+      start: function () { deal(); return 'go fish. you have 7 cards. ask for a rank, like "do you have any kings". say "hand" to see your cards.'; },
+      playerAsk,
+      hand: function () { return 'you: ' + player.map(cardText).join(', '); },
+      books: function () { return 'your books: ' + (books.you.length ? books.you.join(', ') : 'none') + ' · my books: ' + (books.me.length ? books.me.join(', ') : 'none') + ' · deck ' + deck.length; },
+    };
+  })());
+
+  if (/^(play )?war$|^card war$/.test(said)) return WAR.start();
+  if (/^(flip|flip a card|next card)$/.test(said)) return WAR.flip();
+  if (/^(play )?go ?fish$/.test(said)) return GOFISH.start();
+  const fishAsk = /(?:do you have (?:any )?|got any |ask for )([2-9]|10|jacks?|queens?|kings?|aces?)/.exec(said);
+  if (fishAsk !== null && fishAsk[1] !== undefined) {
+    const rank = rankOf(fishAsk[1]);
+    if (rank === null) return 'ask for a rank like kings or 7s.';
+    return GOFISH.playerAsk(rank);
+  }
+  if (/^(my )?hand$/.test(said) && window.__massaiGoFish) return GOFISH.hand();
+  if (/^(my )?books$|^go fish score$/.test(said)) return GOFISH.books();
+
+  // ---------------------------------------------------------------- childhood classics
+  // Rock, paper, scissors
+  const RPS = window.__massaiRps || (window.__massaiRps = { you: 0, me: 0 });
+  if (/rock paper scissors|rps/.test(said) && !/play/.test(said)) {
+    RPS.you = 0; RPS.me = 0;
+    return 'rock, paper, scissors. say "rock", "paper" or "scissors".';
+  }
+  const rpsMove = /^(rock|paper|scissors)$/.exec(said);
+  if (rpsMove !== null) {
+    const choices = ['rock', 'paper', 'scissors'];
+    const mine = choices[Math.floor(Math.random() * 3)];
+    const yours = rpsMove[1];
+    const wins = (a, b) => (a === 'rock' && b === 'scissors') || (a === 'paper' && b === 'rock') || (a === 'scissors' && b === 'paper');
+    const result = yours === mine ? 'a draw.' : wins(yours, mine) ? 'you win this one.' : 'i win this one.';
+    if (result === 'you win this one.') RPS.you += 1;
+    if (result === 'i win this one.') RPS.me += 1;
+    return 'you ' + yours + ', me ' + mine + ' — ' + result + ' score ' + RPS.you + '-' + RPS.me + '.';
+  }
+
+  // Hangman
+  const HANGMAN = window.__massaiHangman || (window.__massaiHangman = (function () {
+    let word = '', guessed = [], lives = 6;
+    function pick() {
+      const candidates = DICT.filter(w => w.length >= 4 && w.length <= 8);
+      word = candidates[Math.floor(Math.random() * candidates.length)] || 'massai';
+      guessed = []; lives = 6;
+    }
+    function mask() { return word.split('').map(ch => guessed.includes(ch) ? ch : '_').join(' '); }
+    function state() { return mask() + ' · lives ' + lives + ' · guessed: ' + (guessed.length === 0 ? 'none' : guessed.join(' ')); }
+    return {
+      start: function () { pick(); return 'hangman. ' + state(); },
+      guess: function (letter) {
+        if (!word) return 'say "play hangman" first.';
+        if (!/^[a-z]$/.test(letter)) return 'one letter at a time.';
+        if (guessed.includes(letter)) return 'already guessed ' + letter + '. ' + state();
+        guessed.push(letter);
+        if (!word.includes(letter)) lives -= 1;
+        if (lives <= 0) { const answer = word; pick(); return 'out of lives. the word was ' + answer + '. new word: ' + state(); }
+        if (word.split('').every(ch => guessed.includes(ch))) { const answer = word; pick(); return 'you got it — ' + answer + '! new word: ' + state(); }
+        return state();
+      },
+      word: function (guess) {
+        if (!word) return 'say "play hangman" first.';
+        if (String(guess).toLowerCase() === word) { const answer = word; pick(); return 'yes! ' + answer + '. new word: ' + state(); }
+        lives -= 1;
+        if (lives <= 0) { const answer = word; pick(); return 'no — the word was ' + answer + '. new word: ' + state(); }
+        return 'no. ' + state();
+      },
+    };
+  })());
+  if (/^(play )?hangman$/.test(said)) return HANGMAN.start();
+  const hangGuess = /^guess (?:the )?(?:letter )?([a-z])$/.exec(said);
+  if (hangGuess !== null && hangGuess[1] !== undefined) return HANGMAN.guess(hangGuess[1]);
+  const hangWord = /^guess (?:the )?word ([a-z]{3,12})$/.exec(said);
+  if (hangWord !== null && hangWord[1] !== undefined) return HANGMAN.word(hangWord[1]);
+
+  // Snakes and ladders: two players race to 30.
+  const SNAKES = window.__massaiSnakes || (window.__massaiSnakes = (function () {
+    const jump = { 4: 10, 9: 14, 17: 22, 21: 26, 3: 1, 12: 8, 19: 13, 24: 18 };
+    let you = 1, me = 1, turn = 'you';
+    function roll() { return 1 + Math.floor(Math.random() * 6); }
+    function move(who) {
+      const die = roll();
+      let pos = (who === 'you' ? you : me) + die;
+      if (pos > 30) pos = 30;
+      if (jump[pos] !== undefined) pos = jump[pos];
+      if (who === 'you') you = pos; else me = pos;
+      return who + ' rolled ' + die + ' → square ' + pos + (jump[pos] !== undefined ? ' (and jumped)' : '');
+    }
+    return {
+      start: function () { you = 1; me = 1; turn = 'you'; return 'snakes and ladders, first to 30. say "roll".'; },
+      step: function () {
+        if (you >= 30) return 'you win! say "play snakes and ladders" again.';
+        if (me >= 30) return 'i win. say "play snakes and ladders" again.';
+        const a = move('you');
+        let b = '';
+        if (you < 30) b = move('me');
+        return a + '. ' + (b === '' ? '' : b + '. ') + 'you ' + you + ', me ' + me + '.';
+      },
+    };
+  })());
+  if (/snakes and ladders|snakes ?& ?ladders/.test(said)) { window.__massaiActiveGame = 'snakes'; return SNAKES.start(); }
+  if (/^roll$/i.test(said) && /snakes/.test(String(window.__massaiLastGame || ''))) return SNAKES.step();
+
   // ---------------------------------------------------------------- checkers
   const CHECKERS = window.__massaiCheckersGame || (window.__massaiCheckersGame = (function () {
     let board = new Array(64).fill('');
@@ -2373,8 +2598,11 @@ function offlineAnswer(question) {
       state: function () { return 'dice ' + dice.join(' ') + ', rolls ' + rolls + ', total ' + total + ', round ' + round + '.'; },
     };
   })());
-  if (/^(play )?yahtzee$/.test(said)) return YAHTZEE.start();
-  if (/^(roll|roll the dice|shake)$/.test(said)) return YAHTZEE.roll();
+  if (/^(play )?yahtzee$/.test(said)) { window.__massaiActiveGame = 'yahtzee'; return YAHTZEE.start(); }
+  if (/^(roll|roll the dice|shake)$/.test(said)) {
+    if (window.__massaiActiveGame === 'snakes' && window.__massaiSnakes) return window.__massaiSnakes.step();
+    return YAHTZEE.roll();
+  }
   if (/^keep (?:the )?([1-5 ,]+)$/.test(said)) return YAHTZEE.keep(said);
   if (/^score it$|^take the score$/.test(said)) return YAHTZEE.score();
 
@@ -8780,7 +9008,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
     ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Info', [['What to say', 'what can you do'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
