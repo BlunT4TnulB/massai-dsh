@@ -2503,6 +2503,8 @@ function offlineAnswer(question) {
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
+  if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
+  if (/^(play )?pinball$/.test(said)) { openPinball(); return 'pinball. arrows flip, space launches.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10857,7 +10859,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -11343,6 +11345,331 @@ function openSnake() {
   const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
   CLASSIC_CLOSE = close;
   placeFood(); raf = requestAnimationFrame(frame);
+}
+
+// --- Solitaire (Klondike) and Pinball: the next cabinet classics --------------------------------
+function openSolitaire() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindSolitaire';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:6px';
+  panel.innerHTML = '<div style="width:min(37rem,98vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:11px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">SOLITAIRE</span>'
+    + '<span id="solScore" style="color:#EFDCA4">dealt</span>'
+    + '<div><button id="solNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new deal</button> '
+    + '<button id="solClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<div id="solBoard" style="position:relative;min-height:26rem"></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:4px 0 0">tap a card to pick it up, then tap where it goes. tap the stock to draw; tap a face-down card to turn it.</p></div>';
+  document.body.appendChild(panel);
+  const board = document.getElementById('solBoard');
+  const scoreEl = document.getElementById('solScore');
+  const SUITS = [{ k: 'S', ch: '♠', red: false }, { k: 'H', ch: '♥', red: true }, { k: 'D', ch: '♦', red: true }, { k: 'C', ch: '♣', red: false }];
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const suitOf = function (key) { return SUITS.find(function (s) { return s.k === key; }); };
+  let state = null;
+  let picked = null;
+  let won = false;
+  const shuffle = function (list) {
+    for (let i = list.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); const tmp = list[i]; list[i] = list[j]; list[j] = tmp; }
+    return list;
+  };
+  const newGame = function () {
+    const deck = [];
+    for (const suit of SUITS) for (let r = 1; r <= 13; r += 1) deck.push({ s: suit.k, r: r, up: false });
+    shuffle(deck);
+    state = { tableau: [], foundations: { S: [], H: [], D: [], C: [] }, stock: [], waste: [], moves: 0 };
+    for (let col = 0; col < 7; col += 1) {
+      const pile = [];
+      for (let i = 0; i <= col; i += 1) { const card = deck.pop(); card.up = i === col; pile.push(card); }
+      state.tableau.push(pile);
+    }
+    state.stock = deck;
+    picked = null; won = false;
+    render();
+  };
+  const canMoveToTableau = function (card, column) {
+    const pile = state.tableau[column];
+    if (pile.length === 0) return card.r === 13;
+    const top = pile[pile.length - 1];
+    if (!top.up) return false;
+    return top.r === card.r + 1 && suitOf(top.s).red !== suitOf(card.s).red;
+  };
+  const canMoveToFoundation = function (card) {
+    const pile = state.foundations[card.s];
+    if (pile.length === 0) return card.r === 1;
+    return pile[pile.length - 1].r === card.r - 1;
+  };
+  const sequenceValid = function (pile, start) {
+    for (let i = start; i < pile.length - 1; i += 1) {
+      if (!pile[i].up || !pile[i + 1].up) return false;
+      if (pile[i].r !== pile[i + 1].r + 1) return false;
+      if (suitOf(pile[i].s).red === suitOf(pile[i + 1].s).red) return false;
+    }
+    return true;
+  };
+  const drawStock = function () {
+    if (state.stock.length === 0) {
+      if (state.waste.length === 0) return;
+      state.stock = state.waste.reverse().map(function (card) { const copy = card; copy.up = false; return copy; });
+      state.waste = [];
+    } else {
+      const card = state.stock.pop();
+      card.up = true;
+      state.waste.push(card);
+    }
+    picked = null;
+    state.moves += 1;
+    render();
+  };
+  const finishMove = function () {
+    picked = null;
+    for (const pile of state.tableau) { const top = pile[pile.length - 1]; if (top && !top.up) top.up = true; }
+    state.moves += 1;
+    const done = SUITS.every(function (suit) { return state.foundations[suit.k].length === 13; });
+    if (done) { won = true; say('solitaire: you won in ' + state.moves + ' moves.'); }
+    render();
+  };
+  const moveToFoundation = function (card, source) {
+    if (!canMoveToFoundation(card)) return false;
+    if (source.zone === 'waste') state.waste.pop();
+    else {
+      const pile = state.tableau[source.col];
+      if (source.idx !== pile.length - 1) return false;
+      pile.pop();
+    }
+    state.foundations[card.s].push(card);
+    finishMove();
+    return true;
+  };
+  const moveToTableau = function (card, source, col) {
+    if (!canMoveToTableau(card, col)) return false;
+    if (source.zone === 'waste') { state.waste.pop(); state.tableau[col].push(card); }
+    else {
+      const pile = state.tableau[source.col];
+      const moving = pile.splice(source.idx);
+      for (const item of moving) state.tableau[col].push(item);
+    }
+    finishMove();
+    return true;
+  };
+  const render = function () {
+    const top = function (pile) { return pile.length > 0 ? pile[pile.length - 1] : null; };
+    const cardHtml = function (card, extra) {
+      if (card === null) return '<div style="width:100%;height:3.5rem;border-radius:6px;border:1px dashed #3a332a;background:rgba(20,18,15,.6)"></div>';
+      if (!card.up) return '<div style="' + extra + 'width:100%;height:3.5rem;border-radius:6px;border:1px solid #2a2620;background:repeating-linear-gradient(45deg,#232a3a,#232a3a 4px,#1a2030 4px,#1a2030 8px)"></div>';
+      const red = suitOf(card.s).red;
+      return '<div style="' + extra + 'width:100%;height:3.5rem;border-radius:6px;border:1px solid #6b6048;background:#f3ead3;color:' + (red ? '#b3261e' : '#1c1c1c') + ';font:700 .78rem system-ui;padding:2px 3px;box-sizing:border-box">' + RANKS[card.r - 1] + suitOf(card.s).ch + '</div>';
+    };
+    let html = '';
+    const foundationY = 0;
+    for (const suit of SUITS) {
+      const pile = state.foundations[suit.k];
+      const card = top(pile);
+      const x = SUITS.indexOf(suit) * (100 / 7);
+      html += '<div data-zone="foundation" data-suit="' + suit.k + '" style="position:absolute;left:' + x + '%;top:' + foundationY + 'rem;width:12.8%;cursor:pointer">' + cardHtml(card, '') + '</div>';
+    }
+    html += '<div data-zone="stock" style="position:absolute;left:57.14%;top:0;width:12.8%;cursor:pointer">' + (state.stock.length > 0 ? cardHtml({ s: 'S', r: 1, up: false }, '') : '<div style="width:100%;height:3.5rem;border-radius:6px;border:1px dashed #3a332a"></div>') + '</div>';
+    html += '<div data-zone="waste" style="position:absolute;left:71.43%;top:0;width:12.8%;cursor:pointer">' + cardHtml(top(state.waste), '') + '</div>';
+    for (let col = 0; col < 7; col += 1) {
+      const pile = state.tableau[col];
+      const x = col * (100 / 7);
+      html += '<div data-zone="tableau" data-col="' + col + '" style="position:absolute;left:' + x + '%;top:4.8rem;width:' + (100 / 7 - 1.1) + '%;min-height:19rem">';
+      for (let i = 0; i < pile.length; i += 1) {
+        const card = pile[i];
+        const offset = 1.05 + i * 0.95;
+        const highlight = picked !== null && picked.zone === 'tableau' && picked.col === col && i >= picked.idx ? 'outline:2px solid #7EE2A8;' : '';
+        html += '<div data-zone="tableau" data-col="' + col + '" data-idx="' + i + '" style="position:absolute;top:' + (i * 0.95) + 'rem;width:100%;cursor:pointer;' + highlight + '">' + cardHtml(card, '') + '</div>';
+      }
+      html += '</div>';
+    }
+    if (picked !== null && picked.zone === 'waste') {
+      html += '<div style="position:absolute;left:71.43%;top:4.2rem;color:#7EE2A8;font:10px system-ui">pick a column</div>';
+    }
+    board.innerHTML = html;
+    const status = won ? 'you won!' : 'moves ' + state.moves + ' · stock ' + state.stock.length;
+    scoreEl.textContent = status;
+  };
+  board.addEventListener('click', function (event) {
+    if (won) return;
+    const zoneEl = event.target.closest('[data-zone]');
+    if (zoneEl === null) return;
+    const zone = zoneEl.getAttribute('data-zone');
+    const col = zoneEl.getAttribute('data-col');
+    const idx = zoneEl.getAttribute('data-idx');
+    const suit = zoneEl.getAttribute('data-suit');
+    if (zone === 'stock') { drawStock(); return; }
+    if (zone === 'waste') {
+      if (picked === null && state.waste.length > 0) { picked = { zone: 'waste' }; render(); return; }
+      if (picked !== null && picked.zone === 'waste') { picked = null; render(); }
+      return;
+    }
+    if (zone === 'foundation') {
+      if (picked === null) return;
+      const card = picked.zone === 'waste' ? state.waste[state.waste.length - 1] : state.tableau[picked.col][picked.idx];
+      if (card !== undefined && card.s === suit) moveToFoundation(card, picked);
+      return;
+    }
+    if (zone === 'tableau') {
+      const pile = state.tableau[Number(col)];
+      if (picked === null) {
+        if (idx !== null) {
+          const index = Number(idx);
+          const card = pile[index];
+          if (card === undefined) return;
+          if (!card.up) { if (index === pile.length - 1) { card.up = true; state.moves += 1; render(); } return; }
+          if (index === pile.length - 1 || sequenceValid(pile, index)) { picked = { zone: 'tableau', col: Number(col), idx: index }; render(); }
+          return;
+        }
+        return;
+      }
+      const card = picked.zone === 'waste' ? state.waste[state.waste.length - 1] : state.tableau[picked.col][picked.idx];
+      if (card === undefined) { picked = null; render(); return; }
+      if (picked.zone === 'tableau' && picked.col === Number(col)) { picked = null; render(); return; }
+      moveToTableau(card, picked, Number(col));
+      return;
+    }
+  });
+  document.getElementById('solNew').addEventListener('click', function () { newGame(); });
+  document.getElementById('solClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  const close = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  newGame();
+  say('solitaire. tap a card to pick it up, then tap where it goes.');
+}
+function openPinball() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindPinball';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(23rem,96vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">PINBALL</span>'
+    + '<span id="pinScore" style="color:#EFDCA4">0</span>'
+    + '<button id="pinClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="pinCanvas" width="320" height="480" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><button data-f="left" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">◀ flip</button>'
+    + '<button data-f="launch" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;font-size:11px">launch</button>'
+    + '<button data-f="right" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">flip ▶</button></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">arrows flip, space launches. hit the bumpers.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('pinCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('pinScore');
+  const W = 320, H = 480, R = 7;
+  const bumpers = [{ x: 95, y: 150, r: 22, hit: 0 }, { x: 225, y: 150, r: 22, hit: 0 }, { x: 160, y: 95, r: 22, hit: 0 }];
+  const keys = {};
+  let ball = { x: 292, y: 440, vx: 0, vy: 0, live: false };
+  let score = 0, ballsLeft = 3, over = false, launchCharge = 0, last = 0, raf = 0;
+  let flipperLeft = 0, flipperRight = 0;
+  const leftPivot = { x: 108, y: 430 }, rightPivot = { x: 212, y: 430 };
+  const flipperAngle = function (side, pressed) {
+    const rest = side === 'left' ? 0.55 : Math.PI - 0.55;
+    const up = side === 'left' ? -0.35 : Math.PI + 0.35;
+    return pressed ? up : rest;
+  };
+  const launch = function () {
+    if (ball.live || over) return;
+    ball = { x: 292, y: 438, vx: -0.9 - Math.random() * 0.5, vy: -8.4 - Math.random() * 1.2, live: true };
+    launchCharge = 0;
+  };
+  const onKey = function (event) {
+    keys[event.key] = true;
+    if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); flipperLeft = 1; }
+    if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); flipperRight = 1; }
+    if (event.key === ' ') { event.preventDefault(); launch(); }
+    if (event.key === 'Escape') closeClassic();
+  };
+  const onKeyUp = function (event) { keys[event.key] = false; if (event.key === 'ArrowLeft' || event.key === 'a') flipperLeft = 0; if (event.key === 'ArrowRight' || event.key === 'd') flipperRight = 0; };
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKeyUp);
+  canvas.addEventListener('pointerdown', function (event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    if (x < 0.5) flipperLeft = 1; else flipperRight = 1;
+  });
+  canvas.addEventListener('pointerup', function () { flipperLeft = 0; flipperRight = 0; });
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    const action = target.getAttribute && target.getAttribute('data-f');
+    if (action === 'launch') launch();
+    if (action === 'left') { flipperLeft = 1; setTimeout(function () { flipperLeft = 0; }, 120); }
+    if (action === 'right') { flipperRight = 1; setTimeout(function () { flipperRight = 0; }, 120); }
+    if (target === panel) closeClassic();
+  });
+  document.getElementById('pinClose').addEventListener('click', function () { closeClassic(); });
+  const segmentCollide = function (px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + dx * t, cy = ay + dy * t;
+    const dist = Math.hypot(px - cx, py - cy);
+    return { dist: dist, cx: cx, cy: cy, nx: (px - cx) / (dist || 1), ny: (py - cy) / (dist || 1) };
+  };
+  const step = function (dt) {
+    if (!ball.live) { scoreEl.textContent = String(score); return; }
+    ball.vy += 0.16 * dt;
+    ball.vx *= 0.999;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    if (ball.x < 12 + R) { ball.x = 12 + R; ball.vx = Math.abs(ball.vx) * 0.82; }
+    if (ball.x > W - 12 - R) { ball.x = W - 12 - R; ball.vx = -Math.abs(ball.vx) * 0.82; }
+    if (ball.y < 12 + R) { ball.y = 12 + R; ball.vy = Math.abs(ball.vy) * 0.82; }
+    for (const bumper of bumpers) {
+      const dist = Math.hypot(ball.x - bumper.x, ball.y - bumper.y);
+      if (dist < bumper.r + R) {
+        const nx = (ball.x - bumper.x) / (dist || 1), ny = (ball.y - bumper.y) / (dist || 1);
+        ball.x = bumper.x + nx * (bumper.r + R + 0.5); ball.y = bumper.y + ny * (bumper.r + R + 0.5);
+        const speed = Math.hypot(ball.vx, ball.vy) * 0.85 + 2.2;
+        ball.vx = nx * speed; ball.vy = ny * speed;
+        score += 100; bumper.hit = 1;
+      }
+    }
+    const leftAngle = flipperAngle('left', flipperLeft > 0), rightAngle = flipperAngle('right', flipperRight > 0);
+    const leftTip = { x: leftPivot.x + Math.cos(leftAngle) * 58, y: leftPivot.y + Math.sin(leftAngle) * 58 };
+    const rightTip = { x: rightPivot.x + Math.cos(rightAngle) * 58, y: rightPivot.y + Math.sin(rightAngle) * 58 };
+    for (const pair of [{ a: leftPivot, b: leftTip }, { a: rightPivot, b: rightTip }]) {
+      const hit = segmentCollide(ball.x, ball.y, pair.a.x, pair.a.y, pair.b.x, pair.b.y);
+      if (hit.dist < R + 3) {
+        ball.x = hit.cx + hit.nx * (R + 3); ball.y = hit.cy + hit.ny * (R + 3);
+        const speed = Math.hypot(ball.vx, ball.vy) * 0.7 + 1.5;
+        ball.vx = hit.nx * speed; ball.vy = hit.ny * speed - 3.2;
+        score += 10;
+      }
+    }
+    if (ball.y > H + 20) {
+      ball.live = false; ballsLeft -= 1;
+      if (ballsLeft <= 0) { over = true; }
+    }
+    scoreEl.textContent = String(score);
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(247,205,140,.35)'; ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+    for (const bumper of bumpers) {
+      ctx.fillStyle = bumper.hit > 0 ? '#ffd166' : '#3a5b7a';
+      ctx.beginPath(); ctx.arc(bumper.x, bumper.y, bumper.r, 0, Math.PI * 2); ctx.fill();
+      bumper.hit = Math.max(0, bumper.hit - 0.06);
+    }
+    const la = flipperAngle('left', flipperLeft > 0), ra = flipperAngle('right', flipperRight > 0);
+    ctx.strokeStyle = '#E7C77C'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(leftPivot.x, leftPivot.y); ctx.lineTo(leftPivot.x + Math.cos(la) * 58, leftPivot.y + Math.sin(la) * 58); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rightPivot.x, rightPivot.y); ctx.lineTo(rightPivot.x + Math.cos(ra) * 58, rightPivot.y + Math.sin(ra) * 58); ctx.stroke();
+    if (ball.live) { ctx.fillStyle = '#EDE7DA'; ctx.beginPath(); ctx.arc(ball.x, ball.y, R, 0, Math.PI * 2); ctx.fill(); }
+    else if (!over) { ctx.fillStyle = '#7EE2A8'; ctx.font = '13px system-ui'; ctx.fillText('ball ' + ballsLeft + ' - tap launch or press space', 26, 440); }
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.8)'; ctx.fillRect(0, 190, W, 90); ctx.fillStyle = '#ff8a7a'; ctx.font = '18px system-ui'; ctx.fillText('game over · ' + score, 78, 235); }
+  };
+  const frame = function (now) {
+    if (last === 0) last = now;
+    const dt = Math.min(32, now - last) / 16.67; last = now;
+    step(dt); draw(); raf = requestAnimationFrame(frame);
+  };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  raf = requestAnimationFrame(frame);
+  say('pinball. arrows flip, space launches - hit the bumpers.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
