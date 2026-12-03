@@ -3205,6 +3205,46 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // A screenshot of any page: describe it and list concrete improvements, using the vision line.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/vision/screenshot', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const own = isOwnerRequest(req)
+      const member = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (!own && member === '' && creatorFromRequest(req) === '') { respond(res, 403, { ok: false, error: 'sign in first' }); return }
+      const key = process.env.GEMINI_API_KEY ?? ''
+      if (key === '') { respond(res, 503, { ok: false, error: 'no vision service configured' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { image?: unknown; mime?: unknown }
+        const image = String(body.image ?? '')
+        const mime = String(body.mime ?? 'image/jpeg')
+        if (image.length < 512) { respond(res, 400, { ok: false, error: 'no screenshot' }); return }
+        if (image.length > 8_000_000) { respond(res, 413, { ok: false, error: 'that screenshot is too large' }); return }
+        const model = process.env.GEMINI_MODEL ?? 'gemini-flash-latest'
+        const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [
+              { text: 'This is a screenshot of a web page. In plain text, with no markdown: first say in one sentence what the page is. Then list six concrete improvements, one per line, covering clarity of the main action, visual hierarchy, text size and contrast, tap target size, trust signals, clutter to remove, and speed. Be specific to what you can see; if it is not a web page, say what it is and describe its layout instead.' },
+              { inline_data: { mime_type: mime, data: image } },
+            ] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 700 },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        })
+        const text = await gemini.text()
+        if (!gemini.ok) { respond(res, 502, { ok: false, error: 'the vision line did not answer' }); return }
+        let parsed: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } = {}
+        try { parsed = JSON.parse(text) } catch { respond(res, 502, { ok: false, error: 'unreadable answer' }); return }
+        const said = (parsed.candidates?.[0]?.content?.parts ?? []).map(part => String(part.text ?? '')).join(' ').trim()
+        respond(res, 200, { ok: true, text: said.slice(0, 4000) })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'the screenshot could not be read' })
+      }
+    },
+  })
+
   // The trading playbook: the workbook, written down for study. Not advice.
   ctx.webServer.register({
     kind: 'exact', path: '/trading', auth: 'anonymous',

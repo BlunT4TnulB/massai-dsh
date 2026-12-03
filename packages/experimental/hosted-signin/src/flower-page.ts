@@ -2387,6 +2387,10 @@ function offlineAnswer(question) {
   if (/^(play )?(space )?invaders$/.test(said)) { openArcade('invaders'); return 'space invaders. keep them off the bottom line.'; }
   if (/^close (the )?arcade$/.test(said)) { closeArcade(); return 'arcade closed.'; }
   if (/^download a local model$/.test(said) || /^(get|install) (a |the )?local (brain|model|unit)$/.test(said)) { try { location.href = '/local-models'; } catch (error) { void error } return 'the local brains are on that page - start with the half-billion parameter.'; }
+  if (/^(make|improve) (this |a )?(website|page|screenshot) (better|from a screenshot)$|^better from a screenshot$|^screenshot builder$/.test(said)) {
+    openScreenshotImprove();
+    return 'show me a screenshot - i will read it and seal the rebuild brief.';
+  }
   if (/^(open )?(the )?prompt builder$|^build (a |me a )?prompt$|^offline prompt builder$/.test(said)) {
     openPromptBuilder();
     return 'the prompt builder - answer a few things and it seals one prompt, no line needed.';
@@ -11087,6 +11091,76 @@ function openMiniGame(mode) {
   raf = requestAnimationFrame(frame);
 }
 
+// --- a screenshot of any page, described and improved ------------------------------------------
+function openScreenshotImprove() {
+  let panel = document.getElementById('mindShot');
+  if (panel !== null) { panel.remove(); return; }
+  panel = document.createElement('div');
+  panel.id = 'mindShot';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.90);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:90vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:14px 16px;color:#EDE7DA;font:13px system-ui,sans-serif">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;font-size:11px;color:#c9b389">A BETTER PAGE, FROM A PICTURE</span>'
+    + '<button id="shotClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;margin:0 0 8px;font-size:11px">show me a screenshot of a page, and i will read it and seal the rebuild brief.</p>'
+    + '<input id="shotFile" type="file" accept="image/*" style="display:block;width:100%;margin:6px 0;color:#cfc4ae;font-size:11px">'
+    + '<img id="shotPreview" alt="screenshot preview" style="display:none;width:100%;border-radius:8px;border:1px solid #2a2620;margin:6px 0">'
+    + '<button id="shotRead" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">read the screenshot</button>'
+    + '<pre id="shotText" style="white-space:pre-wrap;max-height:30vh;overflow:auto;margin:8px 0;padding:8px;border-radius:8px;background:#0d0c0a;border:1px solid #2a2620;color:#cfc4ae;font:11px/1.5 ui-monospace,monospace"></pre>'
+    + '<button id="shotBrief" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">seal the rebuild brief</button>'
+    + '<p style="color:#6f6553;margin:8px 0 0;font-size:10px">vision needs the line and a sign-in; without it, give me the URL instead ("look at https://..." and "make it better").</p></div>';
+  document.body.appendChild(panel);
+  let image = '';
+  let mime = 'image/jpeg';
+  const file = document.getElementById('shotFile');
+  const preview = document.getElementById('shotPreview');
+  const out = document.getElementById('shotText');
+  file.addEventListener('change', function () {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    mime = chosen.type || 'image/jpeg';
+    const reader = new FileReader();
+    reader.onload = function () { image = String(reader.result || '').split(',')[1] || ''; preview.src = String(reader.result || ''); preview.style.display = 'block'; };
+    reader.readAsDataURL(chosen);
+  });
+  document.getElementById('shotRead').addEventListener('click', function () {
+    if (image === '') { out.textContent = 'choose a screenshot first.'; return; }
+    out.textContent = 'reading the screenshot...';
+    void fetch('/api/vision/screenshot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: image, mime: mime }) })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body !== null && body.ok === true && typeof body.text === 'string') {
+          window.__massaiShotText = body.text;
+          out.textContent = body.text;
+          say('read it. six things to fix. say "seal the rebuild brief" when you want the brief.');
+          showSource('the screenshot, read by the vision line');
+          return;
+        }
+        out.textContent = 'i could not read that one' + (body && body.error ? ': ' + body.error : '') + '. the URL route still works.';
+        say('i could not read that screenshot.');
+      })
+      .catch(function () { out.textContent = 'the vision line failed. the URL route still works.'; });
+  });
+  document.getElementById('shotBrief').addEventListener('click', function () {
+    const read = window.__massaiShotText;
+    if (typeof read !== 'string' || read === '') { out.textContent = 'read a screenshot first.'; return; }
+    const brief = 'You are the builder behind Massai, rebuilding a web page so it is better than the one in the screenshot.\n'
+      + 'WHAT THE VISION LINE SAW:\n' + read + '\n\n'
+      + 'THE REBUILD, in one file with no build step and no internet at open time:\n'
+      + '- keep the purpose and real content; invent no facts, prices, dates, people or claims\n'
+      + '- one clear action, three at most; everything else becomes a link or goes\n'
+      + '- 390 px first, 16 px body, 44 px tap targets, contrast checked, keyboard focus visible\n'
+      + '- no CDN, no framework, no webfont; style and script in the file\n'
+      + '- every link and button does something or is removed; placeholders are [bracketed]\n'
+      + 'ACCEPTANCE: opens from the file, no console errors, no lorem ipsum, works offline after load. Report what changed and why.';
+    try { navigator.clipboard.writeText(brief).then(function () { flashNote('rebuild brief copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
+    out.textContent = brief;
+    say('the rebuild brief is sealed and copied.');
+  });
+  document.getElementById('shotClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -11962,7 +12036,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 (function () {
   var GROUPS = [
     ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
-    ['Workshop', [['The workshop', 'open the workshop'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['Workshop', [['The workshop', 'open the workshop'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
