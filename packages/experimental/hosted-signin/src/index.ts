@@ -3999,7 +3999,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.29.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.30.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -4033,7 +4033,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.29">Download Massai 2.29 →</a>
+<a class="big" href="/install.apk?v=2.30">Download Massai 2.30 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4090,10 +4090,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.29 is the cabinet</b>: playable Pong, Space Invaders, a Mario-style
-platformer, a Pac-Man maze and a monster duel - all offline - alongside the bar, the kitchen, the Music
-section with the music finder, and rebuild-a-link. Check the version in Settings → Apps → Massai; if it
-says 2.28 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.30 is a better page from a picture</b>: give Massai a screenshot of a page and it reads it, lists the fixes and seals the one-file rebuild brief - with the cabinet games, the bar, the kitchen, the Music section and the school on board too. Check the version in Settings → Apps → Massai; if it says 2.29 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>24.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
