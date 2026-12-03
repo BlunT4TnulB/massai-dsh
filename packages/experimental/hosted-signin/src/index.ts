@@ -3245,6 +3245,30 @@ Answer as much or as little as you like — every question has an option, and ev
     },
   })
 
+  // The mind as an installable offline PWA: a small service worker keeps the last /mind,
+  // so "Add to Home Screen" still opens when the line is gone. Network-first, cache fallback.
+  ctx.webServer.register({
+    kind: 'exact', path: '/mind-sw.js', auth: 'anonymous',
+    handler: (req, res) => {
+      const body = Buffer.from([
+        "const CACHE = 'massai-mind-v1';",
+        "self.addEventListener('install', function (event) { self.skipWaiting(); });",
+        "self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });",
+        "self.addEventListener('fetch', function (event) {",
+        "  const url = new URL(event.request.url);",
+        "  if (url.pathname !== '/mind' || event.request.method !== 'GET') return;",
+        "  event.respondWith(fetch(event.request).then(function (response) {",
+        "    if (response && response.ok) { const copy = response.clone(); caches.open(CACHE).then(function (cache) { return cache.put('/mind', copy); }); }",
+        "    return response;",
+        "  }).catch(function () { return caches.match('/mind'); }));",
+        "});",
+        "self.addEventListener('message', function (event) { if (event.data === 'refresh') caches.delete(CACHE); });",
+      ].join('\n'))
+      res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    },
+  })
+
   // The trading playbook: the workbook, written down for study. Not advice.
   ctx.webServer.register({
     kind: 'exact', path: '/trading', auth: 'anonymous',

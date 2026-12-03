@@ -2481,6 +2481,7 @@ function offlineAnswer(question) {
     if (COCKTAIL_ALIASES[text] !== undefined) return COCKTAIL_ALIASES[text];
     return Object.keys(COCKTAILS).find(function (name) { return text.indexOf(name) >= 0; });
   };
+  if (COCKTAILS[said] !== undefined) return said + ': ' + COCKTAILS[said].about + '. ' + COCKTAILS[said].make;
   const cocktailSaid = /^(?:how do i (?:make|mix)|recipe for|what(?:'s| is) in) (?:a |an |the )?([a-z ]{3,30})$/.exec(said);
   if (cocktailSaid !== null && cocktailName(cocktailSaid[1].trim()) !== undefined) {
     const name = cocktailName(cocktailSaid[1].trim());
@@ -2576,6 +2577,11 @@ function offlineAnswer(question) {
     try { navigator.clipboard.writeText(brief).then(function () { flashNote('rebuild brief copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
     say('the rebuild brief is sealed and copied. ' + brief.length + ' characters. paste it to a builder, or say "prompt builder" and work it by hand.');
     return 'rebuild brief: copied to the clipboard and kept here.';
+  }
+
+  // What actually works with no line, and what honestly needs one.
+  if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
+    return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), live market/scanner data, maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
   }
 
   // ---------------------------------------------------------------- the offline library
@@ -10756,6 +10762,12 @@ function openArcade(mode) {
       if (state.rocks.every(function (r) { return !r.alive; })) spawnWave();
     }
     scoreEl.textContent = mode === 'pong' ? state.score[0] + ' : ' + state.score[1] : 'score ' + state.score + ' · lives ' + state.lives;
+    const bestKey = 'massai_arcade_' + mode;
+    let best = 0;
+    try { best = Number(window.localStorage.getItem(bestKey) || 0); } catch (error) { void error }
+    const now = mode === 'pong' ? Math.max(state.score[0], state.score[1]) : state.score;
+    if (now > best) { try { window.localStorage.setItem(bestKey, String(now)); } catch (error) { void error } best = now; }
+    if (best > 0) scoreEl.textContent += ' · best ' + best;
   }
   function draw() {
     ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
@@ -11834,6 +11846,13 @@ addEventListener('keydown', function (event) {
 });
 setTimeout(function () { if (hint) hint.style.opacity = '0'; }, 8000);
 void SHAPE;
+// Offline reinstalls: the APK already bundles this page; served over http(s) a tiny service
+// worker keeps the last /mind so Add to Home Screen still opens when the line is gone.
+try {
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+    navigator.serviceWorker.register('/mind-sw.js').catch(function () { void 0 });
+  }
+} catch (error) { void error }
 `
 
 /**
