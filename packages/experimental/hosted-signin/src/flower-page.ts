@@ -2579,6 +2579,23 @@ function offlineAnswer(question) {
     return 'rebuild brief: copied to the clipboard and kept here.';
   }
 
+  // The app-only controls answer honestly in the browser, instead of saying nothing.
+  if (/^play my music$|^pause my music$|^next local song$|^what is playing on my phone$/.test(said)) {
+    return 'the phone player is an app control: in the app, "play my music", "pause my music", "next local song" and "what is playing on my phone" talk to the local player and the media session. on the page there is no phone host; the ambience scenes and tones still play offline ("play rain", "play ocean").';
+  }
+  if (/^equaliser$|^my eq$|^eq$/.test(said)) {
+    return "the equaliser shapes the app's own local player. in the app: \"equaliser\", \"bass up\", \"increase 60 hz\", \"preset night\". in a browser there is no local player to shape - the page offers ambience and tones instead.";
+  }
+  if (/^play (\d{2,4}) ?hz$/.test(said)) {
+    return 'healing tones live in the voice path ("play 432 hz" as a spoken command) and in the app. on a browser page with no host, the visualiser and ambience scenes are the offline sound.';
+  }
+  if (/^music mode (on|off)$/.test(said)) {
+    return 'music mode keeps the mic open while the music in the room plays with no line. it needs the app (or a browser that allows background mic); in the app, "music mode on".';
+  }
+  if (/^(device health|clean the cache|am i rooted|root tools|bloat remover)$/.test(said)) {
+    return 'phone care lives in the app: device health, storage, battery, heavy processes, root check, and cleaning my own cache. on the page there is no host, so i can tell you what to look at but cannot read the phone. in the app, say "device health", "clean the cache", "am i rooted" or "root tools".';
+  }
+
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
     return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), live market/scanner data, maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
@@ -2587,6 +2604,7 @@ function offlineAnswer(question) {
   // The coding brain: deterministic templates offline, and the coder unit when it is loaded.
   if (/^(coding brain|offline coder|code brain|can you code offline)$/.test(said)) return codingBrainAnswer();
   if (/^(improve|review|check|audit) (this |my )?code$|^code review$|^review the code$/.test(said)) { openCodeCheck(); return 'paste the code and i will review it offline; then seal the refactor brief.'; }
+  if (/^(explain|describe) (this |my |the )?code$|^what does (this|the) code do$|^explain the code$/.test(said)) { openCodeCheck(); return 'paste it in and tap explain it - plain words, no line.'; }
   if (/^copy the code$|^save the code$/.test(said)) {
     if (LAST_CODE === null) return 'ask me to make something first.';
     try { navigator.clipboard.writeText(LAST_CODE.code).then(function () { flashNote('code copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
@@ -11388,6 +11406,55 @@ function reviewCode(source) {
   if (findings.length === 0) add('good', 'no obvious mechanical problems - the next check is the one a person does: does it do the one thing well?');
   return { kind: looksHtml ? 'html' : looksPython ? 'python' : 'javascript', findings: findings };
 }
+function explainCode(source) {
+  const text = String(source);
+  const lines = [];
+  const looksHtml = /<!doctype|<html|<body|<div|<script|<style/i.test(text);
+  const looksPython = /^\s*(def |class |import |from )/m.test(text);
+  if (looksHtml) {
+    const titles = [];
+    const titleMatch = /<title>([^<]*)<\/title>/i.exec(text);
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(text);
+    const h2s = [];
+    const re = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
+    let hm;
+    while ((hm = re.exec(text)) !== null && h2s.length < 8) h2s.push(hm[1].replace(/<[^>]+>/g, '').trim());
+    const buttons = (text.match(/<button\b[^>]*>([\s\S]*?)<\/button>/gi) || []).map(function (b) { return b.replace(/<[^>]+>/g, '').trim(); }).filter(function (b) { return b !== ''; }).slice(0, 6);
+    const links = (text.match(/href=["']([^"']+)["']/gi) || []).length;
+    const forms = (text.match(/<form\b/gi) || []).length;
+    const scripts = (text.match(/<script\b/gi) || []).length;
+    const styles = (text.match(/<style\b/gi) || []).length;
+    lines.push('what it is: an HTML page' + (titleMatch ? ' called "' + titleMatch[1] + '"' : '') + '.');
+    if (h1) lines.push('main heading: ' + h1[1].replace(/<[^>]+>/g, '').trim());
+    if (h2s.length > 0) lines.push('sections: ' + h2s.join(' | '));
+    if (buttons.length > 0) lines.push('actions on the page: ' + buttons.join(' | '));
+    lines.push('structure: ' + forms + ' form(s), ' + links + ' link(s), ' + scripts + ' script(s), ' + styles + ' style block(s).');
+    lines.push('reading it: ' + (text.length > 3000 ? 'a substantial single page' : 'a small single page') + ', one file that opens and runs by itself.');
+  } else if (looksPython) {
+    const defs = [];
+    const re = /^\s*def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)/gm;
+    let m;
+    while ((m = re.exec(text)) !== null && defs.length < 12) defs.push(m[1] + '(' + m[2].trim().slice(0, 40) + ')');
+    const classes = (text.match(/^\s*class\s+([A-Za-z_]\w*)/gm) || []).map(function (c) { return c.replace(/^\s*class\s+/, ''); });
+    const imports = (text.match(/^\s*(?:import|from)\s+[^\n]+/gm) || []).slice(0, 8).map(function (i) { return i.trim(); });
+    lines.push('what it is: a Python file.');
+    if (classes.length > 0) lines.push('classes: ' + classes.join(', '));
+    if (defs.length > 0) lines.push('functions: ' + defs.join(', '));
+    if (imports.length > 0) lines.push('imports: ' + imports.join(', '));
+    lines.push('entry point: ' + (/if __name__ == ['"]__main__['"]:/.test(text) ? 'guarded by __main__, safe to import' : 'runs on import - no __main__ guard'));
+  } else {
+    const funcs = (text.match(/(?:function\s+([A-Za-z_$][\w$]*)|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function|\())/g) || []).slice(0, 12);
+    const listeners = (text.match(/addEventListener\s*\(\s*['"]([^'"]+)/g) || []).map(function (l) { return l.replace(/addEventListener\s*\(\s*['"]/, ''); });
+    const fetches = (text.match(/fetch\s*\(/g) || []).length;
+    lines.push('what it is: a JavaScript file.');
+    if (funcs.length > 0) lines.push('functions: ' + funcs.map(function (f) { return f.replace(/^(function\s+|(const|let|var)\s+)/, '').replace(/\s*=.*$/, ''); }).join(', '));
+    if (listeners.length > 0) lines.push('it listens for: ' + listeners.join(', '));
+    lines.push('it calls fetch ' + fetches + ' time(s)' + (fetches > 0 ? ' - network calls, check each has a catch' : '') + '.');
+  }
+  if (/\bTODO\b|\bFIXME\b|lorem ipsum|example\.com/i.test(text)) lines.push('note: it still contains placeholders (TODO/FIXME/lorem ipsum/example.com) - replace them before shipping.');
+  lines.push('plain summary: read the entry point, then the one function that does the main job; that is the heart of the file.');
+  return lines.join('\n');
+}
 function openCodeCheck() {
   closeCodeCheck();
   const panel = document.createElement('div');
@@ -11399,6 +11466,7 @@ function openCodeCheck() {
     + '<p style="color:#8a7c62;margin:0 0 6px;font-size:11px">paste html, javascript or python. the review is mechanical and offline: real findings, then a sealed refactor brief.</p>'
     + '<textarea id="codeIn" spellcheck="false" placeholder="paste code here" style="width:100%;height:9rem;padding:8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:11px/1.5 ui-monospace,monospace"></textarea>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button id="checkRun" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">review it</button>'
+    + '<button id="checkExplain" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">explain it</button>'
     + '<button id="checkBrief" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">seal the refactor brief</button></div>'
     + '<pre id="checkOut" style="white-space:pre-wrap;max-height:34vh;overflow:auto;margin:8px 0;padding:8px;border-radius:8px;background:#0d0c0a;border:1px solid #2a2620;color:#cfc4ae;font:11px/1.5 ui-monospace,monospace"></pre></div>';
   document.body.appendChild(panel);
@@ -11411,6 +11479,12 @@ function openCodeCheck() {
     result = reviewCode(source);
     out.textContent = 'file: ' + result.kind + '\n\n' + result.findings.map(function (item, i) { return (i + 1) + '. [' + item.kind + '] ' + item.note; }).join('\n');
     say('reviewed it. ' + result.findings.length + ' finding(s).');
+  });
+  document.getElementById('checkExplain').addEventListener('click', function () {
+    const source = input.value;
+    if (source.trim().length < 20) { out.textContent = 'paste a little more code first.'; return; }
+    out.textContent = explainCode(source);
+    say('that is what it does, in plain words.');
   });
   document.getElementById('checkBrief').addEventListener('click', function () {
     if (result === null) { out.textContent = 'review the code first.'; return; }
