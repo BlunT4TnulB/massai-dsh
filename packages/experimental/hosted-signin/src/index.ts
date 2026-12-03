@@ -4277,7 +4277,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.40 is a bigger school</b>: exam papers with mark schemes, reading passages with comprehension quizzes, math drills, a 48-word vocabulary bank with word of the day, class mode and daily streaks. Check the version in Settings → Apps → Massai; if it says 2.40 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.41 keeps your reminders</b>: set, list, complete, snooze and delete reminders that stay on the device, and open "Everything Massai can do" for a searchable list of every feature. Check the version in Settings → Apps → Massai; if it says 2.40 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>24.2 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
