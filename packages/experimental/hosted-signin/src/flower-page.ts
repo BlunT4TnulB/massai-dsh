@@ -2535,6 +2535,8 @@ function offlineAnswer(question) {
   if (/^(play )?reversi$|^(play )?othello$/.test(said)) { openReversi(); return 'reversi. you are black - tap a highlighted square.'; }
   if (/^(play )?darts$/.test(said)) { openDarts(); return 'darts. 501 to zero - click the board.'; }
   if (/^(play )?pocket tanks$|^(play )?tanks$/.test(said)) { openPocketTanks(); return 'pocket tanks. angle, power, ammo, fire.'; }
+  if (/^(play )?mancala$/.test(said)) { openMancala(); return 'mancala. tap a pit in your bottom row.'; }
+  if (/^(play )?nonogram$/.test(said)) { openNonogram(); return 'nonogram. tap cells to match the runs.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10889,7 +10891,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mancala', 'play mancala'], ['Nonogram', 'play nonogram'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -12538,6 +12540,206 @@ function openPocketTanks() {
   newMatch();
   raf = requestAnimationFrame(frame);
   say('pocket tanks. set angle and power, pick ammo, fire.');
+}
+
+// --- Mancala and Nonogram: two more cabinet pieces ---------------------------------------------
+function openMancala() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindMancala';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(30rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">MANCALA</span>'
+    + '<span id="mcScore" style="color:#EFDCA4">you 0 · bot 0</span>'
+    + '<div><button id="mcNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new</button> '
+    + '<button id="mcClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<div id="mcBoard" style="display:grid;grid-template-columns:2.6rem repeat(6,1fr) 2.6rem;gap:4px;align-items:stretch"></div>'
+    + '<p id="mcMsg" style="color:#8a7c62;font:10px system-ui;margin:6px 0 0">tap one of your pits (bottom row). sow anticlockwise; land in your store for another turn.</p></div>';
+  document.body.appendChild(panel);
+  const board = document.getElementById('mcBoard');
+  const scoreEl = document.getElementById('mcScore');
+  const msg = document.getElementById('mcMsg');
+  let player = [], bot = [], pStore = 0, bStore = 0, turn = 'p', over = false, busy = false;
+  const newGame = function () {
+    player = [4, 4, 4, 4, 4, 4]; bot = [4, 4, 4, 4, 4, 4]; pStore = 0; bStore = 0; turn = 'p'; over = false; busy = false;
+    render('your turn.');
+  };
+  const slots = function (start) {
+    const list = [];
+    for (let k = start + 1; k < 6; k += 1) list.push({ side: 'p', idx: k });
+    list.push({ side: 'pstore' });
+    for (let k = 5; k >= 0; k -= 1) list.push({ side: 'b', idx: k });
+    list.push({ side: 'bstore' });
+    for (let k = 0; k < 6; k += 1) list.push({ side: 'p', idx: k });
+    return list;
+  };
+  const other = function () { return turn === 'p' ? 'b' : 'p'; };
+  const finish = function () {
+    const pEmpty = player.every(function (n) { return n === 0; });
+    const bEmpty = bot.every(function (n) { return n === 0; });
+    if (pEmpty || bEmpty) {
+      pStore += player.reduce(function (a, b) { return a + b; }, 0);
+      bStore += bot.reduce(function (a, b) { return a + b; }, 0);
+      player = [0,0,0,0,0,0]; bot = [0,0,0,0,0,0];
+      over = true;
+      const win = pStore > bStore;
+      bestSet('mancala', win ? pStore : 0);
+      msg.textContent = win ? 'you win ' + pStore + ' to ' + bStore + '!' : pStore < bStore ? 'the bot wins ' + bStore + ' to ' + pStore + '.' : 'a draw.';
+      render(msg.textContent);
+      return true;
+    }
+    return false;
+  };
+  const sow = function (start, side) {
+    const seeds = (side === 'p' ? player : bot)[start];
+    if (seeds === 0) return false;
+    if (side === 'p') player[start] = 0; else bot[start] = 0;
+    let left = seeds;
+    let last = null;
+    while (left > 0) {
+      const order = slots(start);
+      for (const slot of order) {
+        if (left <= 0) break;
+        if (slot.side === 'p') player[slot.idx] += 1;
+        else if (slot.side === 'b') bot[slot.idx] += 1;
+        else if (slot.side === 'pstore' && side === 'p') pStore += 1;
+        else if (slot.side === 'bstore' && side === 'b') bStore += 1;
+        else if (slot.side === 'pstore' && side === 'b') { left += 1; } // skip opponent store without spending
+        else if (slot.side === 'bstore' && side === 'p') { left += 1; }
+        left -= 1;
+        last = slot;
+      }
+    }
+    return last;
+  };
+  const render = function (text) {
+    if (text !== undefined) msg.textContent = text;
+    let html = '<div style="display:flex;flex-direction:column;justify-content:center;align-items:center;background:#141210;border-radius:10px;border:1px solid #2a2620;padding:4px"><span style="color:#ff8a7a;font-size:10px">BOT</span><b style="font-size:1.1rem">' + bStore + '</b></div>';
+    for (let i = 0; i < 6; i += 1) html += '<button data-bot="' + i + '" style="padding:8px 0;border-radius:10px;border:1px solid #2a2620;background:#141210;color:#ff8a7a;font:700 12px system-ui">' + bot[i] + '</button>';
+    html += '<div style="display:flex;flex-direction:column;justify-content:center;align-items:center;background:#141210;border-radius:10px;border:1px solid #2a2620;padding:4px"><span style="color:#7EE2A8;font-size:10px">YOU</span><b style="font-size:1.1rem">' + pStore + '</b></div>';
+    for (let i = 0; i < 6; i += 1) html += '<button data-pit="' + i + '" style="padding:8px 0;border-radius:10px;border:1px solid ' + (turn === 'p' && !over ? '#7EE2A8' : '#2a2620') + ';background:#1a2a1f;color:#EDE7DA;font:700 12px system-ui;cursor:' + (turn === 'p' && !over ? 'pointer' : 'default') + '">' + player[i] + '</button>';
+    board.innerHTML = html;
+    scoreEl.textContent = 'you ' + pStore + ' · bot ' + bStore;
+  };
+  const botMove = function () {
+    busy = true;
+    setTimeout(function () {
+      if (over) return;
+      const options = [];
+      for (let i = 0; i < 6; i += 1) if (bot[i] > 0) options.push(i);
+      if (options.length === 0) { finish(); return; }
+      let best = options[0], bestScore = -1;
+      for (const i of options) {
+        const landing = (i + bot[i]) % 13;
+        let score = bot[i] + Math.random();
+        if (landing === 6) score += 6;
+        const target = 5 - i;
+        if (player[target] === 0 && landing === i) score += 4;
+        if (score > bestScore) { bestScore = score; best = i; }
+      }
+      const last = sow(best, 'b');
+      if (last !== null && last.side === 'bstore') { render('bot gets another turn.'); botMove(); return; }
+      turn = 'p'; busy = false;
+      if (finish()) return;
+      render('your turn.');
+    }, 500);
+  };
+  board.addEventListener('click', function (event) {
+    const target = event.target.closest('[data-pit]');
+    if (target === null || turn !== 'p' || busy || over) return;
+    const i = Number(target.getAttribute('data-pit'));
+    if (player[i] === 0) { msg.textContent = 'that pit is empty.'; return; }
+    const last = sow(i, 'p');
+    if (finish()) return;
+    if (last !== null && last.side === 'pstore') { render('another turn - land in your store does that.'); return; }
+    turn = 'b'; render('bot turn.'); botMove();
+  });
+  document.getElementById('mcNew').addEventListener('click', newGame);
+  document.getElementById('mcClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  newGame();
+  say('mancala. tap a pit in your bottom row.');
+}
+function openNonogram() {
+  closeClassic();
+  const SIZE = 10;
+  const panel = document.createElement('div');
+  panel.id = 'mindNonogram';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(28rem,98vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:11px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">NONOGRAM</span>'
+    + '<span id="ngMoves" style="color:#EFDCA4">moves 0</span>'
+    + '<div><button id="ngNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new</button> '
+    + '<button id="ngClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<div id="ngWrap" style="display:flex;justify-content:center"></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:6px 0 0">tap: blank → filled → marked → blank. the numbers give the runs in each row and column.</p></div>';
+  document.body.appendChild(panel);
+  const wrap = document.getElementById('ngWrap');
+  const movesEl = document.getElementById('ngMoves');
+  let solution = [], state = [], moves = 0, won = false, cells = [];
+  const runs = function (line) {
+    const out = [];
+    let count = 0;
+    for (const value of line) { if (value === 1) count += 1; else if (count > 0) { out.push(count); count = 0; } }
+    if (count > 0) out.push(count);
+    return out.length === 0 ? [0] : out;
+  };
+  const build = function () {
+    solution = [];
+    state = [];
+    moves = 0; won = false;
+    for (let r = 0; r < SIZE; r += 1) {
+      const row = [];
+      for (let c = 0; c < SIZE; c += 1) row.push(Math.random() < 0.55 ? 1 : 0);
+      solution.push(row);
+    }
+    for (let r = 0; r < SIZE; r += 1) state.push(new Array(SIZE).fill(0));
+    render();
+  };
+  const render = function () {
+    const clueWidth = 3;
+    let table = '<table style="border-collapse:collapse">';
+    table += '<tr><td></td>';
+    for (let c = 0; c < SIZE; c += 1) {
+      const clue = runs(solution.map(function (row) { return row[c]; }));
+      table += '<td style="vertical-align:bottom;text-align:center;padding:2px;color:#E7C77C;font-size:9px;border-bottom:1px solid #2a2620">' + clue.map(function (n) { return n + '<br>'; }).join('') + '</td>';
+    }
+    table += '</tr>';
+    for (let r = 0; r < SIZE; r += 1) {
+      table += '<tr>';
+      const clue = runs(solution[r]);
+      table += '<td style="text-align:right;padding:2px 4px;color:#E7C77C;font-size:9px;border-right:1px solid #2a2620">' + clue.join(' ') + '</td>';
+      for (let c = 0; c < SIZE; c += 1) {
+        const cell = state[r][c];
+        const bg = cell === 1 ? '#E7C77C' : '#141210';
+        const mark = cell === 2 ? '×' : '';
+        table += '<td style="padding:0"><button data-r="' + r + '" data-c="' + c + '" style="width:1.55rem;height:1.55rem;border:1px solid #2a2620;background:' + bg + ';color:#8a7c62;font-size:11px;cursor:pointer">' + mark + '</button></td>';
+      }
+      table += '</tr>';
+    }
+    table += '</table>';
+    wrap.innerHTML = table;
+    movesEl.textContent = won ? 'solved in ' + moves + ' moves' : 'moves ' + moves;
+  };
+  wrap.addEventListener('click', function (event) {
+    const target = event.target.closest('[data-r]');
+    if (target === null || won) return;
+    const r = Number(target.getAttribute('data-r')), c = Number(target.getAttribute('data-c'));
+    state[r][c] = (state[r][c] + 1) % 3;
+    moves += 1;
+    const solved = state.every(function (row, rr) { return row.every(function (value, cc) { return solution[rr][cc] === 1 ? value === 1 : value !== 1; }); });
+    if (solved) { won = true; bestSetLow('nonogram', moves); say('nonogram solved in ' + moves + ' moves.'); }
+    render();
+  });
+  document.getElementById('ngNew').addEventListener('click', build);
+  document.getElementById('ngClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  build();
+  say('nonogram. tap cells to match the runs; blank, filled, marked.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
@@ -14841,7 +15043,7 @@ const LEADERBOARD_GAMES = [
   { id: 'invaders', label: 'Space Invaders' }, { id: 'platformer', label: 'Platformer' }, { id: 'pacman', label: 'Maze runner' },
   { id: 'monster', label: 'Monster duel' }, { id: 'flappy', label: 'Flappy' }, { id: 'simon', label: 'Simon' },
   { id: 'lightsout', label: 'Lights Out', low: true }, { id: 'darts', label: 'Darts' },
-  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'chess', label: 'Chess' },
+  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'mancala', label: 'Mancala' }, { id: 'nonogram', label: 'Nonogram', low: true }, { id: 'chess', label: 'Chess' },
   { id: 'minesweeper', label: 'Minesweeper' }, { id: '2048', label: '2048' }, { id: 'sudoku', label: 'Sudoku' },
   { id: 'mastermind', label: 'Mastermind' }, { id: 'crossword', label: 'Crossword' }, { id: 'scrabble', label: 'Scrabble' },
   { id: 'go', label: 'Go' }, { id: 'checkers', label: 'Checkers' }, { id: 'battleship', label: 'Battleship' },
