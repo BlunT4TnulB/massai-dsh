@@ -1125,6 +1125,7 @@ function obey(raw) {
   const text = String(raw).toLowerCase().trim();
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
+  if (/^(play|start) chess$/.test(text)) { try { window.obey('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
   const reminderSaid = reminderIntent(text);
   if (reminderSaid !== null) return reply(reminderSaid);
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(text)) { openCommandPalette(); return reply('everything, in one list.'); }
@@ -2076,10 +2077,10 @@ function offlineAnswer(question) {
   // The school: teaching, quizzes, flashcards, lesson plans and the report card.
   if (/^stop (the )?quiz$/.test(said)) { window.__massaiQuiz = null; return 'quiz stopped.'; }
   if (/^stop (the )?flashcards$/.test(said)) { window.__massaiFlash = null; return 'flashcards stopped.'; }
-  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|help|open |play |show |go |tell |remember|note)/.test(said)) {
+  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return quizAnswer(said);
   }
-  if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|help|open |play |show |go |tell |remember|note)/.test(said)) {
+  if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
@@ -2221,12 +2222,13 @@ function offlineAnswer(question) {
   if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said) && !/^(build|make|create|code|design|program|write)\b/.test(said)
     && !/mario|pokemon|platformer|monster rpg|gameboy|rpg game|style game|arcade|pong|invaders|pac.man/.test(said)
     && !/^(open )?(the )?games? room$/.test(said)
+    && !GAME_STARTS.some(function (pair) { return pair[1] === said; })
     && /(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us|want to|down to)\b|^(can|could|may|shall|will) i (play|try|have)\b|^(i('| woul)?d like to play|i want to play|i wanna play|let me play)\b|surprise me|pick (a|the) game|choose (a )?game|random game|any game|game/.test(said)) {
     const foundGame = GAME_STARTS.find(([name]) => new RegExp('(^|[^a-z0-9])' + name + '([^a-z0-9]|$)').test(said));
     const asksMenu = /what (kind|kinda|type|sort)( of)? game|what (game|games)|which game|game (ideas|suggestions)|suggest a game|what should we play|what can we play|pick a game|choose a game|surprise me|any game|random game|give me a game|play (a|some|any|another)? ?game|play something/.test(said)
       || /^(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us) (want |like )?(to )?(play|have|start)( a| some| any)?( game)?$/.test(said.trim())
       || /^i (want|would like|('| woul)d like|wanna) (to )?play$/.test(said.trim());
-    if (foundGame !== undefined) {
+    if (foundGame !== undefined && foundGame[1] !== said) {
       const lead = /^(can|could|may|shall|will) i/.test(said) ? 'of course. ' : 'i would. ';
       return lead + offlineAnswer(foundGame[1]);
     }
@@ -2508,6 +2510,7 @@ function offlineAnswer(question) {
   // Doors to the rooms: the menu is reachable, and so is the voice.
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
+  if (/^(play|start) chess$/.test(said)) { try { window.obey('chess board'); } catch (error) { void error } return 'chess. you are white — tap a piece or say "pawn to e4".'; }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
@@ -2719,7 +2722,7 @@ function offlineAnswer(question) {
   }
 
   // The app-only controls answer honestly in the browser, instead of saying nothing.
-  if (/^play my music$|^pause my music$|^next local song$|^what is playing on my phone$/.test(said)) {
+  if (/^play my music$|^pause my music$|^next local song$|^what(?:'s| is) playing on my phone$/.test(said)) {
     return 'the phone player is an app control: in the app, "play my music", "pause my music", "next local song" and "what is playing on my phone" talk to the local player and the media session. on the page there is no phone host; the ambience scenes and tones still play offline ("play rain", "play ocean").';
   }
   if (/^equaliser$|^my eq$|^eq$/.test(said)) {
@@ -5968,7 +5971,7 @@ function offlineAnswer(question) {
       return 'take a photo and i will look. never eat a wild plant on an app\'s word — many deadly plants look edible.';
     } catch (error) { void error }
   }
-  if (/chess board|show me the chess board|visual chess/.test(text)) { window.__massaiActiveGame = 'chess'; CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/chess board|show me the chess board|visual chess|^(play|start) chess$/.test(text)) { window.__massaiActiveGame = 'chess'; CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
   if (/^(next|another) (skin|board skin|look)$/.test(text)) { return reply('games look: ' + skinLabel(cycleGameSkin()) + '.'); }
   if (/^which (skin|look)$/.test(text)) { return reply('games look: ' + skinLabel(gameSkin()) + '.'); }
   if (/^games look (wood|gold|jade|glass|heirloom|brass|relic|mint|silver|coin|forge|gunmetal|steel|iron|metal|royal|purple|violet|amethyst|crown|massai|mind|godlike|omniscient)$/.test(text)) {
@@ -13547,6 +13550,7 @@ const VOCAB = {
   threshold: 'the point where something changes', transform: 'change completely', valid: 'based on sound reasoning', verify: 'check the truth of',
 };
 function startQuestions(topicName, questions) {
+  window.__massaiGymActive = '';
   window.__massaiQuiz = { topic: topicName, index: 0, correct: 0, total: questions.length, questions: questions };
   return 'quiz: ' + (TEACH[topicName] ? TEACH[topicName].title : topicName) + '. ' + quizAsk();
 }
@@ -13761,6 +13765,7 @@ function teachIntro(name, level) {
   return topic.title + ' (' + level + '): ' + text + ' Say "quiz me on ' + name + '" to check it, or "lesson plan for ' + name + '".';
 }
 function startQuiz(name) {
+  window.__massaiGymActive = '';
   window.__massaiQuiz = { topic: name, index: 0, correct: 0, total: TEACH[name].quiz.length, questions: TEACH[name].quiz.slice() };
   return 'quiz: ' + TEACH[name].title + '. ' + quizAsk();
 }
@@ -14193,6 +14198,15 @@ function commandList() {
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
     ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'notes room'], ['Room', 'chat log'],
     ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
+    ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
+    ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
+    ['Game', 'play battleship'], ['Game', 'play yahtzee'], ['Game', 'play sudoku'], ['Game', 'play hangman'],
+    ['Game', 'play war'], ['Game', 'play go fish'], ['Game', 'tic tac toe'], ['Game', 'memory game'], ['Game', 'quick maths'],
+    ['Game', 'pattern puzzles'], ['Game', 'make a word search'], ['Game', 'play pong'], ['Game', 'play space invaders'],
+    ['Game', 'play mario game'], ['Game', 'play pacman'], ['Game', 'play monster duel'], ['Game', 'play tetris'],
+    ['Game', 'play snake'], ['Game', 'play solitaire'], ['Game', 'play pinball'], ['Game', 'play breakout'],
+    ['Game', 'play asteroids'], ['Game', 'play flappy'], ['Game', 'play simon'], ['Game', 'play lights out'],
+    ['Game', 'play reversi'], ['Game', 'play darts'],
     ['Market', 'how is the market doing today'], ['Market', 'any good buys'], ['Market', 'pull up AAPL'],
     ['Data', 'what does my scanner show'], ['Data', 'check my repos'], ['Data', 'what works offline'],
     ['Tool', 'convert 5 miles to km'], ['Tool', 'set a timer for 10 minutes'], ['Tool', 'flip a coin'],
