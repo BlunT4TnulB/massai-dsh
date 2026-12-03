@@ -4050,10 +4050,10 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.28 is the bar, the kitchen and the arcade</b>: cocktails and cooking with
-real measures and times, playable Pong and Space Invaders offline, a Music section with the music finder,
-and a rebuild-a-link brief. Check the version in Settings → Apps → Massai; if it says 2.28 or lower you
-are holding the old build.</p>
+<p class="note"><b>Version 2.29 is the cabinet</b>: playable Pong, Space Invaders, a Mario-style
+platformer, a Pac-Man maze and a monster duel - all offline - alongside the bar, the kitchen, the Music
+section with the music finder, and rebuild-a-link. Check the version in Settings → Apps → Massai; if it
+says 2.28 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>24.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
