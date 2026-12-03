@@ -5872,6 +5872,114 @@ function offlineAnswer(question) {
     return 'checking your scans.';
   }
 
+  // ---------------------------------------------------------------- markets
+  // The market brief and quotes ride the scanner dashboard through the server, cached on the page.
+  function stockReadCache(key) {
+    try { return JSON.parse(window.localStorage.getItem(key) || 'null') } catch (error) { return null }
+  }
+  function stockWriteCache(key, value) {
+    try { window.localStorage.setItem(key, JSON.stringify(value)) } catch (error) { void error }
+  }
+  function stockMarketLine(body) {
+    const market = body.market || {};
+    const avg = typeof market.averageDayPct === 'number' ? market.averageDayPct : null;
+    const breadth = typeof market.positive === 'number' && typeof market.negative === 'number'
+      ? market.positive + ' up, ' + market.negative + ' down out of ' + market.total + ' scanned'
+      : (typeof market.total === 'number' ? market.total + ' symbols scanned' : 'no breadth data');
+    const when = market.pricesUpdatedAt ? ' Prices updated ' + String(market.pricesUpdatedAt).replace('T', ' ').slice(0, 16) + ' UTC.' : '';
+    const stale = market.stale === true || (market.latestScanAt && Date.now() - new Date(market.latestScanAt).getTime() > 86_400_000);
+    return 'the market today: ' + (avg === null ? 'no average' : (avg > 0 ? 'up ' : 'down ') + Math.abs(avg).toFixed(2) + '% on average') + '. ' + breadth + '.' + when
+      + (stale ? ' The scans themselves are stale (latest ' + String(market.latestScanAt || 'unknown').slice(0, 10) + '); prices are the fresh overlay.' : '')
+      + ' Say "big moves" or "any good buys".';
+  }
+  function stockMoversLine(body) {
+    const movers = Array.isArray(body.movers) ? body.movers : [];
+    if (movers.length === 0) return 'the scanner has no movers to show yet.';
+    return 'the big moves in your scan: ' + movers.slice(0, 5).map(function (m) {
+      return m.symbol + ' ' + (m.dayPct > 0 ? '+' : '') + Number(m.dayPct).toFixed(1) + '%';
+    }).join(', ') + '.';
+  }
+  function stockIdeasLine(body) {
+    const ideas = Array.isArray(body.ideas) ? body.ideas : [];
+    if (ideas.length === 0) return 'nothing in the scan clears the rulebook filter today - that is a valid answer. Do not force a trade.';
+    return 'from your scanner, run through the Wall Street Protocol: ' + ideas.slice(0, 3).map(function (idea) {
+      return idea.symbol + ' (score ' + idea.score + ' - ' + (idea.reasons || []).slice(0, 2).join('; ') + ')';
+    }).join(' | ') + '. Check the sector, enter on a breakout with volume, set the stop below the prior low, risk 1 to 2 percent. Study, not financial advice.';
+  }
+  function stockQuoteLine(body) {
+    const price = typeof body.price === 'number' ? body.price : null;
+    const pct = typeof body.changePct === 'number' ? body.changePct : null;
+    if (price === null) return 'no quote for ' + (body.symbol || 'that ticker') + '.';
+    return body.symbol + ': ' + price.toFixed(2) + (pct === null ? '' : ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% today)')
+      + (body.dayHigh !== null && body.dayLow !== null ? ', range ' + Number(body.dayLow).toFixed(2) + ' to ' + Number(body.dayHigh).toFixed(2) : '')
+      + '. Prices ' + (body.cached ? 'cached' : 'as of just now') + '.';
+  }
+  function stockFetchBrief(onDone) {
+    fetch('/api/stocks/brief', { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body === null || body.ok !== true) { onDone(null); return; }
+        const cache = { at: Date.now(), data: body };
+        stockWriteCache('massai_stock_brief', cache);
+        onDone(body);
+      })
+      .catch(function () { onDone(null); });
+  }
+  if (/^(how(?:'?s| is) the (stock )?market(?: doing)?(?: today)?|market today|how are stocks doing|how is the market|stock market)$/.test(said)) {
+    stockFetchBrief(function (body) {
+      if (body !== null) { say(stockMarketLine(body)); return; }
+      const cached = stockReadCache('massai_stock_brief');
+      if (cached !== null && cached.data) { say('the line is down. the last brief, from ' + new Date(cached.at).toLocaleString() + ': ' + stockMarketLine(cached.data)); return; }
+      say('i cannot reach the market brief - it needs your sign-in and the line. the scanner dashboard is at stock-scanner-dashboard-ehy6.onrender.com.');
+    });
+    return 'checking the market.';
+  }
+  if (/^(?:any )?(?:good )?buys$|what should i buy|scanner ideas|suggest (?:a |some )?(?:stocks?|buys?)|stock ideas|anything worth buying$/.test(said)) {
+    stockFetchBrief(function (body) {
+      if (body !== null) { say(stockIdeasLine(body)); return; }
+      const cached = stockReadCache('massai_stock_brief');
+      say(cached !== null && cached.data ? 'the line is down; from the cached brief: ' + stockIdeasLine(cached.data) : 'i need the line and your sign-in for the scanner ideas.');
+    });
+    return 'reading the scan through the rulebook.';
+  }
+  if (/^(?:the )?big moves$|what moved today|movers$|what(?:'?s| is) moving$/.test(said)) {
+    stockFetchBrief(function (body) {
+      if (body !== null) { say(stockMoversLine(body)); return; }
+      const cached = stockReadCache('massai_stock_brief');
+      say(cached !== null && cached.data ? 'the line is down; from the cached brief: ' + stockMoversLine(cached.data) : 'i need the line for the movers.');
+    });
+    return 'reading the movers.';
+  }
+  if (/^(is (the )?scanner (working|up|alive)|scanner status|did the scanner run|scanner failed)$/.test(said)) {
+    stockFetchBrief(function (body) {
+      if (body === null) { say('i cannot reach the scanner dashboard from here - the scanner may be down or the line is out.'); return; }
+      const m = body.market || {};
+      const latest = m.latestScanAt ? String(m.latestScanAt).slice(0, 16).replace('T', ' ') : 'never';
+      const stale = m.stale === true || (m.latestScanAt && Date.now() - new Date(m.latestScanAt).getTime() > 86_400_000);
+      say('the dashboard is answering: ' + (typeof m.total === 'number' ? m.total : 'some') + ' symbols, prices ' + (m.pricesUpdatedAt ? String(m.pricesUpdatedAt).slice(0, 16).replace('T', ' ') : 'unknown')
+        + ', latest scan ' + latest + (stale ? '. The scans are stale - the daily Scanner-Tool workflow has not landed a fresh scan.' : '. Scans are current.'));
+    });
+    return 'checking the scanner.';
+  }
+  const tickerSaid = /^(?:pull up|quote|what about|check|how is) ([a-z]{1,5}(?:\.[a-z]{1,3})?)(?: doing)?$/.exec(said);
+  if (tickerSaid !== null) {
+    const symbol = tickerSaid[1].toUpperCase();
+    const cacheKey = 'massai_quote_' + symbol;
+    fetch('/api/stocks/quote?symbol=' + encodeURIComponent(symbol), { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body !== null && body.ok === true) { stockWriteCache(cacheKey, { at: Date.now(), data: body }); say(stockQuoteLine(body)); return; }
+        const cached = stockReadCache(cacheKey);
+        if (cached !== null && cached.data) { say('the line is down. ' + stockQuoteLine(cached.data) + ' (cached ' + new Date(cached.at).toLocaleString() + ')'); return; }
+        say('i could not pull up ' + symbol + ' - the quote line needs a sign-in and the line.');
+      })
+      .catch(function () {
+        const cached = stockReadCache(cacheKey);
+        say(cached !== null && cached.data ? 'the line is down. ' + stockQuoteLine(cached.data) : 'i could not pull up ' + symbol + '.');
+      });
+    return 'pulling up ' + symbol + '...';
+  }
+
   // ---------------------------------------------------------------- trading
   // The Wall Street Protocol workbook, condensed. Education, never advice.
   const TRADING = {
@@ -12634,6 +12742,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
+    ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],

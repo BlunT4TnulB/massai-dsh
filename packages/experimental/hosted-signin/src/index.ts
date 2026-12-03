@@ -3574,6 +3574,150 @@ the dials panel and the pages below.</p>${sections}
       }
     },
   })
+  // The market brief and quotes: the scanner dashboard, read server-side and shaped for the mind.
+  const STOCKS_DASH = (process.env.STOCK_DASHBOARD_URL ?? 'https://stock-scanner-dashboard-ehy6.onrender.com').replace(/\/$/, '')
+  let stockBriefCache: { at: number; data: Record<string, unknown> } | null = null
+  const stockQuoteCache = new Map<string, { at: number; data: Record<string, unknown> }>()
+
+  const numberAt = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined
+
+  const shapeBrief = (dashboard: Record<string, unknown>): Record<string, unknown> => {
+    const results = Array.isArray(dashboard['results']) ? dashboard['results'] as Array<Record<string, unknown>> : []
+    const summary = (dashboard['summary'] ?? {}) as Record<string, unknown>
+    const periods = Array.isArray(dashboard['periodMetrics']) ? dashboard['periodMetrics'] as Array<Record<string, unknown>> : []
+    const day = periods.find(period => String(period['period']) === 'Day') ?? {}
+    const clean = results.filter(row => numberAt(row['price']) !== undefined && numberAt(row['dayPct']) !== undefined)
+    const say = (row: Record<string, unknown>) => String(row['symbol'] ?? '?').slice(0, 12)
+    const pct = (row: Record<string, unknown>) => numberAt(row['dayPct']) ?? 0
+    const movers = clean.slice().sort((a, b) => Math.abs(pct(b)) - Math.abs(pct(a))).slice(0, 8)
+      .map(row => ({ symbol: say(row), price: numberAt(row['price']), dayPct: pct(row), rating: String(row['rating'] ?? '') }))
+    const ratingOf = (row: Record<string, unknown>) => String(row['rating'] ?? row['signal'] ?? '').toUpperCase()
+    const ideas: Array<Record<string, unknown>> = []
+    for (const row of clean) {
+      const rating = ratingOf(row)
+      const price = numberAt(row['price']) ?? 0
+      const ma150 = numberAt(row['ma150'])
+      const ma200 = numberAt(row['ma200'])
+      const ma50 = numberAt(row['ma50'])
+      const rsi = numberAt(row['rsi'])
+      const dayPct = pct(row)
+      const volumeClass = String(row['volumeClass'] ?? '').toUpperCase()
+      let score = 0
+      const reasons: string[] = []
+      if (rating.includes('ADD') || rating.includes('ACCUMULATE')) { score += 3; reasons.push('the scan rates it ' + rating.toLowerCase()) }
+      else if (rating.includes('BULLISH')) { score += 1; reasons.push('bullish hold in the scan') }
+      else if (rating.includes('TRIM') || rating.includes('REDUCE') || rating.includes('BEARISH')) { score -= 4 }
+      if (ma200 !== undefined && price > ma200) { score += 2; reasons.push('above the 200-day average') }
+      else if (ma200 !== undefined && price < ma200) { score -= 2 }
+      const trendUp = ma150 !== undefined && ma200 !== undefined && ma150 > ma200
+      if (trendUp && ma200 !== undefined && price > ma150!) { score += 1; reasons.push('150-day above 200-day, price above both') }
+      if (ma50 !== undefined && price > ma50) { score += 1; reasons.push('above the 50-day average') }
+      if (rsi !== undefined) {
+        if (rsi >= 40 && rsi <= 68) { score += 1; reasons.push('RSI ' + rsi + ' - not overbought') }
+        else if (rsi > 75) { score -= 2; reasons.push('RSI ' + rsi + ' - overbought, wait for a pullback') }
+        else if (rsi < 30) { score -= 1; reasons.push('RSI ' + rsi + ' - falling, do not guess the bottom') }
+      }
+      if (volumeClass === 'HIGH' || volumeClass === 'SPIKE' || volumeClass === 'ABOVE') { score += 1; reasons.push('volume above average') }
+      if (Math.abs(dayPct) > 7) { score -= 1; reasons.push('already moved ' + dayPct.toFixed(1) + '% today - extended') }
+      if (score >= 3) ideas.push({ symbol: say(row), price: price, dayPct: dayPct, rsi: rsi ?? null, rating: rating, score: score, reasons: reasons.slice(0, 4) })
+    }
+    ideas.sort((a, b) => Number(b['score']) - Number(a['score']))
+    const total = clean.length
+    const positive = day['positiveCount']
+    const negative = day['negativeCount']
+    return {
+      market: {
+        averageDayPct: numberAt(day['averageChangePct']) ?? null,
+        positive: typeof positive === 'number' ? positive : null,
+        negative: typeof negative === 'number' ? negative : null,
+        total: total,
+        pricesUpdatedAt: String(summary['pricesUpdatedAt'] ?? ''),
+        latestScanAt: String(summary['latestGeneratedAt'] ?? ''),
+        stale: summary['stale'] === true,
+        sources: Array.isArray(dashboard['sources']) ? dashboard['sources'] : [],
+      },
+      movers: movers,
+      ideas: ideas.slice(0, 5),
+      note: 'A mechanical reading of your scanner and the Wall Street Protocol rules, for study, not financial advice.',
+      at: new Date().toISOString(),
+    }
+  }
+
+  const fetchDashboard = async (): Promise<Record<string, unknown>> => {
+    const response = await fetch(STOCKS_DASH + '/api/stock-scanner/dashboard', { signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) throw new Error('the scanner dashboard answered ' + response.status)
+    return await response.json() as Record<string, unknown>
+  }
+
+  const stockAuth = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): boolean => {
+    if (isOwnerRequest(req)) return true
+    respond(res, 403, { ok: false, error: 'the market brief is the owner\u2019s' })
+    return false
+  }
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/stocks/brief', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!stockAuth(req, res)) return
+      const cachedBrief = stockBriefCache
+      if (cachedBrief !== null && Date.now() - cachedBrief.at < 60_000) {
+        respond(res, 200, { ok: true, cached: true, ...cachedBrief.data }, { 'cache-control': 'no-store' })
+        return
+      }
+      try {
+        const shaped = shapeBrief(await fetchDashboard())
+        stockBriefCache = { at: Date.now(), data: shaped }
+        respond(res, 200, { ok: true, cached: false, ...shaped }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        const last = stockBriefCache
+        if (last !== null && Date.now() - last.at < 15 * 60_000) {
+          respond(res, 200, { ok: true, cached: true, stale: true, ...last.data }, { 'cache-control': 'no-store' })
+          return
+        }
+        respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'the scanner dashboard is out of reach' })
+      }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/stocks/quote', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (!stockAuth(req, res)) return
+      const symbol = String(new URL(req.url ?? '/', 'http://localhost').searchParams.get('symbol') ?? '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 12)
+      if (symbol === '') { respond(res, 400, { ok: false, error: 'a symbol is required' }); return }
+      const cached = stockQuoteCache.get(symbol)
+      if (cached !== undefined && Date.now() - cached.at < 60_000) { respond(res, 200, { ok: true, cached: true, ...cached.data }, { 'cache-control': 'no-store' }); return }
+      try {
+        const response = await fetch(STOCKS_DASH + '/api/stock-scanner/candles/' + encodeURIComponent(symbol) + '?range=5d', { signal: AbortSignal.timeout(12_000) })
+        if (!response.ok) { respond(res, 502, { ok: false, error: 'the quote line answered ' + response.status }); return }
+        const body = await response.json() as Record<string, unknown>
+        const candles = Array.isArray(body['candles']) ? body['candles'] as Array<Record<string, unknown>> : []
+        if (candles.length === 0) { respond(res, 404, { ok: false, error: 'no candles for ' + symbol }); return }
+        const last = candles[candles.length - 1]
+        const prior = candles.length > 1 ? candles[candles.length - 2] : last
+        const close = numberAt(last['close']) ?? 0
+        const priorClose = numberAt(prior['close']) ?? close
+        const change = close - priorClose
+        const quote = {
+          symbol: symbol,
+          price: Math.round(close * 100) / 100,
+          change: Math.round(change * 100) / 100,
+          changePct: priorClose === 0 ? 0 : Math.round(change / priorClose * 10000) / 100,
+          dayHigh: numberAt(last['high']) ?? null,
+          dayLow: numberAt(last['low']) ?? null,
+          volume: numberAt(last['volume']) ?? null,
+          asOf: new Date().toISOString(),
+          source: 'the scanner dashboard price line',
+        }
+        stockQuoteCache.set(symbol, { at: Date.now(), data: quote })
+        respond(res, 200, { ok: true, cached: false, ...quote }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        if (cached !== undefined) { respond(res, 200, { ok: true, cached: true, stale: true, ...cached.data }, { 'cache-control': 'no-store' }); return }
+        respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'the quote line is out of reach' })
+      }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/stocks', auth: 'anonymous',
     handler: async (req, res) => {
