@@ -2065,6 +2065,56 @@ function addLesson(note, shape) {
 /** The offline brain: everything the mind can do with no line at all. */
 function offlineAnswer(question) {
   const said = question.toLowerCase().replace(/[?!.]+$/g, '').trim();
+  // The school: teaching, quizzes, flashcards, lesson plans and the report card.
+  if (/^stop (the )?quiz$/.test(said)) { window.__massaiQuiz = null; return 'quiz stopped.'; }
+  if (/^stop (the )?flashcards$/.test(said)) { window.__massaiFlash = null; return 'flashcards stopped.'; }
+  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|help|open |play |show |go |tell |remember|note)/.test(said)) {
+    return quizAnswer(said);
+  }
+  if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|help|open |play |show |go |tell |remember|note)/.test(said)) {
+    return flashAnswer(said);
+  }
+  const teachSaid = /^(?:teach me|lesson on|explain|tell me about) (?:about )?(.+?)(?: like i'?m (?:five|5|a kid|a child|a pro|an expert|a professional))?$/.exec(said);
+  if (teachSaid !== null) {
+    const name = teachFind(teachSaid[1]);
+    if (name !== '') return teachIntro(name, teachLevel(said));
+    return 'that one is not in the offline school yet. the shelves cover: ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ')
+      + '. for anything else, "coding brain" and "prompt builder" seal a lesson brief you can hand to a bigger mind.';
+  }
+  if (/^the school$|^school$|^open the school$/.test(said)) {
+    return 'the offline school: say "teach me fractions", "quiz me on cells", "lesson plan for grammar", "make flashcards for solar system", "review my flashcards", "my report card" or "teaching toolkit". topics: ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
+  }
+  const quizSaid = /^quiz me(?: on)? (.+)$/.exec(said);
+  if (quizSaid !== null) {
+    const name = teachFind(quizSaid[1]);
+    if (name === '') return 'quiz on what? try: ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
+    return startQuiz(name);
+  }
+  if (/^quiz me$/.test(said)) return 'quiz on what? ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
+  const planSaid = /^(?:lesson plan|make a lesson plan)(?: for)? (.+)$/.exec(said);
+  if (planSaid !== null) {
+    const name = teachFind(planSaid[1]);
+    if (name === '') return 'lesson plan for what? try one of: ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
+    return lessonPlanFor(name);
+  }
+  const cardSaid = /^(?:make |build )?flashcards(?: for)? (.+)$/.exec(said);
+  if (cardSaid !== null) {
+    const name = teachFind(cardSaid[1]);
+    if (name === '') return 'flashcards for what? try one of the school topics.';
+    return flashBuild(name);
+  }
+  if (/^review my flashcards$|^flashcards due$|^review flashcards$/.test(said)) return flashAsk();
+  if (/^my (report card|progress)$|^report card$|^school progress$/.test(said)) return reportCard();
+  if (/^what should i learn next$|^what next to learn$|^what should i study$/.test(said)) {
+    const state = schoolLoad();
+    const untouched = Object.keys(TEACH).filter(function (key) { return state[key] === undefined; });
+    const pick = untouched.length > 0 ? untouched.slice(0, 5) : Object.keys(TEACH).slice(0, 5);
+    return 'next: ' + pick.map(function (key) { return TEACH[key].title; }).join(', ') + (untouched.length > 0 ? ' (not started yet).' : ' (the basics). say "teach me ' + pick[0] + '".');
+  }
+  if (/^(?:the )?teaching toolkit$|^teacher tips$|^teach me how to teach$|^how do i teach$/.test(said)) {
+    return 'teaching toolkit: explain one idea at a time and check it before moving on; use a worked example, then have them copy one with help, then one alone; ask "why did you do that step?" more than "what is the answer?"; retrieval practice (close the book, recall) beats rereading; space the reviews (today, day 3, week 1, week 3); interleave related topics; keep sessions short; end by having them teach it back to you. for a one-page plan say "lesson plan for <topic>", and for the learner\'s record "my report card".';
+  }
+
   // Some command blocks were written against a text variable; one alias keeps them
   // reading the same normalised question.
   const text = said;
@@ -2683,7 +2733,7 @@ function offlineAnswer(question) {
 
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
-    return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
+    return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), the offline school (teach me, quiz me, flashcards, lesson plans, report card, teaching toolkit), notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
   }
 
   // The coding brain: deterministic templates offline, and the coder unit when it is loaded.
@@ -12007,6 +12057,258 @@ function stopTimer() {
   if (panel !== null) panel.remove();
 }
 
+// --- the school: an offline teacher with lessons, quizzes, cards and lesson plans ----------------
+const TEACH = {
+  fractions: { title: 'fractions', subject: 'math', keys: ['fraction', 'halves', 'thirds', 'quarters'],
+    kid: 'A fraction is a piece of a whole. Cut a pizza into 4 equal slices and take 1 - that is one quarter. The bottom number says how many pieces, the top says how many you took.',
+    adult: 'A fraction is a division written as a shape: 3/4 means 3 divided by 4, and it is also 3 of 4 equal parts. To add or subtract, make the bottoms match first; to multiply, go straight across; to divide, flip the second and multiply.',
+    pro: 'Treat fractions as rational numbers: a/b is the equivalence class of (a,b) under proportional scaling, so every operation is defined on the class, not the notation. Simplify by the gcd, compare by cross-multiplication, and remember the dense ordering: between any two fractions there is another.',
+    facts: ['The bottom number (denominator) counts equal parts; the top (numerator) counts how many you have.', 'To add fractions, use a common denominator: 1/2 + 1/3 = 3/6 + 2/6 = 5/6.', 'Multiplying across works: 1/2 x 2/3 = 2/6 = 1/3; dividing flips the second: 1/2 / 3/4 = 1/2 x 4/3 = 2/3.'],
+    quiz: [{ q: 'What is 1/2 plus 1/4?', a: '3/4' }, { q: 'What is 2/3 of 9?', a: '6' }, { q: 'Simplify 6/8.', a: '3/4' }] },
+  percentages: { title: 'percentages', subject: 'math', keys: ['percent', 'percentage', 'discount', 'tax', 'tip'],
+    kid: 'Percent means "out of 100". 50% is half, 25% is a quarter, 10% is one tenth. To find 10%, move the decimal one step left.',
+    adult: 'A percentage is a fraction with 100 on the bottom: 20% = 20/100 = 0.2. "Of" means multiply. A discount of 20% on $50 is $10 off, so $40. A rise from 80 to 100 is +25%, not +20% - always divide by the starting value.',
+    pro: 'Percentages are ratios with an explicit base; ambiguity comes from the base changing between periods. Percentage points measure an absolute difference in rates, percent measures relative change. For compounding use (1+r)^n; for successive changes multiply factors, never add percents.',
+    facts: ['Percent = per hundred; 25% = 0.25 = 1/4.', 'To find a percent of a number, multiply: 15% of 80 = 0.15 x 80 = 12.', 'Percent change = (new - old) / old x 100; the base is the old value.'],
+    quiz: [{ q: 'What is 15% of 80?', a: '12' }, { q: 'A $40 item is 25% off - what do you pay?', a: '$30' }, { q: 'A price rises from 50 to 60. What is the percent rise?', a: '20%' }] },
+  'algebra-basics': { title: 'algebra basics', subject: 'math', keys: ['algebra', 'equations', 'solve for x', 'variables'],
+    kid: 'Algebra uses a letter to stand for a number we do not know yet. If x + 3 = 7, take 3 away from both sides and x = 4. A balance scale is the best picture.',
+    adult: 'An equation is a promise that two expressions are equal; solving means undoing operations in reverse order, doing the same thing to both sides. Isolate the variable, then check by substituting back.',
+    pro: 'Linear equations are affine transformations; solving is finding the preimage. Keep track of domain restrictions, distinguish identity from conditional equation, and use substitution or elimination for systems. Always verify symbolically and numerically.',
+    facts: ['Whatever you do to one side of an equation, do to the other.', 'Undo addition/subtraction first, then multiplication/division: 2x + 3 = 11 gives x = 4.', 'Check the answer by substituting it back into the original equation.'],
+    quiz: [{ q: 'Solve 2x + 3 = 11.', a: '4' }, { q: 'Solve x/3 = 5.', a: '15' }, { q: 'If 3x - 2 = 10, what is x?', a: '4' }] },
+  'geometry-basics': { title: 'geometry basics', subject: 'math', keys: ['geometry', 'shapes', 'area', 'perimeter', 'angles'],
+    kid: 'Geometry is the maths of shapes and space. A rectangle area is length times width; a triangle is half of that. Angles in a triangle always add to 180 degrees.',
+    adult: 'Area measures surface, perimeter measures the edge. Rectangle: l x w; triangle: 1/2 b h; circle: pi r squared, circumference 2 pi r. Pythagoras holds only in right triangles: a squared + b squared = c squared.',
+    pro: 'Derive rather than memorise: area is a measure on a plane, additive over disjoint sets and invariant under isometry. Similarity scales lengths by k, areas by k squared, volumes by k cubed - the most common source of estimate errors.',
+    facts: ['Rectangle area = length x width; perimeter = 2(length + width).', 'Triangle area = half base x height; the angles add to 180 degrees.', 'Pythagoras: in a right triangle, a^2 + b^2 = c^2.'],
+    quiz: [{ q: 'A rectangle is 6 by 4. What is its area?', a: '24' }, { q: 'A triangle has base 10 and height 6. What is its area?', a: '30' }, { q: 'In a right triangle the legs are 3 and 4. What is the hypotenuse?', a: '5' }] },
+  measurement: { title: 'measurement and units', subject: 'math', keys: ['units', 'metric', 'convert', 'length', 'weight'],
+    kid: 'We measure with units. 10 millimetres make a centimetre, 100 centimetres make a metre, 1000 metres make a kilometre. Weighing uses grams and kilograms.',
+    adult: 'Convert by multiplying by a ratio of the same quantity: 1 inch = 2.54 cm. Keep units attached while you calculate so they cancel; a wrong unit is a wrong answer even if the number feels right.',
+    pro: 'Dimensional analysis is the check: every term in an equation must carry the same dimension. Estimate before computing (order of magnitude), then calculate precisely, then compare. Prefer SI internally; convert at the edges.',
+    facts: ['1 km = 1000 m, 1 m = 100 cm, 1 cm = 10 mm.', '1 kg = 1000 g; 1 litre = 1000 ml.', '1 inch = 2.54 cm; 1 mile = 1.609 km; 1 lb = 0.454 kg.'],
+    quiz: [{ q: 'How many centimetres in 2.5 metres?', a: '250' }, { q: 'How many grams in 1.2 kg?', a: '1200' }, { q: '5 miles is about how many km?', a: '8' }] },
+  'money-interest': { title: 'money and interest', subject: 'money', keys: ['interest', 'loan', 'savings', 'compound', 'budget'],
+    kid: 'If you save money, the bank pays you a little extra called interest. If you borrow, you pay the extra. Spending less than you earn is the whole first lesson.',
+    adult: 'Simple interest is principal x rate x time. Compound interest multiplies the balance, so it grows faster: balance = P(1 + r/n)^(nt). A loan payment depends on principal, rate and term - a longer term lowers the payment but raises the total interest.',
+    pro: 'Compare rates on an annual equivalent basis (APR/APY), not per-period nominal rates. Real return subtracts inflation. Amortisation front-loads interest; extra payments attack principal. Risk-adjusted return matters as much as headline return.',
+    facts: ['Interest = principal x rate x time (simple interest).', 'Compound interest: the interest itself earns interest next period.', 'A longer loan lowers the monthly payment but usually raises the total paid.'],
+    quiz: [{ q: 'What is the simple interest on $1000 at 5% for 2 years?', a: '$100' }, { q: 'If you borrow $100 at 10% for one year, how much do you repay?', a: '$110' }, { q: 'Which grows faster, simple or compound interest over 10 years?', a: 'compound' }] },
+  probability: { title: 'probability', subject: 'math', keys: ['probability', 'chance', 'odds', 'dice', 'random'],
+    kid: 'Probability is how likely something is, from 0 (never) to 1 (always). A coin is 1/2 for heads; a die is 1/6 for any face. The more you repeat, the closer the results get to the prediction.',
+    adult: 'Probability = favourable outcomes / all equally likely outcomes. Independent events multiply: two heads in a row is 1/2 x 1/2. "At least once" is 1 minus the chance of never. The gambler\'s fallacy is expecting past results to change independent odds.',
+    pro: 'Model the sample space, then condition correctly: P(A|B) = P(A and B)/P(B). Independence is a model assumption, not a default. Expectation is linear even when variables are dependent; variance is not. Simulation is a check, not a proof.',
+    facts: ['Probability runs from 0 to 1; all outcomes together sum to 1.', 'Independent events multiply: P(A and B) = P(A) x P(B).', 'P(at least once) = 1 - P(never).'],
+    quiz: [{ q: 'What is the chance of two heads in a row with a fair coin?', a: '1/4' }, { q: 'What is the chance of rolling a 6 on a fair die?', a: '1/6' }, { q: 'If the chance of rain is 30%, what is the chance of no rain?', a: '70%' }] },
+  'scientific-method': { title: 'the scientific method', subject: 'science', keys: ['scientific method', 'experiment', 'hypothesis', 'evidence'],
+    kid: 'Science starts with a question. Guess an answer (that is a hypothesis), test it with an experiment, and write down what happened - even if you were wrong.',
+    adult: 'Observe, question, hypothesise, predict, test, measure, analyse, conclude, replicate. Change one variable at a time; keep the rest the same. A hypothesis must be falsifiable. Correlation is not causation.',
+    pro: 'Design for validity: internal (control of confounders), external (generalisability), construct (does the measure measure the construct?), statistical (power, multiplicity). Preregister, report effect sizes and uncertainty, and prefer replication over one clean result.',
+    facts: ['Change one variable at a time so the cause is attributable.', 'A hypothesis must be falsifiable - there must be a result that proves it wrong.', 'Correlation does not prove causation; a hidden variable can explain both.'],
+    quiz: [{ q: 'What is a hypothesis?', a: 'a testable prediction' }, { q: 'How many variables should change at once in a simple experiment?', a: 'one' }, { q: 'Does correlation prove causation?', a: 'no' }] },
+  'solar-system': { title: 'the solar system', subject: 'science', keys: ['solar system', 'planets', 'sun', 'moon', 'space'],
+    kid: 'The Sun is our star. Eight planets go around it: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune. The Moon goes around Earth.',
+    adult: 'Order from the Sun: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune. Inner planets are rocky, outer are gas and ice giants. Earth takes 365.25 days to orbit, which is why we add a leap day.',
+    pro: 'The solar system formed from a collapsing molecular cloud; conservation of angular momentum flattened it into a disc. Planets differentiated by accretion and heat. Orbital mechanics follows Kepler and, more generally, the two-body problem with perturbations; distances are best recalled in AU.',
+    facts: ['Order: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune.', 'Earth takes 365.25 days to orbit, so leap years keep the calendar aligned.', 'The Moon is about 384,000 km from Earth and takes 27.3 days to orbit.'],
+    quiz: [{ q: 'Which planet is closest to the Sun?', a: 'Mercury' }, { q: 'How many planets are in the solar system?', a: '8' }, { q: 'What is the Sun?', a: 'a star' }] },
+  cells: { title: 'cells', subject: 'science', keys: ['cell', 'biology', 'dna', 'organelle'],
+    kid: 'Everything alive is made of cells - tiny living rooms. They have a wall or skin, a brain called a nucleus, and little machines that make energy and protein.',
+    adult: 'Cells are the basic unit of life. Prokaryotes have no nucleus; eukaryotes have a nucleus and organelles. Mitochondria make ATP, ribosomes make protein, DNA in the nucleus carries instructions. Cells divide by mitosis (body) or meiosis (sex cells).',
+    pro: 'Compartmentalisation defines eukaryotic advantage. Key checkpoints: membrane transport, transcription/translation, oxidative phosphorylation, cytoskeleton, signalling. Mitosis is growth and repair; meiosis halves ploidy and recombines. Cancer is loss of cell-cycle control.',
+    facts: ['Cells are the basic unit of life.', 'Mitochondria make energy (ATP); ribosomes make protein.', 'The nucleus holds DNA; prokaryotes have no nucleus.'],
+    quiz: [{ q: 'What part of the cell holds the DNA?', a: 'the nucleus' }, { q: 'What do mitochondria make?', a: 'energy' }, { q: 'Do prokaryotes have a nucleus?', a: 'no' }] },
+  electricity: { title: 'electricity basics', subject: 'science', keys: ['electricity', 'voltage', 'current', 'resistance', 'ohms'],
+    kid: 'Electricity is tiny charges moving. Voltage pushes them, current is how many flow, resistance slows them. Never touch wires with wet hands.',
+    adult: 'Voltage (V) is pressure, current (I) is flow in amps, resistance (R) is opposition in ohms. Ohm\'s law: V = I x R. Power P = V x I. Wires have a safe current limit; the breaker protects the wire, not the appliance.',
+    pro: 'Model circuits with Kirchhoff\'s laws and Thevenin/Norton equivalents. Power dissipation I^2R drives thermal limits; voltage drop over a run matters at low voltage. Safety: isolate, lock out, prove dead, respect arc-flash boundaries.',
+    facts: ['Ohm\'s law: voltage = current x resistance (V = I x R).', 'Power in watts = volts x amps (P = V x I).', 'A breaker or fuse protects the wire from drawing too much current.'],
+    quiz: [{ q: 'What is the formula for Ohm\'s law?', a: 'V = I x R' }, { q: 'What is power in watts equal to?', a: 'V x I' }, { q: 'What does a breaker protect?', a: 'the wire' }] },
+  grammar: { title: 'grammar and punctuation', subject: 'language', keys: ['grammar', 'punctuation', 'comma', 'sentence', 'writing'],
+    kid: 'A sentence needs someone doing something: "The dog runs." Start with a capital and end with a full stop. A question ends with a question mark.',
+    adult: 'Clauses: an independent clause can stand alone; a dependent one cannot. Commas separate items and mark off extra information, not join two full sentences (that is a splice). Apostrophes show possession or contraction, never a plural.',
+    pro: 'Punctuation is rhythm and disambiguation: restrictive vs non-restrictive clauses, serial comma consistency, em-dash for interruption, colon after a complete clause. Prefer active voice and concrete nouns; cut adverbs before cutting adjectives.',
+    facts: ['A full sentence needs a subject and a verb and a complete thought.', 'Use a comma for items and extra detail, not to join two full sentences.', 'Apostrophes: "it\'s" means "it is"; "its" shows possession.'],
+    quiz: [{ q: 'What does "it\'s" mean?', a: 'it is' }, { q: 'What joins two full sentences correctly?', a: 'a period or semicolon' }, { q: 'What does a question end with?', a: 'a question mark' }] },
+  'essay-structure': { title: 'essay structure', subject: 'language', keys: ['essay', 'writing', 'paragraph', 'thesis'],
+    kid: 'An essay has a start that says what you think, a middle that gives your reasons, and an end that says it again in a stronger way.',
+    adult: 'One main claim (thesis), then one paragraph per reason: point, evidence, explanation, link. The conclusion should not add new claims - it states what the reader should now think or do.',
+    pro: 'Argument architecture: claim, grounds, warrant, backing, qualifier, rebuttal (Toulmin). Paragraph as an argumentative unit. Evidence quality beats quantity; engage the strongest counterargument. Style is a function of audience and purpose.',
+    facts: ['The thesis is the one main claim the essay proves.', 'Each body paragraph: point, evidence, explanation, link.', 'The conclusion restates and points to the consequence - no new claims.'],
+    quiz: [{ q: 'What is the main claim of an essay called?', a: 'the thesis' }, { q: 'What comes after evidence in a paragraph?', a: 'explanation' }, { q: 'Should the conclusion add new claims?', a: 'no' }] },
+  'study-skills': { title: 'study skills', subject: 'learning', keys: ['study', 'remember', 'memory', 'learning', 'exam'],
+    kid: 'Your brain remembers better when you check yourself, not when you reread. Learn a little today, the day after, then next week - little and often wins.',
+    adult: 'Retrieval practice beats rereading: close the book and recall. Space the reviews (1 day, 3 days, 1 week, 3 weeks). Interleave topics instead of grinding one. Sleep is part of learning.',
+    pro: 'Evidence base: testing effect (Roediger & Karpicke), spacing effect (Ebbinghaus/Cepeda), interleaving for discrimination, desirable difficulties, elaboration via self-explanation, metacognitive calibration. Avoid rereading and highlighting as primary methods.',
+    facts: ['Testing yourself remembers more than rereading.', 'Space reviews: 1 day, 3 days, 1 week, 3 weeks.', 'Sleep consolidates memory; cramming trades understanding for a short boost.'],
+    quiz: [{ q: 'What works better than rereading for memory?', a: 'testing yourself' }, { q: 'What should you do with reviews?', a: 'space them out' }, { q: 'What consolidates memory at night?', a: 'sleep' }] },
+  'critical-thinking': { title: 'critical thinking', subject: 'learning', keys: ['critical thinking', 'fallacy', 'logic', 'argument', 'bias'],
+    kid: 'Ask three questions: Is that true? How do they know? What might they be leaving out? Feeling sure is not proof.',
+    adult: 'Separate claim from evidence. Check the source, the sample, the base rate and the incentives. Common fallacies: straw man, false dilemma, ad hominem, appeal to authority, slippery slope. Being wrong is information, not failure.',
+    pro: 'Bayesian reasoning: update on likelihood ratios, not vibes. Distinguish falsifiability, underdetermination, and value judgements. Steelman before attack. Avoid motte-and-bailey and survivorship bias; base-rate neglect dominates everyday errors.',
+    facts: ['Ask: how do they know, and what is missing?', 'Common fallacies: straw man, false dilemma, ad hominem, slippery slope.', 'A strong argument survives its best counterargument.'],
+    quiz: [{ q: 'What should you ask about a claim first?', a: 'how do they know' }, { q: 'Name one common fallacy.', a: 'straw man' }, { q: 'What should you do before attacking an argument?', a: 'steelman it' }] },
+  'coding-basics': { title: 'coding basics', subject: 'tech', keys: ['coding', 'programming', 'variables', 'loops', 'functions'],
+    kid: 'A program is a list of instructions for a computer, in order. A variable is a labelled box for a value. A loop repeats steps; a function is a named group of steps you can reuse.',
+    adult: 'Programs: sequence, selection (if), iteration (loops), and functions for reuse. Values have types (number, text, true/false). Errors are normal: read the message, find the line, make the smallest change, run again.',
+    pro: 'Separate state from behaviour: pure functions where possible, explicit data flow, small interfaces. Complexity and coupling are the real enemies; tests are the safety net. Prefer clarity to cleverness; measure before optimising.',
+    facts: ['A program is instructions in order: sequence, decisions, loops, functions.', 'A variable holds a value under a name; a function holds reusable steps.', 'Always read the error message and change one thing at a time.'],
+    quiz: [{ q: 'What repeats steps?', a: 'a loop' }, { q: 'What holds a value under a name?', a: 'a variable' }, { q: 'What is a reusable group of steps called?', a: 'a function' }] },
+  'computers-binary': { title: 'computers and binary', subject: 'tech', keys: ['binary', 'computer', 'bits', 'bytes', 'cpu'],
+    kid: 'Computers only understand on and off - 1 and 0. Eight of those switches make a byte. A byte can hold a letter or a small number.',
+    adult: 'Binary is base 2: each place is 2, 4, 8, 16... 1 byte = 8 bits = 256 values. Files are bytes; images and audio are numbers describing colour or air pressure. The CPU executes instructions on those numbers.',
+    pro: 'Positional notation generalises to any base; two\'s complement encodes negatives. Text uses Unicode code points (UTF-8 variable width). Memory is a byte-addressed array; performance is dominated by memory hierarchy and cache locality.',
+    facts: ['Binary uses only 0 and 1; each place doubles.', '1 byte = 8 bits = 256 possible values.', 'Text, images and audio are all stored as numbers (bytes).'],
+    quiz: [{ q: 'How many bits in a byte?', a: '8' }, { q: 'What base is binary?', a: '2' }, { q: 'What do computers store data as?', a: 'numbers' }] },
+  'trades-measure': { title: 'measuring for trades', subject: 'trades', keys: ['measure', 'tape', 'level', 'square', 'blueprint'],
+    kid: 'Measure twice and cut once. Write the number down before you cut. A level tells you when something is flat; a square checks a right angle.',
+    adult: 'Read the tape from the same point every time, and note the unit. Square means a 90-degree corner: 3-4-5 works for a big check. Level means level (horizontal) or plumb (vertical). Blueprints are to scale, so measure the drawing and convert.',
+    pro: 'Tolerances matter more than measurements: decide the acceptable error before the cut. Reference off one datum. Account for kerf, blade thickness, and expansion. Verify with a second method - square plus diagonals; plumb plus level.',
+    facts: ['Measure twice, cut once; write the measurement down.', '3-4-5 makes a right angle; diagonals of equal length make a rectangle square.', 'Level = horizontal; plumb = vertical.'],
+    quiz: [{ q: 'What triangle ratio checks a right angle?', a: '3-4-5' }, { q: 'What does plumb mean?', a: 'vertical' }, { q: 'What should you do before cutting?', a: 'measure twice' }] },
+  nutrition: { title: 'nutrition basics', subject: 'health', keys: ['nutrition', 'diet', 'protein', 'vitamins', 'calories'],
+    kid: 'Food gives your body fuel and building blocks. Eat vegetables and fruit, protein, and whole grains, and drink water. Sugar is a treat, not a food group.',
+    adult: 'Energy comes from protein (4 kcal/g), carbs (4), fat (9). Aim for vegetables and fruit at most meals, a protein source, and fibre. Calories in vs out explains weight change; food quality shapes health. Protein roughly 0.8 g/kg body weight for most adults.',
+    pro: 'Context matters: energy balance, protein sufficiency, micronutrient density, fibre, glycaemic load, and adherence. Evidence favours whole-food patterns over single nutrients. Individual needs vary with activity, age, pregnancy, illness; clinical cases need a professional.',
+    facts: ['Protein and carbs give about 4 kcal per gram; fat about 9.', 'Vegetables, fruit, protein, whole grains and water cover the basics.', 'Weight change follows energy balance; quality shapes long-term health.'],
+    quiz: [{ q: 'How many kcal per gram in fat?', a: '9' }, { q: 'What drink is the default?', a: 'water' }, { q: 'What macronutrient helps repair muscle?', a: 'protein' }] },
+};
+const SCHOOL_KEY = 'massai_school';
+function schoolLoad() {
+  try { return JSON.parse(window.localStorage.getItem(SCHOOL_KEY) || '{}') || {}; } catch (error) { return {}; }
+}
+function schoolSave(state) { try { window.localStorage.setItem(SCHOOL_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function teachFind(text) {
+  const lower = String(text).toLowerCase();
+  const names = Object.keys(TEACH);
+  let best = '';
+  let bestScore = 0;
+  for (const name of names) {
+    const topic = TEACH[name];
+    let score = 0;
+    if (lower.indexOf(name) >= 0) score += 5;
+    for (const key of [topic.title].concat(topic.keys)) if (lower.indexOf(key) >= 0) score += 2;
+    if (score > bestScore) { bestScore = score; best = name; }
+  }
+  return best;
+}
+function teachLevel(text) {
+  if (/like i'?m (five|5|a kid|a child)|like i am (five|5|a kid|a child)|for a child|for a kid|\bsimple\b/.test(text)) return 'kid';
+  if (/like i'?m (a pro|an expert|a professional)|like i am (a pro|an expert|a professional)|for an expert|advanced|college/.test(text)) return 'pro';
+  return 'adult';
+}
+function schoolRecord(name, field, delta) {
+  const state = schoolLoad();
+  const topic = state[name] || { taught: 0, correct: 0, asked: 0, last: '' };
+  if (field === 'taught') topic.taught = (topic.taught || 0) + 1;
+  if (field === 'correct') { topic.correct = (topic.correct || 0) + 1; topic.asked = (topic.asked || 0) + 1; }
+  if (field === 'asked') topic.asked = (topic.asked || 0) + 1;
+  topic.last = new Date().toISOString().slice(0, 10);
+  state[name] = topic;
+  schoolSave(state);
+}
+function teachIntro(name, level) {
+  const topic = TEACH[name];
+  schoolRecord(name, 'taught');
+  const text = level === 'kid' ? topic.kid : level === 'pro' ? topic.pro : topic.adult;
+  return topic.title + ' (' + level + '): ' + text + ' Say "quiz me on ' + name + '" to check it, or "lesson plan for ' + name + '".';
+}
+function startQuiz(name) {
+  window.__massaiQuiz = { topic: name, index: 0, correct: 0, total: TEACH[name].quiz.length };
+  return 'quiz: ' + TEACH[name].title + '. ' + quizAsk() ;
+}
+function quizAsk() {
+  const quiz = window.__massaiQuiz;
+  if (!quiz) return '';
+  const question = TEACH[quiz.topic].quiz[quiz.index];
+  return 'question ' + (quiz.index + 1) + ' of ' + quiz.total + ': ' + question.q + ' (say the answer, or "stop quiz")';
+}
+function quizAnswer(said) {
+  const quiz = window.__massaiQuiz;
+  if (!quiz) return '';
+  const question = TEACH[quiz.topic].quiz[quiz.index];
+  const want = String(question.a).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
+  const got = String(said).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
+  const numeric = function (value) { const n = parseFloat(String(value).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : NaN; };
+  const right = got === want || (got.length > 0 && want.indexOf(got) >= 0) || numeric(got) === numeric(want);
+  if (right) quiz.correct += 1;
+  schoolRecord(quiz.topic, right ? 'correct' : 'asked');
+  const verdict = right ? 'correct.' : 'not quite - the answer is ' + question.a + '.';
+  quiz.index += 1;
+  if (quiz.index >= quiz.total) {
+    const total = quiz.total, correct = quiz.correct;
+    window.__massaiQuiz = null;
+    return verdict + ' quiz done: ' + correct + ' of ' + total + '. say "my report card" to see the record.';
+  }
+  return verdict + ' ' + quizAsk();
+}
+function lessonPlanFor(name) {
+  const topic = TEACH[name];
+  return 'lesson plan: ' + topic.title + '. Objective: the learner can explain and use ' + topic.title + ' on their own examples. '
+    + 'Materials: paper, pencil, one real example. Warm-up (5 min): ask what they already think it means. '
+    + 'Teach (10 min): one clear explanation at their level, then a worked example, then a second one they copy with help. '
+    + 'Guided practice (10 min): they try two problems while you ask "why did you do that step?". '
+    + 'Independent (10 min): three fresh problems, no help. Check (5 min): ask them to teach one idea back to you. '
+    + 'Differentiation: slower - smaller numbers and a diagram; faster - a word problem that mixes two topics. '
+    + 'Assessment: one question they answer aloud, one written, one applied. Homework: two problems and one explanation in their own words.';
+}
+function flashBuild(name) {
+  const topic = TEACH[name];
+  const state = schoolLoad();
+  state.cards = state.cards || {};
+  let added = 0;
+  for (const item of topic.quiz) {
+    const id = name + '|' + item.q;
+    if (!state.cards[id]) { state.cards[id] = { topic: name, q: item.q, a: item.a, due: new Date().toISOString().slice(0, 10), ease: 1 }; added += 1; }
+  }
+  schoolSave(state);
+  return added + ' card(s) added for ' + topic.title + '. say "review my flashcards".';
+}
+function flashDue() {
+  const state = schoolLoad();
+  const cards = state.cards || {};
+  const today = new Date().toISOString().slice(0, 10);
+  return Object.keys(cards).filter(function (id) { return String(cards[id].due) <= today; }).map(function (id) { return { id: id, card: cards[id] }; });
+}
+function flashAsk() {
+  const due = flashDue();
+  if (due.length === 0) { window.__massaiFlash = null; return 'no cards are due. say "make flashcards for fractions" to add some.'; }
+  window.__massaiFlash = { id: due[0].id };
+  const card = due[0].card;
+  return 'flashcard (' + (card.topic) + '): ' + card.q + ' - say the answer, or "stop flashcards".';
+}
+function flashAnswer(said) {
+  const state = schoolLoad();
+  const now = window.__massaiFlash;
+  if (!now) return '';
+  const card = (state.cards || {})[now.id];
+  if (!card) { window.__massaiFlash = null; return flashAsk(); }
+  const want = String(card.a).toLowerCase();
+  const got = String(said).toLowerCase();
+  const right = got.indexOf(want) >= 0 || want.indexOf(got) >= 0;
+  card.ease = Math.max(1, Number(card.ease || 1) + (right ? 1 : -1));
+  const days = right ? Math.min(60, 2 ** card.ease) : 1;
+  const next = new Date(); next.setDate(next.getDate() + days);
+  card.due = next.toISOString().slice(0, 10);
+  state.cards[now.id] = card;
+  schoolSave(state);
+  const verdict = right ? 'right - next review in ' + days + ' day(s).' : 'the answer is ' + card.a + ' - back tomorrow.';
+  window.__massaiFlash = null;
+  return verdict + ' ' + (flashDue().length > 0 ? 'next card... ' + flashAsk() : 'that is the deck for today.');
+}
+function reportCard() {
+  const state = schoolLoad();
+  const names = Object.keys(state).filter(function (name) { return name !== 'cards'; });
+  if (names.length === 0) return 'no school record yet. say "teach me fractions" or "quiz me on fractions".';
+  const lines = names.map(function (name) {
+    const row = state[name];
+    return (TEACH[name] ? TEACH[name].title : name) + ': taught ' + (row.taught || 0) + ', quiz ' + (row.correct || 0) + '/' + (row.asked || 0);
+  });
+  const cards = Object.keys(state.cards || {}).length;
+  return 'report card - ' + lines.join(' | ') + ' | flashcards: ' + cards + ' card(s).';
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -12893,6 +13195,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
