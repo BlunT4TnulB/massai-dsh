@@ -2112,6 +2112,9 @@ function offlineAnswer(question) {
   if (compSaid !== null) return readingAnswer(compSaid[1]);
   if (/^word of the day$/.test(said)) return wordOfTheDay();
   if (/^vocabulary quiz$/.test(said)) return startVocabQuiz();
+  if (/^spelling quiz$|^spelling drill$|^spelling test$/.test(said)) return startSpellingQuiz();
+  if (/^curriculum map$|^learning path$|^what is the curriculum$/.test(said)) return curriculumMapText();
+  if (/^(parent|teacher|progress) report$|^print report$/.test(said)) return parentReport();
   const meanSaid = /^what does (.+) mean$/.exec(said);
   if (meanSaid !== null) {
     const word = meanSaid[1].toLowerCase().replace(/[^a-z]/g, '');
@@ -12248,6 +12251,9 @@ function startQuestions(topicName, questions) {
   window.__massaiQuiz = { topic: topicName, index: 0, correct: 0, total: questions.length, questions: questions };
   return 'quiz: ' + (TEACH[topicName] ? TEACH[topicName].title : topicName) + '. ' + quizAsk();
 }
+function readingLevel(key) {
+  const level = READINGS[key] && READINGS[key].level; return level || 'mixed';
+}
 function dialogListReading() {
   return 'reading passages: ' + Object.keys(READINGS).map(function (key) { return READINGS[key].title; }).join(', ') + '. say "read the passage about water" or "comprehension quiz on water".';
 }
@@ -12329,6 +12335,74 @@ function startVocabQuiz() {
   const questions = words.map(function (word) { return { q: 'which word means "' + VOCAB[word] + '"?', a: word }; });
   return startQuestions('vocabulary', questions);
 }
+// --- spelling, reading levels, curriculum map and the parent report ------------------------------
+const SPELLING = [
+  { word: 'receive', wrong: ['recieve', 'receve'] }, { word: 'separate', wrong: ['seperate', 'seperete'] },
+  { word: 'definitely', wrong: ['definately', 'definitly'] }, { word: 'necessary', wrong: ['neccessary', 'necesary'] },
+  { word: 'because', wrong: ['becuase', 'becouse'] }, { word: 'friend', wrong: ['freind', 'frend'] },
+  { word: 'believe', wrong: ['beleive', 'belive'] }, { word: 'beautiful', wrong: ['beatiful', 'beutiful'] },
+  { word: 'tomorrow', wrong: ['tommorow', 'tomorow'] }, { word: 'until', wrong: ['untill', 'untl'] },
+  { word: 'which', wrong: ['wich', 'whitch'] }, { word: 'there', wrong: ['their', 'thier'] },
+  { word: 'their', wrong: ['there', 'thier'] }, { word: 'your', wrong: ['youre', 'yore'] },
+  { word: 'you are', wrong: ['your', 'youre'] }, { word: 'weather', wrong: ['whether', 'wether'] },
+  { word: 'whether', wrong: ['weather', 'wether'] }, { word: 'quiet', wrong: ['quite', 'quiat'] },
+  { word: 'quite', wrong: ['quiet', 'quiat'] }, { word: 'lose', wrong: ['loose', 'loze'] },
+  { word: 'loose', wrong: ['lose', 'loce'] }, { word: 'then', wrong: ['than', 'thin'] },
+  { word: 'than', wrong: ['then', 'thn'] }, { word: 'were', wrong: ['where', 'we\'re'] },
+  { word: 'where', wrong: ['were', 'wear'] }, { word: 'through', wrong: ['threw', 'thru'] },
+  { word: 'threw', wrong: ['through', 'thro'] }, { word: 'piece', wrong: ['peace', 'peice'] },
+  { word: 'peace', wrong: ['piece', 'pease'] }, { word: 'address', wrong: ['adress', 'adres'] },
+  { word: 'answer', wrong: ['anser', 'anwser'] }, { word: 'business', wrong: ['buisness', 'busines'] },
+  { word: 'calendar', wrong: ['calender', 'calandar'] }, { word: 'February', wrong: ['Febuary', 'Feburary'] },
+  { word: 'Wednesday', wrong: ['Wendsday', 'Wensday'] }, { word: 'exercise', wrong: ['excercise', 'exercize'] },
+];
+function startSpellingQuiz() {
+  const picks = SPELLING.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 5);
+  const questions = picks.map(function (entry) {
+    const options = entry.wrong.concat([entry.word]).sort(function () { return Math.random() - 0.5; });
+    return { q: 'which spelling is correct: ' + options.join(', ') + '?', a: entry.word };
+  });
+  return startQuestions('spelling', questions);
+}
+function curriculumMapText() {
+  return 'curriculum map: start with the foundations, then climb. '
+    + 'maths: fractions -> percentages -> measurement -> geometry basics -> algebra basics -> money and interest -> probability. '
+    + 'science: scientific method -> solar system -> cells -> electricity -> (next: chemistry and physics). '
+    + 'language: grammar -> essay structure -> reading comprehension -> (next: spelling and vocabulary). '
+    + 'learning: study skills -> critical thinking -> class mode practice. '
+    + 'tech: coding basics -> computers and binary -> (next: real offline code with Pyodide). '
+    + 'life: nutrition -> trades measuring -> budgeting. say "teach me <topic>" on any step, and "what should i learn next" for the next one.';
+}
+function parentReport() {
+  const state = schoolLoad();
+  const meta = state.meta || { streak: 0, date: '' };
+  const names = Object.keys(state).filter(function (name) { return name !== 'cards' && name !== 'meta' && TEACH[name] !== undefined; });
+  const lines = [];
+  lines.push('PROGRESS REPORT');
+  lines.push('Date: ' + new Date().toDateString());
+  lines.push('Streak: ' + (meta.streak || 0) + ' day(s). Last school day: ' + (meta.date || 'not yet') + '.');
+  lines.push('');
+  lines.push('TOPICS');
+  if (names.length === 0) lines.push('- no topics started yet.');
+  for (const name of names) {
+    const row = state[name] || {};
+    lines.push('- ' + TEACH[name].title + ': taught ' + (row.taught || 0) + ' time(s), quiz ' + (row.correct || 0) + '/' + (row.asked || 0) + '.');
+  }
+  const otherNames = Object.keys(state).filter(function (name) { return name !== 'cards' && name !== 'meta' && TEACH[name] === undefined; });
+  if (otherNames.length > 0) lines.push('Other practice: ' + otherNames.map(function (name) { return name + ' ' + (state[name].correct || 0) + '/' + (state[name].asked || 0); }).join(', ') + '.');
+  const cards = Object.keys(state.cards || {});
+  const due = cards.filter(function (id) { return String(state.cards[id].due) <= new Date().toISOString().slice(0, 10); }).length;
+  lines.push('');
+  lines.push('CARDS: ' + cards.length + ' card(s), ' + due + ' due now.');
+  const untouched = Object.keys(TEACH).filter(function (name) { return state[name] === undefined; });
+  lines.push('');
+  lines.push('NEXT STEPS: ' + (untouched.length > 0 ? 'start ' + untouched.slice(0, 3).map(function (name) { return TEACH[name].title; }).join(', ') : 'keep reviewing and try an exam paper') + '.');
+  lines.push('Teacher notes: short sessions, retrieval practice, and end by having the learner teach one idea back.');
+  const text = lines.join('\n');
+  openCodePanel('progress-report-' + new Date().toISOString().slice(0, 10) + '.txt', text);
+  return 'progress report ready in the panel - copy or download it for a parent or teacher.';
+}
+
 function classMode() {
   const state = schoolLoad();
   const meta = state.meta || { streak: 0, date: '' };
@@ -13760,7 +13834,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
