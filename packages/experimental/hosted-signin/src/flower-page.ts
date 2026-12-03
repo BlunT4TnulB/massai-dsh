@@ -1,3 +1,5 @@
+import { OFFLINE_LIBRARY } from './offline-library.ts'
+
 /**
  * The immersive flower: the logo as a presence you can turn, and nothing more.
  *
@@ -163,6 +165,8 @@ const THEMES = {
   storm:  { label: 'storm',  bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(40,48,62,.6), rgba(6,7,9,1) 72%)', filter: 'hue-rotate(195deg) saturate(0.65) brightness(1.08)' },
   candle: { label: 'candle', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(94,62,18,.55), rgba(9,7,4,1) 72%)', filter: 'sepia(0.45) saturate(1.35) brightness(1.06)' },
   void:   { label: 'void',   bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(15,15,18,.7), rgba(2,2,3,1) 72%)', filter: 'saturate(0.12) brightness(0.92)' },
+  royal:  { label: 'royal purple', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(72,32,96,.62), rgba(9,5,14,1) 72%)', filter: 'hue-rotate(268deg) saturate(1.35)' },
+  massai: { label: 'massai', bg: 'radial-gradient(60rem 40rem at 50% 12%, rgba(48,26,96,.55), rgba(4,3,6,1) 70%)', filter: 'sepia(0.12) saturate(1.25) brightness(1.04)' },
 };
 let THEME = 'ember';
 function applyTheme(name) {
@@ -1899,7 +1903,7 @@ function obey(raw) {
     'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
     'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
   // Game words are commands, not passphrase attempts: a bare "reveal" must reach the board.
-  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score']);
+  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score', 'cannabis', 'gardening', 'garden', 'houseplant', 'houseplants', 'composting', 'compost', 'blacksmith', 'blacksmithing', 'metallurgy', 'forging', 'welding', 'motor', 'motors', 'winding', 'magnets', 'magnet', 'foraging', 'library', 'knowledge', 'settings', 'workshop', 'notes', 'dials', 'gamesroom']);
   if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && !GAME_WORDS.has(text) && text.length >= 4
     && !/^(mass|massa|massi|massy)$/.test(text)) {
     claimWord(text, '');
@@ -2037,6 +2041,8 @@ function rememberTurn(role, text) {
   try { window.localStorage.setItem('massai_chat', JSON.stringify(askHistory)) } catch (error) { void error; }
 }
 
+const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
+
 /** The offline brain: everything the mind can do with no line at all. */
 function offlineAnswer(question) {
   const said = question.toLowerCase().replace(/[?!.]+$/g, '').trim();
@@ -2066,6 +2072,7 @@ function offlineAnswer(question) {
     ['pattern puzzles', 'pattern puzzles'], ['war', 'play war'], ['go', 'play go'],
   ];
   if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said)
+    && !/^(open )?(the )?games? room$/.test(said)
     && /(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us|want to|down to)\b|^(can|could|may|shall|will) i (play|try|have)\b|^(i('| woul)?d like to play|i want to play|i wanna play|let me play)\b|surprise me|pick (a|the) game|choose (a )?game|random game|any game|game/.test(said)) {
     const foundGame = GAME_STARTS.find(([name]) => new RegExp('(^|[^a-z0-9])' + name + '([^a-z0-9]|$)').test(said));
     const asksMenu = /what (kind|kinda|type|sort)( of)? game|what (game|games)|which game|game (ideas|suggestions)|suggest a game|what should we play|what can we play|pick a game|choose a game|surprise me|any game|random game|give me a game|play (a|some|any|another)? ?game|play something/.test(said)
@@ -2097,7 +2104,8 @@ function offlineAnswer(question) {
   if (/^help$|^what can i say$|^commands$/.test(said)) {
     if (document.getElementById('chessPanel') !== null) return CHESS.help();
     return 'say what you need. games: "play chess", "chess board", "play minesweeper", "play mastermind", "play 2048", "play sos", "crossword", "play scrabble", "play go", "play checkers", "play battleship", "play yahtzee". '
-      + 'looks: "games look relic", "games look heirloom", "games look mint", "games look forge", "games look jade", "games look wood". '
+      + 'looks: "games look relic", "games look heirloom", "games look mint", "games look forge", "games look royal", "games look massai", "games look jade", "games look wood". '
+      + 'library: "what do you know", "houseplants", "growing cannabis", "cannabutter", "heat treatment", "motor winding", "metals". '
       + 'and then "hint", "reveal e4", "flag d3", "swipe left", "roll".';
   }
   if (/^hint$/.test(said)) {
@@ -2322,6 +2330,49 @@ function offlineAnswer(question) {
     return { open: () => { if (window.__massaiScrabble) window.__massaiScrabble.start(); draw(); }, draw: draw };
   })());
 
+
+  // Doors to the rooms: the menu is reachable, and so is the voice.
+  if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
+  if (/^(open|show|see) (my |the )?(notes|notes room)|^notes room$/.test(said)) { openNotesRoom(); return 'your notes.'; }
+  if (/^(open )?(my )?(chat log|chat history|the log)|^chat history$/.test(said)) { openLog(); return 'the log.'; }
+  if (/^(open )?(the )?(settings|settings menu|dials)$|^show settings$/.test(said)) { togglePanel(); return 'the settings, here on the glass.'; }
+
+  // ---------------------------------------------------------------- the offline library
+  // The bookshelf that needs no line: growing, cooking, metal, motors, weather, safety.
+  // Keys match at word boundaries so "tomato plant" reaches the garden and "cannabutter" the kitchen.
+  function libraryMatch(text) {
+    for (const entry of MASSAI_LIBRARY) {
+      for (const key of entry.keys) {
+        if (new RegExp('(^|[^a-z])' + key + '([^a-z]|$)').test(text)) return entry;
+      }
+    }
+    return null;
+  }
+  if (/^(knowledge|library|offline library|knowledge bank|bookshelf|what do you know|what can you teach me|teach me something|what is in your library)$/.test(said)) {
+    return 'these are the old shelves, kept for you. ask and i will bring one out: '
+      + MASSAI_LIBRARY.map(function (entry) { return entry.title; }).join(', ') + '. every one works with no line.';
+  }
+  if (!/^(play|start) /.test(said)) {
+    const libraryEntry = libraryMatch(said);
+    if (libraryEntry !== null) return 'from the old shelves, kept for you. ' + libraryEntry.title + '. ' + libraryEntry.body;
+  }
+
+  // The scene behind the mind: themes set the glass, not just the boards.
+  if (/^themes$/.test(said)) {
+    return 'themes: ' + Object.keys(THEMES).map(function (key) { return THEMES[key].label; }).join(', ') + '. say "theme massai".';
+  }
+  if (/^theme (.+)$/.test(said)) {
+    const wanted = (/^theme (.+)$/.exec(said) || [])[1].trim();
+    const key = wanted === 'random'
+      ? Object.keys(THEMES)[Math.floor(Math.random() * Object.keys(THEMES).length)]
+      : Object.keys(THEMES).find(function (name) {
+        return name === wanted || THEMES[name].label === wanted
+          || (name === 'royal' && /royal|purple|violet|crown/.test(wanted))
+          || (name === 'massai' && /massai|true|mind|godlike/.test(wanted));
+      });
+    if (key === undefined) return 'no theme called ' + wanted + '. say "themes" to hear them.';
+    return 'theme: ' + applyTheme(key) + '.';
+  }
 
   // ---------------------------------------------------------------- dictionary and words
   // The full ENABLE word list: every word a word game should accept, two to twenty-eight
@@ -5294,8 +5345,12 @@ function offlineAnswer(question) {
     } catch (error) { void error }
   }
   if (/chess board|show me the chess board|visual chess/.test(text)) { window.__massaiActiveGame = 'chess'; CHESS_UI.open(); return reply('there it is — tap a piece or say "pawn to e4".'); }
-  if (/^games look (wood|gold|jade|glass|heirloom|brass|relic|mint|silver|coin|forge|gunmetal|steel|iron|metal)$/.test(text)) {
-    const chosen = /relic/.test(text) ? 'relic'
+  if (/^(next|another) (skin|board skin|look)$/.test(text)) { return reply('games look: ' + skinLabel(cycleGameSkin()) + '.'); }
+  if (/^which (skin|look)$/.test(text)) { return reply('games look: ' + skinLabel(gameSkin()) + '.'); }
+  if (/^games look (wood|gold|jade|glass|heirloom|brass|relic|mint|silver|coin|forge|gunmetal|steel|iron|metal|royal|purple|violet|amethyst|crown|massai|mind|godlike|omniscient)$/.test(text)) {
+    const chosen = /royal|purple|violet|amethyst|crown/.test(text) ? 'royal'
+      : /massai|godlike|omniscient|mind/.test(text) ? 'massai'
+      : /relic/.test(text) ? 'relic'
       : /mint|gold|silver|coin/.test(text) ? 'mint'
       : /forge|gunmetal|steel|iron|metal/.test(text) ? 'forge'
       : /heirloom|brass/.test(text) ? 'heirloom'
@@ -5716,7 +5771,7 @@ window.__massaiLocalError = function (message) {
 // ---------------------------------------------------------------- game skins (shared)
 // Every board wears one of four looks. The look is a class on the panel wrapper, so a
 // new game inherits all four by using the classes below and nothing else.
-const GAME_SKINS = ['wood', 'jade', 'heirloom', 'relic', 'mint', 'forge'];
+const GAME_SKINS = ['wood', 'jade', 'heirloom', 'relic', 'mint', 'forge', 'royal', 'massai'];
 const GAME_SKIN_STORAGE = 'massai_game_skin';
 function gameSkin() {
   try {
@@ -5741,6 +5796,8 @@ function skinLabel(name) {
   if (name === 'heirloom') return 'heirloom - brass and stone, the flower of life inlaid';
   if (name === 'mint') return 'mint - gold against silver, struck like a coin';
   if (name === 'forge') return 'forge - dark and light gunmetal, ember-bright moves';
+  if (name === 'royal') return 'royal - violet and gold, a crown in the metal';
+  if (name === 'massai') return 'massai - obsidian, gold and the mind\'s own violet';
   if (name === 'jade') return 'glass and jade';
   return 'wood and gold';
 }
@@ -5839,6 +5896,31 @@ const GAME_CSS = '<style id="massaiGameCss">'
   + '.cg.forge .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(255,176,120,.34),rgba(255,140,80,.08) 70%);'
   + 'animation:forgeEmber 2.4s ease-out forwards}'
   + '@keyframes forgeEmber{0%{opacity:.9}60%{opacity:.35}100%{opacity:0}}'
+  // Royal: violet and gold, the colour of a crown and the metal under it.
+  + '.cg.royal .cg-frame{background:radial-gradient(circle at 50% 26%,#2a1440,#0c0612 74%);color:#F1E6FF;'
+  + 'box-shadow:inset 0 0 0 1px rgba(198,160,255,.40),inset 0 0 44px rgba(0,0,0,.80),0 0 26px rgba(150,90,230,.16)}'
+  + '.cg.royal .cg-sq.light{background:linear-gradient(135deg,rgba(255,255,255,.35),rgba(255,255,255,0) 45%),'
+  + 'radial-gradient(circle at 32% 22%,#b79bff,#7a4fd0 55%,#4a2a86 100%);color:#180b2e;'
+  + 'box-shadow:inset 0 0 0 1px rgba(60,30,110,.60)}'
+  + '.cg.royal .cg-sq.dark{background:radial-gradient(circle at 32% 22%,#2a1a45,#170d28 62%,#0c0614 100%);color:#EADFFF;'
+  + 'box-shadow:inset 0 0 0 1px rgba(198,160,255,.16)}'
+  + '.cg.royal .cg-header{letter-spacing:.22em;color:#D9B8FF;text-shadow:0 0 12px rgba(190,130,255,.35)}'
+  + '.cg.royal .cg-btn{color:#F1E6FF;border-color:rgba(210,170,255,.45)}'
+  + '.cg.royal .cg-sq.sel{outline-color:rgba(255,215,140,.95);box-shadow:0 0 20px rgba(255,205,120,.45)}'
+  + '.cg.royal .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(255,214,140,.34),rgba(200,150,255,.12) 70%)}'
+  // Massai: the true theme - obsidian, gold, and the mind's violet in the seams.
+  + '.cg.massai .cg-frame{background:radial-gradient(circle at 50% 30%,#171325,#050409 74%);color:#F2E8D2;'
+  + 'box-shadow:inset 0 0 0 1px rgba(247,205,140,.42),inset 0 0 60px rgba(80,40,160,.16),inset 0 0 30px rgba(0,0,0,.85),0 0 26px rgba(247,205,140,.14)}'
+  + '.cg.massai .cg-sq.light{background:radial-gradient(circle at 34% 24%,#3a2a58,#241735 62%,#150d22 100%);color:#F4D98F;'
+  + 'box-shadow:inset 0 0 0 1px rgba(247,205,140,.22)}'
+  + '.cg.massai .cg-sq.dark{background:radial-gradient(circle at 34% 24%,#151022,#0a0712 68%,#040308 100%);color:#EDE7DA;'
+  + 'box-shadow:inset 0 0 0 1px rgba(150,110,210,.14)}'
+  + '.cg.massai .cg-header{letter-spacing:.24em;color:#F0CE86;text-shadow:0 0 14px rgba(247,205,140,.40)}'
+  + '.cg.massai .cg-btn{color:#F2E8D2;border-color:rgba(247,205,140,.42)}'
+  + '.cg.massai .cg-sq.sel{outline-color:rgba(247,205,140,.95);box-shadow:0 0 20px rgba(247,205,140,.45),inset 0 0 16px rgba(160,110,240,.25)}'
+  + '.cg.massai .cg-sq.last::after{background:radial-gradient(circle at 50% 50%,rgba(247,205,140,.36),rgba(170,120,255,.16) 70%);'
+  + 'animation:massaiGlow 2.6s ease-out forwards}'
+  + '@keyframes massaiGlow{0%{opacity:.95}60%{opacity:.40}100%{opacity:0}}'
   + '</style>';
 function ensureGameCss() {
   if (document.getElementById('massaiGameCss') !== null) return;
@@ -9120,7 +9202,7 @@ function togglePanel() {
     + 'padding:12px 14px calc(18px + env(safe-area-inset-bottom));font:12px system-ui,sans-serif;'
     + 'color:#E7DCC6;backdrop-filter:blur(8px)';
 
-  let html = '<div style="letter-spacing:.22em;font-size:10px;color:#8a7c62;margin-bottom:8px">MIND</div>';
+  let html = '<div style="letter-spacing:.22em;font-size:10px;color:#8a7c62;margin-bottom:8px">MASSAAI SETTINGS</div>';
   /** One labelled slider row. */
   const slider = (key, label, min, max, step) => '<label style="display:flex;align-items:center;gap:8px;margin:3px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">' + label + '</span>'
@@ -9241,11 +9323,18 @@ function togglePanel() {
     + 'background:#1a1714;color:#E7DCC6;cursor:pointer">train it — say it three times</button>'
     + '<p style="margin:2px 0 0;font-size:10px;color:#6f6553;line-height:1.5">Whatever the microphone '
     + 'hears is learned as a variant. It also answers to \"massai\", always.</p>';
-  html += head('the scene');
+  html += head('appearance - the scene');
   html += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px">';
   for (const key of Object.keys(THEMES)) {
     html += '<button data-theme="' + key + '" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
       + 'background:' + (THEME === key ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">' + THEMES[key].label + '</button>';
+  }
+  html += '</div>';
+  html += head('games - the boards');
+  html += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px">';
+  for (const key of GAME_SKINS) {
+    html += '<button data-skin="' + key + '" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
+      + 'background:' + (gameSkin() === key ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">' + key + '</button>';
   }
   html += '</div>';
   html += '<button data-scene="matrix" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
@@ -9344,6 +9433,14 @@ function togglePanel() {
       for (const button of panel.querySelectorAll('[data-theme]')) {
         button.style.background = button.getAttribute('data-theme') === THEME ? '#2a1f12' : '#1a1714';
       }
+      return;
+    }
+    if (target !== null && target.getAttribute('data-skin') !== null) {
+      setGameSkin(target.getAttribute('data-skin'));
+      for (const button of panel.querySelectorAll('[data-skin]')) {
+        button.style.background = button.getAttribute('data-skin') === gameSkin() ? '#2a1f12' : '#1a1714';
+      }
+      flashNote('board: ' + skinLabel(gameSkin()));
       return;
     }
     if (target !== null && target.getAttribute('data-scene') !== null) {
@@ -9965,6 +10062,117 @@ function openLog() {
     const text = transcript.map(entry => 'Q: ' + entry.q + '\nA: ' + entry.a).join('\n\n');
     navigator.clipboard.writeText(text).then(function () { flashNote('copied'); }).catch(function () { flashNote('select and copy'); });
   });
+}
+
+// --- the games room: every board in one place, reachable without asking anyone -----------------
+function closeOnEscape(panel) {
+  const onKey = function (event) { if (event.key === 'Escape') { panel.remove(); document.removeEventListener('keydown', onKey); } };
+  document.addEventListener('keydown', onKey);
+}
+function openGamesRoom() {
+  let panel = document.getElementById('mindGames');
+  if (panel !== null) { panel.remove(); return; }
+  panel = document.createElement('div');
+  panel.id = 'mindGames';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;'
+    + 'background:rgba(4,3,6,.82);backdrop-filter:blur(10px);padding:14px';
+  const games = [
+    ['Chess', 'chess board'], ['Minesweeper', 'play minesweeper'], ['2048', 'play 2048'],
+    ['Mastermind', 'play mastermind'], ['SOS', 'play sos'], ['Crossword', 'crossword'],
+    ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
+    ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
+    ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
+  ];
+  const cards = games.map(function (entry) {
+    return '<button data-play="' + entry[1] + '" style="padding:9px 6px;border-radius:10px;border:1px solid rgba(247,205,140,.22);'
+      + 'background:rgba(24,20,16,.9);color:#EDE7DA;font:13px system-ui;cursor:pointer">' + entry[0] + '</button>';
+  }).join('');
+  const skins = GAME_SKINS.map(function (name) {
+    return '<button data-gskin="' + name + '" style="padding:6px 9px;border-radius:9px;border:1px solid rgba(247,205,140,.22);'
+      + 'background:' + (gameSkin() === name ? '#3a2d1a' : 'rgba(24,20,16,.9)') + ';color:#EDE7DA;font:12px system-ui;cursor:pointer">'
+      + name + '</button>';
+  }).join('');
+  panel.innerHTML = '<div style="width:min(34rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;'
+    + 'border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.96);padding:14px 16px;color:#EDE7DA;'
+    + 'font:13px system-ui,sans-serif;box-shadow:0 30px 80px rgba(0,0,0,.6)">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span style="letter-spacing:.22em;font-size:11px;color:#c9b389">THE GAMES ROOM</span>'
+    + '<button id="gamesClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;margin:0 0 10px">pick a board, or just say "play chess".</p>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:6px">' + cards + '</div>'
+    + '<div style="margin-top:14px;font:10px system-ui;letter-spacing:.18em;color:#8a7c62">BOARD LOOK</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">' + skins + '</div>'
+    + '<div style="display:flex;gap:8px;margin-top:14px">'
+    + '<button id="gamesSettings" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.3);background:transparent;color:#EDE7DA;cursor:pointer">settings</button>'
+    + '<button id="gamesVoice" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.3);background:transparent;color:#EDE7DA;cursor:pointer">what can i say</button></div>'
+    + '</div>';
+  document.body.appendChild(panel);
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  document.getElementById('gamesClose').addEventListener('click', function () { panel.remove(); });
+  document.getElementById('gamesSettings').addEventListener('click', function () { togglePanel(); });
+  document.getElementById('gamesVoice').addEventListener('click', function () { say('say play, then a game - or tap one here.'); });
+  for (const button of panel.querySelectorAll('[data-play]')) {
+    button.addEventListener('click', function () {
+      const line = button.getAttribute('data-play');
+      panel.remove();
+      try { obey(line); } catch (error) { void error; }
+    });
+  }
+  for (const button of panel.querySelectorAll('[data-gskin]')) {
+    button.addEventListener('click', function () {
+      setGameSkin(button.getAttribute('data-gskin'));
+      for (const other of panel.querySelectorAll('[data-gskin]')) {
+        other.style.background = other.getAttribute('data-gskin') === gameSkin() ? '#3a2d1a' : 'rgba(24,20,16,.9)';
+      }
+    });
+  }
+  closeOnEscape(panel);
+}
+
+// --- the notes room: read them here, or have Massai read them aloud -----------------------------
+function openNotesRoom() {
+  let panel = document.getElementById('mindNotes');
+  if (panel !== null) { panel.remove(); return; }
+  let notes = [], memos = [];
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_notes') || '[]'); notes = Array.isArray(saved) ? saved : []; } catch (error) { void error; }
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_memos') || '[]'); memos = Array.isArray(saved) ? saved : []; } catch (error) { void error; }
+  const lines = notes.concat(memos);
+  panel = document.createElement('div');
+  panel.id = 'mindNotes';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;'
+    + 'background:rgba(4,3,6,.82);backdrop-filter:blur(10px);padding:14px';
+  const list = lines.length === 0
+    ? '<p style="color:#8a7c62">nothing saved yet. say "note this: call the vet" or "remember that...".</p>'
+    : lines.slice(-40).reverse().map(function (line) {
+      return '<p style="margin:6px 0;padding:6px 8px;border-left:2px solid rgba(247,205,140,.4);'
+        + 'background:rgba(24,20,16,.65);border-radius:6px">' + String(line).replace(/[<>&]/g, '') + '</p>';
+    }).join('');
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:84vh;overflow:auto;border-radius:16px;'
+    + 'border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.96);padding:14px 16px;color:#EDE7DA;'
+    + 'font:13px system-ui,sans-serif">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span style="letter-spacing:.22em;font-size:11px;color:#c9b389">MY NOTES AND MEMOS</span>'
+    + '<button id="notesClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + list
+    + '<div style="display:flex;gap:8px;margin-top:12px">'
+    + '<button id="notesRead" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.3);background:transparent;color:#EDE7DA;cursor:pointer">read them aloud</button>'
+    + '<button id="notesClear" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.2);background:transparent;color:#8a7c62;cursor:pointer">clear</button></div>'
+    + '</div>';
+  document.body.appendChild(panel);
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  document.getElementById('notesClose').addEventListener('click', function () { panel.remove(); });
+  document.getElementById('notesRead').addEventListener('click', function () {
+    if (lines.length === 0) { say('you have no notes yet.'); return; }
+    say('your notes. ' + lines.slice(-20).map(function (line, index) { return (index + 1) + '. ' + line; }).join('. '));
+  });
+  document.getElementById('notesClear').addEventListener('click', function () {
+    try { window.localStorage.removeItem('massai_notes'); window.localStorage.removeItem('massai_memos'); } catch (error) { void error; }
+    panel.remove();
+    say('notes cleared.');
+  });
+  closeOnEscape(panel);
 }
 
 // The word: a private entry that turns this browser into the operator. Typed, or spoken
@@ -10797,12 +11005,13 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Ask', [['Ask it', 'ask'], ['What can I say', 'what can I say'], ['My notes', 'read my notes'], ['Map', 'map']]],
-    ['Build', [['The workshop', 'open the workshop'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['Start', [['Games room', 'games room'], ['The workshop', 'open the workshop'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Ask Massai', 'ask'], ['What can Massai do', 'what can you do']]],
+    ['Mind', [['The mind', 'the mind'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ["What's playing", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound']]],
+    ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
-    ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Record a memo', 'record a memo'], ['Stop recording', 'stop recording'], ['My memos', 'read my memos'], ['What is playing', "what's playing"], ['Missed calls', 'missed calls'], ['My texts', 'read my texts'], ['What did I miss', 'what did i miss'], ['Storage', 'storage'], ['Device health', 'device health'], ['Notification access', 'open notification access settings'], ['Accessibility', 'open accessibility settings'], ['Battery', 'open battery settings'], ['Wi-Fi', 'open wifi settings'], ['Bluetooth', 'open bluetooth settings'], ['App settings', 'open app settings']]],
-    ['Mind', [['Play chess', 'play chess'], ['Themes', 'themes'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ["What's playing on my phone", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Matrix amber', 'matrix amber'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound'], ['Live chat on', 'live chat on'], ['Live chat off', 'live chat off'], ['Wake word on', 'wake word on'], ['Wake word off', 'wake word off'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Train my wake word', 'train my wake word'], ['Listen to the room', 'listen to the room'], ['Stop the room', 'stop hearing the room'], ['Voice: fluid', 'be fluid'], ['Voice: feminine', 'speak like a woman'], ['Voice: masculine', 'speak like a man'], ['Lite mode', 'lite mode'], ['Install', 'install']]],
-    ['Info', [['What to say', 'what can you do'], ['Chess board', 'chess board'], ['Games skin', 'games look relic'], ['Mint skin', 'games look mint'], ['Forge skin', 'games look forge'], ['Minesweeper', 'play minesweeper'], ['Mastermind', 'play mastermind'], ['2048', 'play 2048'], ['SOS', 'play sos'], ['Crossword', 'crossword'], ['Scrabble', 'play scrabble'], ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'], ['Mind score', 'mind score'], ['Sudoku', 'play sudoku'], ['Word scramble', 'word scramble'], ['War', 'play war'], ['Hangman', 'play hangman'], ['Rock paper scissors', 'rock paper scissors'], ['Snakes and ladders', 'snakes and ladders'], ['Go fish', 'play go fish'], ['Checkers', 'play checkers'], ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Go', 'play go'], ['Word games', 'words from the letters'], ['Tic tac toe', 'tic tac toe'], ['Word search', 'make a word search'], ['Moon & sky', 'next full moon'], ['Moon on a date', 'what phase is the moon on august 12 2026'], ['Eclipses', 'when is the next eclipse'], ['Meteor showers', 'meteor showers'], ['Zodiac', 'zodiac signs'], ['Morse', 'morse for sos'], ['Phonetic', 'phonetic for hello'], ['Resistor', 'resistor red red brown gold'], ['Tie a bowline', 'tie a bowline'], ['Saved places', 'my places'], ['Vault', 'my vault'], ['Survival', 'survival'], ['First aid', 'first aid'], ['Electrical', 'cable size for 20 amps at 30 metres on 12 volts'], ['Trading playbook', 'wall street protocol'], ['My scanner', 'what does my scanner show'], ['Show me a plant', 'show me a plant'], ['Spotify', 'spotify'], ['The player', 'open the player'], ['Google Drive', 'my drive files'], ['Permissions', 'permissions'], ['Providers', 'providers'], ['Rates', 'rates'], ['Limits', 'limits'], ['Feedback', 'feedback'], ['Guide', 'guide'], ['Local guide', 'local']]]
+    ['Build', [['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
+    ['Settings', [['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
