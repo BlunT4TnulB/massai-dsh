@@ -2080,6 +2080,32 @@ function offlineAnswer(question) {
   }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
+  // Menu-only phrases that live in the voice path or on a server page: answer them here too,
+  // so nothing in the menu is silent when typed into the mind.
+  if (said === 'ask') return 'ask me anything in plain words - a note, a reminder, a game, school, the market, code, music, the phone.';
+  if (said === 'the mind') return 'the mind is this room: the flower behind the words. say "themes" for the looks, "settings" for the dials, or "matrix on" / "kaleidoscope on" for the two canvases.';
+  if (said === 'projects' || said === 'last project' || said === 'shelf') return 'the workshop keeps the projects and the shelf. say "open the workshop", "prompt builder" or "what have you built".';
+  if (said === 'enable automation' || said === 'my macros') return 'automation and macros need the phone app and its permissions: in the app say "permissions" to grant them, then "enable automation" or "my macros". in the browser there is no automation host.';
+  if (said === 'install') return 'the app is at massai-itu.ca/install - download the APK or add the mind to your home screen. it bundles this page, so it works offline.';
+  if (said === 'sign in' || said === 'account' || said === 'security' || said === 'personalise' || said === 'my user id') return 'the account door is at massai-itu.ca/account; sign in with Google, then "account", "security" or "personalise" work in the mind. guests can still use everything on this device.';
+  if (said === 'guide') return 'the guide: start with "what can you do", then "everything you can do" for the full list, "run a self test" to check the machinery, "what works offline" for the truth about the line.';
+  if (said === 'map') return 'the map: two menus (uses and settings), the games room, the notes room, reminders, the school, the market desk, the toolbox, the coding brain, the workshop and the library. say "everything you can do".';
+  if (said === 'limits') return 'limits: the big mind needs the line or a local unit; vision, Spotify streaming, maps and live prices need the line; a phone-sized model writes files, not whole codebases; the scans were stale on 2026-11-18 until the scanner runs again. the self test checks the offline machinery.';
+  if (said === 'feedback') return 'feedback: say what worked and what did not in plain words; in the app it goes to the operator. bugs with a screenshot of the page are the most useful.';
+  if (said === 'matrix on' || said === 'kaleidoscope on') {
+    if (window.__massaiDelegating !== true) {
+      window.__massaiDelegating = true;
+      try { const out = obey(said); window.__massaiDelegating = false; return typeof out === 'string' && out !== '' ? out : 'on.'; }
+      catch (error) { window.__massaiDelegating = false; }
+    }
+    return 'that canvas lives in the voice path - say it as a spoken command.';
+  }
+  if (window.__massaiDelegating !== true && /^(open the player|local models|permissions|spotify|online builder|commands)$/.test(said)) {
+    window.__massaiDelegating = true;
+    try { const out = obey(said); window.__massaiDelegating = false; return typeof out === 'string' && out !== '' ? out : 'opening.'; }
+    catch (error) { window.__massaiDelegating = false; }
+  }
+
   const reminderAnswer = reminderIntent(said);
   if (reminderAnswer !== null) return reminderAnswer;
   const teachSaid = /^(?:teach me|lesson on|explain|tell me about) (?:about )?(.+?)(?: like i'?m (?:five|5|a kid|a child|a pro|an expert|a professional))?$/.exec(said);
