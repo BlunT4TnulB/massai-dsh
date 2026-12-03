@@ -2507,6 +2507,9 @@ function offlineAnswer(question) {
   if (/^(play )?pinball$/.test(said)) { openPinball(); return 'pinball. arrows flip, space launches.'; }
   if (/^(play )?breakout$|^(play )?arkanoid$/.test(said)) { openBreakout(); return 'breakout. drag or arrows, tap or space to launch.'; }
   if (/^(play )?asteroids$/.test(said)) { openAsteroids(); return 'asteroids. arrows turn and thrust, space fires.'; }
+  if (/^(play )?flappy( bird)?$/.test(said)) { openFlappy(); return 'flappy. tap or space to flap.'; }
+  if (/^(play )?simon$/.test(said)) { openSimon(); return 'simon. tap start, watch, repeat.'; }
+  if (/^(play )?lights out$|^(play )?lights$/.test(said)) { openLightsOut(); return 'lights out. turn every light off.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10861,7 +10864,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -11904,6 +11907,216 @@ function openAsteroids() {
   CLASSIC_CLOSE = close;
   reset(); raf = requestAnimationFrame(frame);
   say('asteroids. arrows turn and thrust, space fires.');
+}
+
+// --- Flappy, Simon and Lights Out, plus the best-score ledger -----------------------------------
+function bestGet(game) { try { return Number(window.localStorage.getItem('massai_best_' + game) || 0); } catch (error) { return 0; } }
+function bestSet(game, score) { try { if (score > bestGet(game)) window.localStorage.setItem('massai_best_' + game, String(score)); } catch (error) { void error } }
+function openFlappy() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindFlappy';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(22rem,96vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">FLAPPY</span>'
+    + '<span id="flapScore" style="color:#EFDCA4">0</span>'
+    + '<button id="flapClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="flapCanvas" width="320" height="440" style="width:100%;height:auto;display:block;border-radius:8px;background:#08111a;touch-action:none"></canvas>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">tap, click or space to flap. thread the gaps.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('flapCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('flapScore');
+  const W = 320, H = 440;
+  const bird = { x: 92, y: H / 2, r: 11, vy: 0 };
+  let pipes = [], score = 0, best = bestGet('flappy'), last = 0, raf = 0, over = false;
+  const gap = 118, pipeW = 52, speed = 1.9;
+  const reset = function () {
+    bird.y = H / 2; bird.vy = 0; pipes = []; score = 0; over = false;
+    for (let i = 0; i < 3; i += 1) pipes.push({ x: W + i * 190, top: 70 + Math.random() * 170 });
+  };
+  const flap = function () { if (over) { reset(); return; } bird.vy = -4.9; };
+  const onKey = function (event) { if (event.key === ' ' || event.key === 'ArrowUp') { event.preventDefault(); flap(); } if (event.key === 'Escape') closeClassic(); };
+  document.addEventListener('keydown', onKey);
+  canvas.addEventListener('pointerdown', flap);
+  document.getElementById('flapClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  const step = function (dt) {
+    if (over) return;
+    bird.vy += 0.24 * dt;
+    bird.y += bird.vy * dt;
+    if (bird.y < bird.r) { bird.y = bird.r; bird.vy = 0; }
+    if (bird.y > H - 14) { over = true; }
+    for (const pipe of pipes) pipe.x -= speed * dt;
+    if (pipes.length > 0 && pipes[0].x < -pipeW) pipes.shift();
+    while (pipes.length < 4) { const lastPipe = pipes[pipes.length - 1]; pipes.push({ x: (lastPipe ? lastPipe.x : W) + 190, top: 70 + Math.random() * 170 }); }
+    for (const pipe of pipes) {
+      if (bird.x + bird.r > pipe.x && bird.x - bird.r < pipe.x + pipeW) {
+        if (bird.y - bird.r < pipe.top || bird.y + bird.r > pipe.top + gap) over = true;
+      }
+      if (!pipe.scored && pipe.x + pipeW < bird.x) { pipe.scored = true; score += 1; }
+    }
+    if (over) { best = Math.max(best, score); bestSet('flappy', score); say('flappy: ' + score + '. best ' + bestGet('flappy') + '.'); }
+    scoreEl.textContent = score + (best > 0 ? ' · best ' + best : '');
+  };
+  const draw = function () {
+    ctx.fillStyle = '#08111a'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#0d1c26'; ctx.fillRect(0, H - 14, W, 14);
+    for (const pipe of pipes) {
+      ctx.fillStyle = '#2f8f5b'; ctx.fillRect(pipe.x, 0, pipeW, pipe.top);
+      ctx.fillRect(pipe.x, pipe.top + gap, pipeW, H - pipe.top - gap);
+      ctx.fillStyle = '#7EE2A8'; ctx.fillRect(pipe.x, pipe.top - 12, pipeW, 12); ctx.fillRect(pipe.x, pipe.top + gap, pipeW, 12);
+    }
+    ctx.fillStyle = '#E7C77C'; ctx.beginPath(); ctx.arc(bird.x, bird.y, bird.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b0a09'; ctx.fillRect(bird.x + 3, bird.y - 4, 3, 3);
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.78)'; ctx.fillRect(0, 180, W, 90); ctx.fillStyle = '#ff8a7a'; ctx.font = '17px system-ui'; ctx.fillText('game over · ' + score, 92, 215); ctx.fillStyle = '#EDE7DA'; ctx.font = '12px system-ui'; ctx.fillText('tap to play again', 106, 245); }
+  };
+  const frame = function (now) { if (last === 0) last = now; const dt = Math.min(32, now - last) / 16.67; last = now; step(dt); draw(); raf = requestAnimationFrame(frame); };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  reset(); raf = requestAnimationFrame(frame);
+  say('flappy. tap or space to flap.');
+}
+function openSimon() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindSimon';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(22rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui;text-align:center">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="letter-spacing:.22em;color:#c9b389">SIMON</span>'
+    + '<span id="simonScore" style="color:#EFDCA4">0</span>'
+    + '<button id="simonClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="simonGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    + '<button data-pad="0" style="height:6rem;border-radius:14px;border:1px solid #2a2620;background:#1f6b3a;cursor:pointer"></button>'
+    + '<button data-pad="1" style="height:6rem;border-radius:14px;border:1px solid #2a2620;background:#7a2a2a;cursor:pointer"></button>'
+    + '<button data-pad="2" style="height:6rem;border-radius:14px;border:1px solid #2a2620;background:#7a6420;cursor:pointer"></button>'
+    + '<button data-pad="3" style="height:6rem;border-radius:14px;border:1px solid #2a2620;background:#24507a;cursor:pointer"></button>'
+    + '</div><button id="simonStart" style="margin-top:10px;padding:8px 18px;border-radius:10px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;font-size:13px;cursor:pointer">start</button>'
+    + '<p id="simonMsg" style="color:#8a7c62;font:10px system-ui;margin:8px 0 0">watch the sequence, then repeat it.</p></div>';
+  document.body.appendChild(panel);
+  const pads = Array.from(panel.querySelectorAll('[data-pad]'));
+  const colors = ['#39b96e', '#e05252', '#d8b23a', '#3f7fd6'];
+  const freqs = [329.63, 261.63, 392.0, 196.0];
+  let sequence = [], playerIndex = 0, playing = false, score = 0, best = bestGet('simon'), audioCtx = null;
+  const tone = function (index, length) {
+    try {
+      if (audioCtx === null) { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) audioCtx = new Ctx(); }
+      if (audioCtx === null) return;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.frequency.value = freqs[index]; osc.type = 'sine';
+      gain.gain.value = 0.08; osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + (length || 0.28));
+    } catch (error) { void error }
+  };
+  const flash = function (index, length) {
+    const pad = pads[index];
+    pad.style.background = colors[index];
+    setTimeout(function () { pad.style.background = colors[index].replace('39b96e', '1f6b3a').replace('e05252', '7a2a2a').replace('d8b23a', '7a6420').replace('3f7fd6', '24507a'); }, length || 280);
+  };
+  const setMsg = function (text) { document.getElementById('simonMsg').textContent = text; };
+  const playSequence = function () {
+    playing = true;
+    playerIndex = 0;
+    setMsg('watch...');
+    sequence.forEach(function (index, i) {
+      setTimeout(function () { flash(index); tone(index); if (i === sequence.length - 1) setTimeout(function () { playing = false; setMsg('your turn'); }, 520); }, i * 560);
+    });
+  };
+  const nextRound = function () {
+    sequence.push(Math.floor(Math.random() * 4));
+    score = sequence.length - 1;
+    document.getElementById('simonScore').textContent = score + ' · best ' + Math.max(best, score);
+    playSequence();
+  };
+  const start = function () {
+    sequence = []; score = 0; playerIndex = 0; playing = false;
+    document.getElementById('simonScore').textContent = '0' + (best > 0 ? ' · best ' + best : '');
+    setMsg('watch...');
+    setTimeout(nextRound, 400);
+  };
+  pads.forEach(function (pad) {
+    pad.addEventListener('click', function () {
+      if (playing || sequence.length === 0) return;
+      const index = Number(pad.getAttribute('data-pad'));
+      flash(index); tone(index);
+      if (sequence[playerIndex] !== index) {
+        playing = false;
+        best = Math.max(best, score); bestSet('simon', score);
+        setMsg('wrong - score ' + score + (best > 0 ? ', best ' + best : '') + '. tap start to play again.');
+        say('simon: score ' + score + '.');
+        sequence = [];
+        return;
+      }
+      playerIndex += 1;
+      if (playerIndex >= sequence.length) { playing = true; setMsg('good - next round...'); setTimeout(function () { nextRound(); }, 650); }
+    });
+  });
+  document.getElementById('simonStart').addEventListener('click', start);
+  document.getElementById('simonClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  if (best > 0) document.getElementById('simonScore').textContent = '0 · best ' + best;
+  say('simon. tap start, watch, repeat.');
+}
+function openLightsOut() {
+  closeClassic();
+  const SIZE = 5;
+  const panel = document.createElement('div');
+  panel.id = 'mindLights';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(23rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui;text-align:center">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="letter-spacing:.22em;color:#c9b389">LIGHTS OUT</span>'
+    + '<span id="lightsMoves" style="color:#EFDCA4">moves 0</span>'
+    + '<button id="lightsClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="lightsGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px"></div>'
+    + '<button id="lightsNew" style="margin-top:10px;padding:8px 18px;border-radius:10px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;font-size:13px;cursor:pointer">new board</button>'
+    + '<p style="color:#8a7c62;font:10px system-ui;margin:8px 0 0">turn every light off. tapping a square flips it and its neighbours.</p></div>';
+  document.body.appendChild(panel);
+  const grid = document.getElementById('lightsGrid');
+  const movesEl = document.getElementById('lightsMoves');
+  let cells = [], moves = 0, won = false;
+  const newBoard = function () {
+    cells = new Array(SIZE * SIZE).fill(false);
+    for (let i = 0; i < 12; i += 1) toggle(Math.floor(Math.random() * SIZE * SIZE), true);
+    moves = 0; won = false; render();
+  };
+  const toggle = function (index, silent) {
+    const r = Math.floor(index / SIZE), c = index % SIZE;
+    const flip = function (rr, cc) { if (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE) cells[rr * SIZE + cc] = !cells[rr * SIZE + cc]; };
+    flip(r, c); flip(r - 1, c); flip(r + 1, c); flip(r, c - 1); flip(r, c + 1);
+    if (!silent) moves += 1;
+  };
+  const render = function () {
+    grid.innerHTML = '';
+    for (let i = 0; i < cells.length; i += 1) {
+      const button = document.createElement('button');
+      button.setAttribute('data-cell', String(i));
+      button.style.cssText = 'aspect-ratio:1;border-radius:9px;cursor:pointer;border:1px solid ' + (cells[i] ? '#E7C77C' : '#2a2620') + ';background:' + (cells[i] ? '#E7C77C' : '#141210') + ';box-shadow:' + (cells[i] ? '0 0 12px rgba(231,199,124,.45)' : 'none');
+      grid.appendChild(button);
+    }
+    movesEl.textContent = won ? 'solved in ' + moves + ' moves' : 'moves ' + moves;
+  };
+  grid.addEventListener('click', function (event) {
+    const cell = event.target.closest('[data-cell]');
+    if (cell === null || won) return;
+    toggle(Number(cell.getAttribute('data-cell')), false);
+    render();
+    if (cells.every(function (on) { return !on; })) {
+      won = true;
+      const best = bestGet('lightsout');
+      bestSet('lightsout', best === 0 ? moves : Math.min(best, moves));
+      render();
+      say('lights out solved in ' + moves + ' moves.');
+    }
+  });
+  document.getElementById('lightsNew').addEventListener('click', newBoard);
+  document.getElementById('lightsClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  newBoard();
+  say('lights out. turn every light off.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
