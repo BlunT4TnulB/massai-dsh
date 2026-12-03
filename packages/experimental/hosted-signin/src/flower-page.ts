@@ -2537,6 +2537,8 @@ function offlineAnswer(question) {
   if (/^(play )?pocket tanks$|^(play )?tanks$/.test(said)) { openPocketTanks(); return 'pocket tanks. angle, power, ammo, fire.'; }
   if (/^(play )?mancala$/.test(said)) { openMancala(); return 'mancala. tap a pit in your bottom row.'; }
   if (/^(play )?nonogram$/.test(said)) { openNonogram(); return 'nonogram. tap cells to match the runs.'; }
+  if (/^(play )?dominoes$/.test(said)) { openDominoes(); return 'dominoes. match an end; draw if stuck.'; }
+  if (/^(play )?(two player|2 player) pong$|^pong two$/.test(said)) { openPongTwo(); return 'two-player pong. w/s on the left, arrows on the right.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10891,7 +10893,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mancala', 'play mancala'], ['Nonogram', 'play nonogram'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mancala', 'play mancala'], ['Nonogram', 'play nonogram'], ['Dominoes', 'play dominoes'], ['Pong 2P', 'play two player pong'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -12740,6 +12742,213 @@ function openNonogram() {
   CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
   build();
   say('nonogram. tap cells to match the runs; blank, filled, marked.');
+}
+
+// --- Dominoes and two-player Pong --------------------------------------------------------------
+function openDominoes() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindDominoes';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(34rem,98vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">DOMINOES</span>'
+    + '<span id="dmScore" style="color:#EFDCA4">you 0 · bot 0</span>'
+    + '<div><button id="dmDraw" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">draw</button> '
+    + '<button id="dmPass" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">pass</button> '
+    + '<button id="dmNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new</button> '
+    + '<button id="dmClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<div id="dmChain" style="min-height:4.5rem;display:flex;gap:3px;align-items:center;overflow-x:auto;padding:6px;background:#141210;border-radius:10px;border:1px solid #2a2620"></div>'
+    + '<p id="dmMsg" style="color:#8a7c62;font:10px system-ui;margin:5px 0">match an end; draw if you cannot.</p>'
+    + '<div id="dmHand" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const chainEl = document.getElementById('dmChain');
+  const handEl = document.getElementById('dmHand');
+  const msg = document.getElementById('dmMsg');
+  const scoreEl = document.getElementById('dmScore');
+  let hand = [], bot = [], boneyard = [], chain = [], turn = 'p', over = false, busy = false;
+  const allTiles = function () { const out = []; for (let a = 0; a <= 6; a += 1) for (let b = a; b <= 6; b += 1) out.push([a, b]); return out; };
+  const shuffle = function (list) { for (let i = list.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); const t = list[i]; list[i] = list[j]; list[j] = t; } return list; };
+  const ends = function () { if (chain.length === 0) return [null, null]; return [chain[0][0], chain[chain.length - 1][1]]; };
+  const fits = function (tile, leftEnd, rightEnd) { return tile.indexOf(leftEnd) >= 0 || tile.indexOf(rightEnd) >= 0; };
+  const place = function (side, tile, player) {
+    const [leftEnd, rightEnd] = ends();
+    if (chain.length === 0) { chain.push([tile[0], tile[1]]); return true; }
+    if (side === 'left' && tile.indexOf(leftEnd) >= 0) { chain.unshift(tile[0] === leftEnd ? [tile[1], tile[0]] : [tile[0], tile[1]]); return true; }
+    if (side === 'right' && tile.indexOf(rightEnd) >= 0) { chain.push(tile[0] === rightEnd ? [tile[1], tile[0]] : [tile[0], tile[1]]); return true; }
+    return false;
+  };
+  const pips = function (n) { return String(n); };
+  const tileHtml = function (tile, clickable, player) {
+    const bg = clickable ? '#f3ead3' : '#c9bfa9';
+    const color = clickable ? '#1c1c1c' : '#5a5040';
+    return '<button ' + (player ? 'data-tile="' + tile[0] + '-' + tile[1] + '"' : '') + ' style="display:inline-flex;align-items:center;gap:2px;padding:4px 6px;border-radius:6px;border:1px solid #6b6048;background:' + bg + ';color:' + color + ';font:700 13px system-ui;cursor:' + (clickable ? 'pointer' : 'default') + '">' + pips(tile[0]) + '<span style="color:#8a7c62">|</span>' + pips(tile[1]) + '</button>';
+  };
+  const render = function () {
+    chainEl.innerHTML = chain.length === 0 ? '<span style="color:#8a7c62">no tiles yet</span>' : chain.map(function (t) { return tileHtml(t, false, false); }).join('');
+    handEl.innerHTML = hand.map(function (t) { return tileHtml(t, turn === 'p' && !over && !busy, true); }).join('');
+    const counts = 'you ' + hand.length + ' · bot ' + bot.length + ' · boneyard ' + boneyard.length;
+    scoreEl.textContent = counts;
+  };
+  const checkEnd = function () {
+    if (hand.length === 0) { over = true; bestSet('dominoes', 1); msg.textContent = 'you played every tile - you win!'; render(); return true; }
+    if (bot.length === 0) { over = true; msg.textContent = 'the bot played every tile.'; render(); return true; }
+    if (boneyard.length === 0) {
+      const [leftEnd, rightEnd] = ends();
+      const pMoves = hand.filter(function (t) { return fits(t, leftEnd, rightEnd); });
+      const bMoves = bot.filter(function (t) { return fits(t, leftEnd, rightEnd); });
+      if (pMoves.length === 0 && bMoves.length === 0) {
+        over = true;
+        const pipsOf = function (tiles) { return tiles.reduce(function (sum, t) { return sum + t[0] + t[1]; }, 0); };
+        const mine = pipsOf(hand), theirs = pipsOf(bot);
+        msg.textContent = mine < theirs ? 'blocked - you win on pips (' + mine + ' to ' + theirs + ')!' : mine > theirs ? 'blocked - the bot wins on pips (' + theirs + ' to ' + mine + ').' : 'blocked - a draw.';
+        if (mine < theirs) bestSet('dominoes', 1);
+        render(); return true;
+      }
+    }
+    return false;
+  };
+  const botMove = function () {
+    busy = true;
+    render();
+    setTimeout(function () {
+      const [leftEnd, rightEnd] = ends();
+      let choices = bot.filter(function (t) { return fits(t, leftEnd, rightEnd); });
+      while (choices.length === 0 && boneyard.length > 0) { bot.push(boneyard.pop()); choices = bot.filter(function (t) { return fits(t, leftEnd, rightEnd); }); }
+      if (choices.length === 0) { turn = 'p'; busy = false; if (!checkEnd()) { msg.textContent = 'the bot passes - your turn.'; render(); } return; }
+      const tile = choices[Math.floor(Math.random() * choices.length)];
+      const index = bot.indexOf(tile);
+      bot.splice(index, 1);
+      const side = tile.indexOf(leftEnd) >= 0 && tile.indexOf(rightEnd) < 0 ? 'left' : 'right';
+      place(side, tile, false);
+      busy = false;
+      if (checkEnd()) return;
+      turn = 'p';
+      msg.textContent = 'your turn.';
+      render();
+    }, 500);
+  };
+  handEl.addEventListener('click', function (event) {
+    const target = event.target.closest('[data-tile]');
+    if (target === null || turn !== 'p' || busy || over) return;
+    const [a, b] = target.getAttribute('data-tile').split('-').map(Number);
+    const index = hand.findIndex(function (t) { return t[0] === a && t[1] === b; });
+    if (index < 0) return;
+    const tile = hand[index];
+    const [leftEnd, rightEnd] = ends();
+    let side = null;
+    if (chain.length === 0) side = 'right';
+    else if (tile.indexOf(rightEnd) >= 0) side = 'right';
+    else if (tile.indexOf(leftEnd) >= 0) side = 'left';
+    if (side === null) { msg.textContent = 'that tile does not match either end - draw or pass.'; return; }
+    hand.splice(index, 1);
+    place(side, tile, true);
+    if (checkEnd()) return;
+    turn = 'b'; msg.textContent = 'bot turn.'; render(); botMove();
+  });
+  document.getElementById('dmDraw').addEventListener('click', function () {
+    if (turn !== 'p' || over || boneyard.length === 0) return;
+    hand.push(boneyard.pop());
+    msg.textContent = 'you drew a tile.';
+    render();
+  });
+  document.getElementById('dmPass').addEventListener('click', function () {
+    if (turn !== 'p' || over) return;
+    const [leftEnd, rightEnd] = ends();
+    if (hand.some(function (t) { return fits(t, leftEnd, rightEnd); })) { msg.textContent = 'you have a playable tile - play it.'; return; }
+    if (boneyard.length > 0) { msg.textContent = 'draw first - the boneyard still has tiles.'; return; }
+    turn = 'b'; msg.textContent = 'you pass.'; render(); botMove();
+  });
+  document.getElementById('dmNew').addEventListener('click', newGame);
+  document.getElementById('dmClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  function newGame() {
+    const deck = shuffle(allTiles());
+    hand = []; bot = []; boneyard = []; chain = []; over = false; busy = false; turn = 'p';
+    for (let i = 0; i < 7; i += 1) { hand.push(deck.pop()); bot.push(deck.pop()); }
+    boneyard = deck;
+    const all = hand.concat(bot);
+    let starter = all.find(function (t) { return t[0] === 6 && t[1] === 6; }) || all.slice().sort(function (x, y) { return (y[0] + y[1]) - (x[0] + x[1]); })[0];
+    if (starter !== undefined) {
+      const inHand = hand.indexOf(starter) >= 0;
+      if (inHand) hand.splice(hand.indexOf(starter), 1); else bot.splice(bot.indexOf(starter), 1);
+      chain.push([starter[0], starter[1]]);
+    }
+    msg.textContent = 'your turn - match an end.';
+    render();
+  }
+  newGame();
+  say('dominoes. match an end, draw if stuck.');
+}
+function openPongTwo() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindPongTwo';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(28rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">PONG · TWO PLAYERS</span>'
+    + '<span id="p2Score" style="color:#EFDCA4">0 : 0</span>'
+    + '<button id="p2Close" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="p2Canvas" width="320" height="240" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">left paddle: W / S or drag the left half. right paddle: ↑ / ↓ or drag the right half. first to seven.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('p2Canvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('p2Score');
+  const W = 320, H = 240;
+  const left = { y: H / 2 }, right = { y: H / 2 };
+  const ball = { x: W / 2, y: H / 2, vx: 0.19, vy: 0.12, r: 4 };
+  const keys = {};
+  let score = [0, 0], raf = 0, last = 0;
+  const reset = function (dir) { ball.x = W / 2; ball.y = H / 2; ball.vx = 0.19 * dir; ball.vy = (Math.random() - 0.5) * 0.22; };
+  const onKey = function (event) {
+    keys[event.key] = true;
+    if (event.key === 'Escape') closeClassic();
+  };
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', function (event) { keys[event.key] = false; });
+  let touched = null;
+  canvas.addEventListener('pointerdown', function (event) { touched = event.clientX < canvas.getBoundingClientRect().left + canvas.getBoundingClientRect().width / 2 ? 'l' : 'r'; });
+  canvas.addEventListener('pointermove', function (event) {
+    if (touched === null) return;
+    const rect = canvas.getBoundingClientRect();
+    const y = ((event.clientY - rect.top) / rect.height) * H;
+    if (touched === 'l') left.y = y; else right.y = y;
+  });
+  canvas.addEventListener('pointerup', function () { touched = null; });
+  document.getElementById('p2Close').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  const step = function (dt) {
+    const speed = 0.34 * dt;
+    if (keys['w'] || keys['W']) left.y -= speed;
+    if (keys['s'] || keys['S']) left.y += speed;
+    if (keys['ArrowUp']) right.y -= speed;
+    if (keys['ArrowDown']) right.y += speed;
+    left.y = Math.max(22, Math.min(H - 22, left.y));
+    right.y = Math.max(22, Math.min(H - 22, right.y));
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    if (ball.y < ball.r || ball.y > H - ball.r) { ball.vy = -ball.vy; ball.y = Math.max(ball.r, Math.min(H - ball.r, ball.y)); }
+    if (ball.x < 10 + ball.r && Math.abs(ball.y - left.y) < 22 && ball.vx < 0) { ball.vx = Math.abs(ball.vx) * 1.04; ball.vy += (ball.y - left.y) / 80; }
+    if (ball.x > W - 10 - ball.r && Math.abs(ball.y - right.y) < 22 && ball.vx > 0) { ball.vx = -Math.abs(ball.vx) * 1.04; ball.vy += (ball.y - right.y) / 80; }
+    if (ball.x < -8) { score[1] += 1; reset(1); }
+    if (ball.x > W + 8) { score[0] += 1; reset(-1); }
+    if (score[0] >= 7 || score[1] >= 7) { bestSet('pong2', Math.max(score[0], score[1])); reset(score[0] > score[1] ? -1 : 1); score = [0, 0]; }
+    scoreEl.textContent = score[0] + ' : ' + score[1];
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(247,205,140,.18)'; ctx.setLineDash([4, 8]); ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#7EE2A8'; ctx.fillRect(5, left.y - 22, 5, 44);
+    ctx.fillStyle = '#ff8a7a'; ctx.fillRect(W - 10, right.y - 22, 5, 44);
+    ctx.fillStyle = '#E7C77C'; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+  };
+  const frame = function (now) { if (last === 0) last = now; const dt = Math.min(32, now - last) / 16.67; last = now; step(dt); draw(); raf = requestAnimationFrame(frame); };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  raf = requestAnimationFrame(frame);
+  say('pong for two. w/s on the left, arrows on the right.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
@@ -15043,7 +15252,7 @@ const LEADERBOARD_GAMES = [
   { id: 'invaders', label: 'Space Invaders' }, { id: 'platformer', label: 'Platformer' }, { id: 'pacman', label: 'Maze runner' },
   { id: 'monster', label: 'Monster duel' }, { id: 'flappy', label: 'Flappy' }, { id: 'simon', label: 'Simon' },
   { id: 'lightsout', label: 'Lights Out', low: true }, { id: 'darts', label: 'Darts' },
-  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'mancala', label: 'Mancala' }, { id: 'nonogram', label: 'Nonogram', low: true }, { id: 'chess', label: 'Chess' },
+  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'mancala', label: 'Mancala' }, { id: 'nonogram', label: 'Nonogram', low: true }, { id: 'dominoes', label: 'Dominoes' }, { id: 'pong2', label: 'Pong 2P' }, { id: 'chess', label: 'Chess' },
   { id: 'minesweeper', label: 'Minesweeper' }, { id: '2048', label: '2048' }, { id: 'sudoku', label: 'Sudoku' },
   { id: 'mastermind', label: 'Mastermind' }, { id: 'crossword', label: 'Crossword' }, { id: 'scrabble', label: 'Scrabble' },
   { id: 'go', label: 'Go' }, { id: 'checkers', label: 'Checkers' }, { id: 'battleship', label: 'Battleship' },
