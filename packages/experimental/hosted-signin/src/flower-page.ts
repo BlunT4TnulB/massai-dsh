@@ -1124,6 +1124,10 @@ function obey(raw) {
   const text = String(raw).toLowerCase().trim();
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
+  const reminderSaid = reminderIntent(text);
+  if (reminderSaid !== null) return reply(reminderSaid);
+  if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(text)) { openCommandPalette(); return reply('everything, in one list.'); }
+
 
   // Three switches, three meanings: the speech button (one turn), the wake word, live chat.
   if (/^(hands[- ]?free|live chat|live conversation|live talk|conversation mode) (on|off)$/.test(text) || /^stop listening$/.test(text)) {
@@ -2074,6 +2078,9 @@ function offlineAnswer(question) {
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
+  if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
+  const reminderAnswer = reminderIntent(said);
+  if (reminderAnswer !== null) return reminderAnswer;
   const teachSaid = /^(?:teach me|lesson on|explain|tell me about) (?:about )?(.+?)(?: like i'?m (?:five|5|a kid|a child|a pro|an expert|a professional))?$/.exec(said);
   if (teachSaid !== null) {
     const name = teachFind(teachSaid[1]);
@@ -2765,7 +2772,7 @@ function offlineAnswer(question) {
 
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
-    return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), the offline school (teach me, quiz me, flashcards, lesson plans, report card, teaching toolkit), notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
+    return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), the offline school (teach me, quiz me, flashcards, lesson plans, report card, teaching toolkit), notes/memos, reminders (kept on the device; they fire while the page or app is open and are checked again on the next open), chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
   }
 
   // The coding brain: deterministic templates offline, and the coder unit when it is loaded.
@@ -12474,6 +12481,284 @@ function reportCard() {
   return 'report card - ' + lines.join(' | ') + ' | flashcards: ' + cards + ' card(s).';
 }
 
+// --- reminders: set, keep, recall, complete and snooze, stored on the device ---------------------
+const REMINDERS_KEY = 'massai_reminders';
+function remindersLoad() {
+  try { const value = JSON.parse(window.localStorage.getItem(REMINDERS_KEY) || '[]'); return Array.isArray(value) ? value : []; } catch (error) { return []; }
+}
+function remindersSave(list) { try { window.localStorage.setItem(REMINDERS_KEY, JSON.stringify(list)); } catch (error) { void error } }
+function remindersFormat(iso) {
+  try {
+    const when = new Date(iso);
+    const today = new Date();
+    const sameDay = when.toDateString() === today.toDateString();
+    const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+    const label = sameDay ? 'today' : when.toDateString() === tomorrow.toDateString() ? 'tomorrow' : when.toDateString();
+    return label + ' at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch (error) { return iso; }
+}
+function reminderDueDate(kind, amount, hour, minute, dayWord) {
+  const due = new Date();
+  if (kind === 'in') {
+    const unit = dayWord || 'minute';
+    const ms = unit === 'day' ? 86400000 : unit === 'hour' ? 3600000 : 60000;
+    due.setTime(due.getTime() + amount * ms);
+    return due;
+  }
+  const targetHour = hour === undefined ? 9 : hour;
+  if (dayWord === 'tomorrow') due.setDate(due.getDate() + 1);
+  due.setHours(targetHour, minute === undefined ? 0 : minute, 0, 0);
+  if (due.getTime() <= Date.now()) due.setDate(due.getDate() + 1);
+  return due;
+}
+function reminderAdd(text, due) {
+  const list = remindersLoad();
+  const item = { id: Date.now() + Math.floor(Math.random() * 1000), text: String(text).slice(0, 200), due: due.toISOString(), done: false, fired: false, created: new Date().toISOString() };
+  list.push(item);
+  remindersSave(list);
+  try {
+    const host = window.MassaiHost;
+    if (host && typeof host.scheduleReminder === 'function') host.scheduleReminder(item.text, Math.max(1000, due.getTime() - Date.now()));
+  } catch (error) { void error }
+  if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (error) { void error } }
+  scheduleReminderWake(due.getTime() - Date.now());
+  return item;
+}
+function scheduleReminderWake(delay) {
+  if (window.__massaiReminderWake) { clearTimeout(window.__massaiReminderWake); window.__massaiReminderWake = null; }
+  if (!(delay > 0) || delay > 24 * 3600 * 1000) return;
+  window.__massaiReminderWake = setTimeout(function () { checkRemindersDue(true); }, Math.max(1000, delay));
+}
+function checkRemindersDue(announce) {
+  const list = remindersLoad();
+  let changed = false;
+  let said = false;
+  for (const item of list) {
+    if (item.done || item.fired) continue;
+    if (new Date(item.due).getTime() <= Date.now()) {
+      item.fired = true;
+      changed = true;
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Massai reminder', { body: item.text, tag: 'massai-reminder-' + item.id });
+        }
+      } catch (error) { void error }
+      if (announce) { say('reminder: ' + item.text + '.'); said = true; }
+      else { flashNote('reminder: ' + item.text); }
+    }
+  }
+  if (changed) remindersSave(list);
+  if (!said && announce === true) { /* nothing due */ }
+  const dueUnfired = list.filter(function (item) { return !item.done && !item.fired; }).sort(function (a, b) { return new Date(a.due) - new Date(b.due); });
+  if (dueUnfired.length > 0) scheduleReminderWake(new Date(dueUnfired[0].due).getTime() - Date.now());
+}
+function remindersUpcoming() {
+  return remindersLoad().filter(function (item) { return !item.done; }).sort(function (a, b) { return new Date(a.due) - new Date(b.due); });
+}
+function remindersText() {
+  const items = remindersUpcoming();
+  if (items.length === 0) return 'no reminders kept. say "remind me to call mom in 20 minutes" or "remind me to pay rent tomorrow at 9".';
+  const now = Date.now();
+  return 'you have ' + items.length + ' reminder' + (items.length === 1 ? '' : 's') + ': ' + items.slice(0, 8).map(function (item, index) {
+    const overdue = new Date(item.due).getTime() <= now ? ' (overdue)' : '';
+    return (index + 1) + ') ' + item.text + ' - ' + remindersFormat(item.due) + overdue;
+  }).join('; ') + '. say "mark reminder 1 done" or "delete reminder 2".';
+}
+function reminderByNumber(n) {
+  const items = remindersUpcoming();
+  return items[n - 1];
+}
+function openRemindersPanel() {
+  const existing = document.getElementById('mindReminders');
+  if (existing !== null) { existing.remove(); return 'reminders closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindReminders';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.90);backdrop-filter:blur(8px);padding:12px';
+  const render = function () {
+    const items = remindersUpcoming();
+    const rows = items.length === 0 ? '<p style="color:#8d8270;font-size:12px">nothing kept yet.</p>' : items.map(function (item, index) {
+      const late = new Date(item.due).getTime() <= Date.now();
+      return '<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #241f19">'
+        + '<span style="flex:1;color:' + (late ? '#ff8a7a' : '#EDE7DA') + ';font-size:12px">' + (index + 1) + '. ' + item.text.replace(/</g, '&lt;') + '<br><span style="font-size:10px;color:#8a7c62">' + remindersFormat(item.due) + '</span></span>'
+        + '<button data-done="' + item.id + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#7EE2A8">done</button>'
+        + '<button data-del="' + item.id + '" style="padding:3px 7px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a">delete</button></div>';
+    }).join('');
+    document.getElementById('reminderList').innerHTML = rows;
+  };
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:88vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">REMINDERS</span>'
+    + '<button id="remindersClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="reminderList" style="margin:6px 0"></div>'
+    + '<p style="color:#8a7c62;font-size:11px;margin:8px 0 4px">add one: what, and when.</p>'
+    + '<input id="reminderText" placeholder="what should i remind you about" maxlength="200" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px system-ui;margin-bottom:5px">'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="reminderWhen" type="datetime-local" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:11px system-ui">'
+    + '<button id="reminderAdd" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">add</button></div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:8px 0 0">kept on this device. while the app or page is open it fires on time; if it was closed, the reminder waits here and shows up next time.</p></div>';
+  document.body.appendChild(panel);
+  render();
+  document.getElementById('remindersClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    if (target === panel) { panel.remove(); return; }
+    const done = target.getAttribute && target.getAttribute('data-done');
+    const del = target.getAttribute && target.getAttribute('data-del');
+    const list = remindersLoad();
+    if (done !== null && done !== undefined) {
+      const item = list.find(function (row) { return String(row.id) === String(done); });
+      if (item) { item.done = true; item.fired = true; remindersSave(list); render(); flashNote('reminder done'); }
+    }
+    if (del !== null && del !== undefined) {
+      remindersSave(list.filter(function (row) { return String(row.id) !== String(del); }));
+      render(); flashNote('reminder deleted');
+    }
+  });
+  document.getElementById('reminderAdd').addEventListener('click', function () {
+    const text = document.getElementById('reminderText').value.trim();
+    const when = document.getElementById('reminderWhen').value;
+    if (text === '') { flashNote('say what to remind you about'); return; }
+    const due = when === '' ? new Date(Date.now() + 30 * 60000) : new Date(when);
+    reminderAdd(text, due);
+    document.getElementById('reminderText').value = '';
+    render();
+    flashNote('reminder kept for ' + remindersFormat(due.toISOString()));
+  });
+  closeOnEscape(panel);
+  return 'reminders: ' + remindersText();
+}
+function reminderIntent(said) {
+  const text = String(said).trim();
+  if (text === '') return null;
+  if (/^reminders? room$|^open reminders$|^reminders panel$/.test(text)) return openRemindersPanel();
+  if (/^what are my reminders$|^my reminders$|^list my reminders$|^any reminders$|^reminders$|^what reminders do i have$|^do i have any reminders$/.test(text)) return remindersText();
+  const remindIn = /^remind me (?:to |about )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|min|mins|hour|hours|hr|hrs|day|days)$/.exec(text);
+  if (remindIn !== null) {
+    const amount = Number(remindIn[2]);
+    const unitWord = remindIn[3].toLowerCase();
+    const kind = /^d/.test(unitWord) ? 'day' : /^h/.test(unitWord) ? 'hour' : 'minute';
+    const due = reminderDueDate('in', amount, 0, 0, kind);
+    reminderAdd(remindIn[1].trim(), due);
+    return 'kept: ' + remindIn[1].trim() + ' - ' + remindersFormat(due.toISOString()) + '. say "my reminders" to see them.';
+  }
+  const remindAt = /^remind me (?:to |about )?(.+?)\s+(?:(tomorrow|tonight)\s+)?at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(text);
+  if (remindAt !== null) {
+    let hour = Number(remindAt[3]);
+    const minute = remindAt[4] === undefined ? 0 : Number(remindAt[4]);
+    const half = remindAt[5];
+    if (half === 'pm' && hour < 12) hour += 12;
+    if (half === 'am' && hour === 12) hour = 0;
+    if (half === undefined && hour < 7) hour += 12;
+    const due = reminderDueDate('at', 0, hour, minute, remindAt[2]);
+    reminderAdd(remindAt[1].trim(), due);
+    return 'kept: ' + remindAt[1].trim() + ' - ' + remindersFormat(due.toISOString()) + '.';
+  }
+  const markDone = /^(?:mark )?reminder (\d+) done$/.exec(text);
+  if (markDone !== null) {
+    const item = reminderByNumber(Number(markDone[1]));
+    if (!item) return 'there is no reminder ' + markDone[1] + '. say "my reminders".';
+    const list = remindersLoad();
+    const found = list.find(function (row) { return row.id === item.id; });
+    if (found) { found.done = true; found.fired = true; remindersSave(list); }
+    return 'done: ' + item.text + '.';
+  }
+  const del = /^(?:delete|remove) reminder (\d+)$/.exec(text);
+  if (del !== null) {
+    const item = reminderByNumber(Number(del[1]));
+    if (!item) return 'there is no reminder ' + del[1] + '.';
+    remindersSave(remindersLoad().filter(function (row) { return row.id !== item.id; }));
+    return 'deleted: ' + item.text + '.';
+  }
+  if (/^clear (all )?reminders$/.test(text)) { remindersSave([]); return 'all reminders cleared.'; }
+  const snooze = /^snooze reminder (\d+)(?: for)? (\d+) (minute|minutes|hour|hours)$/.exec(text);
+  if (snooze !== null) {
+    const item = reminderByNumber(Number(snooze[1]));
+    if (!item) return 'there is no reminder ' + snooze[1] + '.';
+    const amount = Number(snooze[2]);
+    const ms = /^h/.test(snooze[3]) ? 3600000 : 60000;
+    const list = remindersLoad();
+    const found = list.find(function (row) { return row.id === item.id; });
+    if (found) { found.due = new Date(Date.now() + amount * ms).toISOString(); found.fired = false; remindersSave(list); }
+    return 'snoozed: ' + item.text + ' for ' + amount + ' ' + snooze[3] + '.';
+  }
+  return null;
+}
+
+// --- every capability in one searchable list ----------------------------------------------------
+function commandList() {
+  const commands = [];
+  const seen = {};
+  try {
+    const groupEls = document.querySelectorAll('#mindMenu .mm-group');
+    for (const groupEl of groupEls) {
+      const heading = groupEl.querySelector('h3');
+      const label = heading !== null ? heading.textContent : 'Menu';
+      for (const button of groupEl.querySelectorAll('button')) {
+        const phrase = button.getAttribute('data-phrase') || button.textContent.trim();
+        if (seen[phrase] === true) continue;
+        seen[phrase] = true;
+        commands.push({ group: label, label: button.textContent.trim(), phrase: phrase });
+      }
+    }
+  } catch (error) { void error }
+  const extras = [
+    ['Talk', 'who are you'], ['Talk', 'what can you do'], ['Ritual', 'good morning'], ['Ritual', 'good night'],
+    ['Mind', 'remember that my keys are in the drawer'], ['Mind', 'what do you remember'],
+    ['Mind', 'write a note about the fence'], ['Mind', 'read my notes'],
+    ['Music', 'music finder'], ['Music', 'play my music'], ['Music', 'pause my music'],
+    ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'],
+    ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
+    ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
+    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'notes room'], ['Room', 'chat log'],
+    ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
+    ['Market', 'how is the market doing today'], ['Market', 'any good buys'], ['Market', 'pull up AAPL'],
+    ['Data', 'what does my scanner show'], ['Data', 'check my repos'], ['Data', 'what works offline'],
+    ['Tool', 'convert 5 miles to km'], ['Tool', 'set a timer for 10 minutes'], ['Tool', 'flip a coin'],
+    ['Tool', 'first aid'], ['Tool', 'cpr'], ['Tool', 'what have you learned'], ['Tool', 'who answered that'],
+  ];
+  for (const item of extras) { if (seen[item[1]] !== true) { seen[item[1]] = true; commands.push({ group: item[0], label: item[1], phrase: item[1] }); } }
+  return commands;
+}
+function openCommandPalette() {
+  const existing = document.getElementById('mindCommands');
+  if (existing !== null) { existing.remove(); return 'closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindCommands';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:flex-start;justify-content:center;background:rgba(3,3,5,.90);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:88vh;display:flex;flex-direction:column;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">EVERYTHING MASSAI CAN DO</span>'
+    + '<button id="commandsClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<input id="commandSearch" placeholder="search what you need..." autocomplete="off" style="width:100%;padding:8px;border-radius:9px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:13px system-ui;margin-bottom:8px">'
+    + '<div id="commandResults" style="overflow:auto"></div></div>';
+  document.body.appendChild(panel);
+  const input = document.getElementById('commandSearch');
+  const list = document.getElementById('commandResults');
+  const all = commandList();
+  const render = function () {
+    const query = input.value.toLowerCase().trim();
+    const shown = query === '' ? all : all.filter(function (item) { return (item.label + ' ' + item.phrase + ' ' + item.group).toLowerCase().indexOf(query) >= 0; });
+    if (shown.length === 0) { list.innerHTML = '<p style="color:#8d8270;font-size:12px">nothing matches - try "chess", "reminders", "exam", "market", "code".</p>'; return; }
+    const byGroup = {};
+    for (const item of shown) { byGroup[item.group] = byGroup[item.group] || []; byGroup[item.group].push(item); }
+    list.innerHTML = Object.keys(byGroup).map(function (group) {
+      return '<div style="font:10px system-ui;letter-spacing:.18em;color:#6f6553;margin:8px 0 3px;text-transform:uppercase">' + group + '</div>'
+        + byGroup[group].map(function (item) {
+          return '<button data-phrase="' + item.phrase.replace(/"/g, '&quot;') + '" style="display:block;width:100%;text-align:left;padding:6px 8px;margin:2px 0;border-radius:7px;border:1px solid rgba(247,205,140,.14);background:rgba(24,20,16,.85);color:#EDE7DA;cursor:pointer;font:12px system-ui">' + item.label.replace(/</g, '&lt;') + '</button>';
+        }).join('');
+    }).join('');
+  };
+  render();
+  input.addEventListener('input', render);
+  list.addEventListener('click', function (event) {
+    const target = event.target;
+    const phrase = target && target.getAttribute ? target.getAttribute('data-phrase') : null;
+    if (phrase !== null && phrase !== undefined) { panel.remove(); try { obey(phrase); } catch (error) { void error } }
+  });
+  document.getElementById('commandsClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  setTimeout(function () { input.focus(); }, 50);
+  return 'everything, in one list.';
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -13147,6 +13432,10 @@ addEventListener('keydown', function (event) {
 });
 setTimeout(function () { if (hint) hint.style.opacity = '0'; }, 8000);
 void SHAPE;
+// Reminders wake while this page or app is open, and are checked again on the next open.
+setInterval(function () { try { checkRemindersDue(true); } catch (error) { void error } }, 30000);
+setTimeout(function () { try { checkRemindersDue(false); } catch (error) { void error } }, 1500);
+
 // Offline reinstalls: the APK already bundles this page; served over http(s) a tiny service
 // worker keeps the last /mind so Add to Home Screen still opens when the line is gone.
 try {
@@ -13355,7 +13644,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
@@ -13381,6 +13670,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
       var button = document.createElement('button');
       button.type = 'button';
       button.textContent = item[0];
+      button.setAttribute('data-phrase', item[1]);
       button.addEventListener('click', function () {
         close();
         try { obey(item[1]) } catch (error) { void error }
