@@ -1575,7 +1575,9 @@ function obey(raw) {
     void chain;
     return 'running "' + key + '" — ' + runnable.length + ' steps.';
   };
+  window.__massaiMacros = { store: macroStore, save: macroSave, run: runMacro, parse: parseStep, ready: automationReady };
   const saidLower = text;
+  if (/^macro panel$|^open macros$|^automations? panel$/.test(text)) { openMacrosPanel(); return reply('your macros are open.'); }
   if (/^(enable |turn on )?automation$|tasker|macro/.test(saidLower) || /^(click|type|scroll|press)\b/.test(saidLower)) {
     // create
     const made = /^create (?:a )?macro (?:called |named )?([a-z0-9 ]{2,30}?)[:,]\s*(.+)$/.exec(saidLower);
@@ -2108,6 +2110,11 @@ function offlineAnswer(question) {
     catch (error) { window.__massaiDelegating = false; }
   }
 
+  if (/^macro panel$|^open macros$|^automations? panel$/.test(said)) {
+    if (window.__massaiMacros === undefined || window.__massaiMacros === null) { try { obey('my macros'); } catch (error) { void error } }
+    openMacrosPanel();
+    return 'your macros are open.';
+  }
   const reminderAnswer = reminderIntent(said);
   if (reminderAnswer !== null) return reminderAnswer;
   const teachSaid = /^(?:teach me|lesson on|explain|tell me about) (?:about )?(.+?)(?: like i'?m (?:five|5|a kid|a child|a pro|an expert|a professional))?$/.exec(said);
@@ -14516,6 +14523,71 @@ function bibleRespondWithText(label, text) {
   say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
 }
 
+// --- macros panel: the automation steps, visible and editable beyond the voice ------------------
+function openMacrosPanel() {
+  const existing = document.getElementById('mindMacros');
+  if (existing !== null) { existing.remove(); return 'macros closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindMacros';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:90vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">MACROS</span>'
+    + '<button id="macrosClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:11px;margin:0 0 8px">steps run on the phone (apps, music, torch, clicks, typing) and only when you ask. stored on this device.</p>'
+    + '<div id="macroList" style="margin:6px 0"></div>'
+    + '<p style="color:#8a7c62;font-size:11px;margin:10px 0 4px">add one: name, then steps separated by "then".</p>'
+    + '<input id="macroName" placeholder="name (e.g. morning)" maxlength="30" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
+    + '<input id="macroSteps" placeholder="open spotify then volume up then wait 2 seconds" maxlength="300" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
+    + '<div style="display:flex;gap:6px"><button id="macroAdd" style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save the macro</button>'
+    + '<button id="macroHelp" style="padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">what can it do?</button></div>'
+    + '<p id="macroMsg" style="color:#6f6553;font-size:10px;margin:8px 0 0">in the app, grant accessibility once and macros can actually tap and type.</p></div>';
+  document.body.appendChild(panel);
+  const api = window.__massaiMacros;
+  const list = document.getElementById('macroList');
+  const msg = document.getElementById('macroMsg');
+  const render = function () {
+    if (!api) { list.innerHTML = '<p style="color:#8a7c62">macros are not ready in this page.</p>'; return; }
+    const store = api.store();
+    const names = Object.keys(store);
+    list.innerHTML = names.length === 0 ? '<p style="color:#8d8270;font-size:12px">no macros yet - add one below or say "create a macro called morning: open spotify then volume up".</p>'
+      : names.map(function (name) {
+        const steps = store[name] || [];
+        return '<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #241f19">'
+          + '<span style="flex:1;color:#EDE7DA;font-size:12px">' + name.replace(/</g, '&lt;') + '<br><span style="font-size:10px;color:#8a7c62">' + steps.map(function (step) { return step.action + (step.text ? ' ' + step.text : step.name ? ' ' + step.name : step.what ? ' ' + step.what : ''); }).join(' · ') + '</span></span>'
+          + '<button data-run="' + name.replace(/"/g, '&quot;') + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#7EE2A8">run</button>'
+          + '<button data-del="' + name.replace(/"/g, '&quot;') + '" style="padding:3px 8px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a">delete</button></div>';
+      }).join('');
+  };
+  render();
+  list.addEventListener('click', function (event) {
+    const target = event.target;
+    const run = target.getAttribute && target.getAttribute('data-run');
+    const del = target.getAttribute && target.getAttribute('data-del');
+    if (run !== null && run !== undefined && api) { msg.textContent = api.run(run); render(); }
+    if (del !== null && del !== undefined && api) {
+      const store = api.store(); delete store[del]; api.save(store); render(); msg.textContent = 'deleted.';
+    }
+  });
+  document.getElementById('macroAdd').addEventListener('click', function () {
+    if (!api) return;
+    const name = document.getElementById('macroName').value.trim().toLowerCase();
+    const raw = document.getElementById('macroSteps').value.trim();
+    if (name === '' || raw === '') { msg.textContent = 'name and steps are both needed.'; return; }
+    const steps = raw.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; });
+    if (steps.length === 0) { msg.textContent = 'i could not read those steps. try: open spotify then volume up.'; return; }
+    const store = api.store(); store[name] = steps; api.save(store);
+    document.getElementById('macroName').value = ''; document.getElementById('macroSteps').value = '';
+    render(); msg.textContent = 'saved "' + name + '" with ' + steps.length + ' step(s).';
+  });
+  document.getElementById('macroHelp').addEventListener('click', function () {
+    msg.textContent = 'steps: open <app>, click <text>, type <text>, scroll up/down, back, home, recents, volume up/down, mute, play/pause, next/prev, torch on/off, wait N seconds, notifications.';
+  });
+  document.getElementById('macrosClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'macros panel: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -15404,13 +15476,13 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
-    ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
+    ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
     ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
-    ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
+    ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
     ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
     ['Settings', [['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
