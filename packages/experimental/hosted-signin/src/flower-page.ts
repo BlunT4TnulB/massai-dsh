@@ -2610,6 +2610,13 @@ function offlineAnswer(question) {
     try { navigator.clipboard.writeText(LAST_CODE.code).then(function () { flashNote('code copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
     return 'the code is copied. save it as ' + LAST_CODE.filename + ' and open it.';
   }
+  // The phone's coder unit writes files the templates do not cover.
+  if (localCoderReady() && /^(?:write|make|build|code|create) (?:me )?(?:a |an )?(?:[a-z]+ )?(?:function|class|script|program|app|tool|bot|api|component|snippet|module|game|page)\b/.test(said)) {
+    if (localCodeRequest('', said)) {
+      rememberTurn('user', said);
+      return 'the local coder is writing that file now - it will open here when it is done.';
+    }
+  }
   const codeIntent = makeCodeIntent(said);
   if (codeIntent !== null) {
     openCodePanel(codeIntent.filename, codeIntent.code);
@@ -6052,7 +6059,18 @@ window.__massaiAicoreError = function (message) {
 
 window.__massaiLocalAnswer = function (text) {
   if (typeof text !== 'string' || text.trim() === '') { say('the local unit had nothing to say.'); return }
-  const cleaned = text.trim();
+  let cleaned = text.trim();
+  if (window.__massaiCodePending !== null && window.__massaiCodePending !== undefined) {
+    const pending = window.__massaiCodePending;
+    window.__massaiCodePending = null;
+    cleaned = cleaned.replace(/^\x60\x60\x60[a-zA-Z]*\s*\n?/, '').replace(/\n?\x60\x60\x60\s*$/, '').trim();
+    if (cleaned.length > 0) {
+      openCodePanel(pending.filename, cleaned);
+      showSource('the local coder on this phone');
+      say('written by the local coder: ' + pending.filename + '. copy it or download it.');
+      return;
+    }
+  }
   rememberTurn('assistant', cleaned);
   say(cleaned);
 };
@@ -11211,6 +11229,30 @@ function openScreenshotImprove() {
 // --- the coding brain: offline templates that always work, and the local coder unit when loaded -----
 let LAST_CODE = null;
 function closeCodePanel() { const el = document.getElementById('mindCode'); if (el !== null) el.remove(); }
+// The local coder: the phone's own model writes the file, streamed back into the code panel.
+function localCoderReady() {
+  try {
+    const host = window.MassaiHost;
+    return !!(host && host.localModelReady && host.localModelReady() && host.localAsk);
+  } catch (error) { return false }
+}
+function localCodeRequest(kind, said) {
+  if (!localCoderReady()) return false;
+  let filename = 'code.txt';
+  let language = 'code';
+  if (/python|script|py\b/.test(kind + ' ' + said)) { filename = 'script.py'; language = 'python'; }
+  else if (/html|page|website|landing/.test(kind + ' ' + said)) { filename = 'index.html'; language = 'html'; }
+  else if (/javascript|js\b|function|component/.test(kind + ' ' + said)) { filename = 'script.js'; language = 'javascript'; }
+  const prompt = 'You are Massai, a careful coding assistant running on this phone with no internet. '
+    + 'Write ONE complete ' + language + ' file for this request: ' + said + '. '
+    + 'Rules: complete and runnable as-is; no external dependencies; no placeholder comments like TODO; '
+    + 'if a value must be supplied, use a clearly marked [bracket]; keep it under 120 lines; '
+    + 'reply with the code only, no explanation, no markdown fences.';
+  window.__massaiCodePending = { filename: filename };
+  flashNote('the local coder is writing ' + filename + '...');
+  try { window.MassaiHost.localAsk(prompt, 700); } catch (error) { window.__massaiCodePending = null; return false; }
+  return true;
+}
 function openCodePanel(filename, code) {
   closeCodePanel();
   LAST_CODE = { filename: filename, code: code };
@@ -11311,7 +11353,7 @@ function codingBrainAnswer() {
     const host = window.MassaiHost;
     if (host && host.localModelReady && host.localModelReady()) loaded = 'a local unit is loaded and can be asked';
   } catch (error) { void error }
-  return 'coding brain: two layers offline. Templates that need no model - say "make me a landing page", "make me a calculator", "make me a to-do app", "make me a python script" - and a local coder unit when you download one from /local-models (Qwen2.5-Coder 0.5B, 1.5B or 3B, or CodeGemma 2B) and load it. right now: ' + loaded + '. for anything bigger, "prompt builder" seals a one-turn brief.';
+  return 'coding brain: two layers offline. Templates that need no model - say "make me a landing page", "make me a calculator", "make me a to-do app", "make me a python script" - and a local coder unit when you download one from /local-models (Qwen2.5-Coder 0.5B, 1.5B or 3B, or CodeGemma 2B) and load it; then ask for a function, script or app and the phone writes the file straight into the code panel. right now: ' + loaded + '. for anything bigger, "prompt builder" seals a one-turn brief.';
 }
 function makeTimerPage() {
   return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Timer</title><style>\n'
