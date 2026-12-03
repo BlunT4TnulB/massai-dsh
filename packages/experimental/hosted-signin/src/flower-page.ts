@@ -2088,10 +2088,10 @@ function offlineAnswer(question) {
   // The school: teaching, quizzes, flashcards, lesson plans and the report card.
   if (/^stop (the )?quiz$/.test(said)) { window.__massaiQuiz = null; return 'quiz stopped.'; }
   if (/^stop (the )?flashcards$/.test(said)) { window.__massaiFlash = null; return 'flashcards stopped.'; }
-  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
+  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return quizAnswer(said);
   }
-  if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
+  if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -14161,6 +14161,251 @@ const TEACH = {
     pro: 'Context matters: energy balance, protein sufficiency, micronutrient density, fibre, glycaemic load, and adherence. Evidence favours whole-food patterns over single nutrients. Individual needs vary with activity, age, pregnancy, illness; clinical cases need a professional.',
     facts: ['Protein and carbs give about 4 kcal per gram; fat about 9.', 'Vegetables, fruit, protein, whole grains and water cover the basics.', 'Weight change follows energy balance; quality shapes long-term health.'],
     quiz: [{ q: 'How many kcal per gram in fat?', a: '9' }, { q: 'What drink is the default?', a: 'water' }, { q: 'What macronutrient helps repair muscle?', a: 'protein' }] },
+  'reading-comprehension': { title: "reading comprehension", subject: "language", keys: ["reading comprehension", "main idea", "inference", "story"],
+    kid: "Reading is finding out what the words say, and comprehension is finding out what they mean. Ask: who, what, where, when, why, and how? The main idea is the big point the writer wants you to get.",
+    adult: "Comprehension has layers: literal (what the text says), inferential (what it implies), and evaluative (how good or true it is). Summarise in your own words, find the main idea, and back every inference with a quotation or detail.",
+    pro: "Read for structure: claim, evidence, assumptions, tone. Separate summary from analysis. Inference should be warranted by text plus background knowledge; distinguish what the author says from what you bring. Use reciprocal teaching (predict, question, clarify, summarise).",
+    facts: ["Main idea = the point; details support it.", "An inference is a conclusion the text implies rather than states.", "Summarising in your own words is the fastest comprehension test."],
+    quiz: [{"q": "What is the main idea?", "a": "the big point of the text"}, {"q": "What is an inference?", "a": "a conclusion implied by the text"}, {"q": "What should support an inference?", "a": "evidence from the text"}]
+  },
+  'addition-subtraction': { title: "addition and subtraction", subject: "math", keys: ["addition", "subtraction", "adding", "subtracting", "sum", "difference"],
+    kid: "Adding puts amounts together; subtracting takes one amount away from another. Use a number line or counters. 7 + 5 = 12, and 12 - 5 = 7 - they undo each other.",
+    adult: "Place value is the key: line up ones, tens, hundreds. Addition is commutative (a+b=b+a); subtraction is not. Regroup (carry/borrow) when a column is too big or too small. Check subtraction by adding the answer back.",
+    pro: "Build fluency with number bonds and mental strategies (make ten, doubles, compensation) before algorithms. The algorithm is a shorthand for place-value decomposition; errors are usually regrouping or alignment.",
+    facts: ["Addition and subtraction are inverse operations.", "Line up digits by place value.", "Check a subtraction by adding the result to the number you subtracted."],
+    quiz: [{"q": "What is 7 + 5?", "a": "12"}, {"q": "What is 12 - 5?", "a": "7"}, {"q": "What operation undoes addition?", "a": "subtraction"}]
+  },
+  'multiplication-division': { title: "multiplication and division", subject: "math", keys: ["multiplication", "division", "times tables", "multiply", "divide"],
+    kid: "Multiplication is repeated adding: 4 x 3 means three groups of four. Division is sharing into equal groups: 12 / 3 = 4. They undo each other.",
+    adult: "Multiplication is repeated addition; division is the inverse. Learn facts as families (3 x 4 = 12, 4 x 3 = 12, 12 / 3 = 4, 12 / 4 = 3). Long division is repeated subtraction by place value; remainders are what is left.",
+    pro: "Properties: commutative, associative, distributive. Division by zero is undefined. Algorithms are efficient encodings of repeated subtraction/sharing; mental strategies (factors, near-squares) reduce errors.",
+    facts: ["3 x 4 and 4 x 3 both equal 12 (commutative).", "Division is the inverse of multiplication.", "You cannot divide by zero."],
+    quiz: [{"q": "What is 6 x 7?", "a": "42"}, {"q": "What is 20 / 4?", "a": "5"}, {"q": "What is the inverse of multiplication?", "a": "division"}]
+  },
+  'earth-science': { title: "earth science and weather", subject: "science", keys: ["earth science", "weather", "water cycle", "rocks", "climate"],
+    kid: "Earth has air, water, land and life. Water evaporates, forms clouds, falls as rain or snow, and flows back - the water cycle. Weather is what the air is doing today; climate is the usual pattern over many years.",
+    adult: "Earth systems: atmosphere, hydrosphere, geosphere, biosphere. The water cycle moves energy: evaporation (liquid to gas), condensation, precipitation, collection. Rocks are igneous, sedimentary or metamorphic. Weather is short-term atmospheric state; climate is long-term statistics.",
+    pro: "Feedback and energy balance drive climate: greenhouse gases absorb outgoing infrared, changing the radiative balance. Weather prediction is initial-value chaos; climate projection is boundary-condition statistics. Distinguish weather from climate in every claim.",
+    facts: ["The water cycle: evaporation, condensation, precipitation, collection.", "Weather is short-term; climate is long-term.", "Three rock types: igneous, sedimentary, metamorphic."],
+    quiz: [{"q": "What powers the water cycle?", "a": "the sun"}, {"q": "What is the difference between weather and climate?", "a": "weather is short-term, climate is long-term"}, {"q": "Name one rock type.", "a": "igneous"}]
+  },
+  'plants-photosynthesis': { title: "plants and photosynthesis", subject: "science", keys: ["plants", "photosynthesis", "leaves", "roots", "chlorophyll"],
+    kid: "Plants make their own food. Leaves use sunlight, water and air to make sugar, and give off oxygen. Roots take in water; stems carry it up. This is photosynthesis.",
+    adult: "Photosynthesis: 6CO2 + 6H2O + light -> C6H12O6 + 6O2, in chloroplasts using chlorophyll. Light reactions make ATP and NADPH; the Calvin cycle fixes carbon. Plants also respire, using some of that sugar for energy. Xylem carries water up, phloem carries sugar around.",
+    pro: "Limiting factors (light, CO2, water, temperature) set the rate; C3, C4 and CAM pathways differ in water use and photorespiration. Stomata trade CO2 uptake against water loss. Carbon allocation and root symbioses shape growth.",
+    facts: ["Photosynthesis uses sunlight, water and carbon dioxide to make sugar and oxygen.", "Chlorophyll is the green pigment that captures light.", "Roots absorb water and minerals; xylem transports water."],
+    quiz: [{"q": "What gas do plants take in for photosynthesis?", "a": "carbon dioxide"}, {"q": "What do plants release?", "a": "oxygen"}, {"q": "Where does photosynthesis happen?", "a": "chloroplasts"}]
+  },
+  'human-body': { title: "the human body", subject: "science", keys: ["human body", "organs", "heart", "lungs", "digestion"],
+    kid: "Your body has teams of parts that work together: the heart pumps blood, lungs take in air, stomach and intestines digest food, bones hold you up, and the brain controls it all.",
+    adult: "Organ systems: circulatory (heart, blood vessels), respiratory (lungs, airways), digestive (mouth to intestines), nervous (brain, spinal cord, nerves), musculoskeletal, immune, endocrine, urinary. Systems exchange materials and signals to keep internal conditions stable (homeostasis).",
+    pro: "Homeostasis is regulated by feedback loops (negative feedback stabilises; positive feedback amplifies, e.g. childbirth). Oxygen and glucose are delivered by coupled cardiovascular and respiratory systems; the kidney regulates water, ions and pH. Structure follows function at every scale.",
+    facts: ["The heart pumps blood; the lungs exchange oxygen and carbon dioxide.", "Homeostasis keeps internal conditions stable.", "The nervous system carries electrical signals; the endocrine system uses hormones."],
+    quiz: [{"q": "Which organ pumps blood?", "a": "the heart"}, {"q": "What do lungs exchange?", "a": "oxygen and carbon dioxide"}, {"q": "What keeps body conditions stable?", "a": "homeostasis"}]
+  },
+  'communities-social-studies': { title: "communities and citizenship", subject: "social studies", keys: ["community", "citizenship", "rules", "government", "neighbourhood"],
+    kid: "A community is a group of people who live and work together. Rules and laws keep people safe and fair. Citizens help by voting, volunteering and following the rules.",
+    adult: "Communities provide shared goods and services (schools, roads, water, safety). Governments make and enforce rules, collect taxes and provide public goods. Rights come with responsibilities; democratic participation happens at local, regional and national levels.",
+    pro: "Collective action problems (free-riding, commons) justify public goods and regulation. Federalism divides powers; checks and balances limit them. Evaluate policy by efficiency, equity, liberty and feasibility, not slogans.",
+    facts: ["Communities share public goods and services.", "Rights come with responsibilities.", "Voting and volunteering are forms of participation."],
+    quiz: [{"q": "What is a community?", "a": "people living and working together"}, {"q": "What do governments provide?", "a": "public goods and services"}, {"q": "Name one responsibility of a citizen.", "a": "following laws"}]
+  },
+  'geography-basics': { title: "geography basics", subject: "social studies", keys: ["geography", "maps", "continents", "oceans", "country"],
+    kid: "Geography is the study of places. Maps show where things are: continents, oceans, countries, rivers and mountains. A compass rose shows north, south, east and west; a scale shows distance.",
+    adult: "Physical geography (landforms, climate, water) and human geography (population, settlement, economy). Map essentials: title, legend, scale, compass, grid. Latitude measures north-south; longitude east-west; the equator is 0 degrees latitude.",
+    pro: "Spatial thinking: location, distance, scale, pattern, region, flows. Projections always distort; choose by purpose (Mercator for navigation, equal-area for density). GIS layers combine data; correlation across space is not causation.",
+    facts: ["The equator is 0 degrees latitude.", "A map scale converts map distance to real distance.", "Continents and oceans are the largest features on a world map."],
+    quiz: [{"q": "What line is 0 degrees latitude?", "a": "the equator"}, {"q": "What does a map scale show?", "a": "distance"}, {"q": "How many continents are there?", "a": "7"}]
+  },
+  'health-safety': { title: "health and safety", subject: "health", keys: ["health", "safety", "hygiene", "first aid", "emergency"],
+    kid: "Take care of your body: wash hands, brush teeth, sleep, move, eat vegetables and drink water. In an emergency, tell an adult and call for help; do not touch someone who is in danger from electricity or traffic.",
+    adult: "Health basics: hygiene, sleep 8-10 hours for children, balanced food, daily movement, safety helmets, water safety, and knowing emergency numbers. First aid: check danger, call for help, stop bleeding with pressure, do not move a suspected neck injury.",
+    pro: "Risk literacy: most injuries are preventable; use helmets, seat belts, and safety equipment. CPR and AED use save lives; compression-only CPR is better than nothing. Mental health is health - sleep, connection and help-seeking matter.",
+    facts: ["Wash hands to prevent illness; cover coughs.", "Call emergency services for serious injury; do not move a suspected neck injury.", "Sleep, food, movement and water are the foundations."],
+    quiz: [{"q": "What should you do first in an emergency?", "a": "check danger and call for help"}, {"q": "How do you stop bleeding?", "a": "pressure"}, {"q": "How many hours of sleep do children need?", "a": "8 to 10"}]
+  },
+  quadratics: { title: "quadratic equations", subject: "math", keys: ["quadratics", "quadratic", "parabola", "discriminant"],
+    kid: "A quadratic has an x-squared: ax^2 + bx + c = 0. Its graph is a U-shaped parabola. You can solve it by factoring, completing the square, or the quadratic formula.",
+    adult: "Standard form ax^2+bx+c=0; roots x = (-b +/- sqrt(b^2-4ac))/(2a). The discriminant b^2-4ac tells you: positive = two real roots, zero = one, negative = complex. Vertex at x=-b/(2a); factored form shows roots.",
+    pro: "Complete the square derives the formula and vertex form a(x-h)^2+k. Discriminant controls the Galois/geometry story; complex roots are conjugates (real coefficients). Applications: optimisation, projectile motion, and conic classification.",
+    facts: ["Quadratic formula: x = (-b +/- sqrt(b^2-4ac)) / (2a).", "Discriminant positive = two real roots, zero = one, negative = complex.", "Vertex x-coordinate = -b/(2a)."],
+    quiz: [{"q": "What is the quadratic formula?", "a": "x = (-b +/- sqrt(b^2-4ac)) / (2a)"}, {"q": "What does a negative discriminant mean?", "a": "complex roots"}, {"q": "What shape is a quadratic graph?", "a": "a parabola"}]
+  },
+  trigonometry: { title: "trigonometry", subject: "math", keys: ["trigonometry", "sine", "cosine", "tangent", "triangle"],
+    kid: "Trigonometry connects angles and side lengths. In a right triangle: sine = opposite/hypotenuse, cosine = adjacent/hypotenuse, tangent = opposite/adjacent. SOH-CAH-TOA remembers it.",
+    adult: "The unit circle extends sine and cosine to all angles; radians measure angles by arc length. Identities: sin^2+cos^2=1, tan=sin/cos, addition formulas, law of sines a/sinA=b/sinB, law of cosines c^2=a^2+b^2-2ab cos C.",
+    pro: "Sine and cosine are coordinates on the unit circle, hence periodic and smooth; Euler's formula links them to complex exponentials. Fourier analysis decomposes signals into these sinusoids. Solve triangles with the laws when not right-angled; watch ambiguous SSA cases.",
+    facts: ["SOH-CAH-TOA: sine opposite/hypotenuse, cosine adjacent/hypotenuse, tangent opposite/adjacent.", "sin^2 x + cos^2 x = 1.", "Law of cosines: c^2 = a^2 + b^2 - 2ab cos C."],
+    quiz: [{"q": "What is sin of an angle?", "a": "opposite over hypotenuse"}, {"q": "What identity links sine and cosine?", "a": "sin^2 + cos^2 = 1"}, {"q": "What is tangent?", "a": "sine over cosine"}]
+  },
+  functions: { title: "functions and graphs", subject: "math", keys: ["functions", "domain", "range", "graph", "slope"],
+    kid: "A function is a machine: put in one number, get out exactly one number. y = 2x + 1 doubles the input and adds one. Its graph is a straight line with slope 2.",
+    adult: "A function maps each input in its domain to exactly one output in its range. Linear: y=mx+b (m slope, b intercept); quadratic, exponential, logarithmic, polynomial, rational, trigonometric. Transformations shift, stretch, reflect. Composition and inverses undo each other.",
+    pro: "Functions are relations with a single-valued constraint; domain restrictions matter (division by zero, even roots, logs). Inverses require injectivity (or domain restriction). Asymptotes, end behaviour, and rate of change characterise families; exponential growth dominates polynomials.",
+    facts: ["A function gives exactly one output for each input.", "Slope m = rise/run; y-intercept b in y = mx + b.", "The domain is allowed inputs; the range is possible outputs."],
+    quiz: [{"q": "What does a function do?", "a": "maps each input to one output"}, {"q": "In y = 3x - 2, what is the slope?", "a": "3"}, {"q": "What is the domain?", "a": "allowed inputs"}]
+  },
+  'chemistry-atoms': { title: "atoms and the periodic table", subject: "science", keys: ["atoms", "periodic table", "elements", "electrons", "chemistry"],
+    kid: "Everything is made of atoms. An atom has a nucleus (protons and neutrons) and electrons around it. The number of protons decides the element: 1 is hydrogen, 6 is carbon, 8 is oxygen.",
+    adult: "Atomic number Z = protons; mass number = protons + neutrons; isotopes differ in neutrons. Electrons occupy orbitals; the periodic table orders by Z and groups by valence configuration, which explains reactivity. Periods fill 2,8,8,18,18,32.",
+    pro: "Quantum mechanics gives orbital shapes and energies (aufbau, Hund, Pauli). Periodic trends (radius, ionisation, electronegativity) follow effective nuclear charge and shielding. Chemical behaviour is driven by valence electrons and energetics, not just the table shape.",
+    facts: ["Atomic number = number of protons.", "Isotopes have the same protons but different neutrons.", "Groups share valence electron counts and similar reactivity."],
+    quiz: [{"q": "What does atomic number count?", "a": "protons"}, {"q": "What are isotopes?", "a": "same element, different neutrons"}, {"q": "What is the atomic number of carbon?", "a": "6"}]
+  },
+  'chemical-reactions': { title: "chemical reactions", subject: "science", keys: ["chemical reaction", "reactions", "balancing", "acids", "bases"],
+    kid: "A chemical reaction turns starting materials into new ones. Atoms are rearranged, not destroyed, so the equation must balance. Burning, rusting and baking are reactions.",
+    adult: "Balance atoms on both sides. Reaction types: synthesis, decomposition, single/double replacement, combustion, acid-base neutralisation, redox. Rates depend on concentration, temperature, surface area, catalysts. Equilibrium is dynamic, not \"nothing happening\".",
+    pro: "Stoichiometry uses moles; limiting reagent determines yield. Thermodynamics (enthalpy, entropy, Gibbs) decides favourability; kinetics decides speed. Le Chatelier predicts equilibrium shifts. Redox is electron transfer with oxidation states.",
+    facts: ["Balance equations so atoms are conserved.", "Acid + base -> salt + water (neutralisation).", "A catalyst speeds a reaction without being consumed."],
+    quiz: [{"q": "What must be conserved in a reaction?", "a": "atoms"}, {"q": "What does an acid plus a base make?", "a": "salt and water"}, {"q": "What does a catalyst do?", "a": "speeds up a reaction"}]
+  },
+  'physics-motion': { title: "motion and forces", subject: "science", keys: ["motion", "forces", "newton", "speed", "acceleration"],
+    kid: "Speed is how fast something moves; acceleration is a change in speed or direction. A force is a push or pull. Without a force, motion does not change - that is Newton's first law.",
+    adult: "Kinematics: v = u + at, s = ut + 0.5at^2, v^2 = u^2 + 2as. Newton's laws: inertia; F=ma; equal and opposite forces. Weight = mg; friction opposes motion; momentum p=mv is conserved in collisions absent external forces.",
+    pro: "Use vectors, free-body diagrams, and choose frames consistently. Energy and momentum methods often beat force integration. Distinguish mass from weight, static from kinetic friction, and centre-of-mass from point-particle approximations.",
+    facts: ["F = ma (force = mass x acceleration).", "Weight = mass x gravity (W = mg).", "For every action there is an equal and opposite reaction."],
+    quiz: [{"q": "What is acceleration?", "a": "a change in velocity"}, {"q": "What is Newton's second law?", "a": "F = ma"}, {"q": "What is the difference between mass and weight?", "a": "weight depends on gravity"}]
+  },
+  genetics: { title: "genetics and inheritance", subject: "science", keys: ["genetics", "genes", "dna", "inheritance", "alleles"],
+    kid: "Genes are instructions made of DNA. You inherit one copy from each parent. Dominant and recessive alleles decide traits; some traits are controlled by many genes.",
+    adult: "DNA -> RNA -> protein is the central dogma. Genotype (alleles) plus environment yields phenotype. Mendel: segregation and independent assortment. Pedigrees, Punnett squares, sex-linked traits, mutations, and population genetics (Hardy-Weinberg).",
+    pro: "Mendelian ratios are probabilistic; linkage, epistasis, penetrance and polygenic traits complicate them. Mutation is the raw material of evolution; selection, drift, migration and non-random mating change allele frequencies. CRISPR is targeted editing, not magic.",
+    facts: ["DNA carries the instructions; genes are segments of DNA.", "One allele comes from each parent.", "Dominant alleles show when one copy is present; recessive need two."],
+    quiz: [{"q": "What molecule carries genetic instructions?", "a": "DNA"}, {"q": "How many alleles does a person inherit per gene?", "a": "two"}, {"q": "What is a phenotype?", "a": "the observable trait"}]
+  },
+  'world-history': { title: "world history", subject: "history", keys: ["world history", "history", "civilisations", "revolution", "empire"],
+    kid: "History is the story of people and change over time. Civilisations grew near rivers, traded, fought and invented. Revolutions and empires reshaped the world; historians use evidence and argue about causes.",
+    adult: "Chronology and themes: ancient river civilisations, classical empires, medieval trade and plague, Renaissance and Reformation, exploration and colonialism, revolutions (political and industrial), world wars, decolonisation and globalisation. Sources: primary vs secondary; bias and context.",
+    pro: "Historiography matters: whose voices are in the record? Causation is multiple and contingent; avoid single-cause stories. Compare continuity and change, structure and agency, and scale (local vs global). Periodisation is a tool, not a fact.",
+    facts: ["Historians use primary and secondary evidence.", "Revolutions and empires reshaped societies.", "Causation is usually multiple - beware single-cause explanations."],
+    quiz: [{"q": "What is a primary source?", "a": "evidence from the period"}, {"q": "Name one revolution that changed the world.", "a": "the industrial revolution"}, {"q": "Why do historians compare sources?", "a": "to check reliability and bias"}]
+  },
+  'civics-government': { title: "civics and government", subject: "social studies", keys: ["civics", "government", "democracy", "constitution", "election"],
+    kid: "Government makes laws, provides services and settles disputes. In a democracy, people choose leaders by voting. A constitution sets the rules for how government works.",
+    adult: "Forms of government: democracy (representative/direct), monarchy, authoritarian. Branches: legislative, executive, judicial; separation of powers and checks and balances. Federal vs unitary. Elections, parties, media, courts, and civil liberties.",
+    pro: "Constitutions allocate authority and protect rights; judicial review interprets them. Compare electoral systems (FPTP vs proportional) and their incentives. Public choice and collective action explain policy outcomes; evaluate institutions by accountability, stability and rights protection.",
+    facts: ["Democracies choose leaders through elections.", "Separation of powers divides legislative, executive and judicial authority.", "A constitution sets the rules of government."],
+    quiz: [{"q": "What is a democracy?", "a": "government by the people through elections"}, {"q": "Name the three branches.", "a": "legislative, executive, judicial"}, {"q": "What does a constitution do?", "a": "sets the rules of government"}]
+  },
+  literature: { title: "literature and analysis", subject: "language", keys: ["literature", "poetry", "novel", "theme", "character"],
+    kid: "Stories and poems are made of characters, setting, plot and theme. The theme is the big idea about life. Quotes are evidence; explain how they support your idea.",
+    adult: "Analyse narrative voice, point of view, structure, imagery, symbolism, tone, and irony. Theme emerges from patterns, not a single line. Historical context informs but does not determine meaning; different readings can be defended with evidence.",
+    pro: "Close reading plus theory: formalism, structuralism, psychoanalysis, feminism, postcolonialism, reader-response. Distinguish author, narrator, and implied author. Interpretive claims need textual warrant and awareness of ambiguity.",
+    facts: ["Theme is the big idea; plot is what happens.", "Quote evidence and explain it.", "Point of view shapes what the reader knows."],
+    quiz: [{"q": "What is a theme?", "a": "the big idea about life"}, {"q": "What is plot?", "a": "the events of the story"}, {"q": "Why quote the text?", "a": "to support an interpretation"}]
+  },
+  'essay-writing': { title: "essay writing", subject: "language", keys: ["essay", "writing", "thesis", "paragraph", "argument"],
+    kid: "An essay makes one clear point and backs it up. Start with a thesis, then each paragraph gives one reason and evidence. End by saying what it all means.",
+    adult: "Structure: introduction with context and thesis; body paragraphs with topic sentence, evidence, analysis, link; conclusion that synthesises rather than repeats. Use transitions, vary sentence length, and cut filler. Counterarguments make an argument stronger.",
+    pro: "Argument as inquiry: claims, warrants, evidence, qualifiers, rebuttals. Avoid straw men and false dilemmas. Style serves clarity: active voice, concrete nouns, parallel structure. Revise for structure first, sentences second, proofreading last.",
+    facts: ["A thesis states your main claim.", "Each body paragraph should make one point with evidence.", "Counterarguments strengthen an essay."],
+    quiz: [{"q": "What is a thesis?", "a": "the main claim"}, {"q": "What does a body paragraph need?", "a": "a point and evidence"}, {"q": "Should you include counterarguments?", "a": "yes"}]
+  },
+  'calculus-derivatives': { title: "calculus: limits and derivatives", subject: "math", keys: ["calculus", "derivative", "limits", "differentiation"],
+    kid: "Calculus studies change. A limit asks where a function is heading; a derivative is the slope at a point - how fast one thing changes when another changes. Speed is the derivative of position.",
+    adult: "Limit definition: f'(x) = lim(h->0)(f(x+h)-f(x))/h. Rules: power, product, quotient, chain, implicit, logarithmic. Derivatives give slopes, rates, extrema (f'=0), concavity (f''), and linear approximation. Continuity is necessary for differentiability, not sufficient.",
+    pro: "Derivative as best linear approximation / Fréchet derivative in higher dimensions. Mean value theorem links local and global behaviour. Taylor expansions quantify error. Optimisation uses first and second order conditions, with boundary and constraint cases (Lagrange multipliers).",
+    facts: ["Derivative = instantaneous rate of change / slope of tangent.", "Power rule: d/dx x^n = n x^(n-1).", "Chain rule: d/dx f(g(x)) = f'(g(x)) g'(x)."],
+    quiz: [{"q": "What is a derivative?", "a": "the instantaneous rate of change"}, {"q": "What is the derivative of x^2?", "a": "2x"}, {"q": "What rule handles a function inside a function?", "a": "the chain rule"}]
+  },
+  'calculus-integrals': { title: "calculus: integration", subject: "math", keys: ["integration", "integral", "antiderivative", "area under curve"],
+    kid: "Integration adds up infinitely many tiny pieces - it finds areas, totals and accumulated change. It is the reverse of differentiation: if speed is the derivative of position, position is the integral of speed.",
+    adult: "Fundamental theorem: if F'=f then integral_a^b f = F(b)-F(a). Techniques: substitution, integration by parts, partial fractions, trig substitution, numerical quadrature. Applications: area, volume, work, average value, probability densities.",
+    pro: "Riemann vs Lebesgue integration; improper integrals and convergence. The fundamental theorem requires continuity (or suitable integrability). Multiple integrals and Jacobians; line and surface integrals; Stokes/divergence theorems unify the vector calculus identities.",
+    facts: ["Integration is the reverse of differentiation.", "Fundamental theorem: integral of f from a to b = F(b) - F(a).", "Definite integrals give signed area."],
+    quiz: [{"q": "What is integration the reverse of?", "a": "differentiation"}, {"q": "What does the fundamental theorem connect?", "a": "derivatives and integrals"}, {"q": "What does a definite integral compute?", "a": "accumulated area or change"}]
+  },
+  'linear-algebra': { title: "linear algebra", subject: "math", keys: ["linear algebra", "matrices", "vectors", "eigenvalues", "linear systems"],
+    kid: "Linear algebra studies vectors and matrices - arrays of numbers that transform space. Solving several equations at once is a matrix equation. Eigenvectors are directions a matrix only stretches.",
+    adult: "Vector spaces, bases, dimension; matrix multiplication as composition; Gaussian elimination for Ax=b; rank and null space; determinants; eigenvalues/eigenvectors; diagonalisation; orthogonality, projections, least squares; SVD. Invertible iff determinant nonzero.",
+    pro: "Linear maps between finite-dimensional spaces; rank-nullity theorem; spectral theorem for symmetric matrices; positive definiteness; condition number and numerical stability. SVD underlies PCA, compression and pseudoinverse.",
+    facts: ["Matrix multiplication is composition of linear maps.", "A x = b is solvable when b lies in the column space.", "Eigenvectors satisfy Av = lambda v."],
+    quiz: [{"q": "What is an eigenvector?", "a": "a direction only scaled by the matrix"}, {"q": "What does rank measure?", "a": "dimension of the column space"}, {"q": "When is a matrix invertible?", "a": "when its determinant is nonzero"}]
+  },
+  'statistics-inference': { title: "statistics and inference", subject: "math", keys: ["statistics", "inference", "p value", "confidence interval", "hypothesis"],
+    kid: "Statistics turns data into conclusions. A sample estimates a population; a confidence interval gives a range, and a hypothesis test asks whether an effect could be chance. Correlation is not causation.",
+    adult: "Descriptive vs inferential. Sampling distributions, standard error, CLT. Confidence intervals: estimate +/- critical value x SE. Hypothesis tests: null, alternative, p-value, significance, power, Type I/II error. t-tests, chi-square, regression. p is P(data|H0), not P(H0|data).",
+    pro: "Estimation theory: unbiasedness, consistency, efficiency, sufficiency. Likelihood and Bayesian updating. Multiplicity, p-hacking, preregistration. Causal inference needs design (randomisation, instruments, RD, DiD); regression adjustment is not magic.",
+    facts: ["A p-value is the probability of data this extreme if the null were true.", "A 95% confidence interval is about the procedure, not a 95% chance the parameter is inside.", "Correlation does not establish causation."],
+    quiz: [{"q": "What does a p-value measure?", "a": "how surprising the data are under the null"}, {"q": "What is a Type I error?", "a": "rejecting a true null"}, {"q": "Does correlation prove causation?", "a": "no"}]
+  },
+  'discrete-math': { title: "discrete mathematics", subject: "math", keys: ["discrete math", "logic", "sets", "combinatorics", "graph theory"],
+    kid: "Discrete maths studies separate objects: logic, sets, counting, graphs, and algorithms. It is the maths behind computer science. Induction proves statements for all natural numbers.",
+    adult: "Propositional and predicate logic; proof techniques (direct, contrapositive, contradiction, induction); sets, relations, functions; combinatorics (permutations, combinations, pigeonhole); graph theory (paths, trees, colouring); modular arithmetic; recurrences; asymptotic growth.",
+    pro: "Formal semantics and soundness/completeness; counting with generating functions and inclusion-exclusion; graph algorithms and complexity; recurrence solving (master theorem); algebraic structures (groups, rings) as abstraction.",
+    facts: ["Induction: base case plus inductive step.", "Pigeonhole: more items than boxes means a box has two.", "A graph is vertices plus edges; trees are connected acyclic graphs."],
+    quiz: [{"q": "What are the two parts of an induction proof?", "a": "base case and inductive step"}, {"q": "What is a tree in graph theory?", "a": "a connected acyclic graph"}, {"q": "How many ways to choose 2 from 5?", "a": "10"}]
+  },
+  'organic-chemistry': { title: "organic chemistry", subject: "science", keys: ["organic chemistry", "hydrocarbons", "functional groups", "reactions"],
+    kid: "Organic chemistry is the chemistry of carbon. Carbon forms four bonds and chains and rings. Functional groups (alcohols, acids, amines) give molecules their behaviour.",
+    adult: "Hybridisation (sp3, sp2, sp), nomenclature, isomerism (structural, geometric, optical), functional groups, reaction mechanisms (SN1/SN2, E1/E2, addition, substitution, elimination), stereochemistry (R/S), aromaticity (Hückel), spectroscopy (IR, NMR, MS).",
+    pro: "Mechanisms are electron pushing: nucleophiles/electrophiles, leaving groups, carbocation stability, solvent effects. Stereochemistry controls biological activity; retrosynthesis plans routes; spectroscopy assigns structure. Thermodynamic vs kinetic control.",
+    facts: ["Carbon forms four covalent bonds.", "SN2 is one step (backside attack); SN1 goes through a carbocation.", "Functional groups determine reactivity."],
+    quiz: [{"q": "How many bonds does carbon typically form?", "a": "four"}, {"q": "What is the difference between SN1 and SN2?", "a": "SN1 has a carbocation intermediate, SN2 is one step"}, {"q": "What does aromatic mean?", "a": "a planar conjugated ring satisfying H\u00fcckel's rule"}]
+  },
+  'classical-mechanics': { title: "classical mechanics", subject: "science", keys: ["mechanics", "classical mechanics", "energy", "momentum", "torque"],
+    kid: "Classical mechanics explains how objects move under forces. Newton's laws, energy and momentum solve most everyday motion. Work is force through a distance; energy is conserved in closed systems.",
+    adult: "Kinematics, Newton's laws, work-energy theorem, conservation of energy and momentum, rotational motion (torque, angular momentum, moment of inertia), gravitation, oscillations, fluids basics. Frames of reference and fictitious forces.",
+    pro: "Lagrangian and Hamiltonian formulations; symmetries and conservation laws (Noether); central force motion and orbits; rigid body dynamics; normal modes; chaos and sensitivity. Newtonian mechanics is the low-speed, weak-gravity limit of relativity.",
+    facts: ["Newton's second law: F = ma.", "Energy is conserved when no non-conservative work is done.", "Angular momentum is conserved without external torque."],
+    quiz: [{"q": "What is work?", "a": "force times distance in the direction of force"}, {"q": "What is conserved in a closed system?", "a": "energy and momentum"}, {"q": "What causes angular acceleration?", "a": "torque"}]
+  },
+  macroeconomics: { title: "macroeconomics", subject: "economics", keys: ["macroeconomics", "gdp", "inflation", "unemployment", "interest rates"],
+    kid: "Macroeconomics looks at the whole economy: growth (GDP), jobs (unemployment), prices (inflation), and the interest rate. Governments and central banks try to keep these stable.",
+    adult: "GDP = C + I + G + (X - M). Growth, inflation, unemployment, business cycles. Aggregate demand/supply; fiscal policy (spending, taxes); monetary policy (interest rates, money supply); Phillips curve; Okun's law; multiplier; open-economy flows.",
+    pro: "Short-run vs long-run; expectations (rational, adaptive); policy rules vs discretion; time inconsistency; crowding out; natural rate; real vs nominal; purchasing power parity; structural vs cyclical unemployment. Models are approximations with different assumptions.",
+    facts: ["GDP measures output; real GDP adjusts for inflation.", "Inflation is a sustained rise in the price level.", "Central banks raise rates to cool inflation."],
+    quiz: [{"q": "What does GDP measure?", "a": "total output"}, {"q": "What is inflation?", "a": "a sustained rise in prices"}, {"q": "What tool does a central bank use?", "a": "interest rates"}]
+  },
+  microeconomics: { title: "microeconomics", subject: "economics", keys: ["microeconomics", "supply", "demand", "markets", "elasticity"],
+    kid: "Microeconomics studies choices: buyers and sellers, prices, and how scarce resources get allocated. Demand usually falls as price rises; supply usually rises.",
+    adult: "Supply and demand, equilibrium, elasticity, consumer/producer surplus, opportunity cost, marginal analysis, market structures (perfect competition, monopoly, oligopoly), externalities, public goods, information asymmetry, comparative advantage.",
+    pro: "Utility maximisation and cost minimisation; first-order conditions; deadweight loss; game theory (Nash equilibrium); mechanism design; Coase theorem and transaction costs; behavioural deviations from rationality. Models state assumptions explicitly.",
+    facts: ["Equilibrium is where supply meets demand.", "Elasticity measures responsiveness to price.", "Externalities are costs or benefits on third parties."],
+    quiz: [{"q": "What is equilibrium?", "a": "where quantity supplied equals quantity demanded"}, {"q": "What is elasticity?", "a": "responsiveness to price changes"}, {"q": "What is an externality?", "a": "a third-party cost or benefit"}]
+  },
+  psychology: { title: "psychology", subject: "social science", keys: ["psychology", "behaviour", "memory", "learning", "mental health"],
+    kid: "Psychology studies behaviour and the mind: how we learn, remember, feel and decide. It uses experiments and careful measurement, and it treats mental health as health.",
+    adult: "Branches: cognitive, developmental, social, clinical, neuroscience. Research methods: experiments, correlation, case studies, psychometrics. Key ideas: classical/operant conditioning, memory systems, attention, biases, personality, development, stress and coping. Correlation is not causation.",
+    pro: "Replication crisis and open science; effect sizes and power; measurement validity; dual-process theories; predictive processing; evidence-based therapy (CBT) and pharmacology. Be sceptical of single studies and pop-psychology claims.",
+    facts: ["Classical conditioning pairs a stimulus with a response; operant conditioning uses consequences.", "Working memory is limited; long-term memory is reconstructive.", "Correlation does not prove causation."],
+    quiz: [{"q": "What is operant conditioning?", "a": "learning from consequences"}, {"q": "What does working memory do?", "a": "holds limited information temporarily"}, {"q": "Does correlation prove causation?", "a": "no"}]
+  },
+  'philosophy-ethics': { title: "philosophy and ethics", subject: "humanities", keys: ["philosophy", "ethics", "morality", "logic", "argument"],
+    kid: "Philosophy asks the biggest questions with careful arguments: what is real, what is good, what do we know? Ethics studies right and wrong. A good argument has true premises and valid reasoning.",
+    adult: "Branches: metaphysics, epistemology, ethics, logic, aesthetics, political philosophy. Ethical theories: consequentialism (utilitarianism), deontology (Kant), virtue ethics (Aristotle), care ethics, social contract. Logical fallacies and argument reconstruction.",
+    pro: "Metaethics (realism, expressivism), normative ethics, applied ethics. Thought experiments expose intuitions; reflective equilibrium balances principles and cases. Formal logic: validity vs soundness; modal logic; paradoxes. Steelman before critique.",
+    facts: ["Validity is about structure; soundness adds true premises.", "Utilitarianism maximises overall well-being; deontology focuses on duties.", "A fallacy is an error in reasoning, not just a disagreeable conclusion."],
+    quiz: [{"q": "What makes an argument sound?", "a": "valid reasoning and true premises"}, {"q": "What does utilitarianism maximise?", "a": "overall well-being"}, {"q": "What is a virtue ethic focused on?", "a": "character"}]
+  },
+  algorithms: { title: "algorithms and data structures", subject: "computer science", keys: ["algorithms", "data structures", "complexity", "sorting", "big o"],
+    kid: "An algorithm is a precise recipe for solving a problem. Data structures organise information so operations are fast. Big-O describes how time grows with input size.",
+    adult: "Arrays, lists, stacks, queues, hash tables, trees, heaps, graphs; sorting (merge, quick, heap), searching (binary, BFS, DFS), dynamic programming, greedy, divide and conquer. Complexity: O(1), O(log n), O(n), O(n log n), O(n^2), NP-hardness.",
+    pro: "Correctness proofs, loop invariants, amortised analysis, lower bounds. Choose structures by operation mix; hashing gives expected O(1) but worst-case O(n). NP-completeness guides approximation/heuristics. Space-time tradeoffs and cache behaviour matter.",
+    facts: ["Big-O describes growth rate, not exact speed.", "Binary search needs sorted data and is O(log n).", "Hash tables give average O(1) lookup."],
+    quiz: [{"q": "What is Big-O?", "a": "growth rate of time or space"}, {"q": "What does binary search require?", "a": "sorted data"}, {"q": "Average lookup in a hash table?", "a": "O(1)"}]
+  },
+  databases: { title: "databases and SQL", subject: "computer science", keys: ["databases", "sql", "tables", "queries", "normalisation"],
+    kid: "A database stores organised data. A table has rows and columns; SQL asks questions of it. Keys identify rows, and relationships connect tables.",
+    adult: "Relational model: tables, keys, foreign keys, SQL (SELECT, JOIN, GROUP BY), indexes, transactions (ACID), normalisation (1NF-3NF/BCNF), query plans, constraints. NoSQL: document, key-value, graph; tradeoffs.",
+    pro: "Relational algebra and query optimisation; isolation levels and anomalies (dirty reads, phantom); indexes B-trees vs hash; denormalisation for read performance; CAP theorem and distributed consistency; schema migration and backups.",
+    facts: ["A primary key uniquely identifies a row.", "JOIN combines rows from related tables.", "ACID: atomicity, consistency, isolation, durability."],
+    quiz: [{"q": "What is a primary key?", "a": "a unique identifier for a row"}, {"q": "What does JOIN do?", "a": "combines rows from tables"}, {"q": "What does ACID stand for?", "a": "atomicity, consistency, isolation, durability"}]
+  },
+  astronomy: { title: "astronomy", subject: "science", keys: ["astronomy", "stars", "galaxies", "universe", "cosmology"],
+    kid: "Astronomy studies space: planets, stars, galaxies and the universe. Stars shine by nuclear fusion; galaxies are huge collections of stars; the universe is expanding.",
+    adult: "Scale: solar system, galaxy (Milky Way), Local Group, observable universe. Stellar life cycle (nebula, main sequence, red giant, white dwarf/neutron star/black hole). Hubble expansion; cosmic microwave background; dark matter and dark energy; exoplanets and spectroscopy.",
+    pro: "Cosmological model: Lambda-CDM, nucleosynthesis, recombination, structure formation. Distance ladder (parallax, standard candles, redshift). Spectroscopy reveals composition and motion; gravitational lensing maps mass. Dark matter/energy are inferred from dynamics and expansion, not directly seen.",
+    facts: ["Stars fuse hydrogen into helium on the main sequence.", "The universe is expanding; Hubble's law relates distance and recession speed.", "The cosmic microwave background is the afterglow of the early universe."],
+    quiz: [{"q": "What powers a star?", "a": "nuclear fusion"}, {"q": "What is the Milky Way?", "a": "our galaxy"}, {"q": "What does redshift indicate?", "a": "motion away / expansion"}]
+  },
+  'research-methods': { title: "research methods", subject: "humanities", keys: ["research methods", "research", "citation", "sources", "study design"],
+    kid: "Research is a careful way of finding out. Ask a question, read what is known, choose a method, collect data, analyse, and report honestly. Cite your sources so others can check.",
+    adult: "Quantitative, qualitative, mixed methods. Literature review, hypothesis, sampling, measurement validity/reliability, ethics (consent, privacy), analysis, limitations. Citation styles (APA, MLA, Chicago); primary vs secondary sources.",
+    pro: "Internal/external/construct validity; probability vs non-probability sampling; triangulation; preregistration; open data; reproducibility. Correlation vs causation; confounding; selection bias; effect sizes and uncertainty. Research ethics boards and informed consent.",
+    facts: ["Cite sources to let others verify your work.", "Primary sources are original; secondary sources interpret them.", "Confounding variables can create false correlations."],
+    quiz: [{"q": "What is a literature review?", "a": "a survey of existing research"}, {"q": "What is a primary source?", "a": "original evidence"}, {"q": "Why cite sources?", "a": "so claims can be verified"}]
+  },
 };
 // --- readings, vocabulary, drills, exam papers and class mode -----------------------------------
 const READINGS = {
@@ -14311,13 +14556,14 @@ function startSpellingQuiz() {
   return startQuestions('spelling', questions);
 }
 function curriculumMapText() {
-  return 'curriculum map: start with the foundations, then climb. '
-    + 'maths: fractions -> percentages -> measurement -> geometry basics -> algebra basics -> money and interest -> probability. '
-    + 'science: scientific method -> solar system -> cells -> electricity -> (next: chemistry and physics). '
-    + 'language: grammar -> essay structure -> reading comprehension -> (next: spelling and vocabulary). '
-    + 'learning: study skills -> critical thinking -> class mode practice. '
-    + 'tech: coding basics -> computers and binary -> (next: real offline code with Pyodide). '
-    + 'life: nutrition -> trades measuring -> budgeting. say "teach me <topic>" on any step, and "what should i learn next" for the next one.';
+  return 'curriculum map: three ladders, one school. '
+    + 'GRADE SCHOOL - reading: phonics and reading comprehension; maths: addition/subtraction -> multiplication/division -> fractions -> measurement -> geometry basics; '
+    + 'science: scientific method -> plants -> human body -> earth science; social studies: communities -> geography basics; language: grammar and spelling; health: health and safety -> nutrition. '
+    + 'HIGH SCHOOL - maths: percentages -> algebra -> functions -> quadratics -> trigonometry -> probability; science: chemistry atoms -> chemical reactions -> physics motion -> genetics -> electricity; '
+    + 'humanities: world history -> civics and government -> literature -> essay writing; money: interest and budgeting. '
+    + 'COLLEGE - maths: calculus derivatives -> calculus integrals -> linear algebra -> statistics and inference -> discrete maths; science: organic chemistry -> classical mechanics -> astronomy; '
+    + 'social science: macroeconomics -> microeconomics -> psychology -> research methods; humanities: philosophy and ethics; computing: algorithms and data structures -> databases. '
+    + 'Say "teach me <topic>", "quiz me on <topic>", "exam paper for <topic>" for any step, and "what should i learn next".';
 }
 function parentReport() {
   const state = schoolLoad();
@@ -16249,7 +16495,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
