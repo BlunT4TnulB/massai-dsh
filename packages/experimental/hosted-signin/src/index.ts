@@ -2046,6 +2046,19 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     { id: 'qwen3b', name: 'Qwen2.5-3B-Instruct', file: 'qwen2.5-3b-instruct-q4_k_m.gguf', size: '1.96 GiB', need: '~6 GB free RAM', tier: 3,
       url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
       page: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF' },
+    // Coder units: small code-specialised models for offline writing. Load one and the phone writes code.
+    { id: 'codercoder05', name: 'Qwen2.5-Coder-0.5B (coder)', file: 'qwen2.5-coder-0.5b-instruct-q4_k_m.gguf', size: '0.40 GiB', need: '~2 GB free RAM', tier: 0,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF' },
+    { id: 'codercoder15', name: 'Qwen2.5-Coder-1.5B (coder)', file: 'qwen2.5-coder-1.5b-instruct-q4_k_m.gguf', size: '0.99 GiB', need: '~4 GB free RAM', tier: 2,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF' },
+    { id: 'codercoder3b', name: 'Qwen2.5-Coder-3B (coder)', file: 'qwen2.5-coder-3b-instruct-q4_k_m.gguf', size: '1.90 GiB', need: '~6 GB free RAM', tier: 3,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF' },
+    { id: 'codegemma2b', name: 'CodeGemma-2B (coder)', file: 'codegemma-2b-Q4_K_M.gguf', size: '1.60 GiB', need: '~5 GB free RAM', tier: 3,
+      url: 'https://huggingface.co/bartowski/codegemma-2b-GGUF/resolve/main/codegemma-2b-Q4_K_M.gguf',
+      page: 'https://huggingface.co/bartowski/codegemma-2b-GGUF' },
   ]
   ctx.webServer.register({
     kind: 'exact', path: '/api/models', auth: 'anonymous',
@@ -2080,7 +2093,8 @@ button.act.danger{border-color:#5a2a1a;color:#e8a58f}
 </style></head><body><main>
 <h1>Local model units</h1>
 <p>A local unit is a model pack that lives on the phone and answers with no line, no cost and no
-audience. Download it once here; it stays in the app's own storage and can be deleted in one tap.</p>
+audience. Download it once here; it stays in the app's own storage and can be deleted in one tap.
+The units marked <b>coder</b> are tuned for writing code - load one and say "write me a landing page".</p>
 <button class="act" id="check">Check what this device can carry</button>
 <div id="profile">Open this in the Massai app and tap; the phone reports its cores and memory.</div>
 <h2>Packs</h2>

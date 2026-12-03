@@ -1903,7 +1903,7 @@ function obey(raw) {
     'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
     'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
   // Game words are commands, not passphrase attempts: a bare "reveal" must reach the board.
-  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score', 'cannabis', 'gardening', 'garden', 'houseplant', 'houseplants', 'composting', 'compost', 'blacksmith', 'blacksmithing', 'metallurgy', 'forging', 'welding', 'motor', 'motors', 'winding', 'magnets', 'magnet', 'foraging', 'library', 'knowledge', 'settings', 'workshop', 'notes', 'dials', 'gamesroom', 'lessons', 'school', 'learn', 'repos', 'spindle', 'apps', 'built', 'ollama', 'gateway', 'drone']);
+  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score', 'cannabis', 'gardening', 'garden', 'houseplant', 'houseplants', 'composting', 'compost', 'blacksmith', 'blacksmithing', 'metallurgy', 'forging', 'welding', 'motor', 'motors', 'winding', 'magnets', 'magnet', 'foraging', 'library', 'knowledge', 'settings', 'workshop', 'notes', 'dials', 'gamesroom', 'lessons', 'school', 'learn', 'repos', 'spindle', 'apps', 'built', 'ollama', 'gateway', 'drone', 'coder', 'coding', 'codebrain']);
   if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && !GAME_WORDS.has(text) && text.length >= 4
     && !/^(mass|massa|massi|massy)$/.test(text)) {
     claimWord(text, '');
@@ -2582,6 +2582,22 @@ function offlineAnswer(question) {
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
     return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), live market/scanner data, maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
+  }
+
+  // The coding brain: deterministic templates offline, and the coder unit when it is loaded.
+  if (/^(coding brain|offline coder|code brain|can you code offline)$/.test(said)) return codingBrainAnswer();
+  if (/^copy the code$|^save the code$/.test(said)) {
+    if (LAST_CODE === null) return 'ask me to make something first.';
+    try { navigator.clipboard.writeText(LAST_CODE.code).then(function () { flashNote('code copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
+    return 'the code is copied. save it as ' + LAST_CODE.filename + ' and open it.';
+  }
+  const codeIntent = makeCodeIntent(said);
+  if (codeIntent !== null) {
+    openCodePanel(codeIntent.filename, codeIntent.code);
+    return 'made ' + codeIntent.filename + ' - ' + codeIntent.code.length + ' characters, no line needed. copy or download it; save as ' + codeIntent.filename + ' and open it.';
+  }
+  if (/^(make|build|code|write|create) (me )?(something|an app|a program|some code)$/.test(said)) {
+    return codingBrainAnswer();
   }
 
   // ---------------------------------------------------------------- the offline library
@@ -11173,6 +11189,122 @@ function openScreenshotImprove() {
   closeOnEscape(panel);
 }
 
+// --- the coding brain: offline templates that always work, and the local coder unit when loaded -----
+let LAST_CODE = null;
+function closeCodePanel() { const el = document.getElementById('mindCode'); if (el !== null) el.remove(); }
+function openCodePanel(filename, code) {
+  closeCodePanel();
+  LAST_CODE = { filename: filename, code: code };
+  const panel = document.createElement('div');
+  panel.id = 'mindCode';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(38rem,95vw);max-height:90vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.18em;color:#c9b389">' + filename + '</span>'
+    + '<button id="codeClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<pre id="codeText" style="white-space:pre;overflow:auto;max-height:60vh;margin:6px 0;padding:8px;border-radius:8px;background:#0d0c0a;border:1px solid #2a2620;color:#cfc4ae;font:10.5px/1.45 ui-monospace,monospace"></pre>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="codeCopy" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">copy the code</button>'
+    + '<button id="codeSave" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">download it</button></div>'
+    + '<p style="color:#6f6553;margin:8px 0 0;font-size:10px">' + code.length + ' characters. save it as ' + filename + ' and open it - no build step, no server, no line.</p></div>';
+  document.body.appendChild(panel);
+  document.getElementById('codeText').textContent = code;
+  document.getElementById('codeClose').addEventListener('click', closeCodePanel);
+  document.getElementById('codeCopy').addEventListener('click', function () {
+    try { navigator.clipboard.writeText(code).then(function () { flashNote('code copied'); }).catch(function () { flashNote('select and copy'); }); } catch (error) { void error }
+  });
+  document.getElementById('codeSave').addEventListener('click', function () {
+    try {
+      const blob = new Blob([code], { type: filename.endsWith('.py') ? 'text/x-python' : 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    } catch (error) { flashNote('the download was refused'); }
+  });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeCodePanel(); });
+  closeOnEscape(panel);
+}
+function makeLandingPage(topic) {
+  const title = topic === '' ? 'Cedar Lawn Care' : topic;
+  const safe = title.replace(/[<>]/g, '');
+  return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>' + safe + '</title><style>\n'
+    + '*{box-sizing:border-box}body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.6 system-ui,sans-serif}'
+    + 'main{max-width:42rem;margin:0 auto;padding:3rem 1.2rem 5rem}'
+    + 'h1{font-size:2rem;line-height:1.15;margin:0 0 .6rem;color:#F2E8D5}'
+    + 'p{color:#c9bfa9}.cta{display:inline-block;margin:1.4rem 0;padding:1rem 1.6rem;border-radius:14px;background:#C1440E;color:#fff;text-decoration:none;font-weight:700}'
+    + 'section{margin:2.6rem 0;border-top:1px solid #241f19;padding-top:1.4rem}'
+    + 'h2{font-size:1.1rem;color:#D9A05B;margin:0 0 .5rem}ul{padding-left:1.1rem;color:#c9bfa9}'
+    + 'footer{color:#8d8270;font-size:.8rem;margin-top:3rem}\n'
+    + '</style></head><body><main>\n'
+    + '<h1>' + safe + '</h1>\n<p>Real work, done properly, with a straight answer about price.</p>\n'
+    + '<a class="cta" href="tel:+10000000000">Call [your phone]</a>\n'
+    + '<section><h2>What we do</h2><ul><li>Service one - [describe it in one line]</li><li>Service two - [one line]</li><li>Service three - [one line]</li></ul></section>\n'
+    + '<section><h2>Where and when</h2><p>[your area] - Monday to Saturday, 8 to 6. [holiday note]</p></section>\n'
+    + '<section><h2>Get a price</h2><p>Send [your email] or call [your phone]. No deposit, no surprises.</p></section>\n'
+    + '<footer>Replace every [bracketed] thing with the real one; nothing here is a placeholder to keep.</footer>\n'
+    + '</main></body></html>';
+}
+function makeCalculator() {
+  return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calculator</title><style>\n'
+    + 'body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px system-ui;display:grid;place-items:center;min-height:100vh}'
+    + 'main{width:min(22rem,92vw)}#out{background:#111;border:1px solid #2a2620;border-radius:12px;padding:1rem;font:1.8rem ui-monospace;text-align:right;min-height:2.6rem}'
+    + '.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem;margin-top:.6rem}'
+    + 'button{padding:1rem 0;font:1.15rem system-ui;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}'
+    + 'button.op{color:#E7C77C}button.eq{background:#C1440E;border-color:#C1440E;color:#fff}\n'
+    + '</style></head><body><main><div id="out">0</div><div class="keys">'
+    + '<button>7</button><button>8</button><button>9</button><button class="op">/</button>'
+    + '<button>4</button><button>5</button><button>6</button><button class="op">*</button>'
+    + '<button>1</button><button>2</button><button>3</button><button class="op">-</button>'
+    + '<button>C</button><button>0</button><button>.</button><button class="op">+</button>'
+    + '<button class="eq" style="grid-column:span 4">=</button></div></main><script>\n'
+    + 'var expr="";var out=document.getElementById("out");eval("");\n'
+    + 'function show(){out.textContent=expr===""?"0":expr}\n'
+    + 'function calc(){if(!/^[0-9+\\-*/. ()]+$/.test(expr)){out.textContent="error";return}try{var v=Function("return ("+expr+")")();out.textContent=String(Math.round(v*1e10)/1e10);expr=String(v)}catch(e){out.textContent="error"}}\n'
+    + 'document.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){var t=b.textContent;'
+    + 'if(t==="C"){expr="";show();return}if(t==="="){calc();return}expr+=t;show()})});\n'
+    + 'document.addEventListener("keydown",function(e){if(/^[0-9+\\-*/.()]$/.test(e.key)){expr+=e.key;show()}else if(e.key==="Enter"){calc()}else if(e.key==="Backspace"){expr=expr.slice(0,-1);show()}});\n'
+    + '<\/script></body></html>';
+}
+function makeTodo() {
+  return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>To-do</title><style>\n'
+    + 'body{margin:0;background:#0b0a09;color:#EDE7DA;font:16px/1.5 system-ui;display:grid;place-items:start center;min-height:100vh;padding-top:3rem}'
+    + 'main{width:min(28rem,92vw)}h1{font-size:1.3rem;color:#F2E8D5;margin:0 0 .8rem}'
+    + 'form{display:flex;gap:.5rem}input{flex:1;padding:.7rem;border-radius:10px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;font:16px system-ui}'
+    + 'button{padding:.7rem 1rem;border-radius:10px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer}'
+    + 'ul{list-style:none;padding:0;margin:1rem 0}li{display:flex;gap:.6rem;align-items:center;padding:.6rem;border-bottom:1px solid #241f19}'
+    + 'li.done span{text-decoration:line-through;color:#8d8270}li span{flex:1}\n'
+    + '</style></head><body><main><h1>Things to do</h1><form id="f"><input id="t" placeholder="what needs doing" maxlength="120"><button>add</button></form><ul id="list"></ul></main><script>\n'
+    + 'var KEY="todo_v1";var items=[];try{items=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){items=[]}\n'
+    + 'function save(){localStorage.setItem(KEY,JSON.stringify(items));render()}\n'
+    + 'function render(){var list=document.getElementById("list");list.innerHTML="";items.forEach(function(it,i){var li=document.createElement("li");if(it.done)li.className="done";'
+    + 'var b=document.createElement("button");b.textContent=it.done?"undo":"done";b.onclick=function(){items[i].done=!items[i].done;save()};'
+    + 'var s=document.createElement("span");s.textContent=it.text;var d=document.createElement("button");d.textContent="x";d.onclick=function(){items.splice(i,1);save()};'
+    + 'li.appendChild(b);li.appendChild(s);li.appendChild(d);list.appendChild(li)})}\n'
+    + 'document.getElementById("f").addEventListener("submit",function(e){e.preventDefault();var input=document.getElementById("t");var text=input.value.trim();if(text==="")return;items.push({text:text,done:false});input.value="";save()});render();\n'
+    + '<\/script></body></html>';
+}
+function makeCoderPython(topic) {
+  const name = (topic === '' ? 'script' : topic).replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+  return '#!/usr/bin/env python3\n"""' + (topic === '' ? 'A small, finished tool.' : topic) + '"""\n\nimport argparse\nimport sys\n\n\ndef run(path: str) -> int:\n    """Do the work. Return the number of things handled."""\n    print(f"working on {path}")\n    return 0\n\n\ndef main(argv: list[str]) -> int:\n    parser = argparse.ArgumentParser(description="' + (topic === '' ? 'A small tool' : topic) + '")\n    parser.add_argument("path", nargs="?", default=".", help="where to work")\n    args = parser.parse_args(argv)\n    try:\n        done = run(args.path)\n    except Exception as error:  # noqa: BLE001 - the CLI must answer, not crash\n        print(f"failed: {error}", file=sys.stderr)\n        return 1\n    print(f"done: {done} handled")\n    return 0\n\n\nif __name__ == "__main__":\n    raise SystemExit(main(sys.argv[1:]))\n';
+}
+function codingBrainAnswer() {
+  let loaded = 'no coder unit is loaded';
+  try {
+    const host = window.MassaiHost;
+    if (host && host.localModelReady && host.localModelReady()) loaded = 'a local unit is loaded and can be asked';
+  } catch (error) { void error }
+  return 'coding brain: two layers offline. Templates that need no model - say "make me a landing page", "make me a calculator", "make me a to-do app", "make me a python script" - and a local coder unit when you download one from /local-models (Qwen2.5-Coder 0.5B, 1.5B or 3B, or CodeGemma 2B) and load it. right now: ' + loaded + '. for anything bigger, "prompt builder" seals a one-turn brief.';
+}
+function makeCodeIntent(text) {
+  const m = /(?:make|build|code|write|create) (?:me )?(?:a |an )?(landing page|website|calculator|to ?do(?: app)?|python script|script)(?: (?:for|about|that|to) (.+))?$/.exec(text);
+  if (m === null) return null;
+  const kind = m[1];
+  const topic = (m[2] || '').trim();
+  if (/landing|website/.test(kind)) return { filename: 'index.html', code: makeLandingPage(topic) };
+  if (/calculator/.test(kind)) return { filename: 'calculator.html', code: makeCalculator() };
+  if (/todo|to do/.test(kind)) return { filename: 'todo.html', code: makeTodo() };
+  return { filename: (topic === '' ? 'script' : topic).replace(/[^a-z0-9]+/gi, '_').toLowerCase() + '.py', code: makeCoderPython(topic) };
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -12055,7 +12187,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 (function () {
   var GROUPS = [
     ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
-    ['Workshop', [['The workshop', 'open the workshop'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
