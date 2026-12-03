@@ -2084,6 +2084,38 @@ function offlineAnswer(question) {
   if (/^the school$|^school$|^open the school$/.test(said)) {
     return 'the offline school: say "teach me fractions", "quiz me on cells", "lesson plan for grammar", "make flashcards for solar system", "review my flashcards", "my report card" or "teaching toolkit". topics: ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
   }
+  const examSaid = /^(?:make (?:an|a) )?exam paper(?: on| for)? ?(.*)$/.exec(said);
+  if (examSaid !== null) {
+    const name = teachFind(examSaid[1] || '');
+    if (name === '') return 'exam paper for what? ' + Object.keys(TEACH).map(function (key) { return TEACH[key].title; }).join(', ') + '.';
+    return examPaper(name);
+  }
+  if (/^mental math(s)? drill$|^arithmetic drill$/.test(said)) return startDrill('mental');
+  if (/^times table drill$|^times tables$/.test(said)) return startDrill('times');
+  if (/^fraction drill$/.test(said)) return startDrill('fractions');
+  if (/^reading practice$|^reading passages?$|^reading list$/.test(said)) return dialogListReading();
+  const readSaid = /^(?:read|reading) (?:the )?passage (?:about|on) (.+)$/.exec(said);
+  if (readSaid !== null) {
+    const key = Object.keys(READINGS).find(function (k) { return readSaid[1].toLowerCase().indexOf(k) >= 0 || READINGS[k].title.indexOf(readSaid[1].toLowerCase()) >= 0; });
+    if (key === undefined) return dialogListReading();
+    return openReading(key);
+  }
+  const compSaid = /^(?:comprehension|reading) quiz(?: on)? (.+)$/.exec(said);
+  if (compSaid !== null) return readingAnswer(compSaid[1]);
+  if (/^word of the day$/.test(said)) return wordOfTheDay();
+  if (/^vocabulary quiz$/.test(said)) return startVocabQuiz();
+  const meanSaid = /^what does (.+) mean$/.exec(said);
+  if (meanSaid !== null) {
+    const word = meanSaid[1].toLowerCase().replace(/[^a-z]/g, '');
+    if (VOCAB[word] !== undefined) return word + ': ' + VOCAB[word] + '.';
+  }
+  if (/^class mode$|^today'?s lesson$/.test(said)) return classMode();
+  if (/^my streak$|^streak$/.test(said)) {
+    const state = schoolLoad();
+    const meta = state.meta || { streak: 0, date: '' };
+    return 'streak: ' + (meta.streak || 0) + ' day(s). last school day: ' + (meta.date || 'never') + '.';
+  }
+
   const quizSaid = /^quiz me(?: on)? (.+)$/.exec(said);
   if (quizSaid !== null) {
     const name = teachFind(quizSaid[1]);
@@ -12174,6 +12206,130 @@ const TEACH = {
     facts: ['Protein and carbs give about 4 kcal per gram; fat about 9.', 'Vegetables, fruit, protein, whole grains and water cover the basics.', 'Weight change follows energy balance; quality shapes long-term health.'],
     quiz: [{ q: 'How many kcal per gram in fat?', a: '9' }, { q: 'What drink is the default?', a: 'water' }, { q: 'What macronutrient helps repair muscle?', a: 'protein' }] },
 };
+// --- readings, vocabulary, drills, exam papers and class mode -----------------------------------
+const READINGS = {
+  water: { title: 'the water cycle', keys: ['water cycle', 'rain', 'evaporation'],
+    passage: 'Water on Earth is always moving. The Sun heats the ocean, lakes and wet ground, and some water turns into vapour and rises: that is evaporation. High in the air the vapour cools and condenses into tiny droplets that form clouds. When the droplets grow heavy they fall as rain, snow or hail: precipitation. Some of that water runs over the ground into rivers, and some soaks in to become groundwater. Plants also release water vapour through their leaves, which is transpiration. The same water has been cycling for billions of years - the water in your glass may once have been in a dinosaur.',
+    questions: [{ q: 'What powers the water cycle?', a: 'the sun' }, { q: 'What is it called when vapour cools into cloud droplets?', a: 'condensation' }, { q: 'What is water leaving plant leaves called?', a: 'transpiration' }] },
+  photosynthesis: { title: 'photosynthesis', keys: ['photosynthesis', 'plants', 'leaves', 'oxygen'],
+    passage: 'Plants make their own food using light. Inside the leaves are tiny green structures called chloroplasts, which contain chlorophyll. Chlorophyll captures sunlight. The plant takes in carbon dioxide from the air through small holes called stomata, and water from the soil through its roots. Using light energy, it turns carbon dioxide and water into glucose - a sugar it can use for energy and growth - and releases oxygen as a waste product. Almost every animal, including us, depends on that released oxygen and on food chains that start with plants.',
+    questions: [{ q: 'What captures sunlight in a leaf?', a: 'chlorophyll' }, { q: 'What gas do plants take in?', a: 'carbon dioxide' }, { q: 'What gas do plants release?', a: 'oxygen' }] },
+  internet: { title: 'how the internet works', keys: ['internet', 'network', 'web', 'router'],
+    passage: 'The internet is a network of networks. Your device connects to a router, which connects to your internet provider, which connects to bigger networks. Data is broken into small packets, each labelled with a destination address, and routers pass packets from network to network until they arrive. The web is a service on top of the internet: your browser asks a server for a page using HTTP, and the domain name is translated into an address by DNS. No single machine runs it all - it works because many independent networks agree on the same rules, called protocols.',
+    questions: [{ q: 'What is data broken into when it travels?', a: 'packets' }, { q: 'What translates a domain name into an address?', a: 'DNS' }, { q: 'What rules do the networks agree on?', a: 'protocols' }] },
+  budgets: { title: 'a simple budget', keys: ['budget', 'money', 'saving', 'rent'],
+    passage: 'A budget is a plan for money. Start with the money that comes in each month, then list what must go out: housing, food, transport, utilities, debt payments. What remains is for saving and for wants. A common guide is to keep housing near a third of income, but the real rule is that the plan must add up and leave something for emergencies. Write it down, check it once a week, and when something unexpected happens, adjust the plan instead of abandoning it.',
+    questions: [{ q: 'What is a budget?', a: 'a plan for money' }, { q: 'What should the plan leave room for?', a: 'emergencies' }, { q: 'How often should you check it?', a: 'once a week' }] },
+};
+const VOCAB = {
+  abundant: 'existing in large amounts', acute: 'sharp, severe, or sudden', adequate: 'enough for the purpose', ambiguous: 'open to more than one meaning',
+  analyse: 'break something into parts to understand it', arbitrary: 'based on choice rather than reason', coherent: 'clear and logically connected',
+  concise: 'brief but complete', consensus: 'general agreement', credible: 'believable and trustworthy', cumulative: 'growing by additions',
+  deduce: 'reach a conclusion from evidence', deficiency: 'a lack of something needed', demonstrate: 'show clearly with evidence',
+  derive: 'obtain something from a source', diminish: 'make or become smaller', discrete: 'separate and distinct', empirical: 'based on observation',
+  enhance: 'improve the quality or value', explicit: 'stated clearly and directly', feasible: 'possible to do', fluctuate: 'rise and fall irregularly',
+  hierarchy: 'a ranked order of things', hypothesis: 'a testable explanation', implicit: 'suggested but not stated', incentive: 'a reason to act',
+  inevitable: 'certain to happen', infer: 'conclude from evidence', integrate: 'combine into a whole', integrity: 'honesty and consistency',
+  justify: 'show to be right with reasons', legitimate: 'valid and lawful', mitigate: 'reduce the severity of', nuance: 'a subtle difference',
+  objective: 'not influenced by personal feelings', paradigm: 'a model or pattern of thinking', plausible: 'reasonable and likely',
+  precise: 'exact and accurate', resilient: 'able to recover quickly', robust: 'strong and reliable', scrutinise: 'examine closely',
+  significant: 'large enough to matter', subsequent: 'coming after something else', sufficient: 'enough', tangible: 'real and measurable',
+  threshold: 'the point where something changes', transform: 'change completely', valid: 'based on sound reasoning', verify: 'check the truth of',
+};
+function startQuestions(topicName, questions) {
+  window.__massaiQuiz = { topic: topicName, index: 0, correct: 0, total: questions.length, questions: questions };
+  return 'quiz: ' + (TEACH[topicName] ? TEACH[topicName].title : topicName) + '. ' + quizAsk();
+}
+function dialogListReading() {
+  return 'reading passages: ' + Object.keys(READINGS).map(function (key) { return READINGS[key].title; }).join(', ') + '. say "read the passage about water" or "comprehension quiz on water".';
+}
+function openReading(key) {
+  const read = READINGS[key];
+  const text = 'READING: ' + read.title + '\n\n' + read.passage + '\n\nQuestions:\n' + read.questions.map(function (q, i) { return (i + 1) + '. ' + q.q; }).join('\n')
+    + '\n\nAnswers are at the bottom.\n\n' + read.questions.map(function (q, i) { return (i + 1) + '. ' + q.a; }).join('\n');
+  openCodePanel(read.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', text);
+  return 'reading: ' + read.title + '. it is in the panel with copy and download. say "comprehension quiz on ' + key + '" to be checked.';
+}
+function readingAnswer(option) {
+  const key = teachFind(option) || Object.keys(READINGS).find(function (k) { return option.toLowerCase().indexOf(k) >= 0; });
+  return key ? startQuestions('reading: ' + READINGS[key].title, READINGS[key].questions.slice()) : dialogListReading();
+}
+function startDrill(kind) {
+  const questions = [];
+  if (kind === 'times') {
+    for (let i = 0; i < 5; i += 1) { const a = 2 + Math.floor(Math.random() * 11); const b = 2 + Math.floor(Math.random() * 11); questions.push({ q: 'What is ' + a + ' x ' + b + '?', a: String(a * b) }); }
+  } else if (kind === 'fractions') {
+    for (let i = 0; i < 5; i += 1) {
+      const b = 2 + Math.floor(Math.random() * 7); const a = 1 + Math.floor(Math.random() * (b - 1));
+      const c = 2 + Math.floor(Math.random() * 7); const d = 1 + Math.floor(Math.random() * (c - 1));
+      const top = a * d + c * b; const bottom = b * d;
+      questions.push({ q: 'What is ' + a + '/' + b + ' + ' + c + '/' + d + '? (simplify)', a: top + '/' + bottom });
+    }
+  } else {
+    for (let i = 0; i < 5; i += 1) {
+      const mode = Math.floor(Math.random() * 4);
+      const a = 10 + Math.floor(Math.random() * 90); const b = 2 + Math.floor(Math.random() * 40);
+      if (mode === 0) questions.push({ q: 'What is ' + a + ' + ' + b + '?', a: String(a + b) });
+      else if (mode === 1) questions.push({ q: 'What is ' + a + ' - ' + (b % a) + '?', a: String(a - (b % a)) });
+      else if (mode === 2) questions.push({ q: 'What is ' + a + ' x ' + b + '?', a: String(a * b) });
+      else questions.push({ q: 'What is ' + (a * b) + ' / ' + b + '?', a: String(a) });
+    }
+  }
+  window.__massaiQuiz = { topic: 'drill', index: 0, correct: 0, total: questions.length, questions: questions };
+  return 'drill: five questions. ' + quizAsk();
+}
+function examPaper(name) {
+  const topic = TEACH[name];
+  const lines = [];
+  let marks = 0;
+  lines.push('EXAM PAPER - ' + topic.title.toUpperCase());
+  lines.push('Time: 20 minutes. Total marks: 30. No calculator for section A.');
+  lines.push('');
+  lines.push('SECTION A - short answers (2 marks each)');
+  topic.facts.forEach(function (fact, i) { marks += 2; lines.push((i + 1) + '. In one sentence, explain: ' + fact); });
+  lines.push('');
+  lines.push('SECTION B - show your work (3 marks each)');
+  topic.quiz.forEach(function (item, i) { marks += 3; lines.push((i + 1) + '. ' + item.q); });
+  lines.push('');
+  marks += 5;
+  lines.push('SECTION C - applied (5 marks)');
+  lines.push('1. Make up your own real-life problem that uses ' + topic.title + ', solve it, and explain each step.');
+  lines.push('');
+  lines.push('SECTION D - teach it back');
+  lines.push('1. Explain ' + topic.title + ' to someone who has never heard of it, in five sentences or fewer.');
+  lines.push('');
+  lines.push('Total: ' + marks + ' marks.');
+  lines.push('');
+  lines.push('MARK SCHEME');
+  lines.push('Section A: one mark for the idea, one for a correct example or detail.');
+  lines.push('Section B: ' + topic.quiz.map(function (item, i) { return (i + 1) + ') ' + item.a; }).join('; ') + '.');
+  lines.push('Section C: 2 for a valid problem, 2 for correct working, 1 for the explanation.');
+  lines.push('Section D: award for accuracy, example, and clear language - the learner can teach it.');
+  lines[1] = 'Time: 20 minutes. Total marks: ' + marks + '. No calculator for section A.';
+  const text = lines.join('\n');
+  openCodePanel(topic.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-exam.txt', text);
+  return 'exam paper for ' + topic.title + ' - ' + marks + ' marks, with a mark scheme, in the panel. copy or download it; it prints.';
+}
+function wordOfTheDay() {
+  const day = Math.floor(Date.now() / 86400000);
+  const words = Object.keys(VOCAB);
+  const word = words[day % words.length];
+  return 'word of the day: ' + word + ' - ' + VOCAB[word] + '.';
+}
+function startVocabQuiz() {
+  const words = Object.keys(VOCAB).slice().sort(function () { return Math.random() - 0.5; }).slice(0, 5);
+  const questions = words.map(function (word) { return { q: 'which word means "' + VOCAB[word] + '"?', a: word }; });
+  return startQuestions('vocabulary', questions);
+}
+function classMode() {
+  const state = schoolLoad();
+  const meta = state.meta || { streak: 0, date: '' };
+  const due = flashDue().length;
+  const untouched = Object.keys(TEACH).filter(function (key) { return state[key] === undefined; });
+  const pick = untouched.length > 0 ? untouched[0] : Object.keys(TEACH)[Math.floor(Math.random() * Object.keys(TEACH).length)];
+  return 'class mode. streak: ' + (meta.streak || 0) + ' day(s). today: "teach me ' + pick + '", then "quiz me on ' + pick + '", then ' + (due > 0 ? due + ' flashcard(s) due' : 'make flashcards for ' + pick) + '. finish with "my report card".';
+}
+
 const SCHOOL_KEY = 'massai_school';
 function schoolLoad() {
   try { return JSON.parse(window.localStorage.getItem(SCHOOL_KEY) || '{}') || {}; } catch (error) { return {}; }
@@ -12206,6 +12362,15 @@ function schoolRecord(name, field, delta) {
   if (field === 'asked') topic.asked = (topic.asked || 0) + 1;
   topic.last = new Date().toISOString().slice(0, 10);
   state[name] = topic;
+  const meta = state.meta || { streak: 0, date: '' };
+  const today = new Date().toISOString().slice(0, 10);
+  if (meta.date !== today) {
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    const ymd = yesterday.toISOString().slice(0, 10);
+    meta.streak = meta.date === ymd ? Number(meta.streak || 0) + 1 : 1;
+    meta.date = today;
+  }
+  state.meta = meta;
   schoolSave(state);
 }
 function teachIntro(name, level) {
@@ -12215,25 +12380,25 @@ function teachIntro(name, level) {
   return topic.title + ' (' + level + '): ' + text + ' Say "quiz me on ' + name + '" to check it, or "lesson plan for ' + name + '".';
 }
 function startQuiz(name) {
-  window.__massaiQuiz = { topic: name, index: 0, correct: 0, total: TEACH[name].quiz.length };
-  return 'quiz: ' + TEACH[name].title + '. ' + quizAsk() ;
+  window.__massaiQuiz = { topic: name, index: 0, correct: 0, total: TEACH[name].quiz.length, questions: TEACH[name].quiz.slice() };
+  return 'quiz: ' + TEACH[name].title + '. ' + quizAsk();
 }
 function quizAsk() {
   const quiz = window.__massaiQuiz;
   if (!quiz) return '';
-  const question = TEACH[quiz.topic].quiz[quiz.index];
+  const question = quiz.questions[quiz.index];
   return 'question ' + (quiz.index + 1) + ' of ' + quiz.total + ': ' + question.q + ' (say the answer, or "stop quiz")';
 }
 function quizAnswer(said) {
   const quiz = window.__massaiQuiz;
   if (!quiz) return '';
-  const question = TEACH[quiz.topic].quiz[quiz.index];
+  const question = quiz.questions[quiz.index];
   const want = String(question.a).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
   const got = String(said).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
   const numeric = function (value) { const n = parseFloat(String(value).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : NaN; };
   const right = got === want || (got.length > 0 && want.indexOf(got) >= 0) || numeric(got) === numeric(want);
   if (right) quiz.correct += 1;
-  schoolRecord(quiz.topic, right ? 'correct' : 'asked');
+  schoolRecord(quiz.topic === 'drill' ? 'math-drills' : quiz.topic, right ? 'correct' : 'asked');
   const verdict = right ? 'correct.' : 'not quite - the answer is ' + question.a + '.';
   quiz.index += 1;
   if (quiz.index >= quiz.total) {
@@ -12299,7 +12464,7 @@ function flashAnswer(said) {
 }
 function reportCard() {
   const state = schoolLoad();
-  const names = Object.keys(state).filter(function (name) { return name !== 'cards'; });
+  const names = Object.keys(state).filter(function (name) { return name !== 'cards' && name !== 'meta'; });
   if (names.length === 0) return 'no school record yet. say "teach me fractions" or "quiz me on fractions".';
   const lines = names.map(function (name) {
     const row = state[name];
@@ -13195,7 +13360,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
