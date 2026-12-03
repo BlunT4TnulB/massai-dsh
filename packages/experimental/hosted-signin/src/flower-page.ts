@@ -2380,6 +2380,10 @@ function offlineAnswer(question) {
   // Doors to the rooms: the menu is reachable, and so is the voice.
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
+  if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
+  if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
+  if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
+  if (/^close (the )?(mini|arcade) game$/.test(said)) { closeMini(); return 'closed.'; }
   if (/^(play )?(space )?invaders$/.test(said)) { openArcade('invaders'); return 'space invaders. keep them off the bottom line.'; }
   if (/^close (the )?arcade$/.test(said)) { closeArcade(); return 'arcade closed.'; }
   if (/^download a local model$/.test(said) || /^(get|install) (a |the )?local (brain|model|unit)$/.test(said)) { try { location.href = '/local-models'; } catch (error) { void error } return 'the local brains are on that page - start with the half-billion parameter.'; }
@@ -10378,7 +10382,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -10788,6 +10792,298 @@ function openArcade(mode) {
   ARCADE_CLOSE = close;
   document.getElementById('arcadeClose').addEventListener('click', close);
   window.addEventListener('resize', function () { /* canvas scales with CSS */ });
+  raf = requestAnimationFrame(frame);
+}
+
+// --- the cabinet: Mario-style platformer, Pac-Man and a monster battle, all offline -------------
+let MINI_CLOSE = null;
+function closeMini() {
+  if (typeof MINI_CLOSE === 'function') MINI_CLOSE();
+  MINI_CLOSE = null;
+}
+function openMiniGame(mode) {
+  closeMini();
+  const panel = document.createElement('div');
+  panel.id = 'mindMini';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;'
+    + 'background:rgba(3,3,5,.90);backdrop-filter:blur(8px);padding:12px';
+  const titles = { platformer: 'THE PLATFORMER', pacman: 'MAZE RUNNER', monster: 'MONSTER DUEL' };
+  const hints = {
+    platformer: 'arrows or a/d to run, up or space to jump. reach the flag.',
+    pacman: 'arrows or swipe to turn. eat every dot; power dots let you eat ghosts.',
+    monster: 'press 1, 2 or 3 to choose a move. beat the wild monster.',
+  };
+  panel.innerHTML = '<div style="width:min(34rem,95vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);'
+    + 'background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui,sans-serif">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+    + '<span style="letter-spacing:.22em;color:#c9b389">' + titles[mode] + '</span>'
+    + '<span id="miniScore" style="color:#EFDCA4"></span>'
+    + '<button id="miniClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="miniCanvas" width="360" height="240" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<p style="color:#8a7c62;margin:6px 0 0;font-size:10px">' + hints[mode] + '</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('miniCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('miniScore');
+  const W = 360, H = 240;
+  const keys = {};
+  let raf = 0, last = 0, over = false, win = false;
+  const onKey = function (event) {
+    keys[event.key] = true;
+    if (event.key === ' ' && mode === 'platformer') { event.preventDefault(); jump(); }
+    if (mode === 'monster' && ['1', '2', '3'].indexOf(event.key) >= 0) { event.preventDefault(); battleMove(Number(event.key) - 1); }
+    if (event.key === 'Escape') closeMini();
+  };
+  document.addEventListener('keydown', onKey);
+  let swipeX = 0, swipeY = 0;
+  canvas.addEventListener('pointerdown', function (event) { swipeX = event.clientX; swipeY = event.clientY; });
+  canvas.addEventListener('pointerup', function (event) {
+    const dx = event.clientX - swipeX, dy = event.clientY - swipeY;
+    if (mode === 'pacman') { if (Math.abs(dx) > Math.abs(dy)) setDir(dx > 0 ? 'right' : 'left'); else setDir(dy > 0 ? 'down' : 'up'); }
+    if (mode === 'platformer' && event.clientY > canvas.getBoundingClientRect().top + canvas.getBoundingClientRect().height / 2) jump();
+  });
+  // --- the platformer ---
+  const LEVEL = [
+    '................................................................................',
+    '................................................................................',
+    '...................o.o.o........................................................',
+    '..................=======.............o.o.o.....................................',
+    '.....................................=======....................................',
+    '........o.o..........................E...........................................',
+    '......=======......................=====........................................',
+    '....E...........................................................................',
+    '..=====.........o.o.o......................o.o.o................................',
+    '................................................................................',
+    '################################################################################',
+  ];
+  const pl = { x: 30, y: 0, vx: 0, vy: 0, w: 12, h: 18, ground: false, score: 0 };
+  pl.y = 200 - pl.h;
+  let camX = 0;
+  const solids = [];
+  LEVEL.forEach(function (row, r) {
+    for (let c = 0; c < row.length; c += 1) {
+      const ch = row[c];
+      if (ch === '#' || ch === '=') solids.push({ x: c * 16, y: r * 16 + (mode === 'platformer' ? 40 : 0), w: 16, h: 16, kind: ch });
+    }
+  });
+  const coins = [];
+  LEVEL.forEach(function (row, r) {
+    for (let c = 0; c < row.length; c += 1) if (row[c] === 'o') coins.push({ x: c * 16 + 4, y: r * 16 + 44, got: false });
+  });
+  const enemies = [];
+  LEVEL.forEach(function (row, r) {
+    for (let c = 0; c < row.length; c += 1) if (row[c] === 'E') enemies.push({ x: c * 16, y: r * 16 + 46, w: 14, h: 14, dir: -1, alive: true });
+  });
+  let flagX = 74 * 16;
+  LEVEL.forEach(function (row) {
+    const at = row.indexOf('F');
+    if (at >= 0) flagX = at * 16;
+  });
+  wireCoins(coins);
+  function wireCoins() { /* coins are collected in step */ }
+  function jump() {
+    if (mode !== 'platformer') return;
+    if (pl.ground) { pl.vy = -4.9; pl.ground = false; }
+  }
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+  // --- the maze runner ---
+  const MAZE = [
+    '###############',
+    '#o....o....o..#',
+    '#.##.#.#.#.##.#',
+    '#o#.........#o#',
+    '#.#.##.#.##.#.#',
+    '#o....G......o#',
+    '#.#.##.#.##.#.#',
+    '#o#.........#o#',
+    '#.##.#.#.#.##.#',
+    '#o....o....o..#',
+    '###############',
+  ];
+  const pac = { r: 5, c: 7, want: 'left', x: 0, y: 0, score: 0, lives: 3, powered: 0 };
+  const ghosts = [
+    { r: 1, c: 1, color: '#ff8a7a', x: 0, y: 0 },
+    { r: 9, c: 13, color: '#8fd0ff', x: 0, y: 0 },
+    { r: 9, c: 1, color: '#ffcf7a', x: 0, y: 0 },
+  ];
+  const dots = [];
+  MAZE.forEach(function (row, r) {
+    for (let c = 0; c < row.length; c += 1) {
+      if (row[c] === 'o') dots.push({ r: r, c: c, power: ((r + c) % 6 === 0), got: false });
+      if (row[c] === 'G') { pac.r = r; pac.c = c; }
+    }
+  });
+  const TILE = 22;
+  const offX = (W - 15 * TILE) / 2;
+  const offY = (H - 11 * TILE) / 2;
+  let moveClock = 0;
+  function isDot(r, c) { return dots.find(function (d) { return d.r === r && d.c === c; }); }
+  function walkable(r, c) { return r >= 0 && r < 11 && c >= 0 && c < 15 && MAZE[r][c] !== '#'; }
+  function setDir(dir) { pac.want = dir; }
+  function movePac() {
+    const dirs = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+    const want = dirs[pac.want];
+    if (want !== undefined && walkable(pac.r + want[0], pac.c + want[1])) { pac.r += want[0]; pac.c += want[1]; }
+    const dot = isDot(pac.r, pac.c);
+    if (dot !== undefined && !dot.got) {
+      dot.got = true; pac.score += dot.power ? 5 : 1;
+      if (dot.power) pac.powered = 6;
+    }
+    if (dots.every(function (d) { return d.got; })) { win = true; }
+  }
+  function moveGhost(ghost) {
+    const options = [];
+    for (const delta of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      if (walkable(ghost.r + delta[0], ghost.c + delta[1])) options.push(delta);
+    }
+    let best = options[0];
+    let bestScore = 9999;
+    for (const option of options) {
+      const dist = Math.abs(ghost.r + option[0] - pac.r) + Math.abs(ghost.c + option[1] - pac.c);
+      const score = dist + Math.random() * 3;
+      if (score < bestScore) { bestScore = score; best = option; }
+    }
+    if (pac.powered > 0) {
+      best = options.find(function (o) { return Math.abs(ghost.r + o[0] - pac.r) + Math.abs(ghost.c + o[1] - pac.c) > 3; }) || best;
+    }
+    ghost.r += best[0]; ghost.c += best[1];
+    if (ghost.r === pac.r && ghost.c === pac.c) {
+      if (pac.powered > 0) {pac.score += 20; pac.powered = 0; pac.lives += 0;}
+      else { pac.lives -= 1; if (pac.lives <= 0) over = true; pac.r = 5; pac.c = 7; }
+    }
+  }
+  // --- the monster duel ---
+  const MOVES = [
+    { name: 'Tackle', power: 12, type: 'normal' },
+    { name: 'Ember', power: 16, type: 'fire' },
+    { name: 'Vine Whip', power: 14, type: 'grass' },
+  ];
+  const duels = {
+    mine: { name: 'Massai pup', hp: 40, max: 40, type: 'fire', xp: 0 },
+    wild: { name: 'Mossling', hp: 34, max: 34, type: 'grass' },
+  };
+  let log = 'wild Mossling appears. choose a move.';
+  let turn = 'you';
+  function battleMove(index) {
+    if (mode !== 'monster' || over || turn !== 'you') return;
+    const move = MOVES[index];
+    if (move === undefined) return;
+    let dmg = move.power;
+    if (move.type === 'fire' && duels.wild.type === 'grass') dmg = 20;
+    if (move.type === 'grass' && duels.wild.type === 'fire') dmg = 8;
+    duels.wild.hp = Math.max(0, duels.wild.hp - dmg);
+    log = 'you used ' + move.name + ' for ' + dmg + '.';
+    if (duels.wild.hp === 0) { over = true; win = true; log += ' the wild monster fainted - you win!'; return; }
+    const moves = ['Tackle', 'Storm'];
+    const hit = Math.floor(8 + Math.random() * 8);
+    duels.mine.hp = Math.max(0, duels.mine.hp - hit);
+    log += ' it hits back for ' + hit + '.';
+    if (duels.mine.hp === 0) { over = true; log += ' you fainted. the duel is lost.'; }
+  }
+  // --- the shared loop ---
+  function step(dt) {
+    if (over || win) return;
+    if (mode === 'platformer') {
+      pl.vx = (keys['ArrowRight'] || keys['d'] ? 1 : 0) - (keys['ArrowLeft'] || keys['a'] ? 1 : 0);
+      pl.x += pl.vx * 0.16 * dt;
+      pl.vy += 0.019 * dt;
+      pl.x = Math.max(0, pl.x);
+      let grounded = false;
+      for (const solid of solids) {
+        const box = { x: pl.x, y: pl.y + pl.h, w: pl.w, h: 6 };
+        if (rectsOverlap(box, solid)) {
+          if (solid.kind === '#') { pl.y = solid.y - pl.h; pl.vy = 0; grounded = true; }
+        }
+        const side = { x: pl.x, y: pl.y, w: pl.w, h: pl.h };
+        if (rectsOverlap(side, solid) && pl.vy > 0 && solid.kind === '=') { pl.y = solid.y - pl.h; pl.vy = 0; grounded = true; }
+      }
+      pl.ground = grounded;
+      pl.y += pl.vy * 0.16 * dt;
+      for (const coin of coins) {
+        if (coin.got) continue;
+        if (rectsOverlap({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }, { x: coin.x, y: coin.y, w: 8, h: 8 })) { coin.got = true; pl.score += 10; }
+      }
+      for (const enemy of enemies) {
+        if (!enemy.alive) continue;
+        enemy.x += enemy.dir * 0.05 * dt;
+        if (enemy.x < 20 || enemy.x > W + camX) enemy.dir = -enemy.dir;
+        if (rectsOverlap({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }, enemy)) {
+          if (pl.vy > 0.03 && pl.y + pl.h < enemy.y + 8) { enemy.alive = false; pl.vy = -3.2; pl.score += 25; }
+          else { over = true; win = false; }
+        }
+      }
+      if (pl.y > H + 12) { over = true; win = false; }
+      if (pl.x + pl.w > flagX) { over = true; win = true; }
+      camX = Math.max(0, pl.x - W * 0.35);
+    } else if (mode === 'pacman') {
+      moveClock += dt;
+      if (keys['ArrowLeft'] || keys['a']) pac.want = 'left';
+      if (keys['ArrowRight'] || keys['d']) pac.want = 'right';
+      if (keys['ArrowUp'] || keys['w']) pac.want = 'up';
+      if (keys['ArrowDown'] || keys['s']) pac.want = 'down';
+      if (pac.powered > 0) pac.powered = Math.max(0, pac.powered - 0.001 * dt);
+      if (moveClock > 130) { moveClock = 0; movePac(); for (const ghost of ghosts) moveGhost(ghost); }
+    }
+  }
+  function draw() {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    if (mode === 'platformer') {
+      ctx.save();
+      ctx.translate(-camX, 0);
+      for (const solid of solids) {
+        if (solid.x > camX + W + 20 || solid.x + 16 < camX - 20) continue;
+        ctx.fillStyle = solid.kind === '#' ? '#3a5b3a' : '#7a6a4a';
+        ctx.fillRect(solid.x, solid.y, 16, 16);
+      }
+      for (const coin of coins) if (!coin.got) { ctx.fillStyle = '#E7C77C'; ctx.beginPath(); ctx.arc(coin.x + 4, coin.y + 4, 3.5, 0, Math.PI * 2); ctx.fill(); }
+      for (const enemy of enemies) if (enemy.alive) { ctx.fillStyle = '#ff8a7a'; ctx.fillRect(enemy.x, enemy.y, enemy.w, enemy.h); }
+      ctx.fillStyle = '#7EE2A8'; ctx.fillRect(flagX, 60, 3, 140); ctx.fillStyle = '#7EE2A8'; ctx.beginPath(); ctx.moveTo(flagX + 3, 62); ctx.lineTo(flagX + 18, 69); ctx.lineTo(flagX + 3, 76); ctx.fill();
+      ctx.fillStyle = '#EDE7DA'; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      ctx.fillStyle = '#05060a'; ctx.fillRect(pl.x + 3, pl.y + 4, 2, 2); ctx.fillRect(pl.x + 8, pl.y + 4, 2, 2);
+      ctx.restore();
+      scoreEl.textContent = 'score ' + pl.score;
+    } else if (mode === 'pacman') {
+      ctx.strokeStyle = 'rgba(247,205,140,.14)';
+      for (let r = 0; r < 11; r += 1) for (let c = 0; c < 15; c += 1) {
+        if (MAZE[r][c] === '#') { ctx.fillStyle = '#1b2440'; ctx.fillRect(offX + c * TILE, offY + r * TILE, TILE - 1, TILE - 1); }
+      }
+      for (const dot of dots) {
+        if (dot.got) continue;
+        ctx.fillStyle = dot.power ? '#EDE7DA' : '#E7C77C';
+        ctx.beginPath(); ctx.arc(offX + dot.c * TILE + TILE / 2, offY + dot.r * TILE + TILE / 2, dot.power ? 3.5 : 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = pac.powered > 0 ? '#7EE2A8' : '#E7C77C';
+      ctx.beginPath(); ctx.arc(offX + pac.c * TILE + TILE / 2, offY + pac.r * TILE + TILE / 2, 7, 0.2 * Math.PI, 1.8 * Math.PI); ctx.fill();
+      for (const ghost of ghosts) {
+        ctx.fillStyle = ghost.color;
+        ctx.beginPath(); ctx.arc(offX + ghost.c * TILE + TILE / 2, offY + ghost.r * TILE + TILE / 2, 7, Math.PI, 0); ctx.lineTo(offX + ghost.c * TILE + TILE / 2 + 7, offY + ghost.r * TILE + TILE / 2 + 6); ctx.lineTo(offX + ghost.c * TILE + TILE / 2 - 7, offY + ghost.r * TILE + TILE / 2 + 6); ctx.fill();
+      }
+      scoreEl.textContent = 'score ' + pac.score + ' · lives ' + pac.lives;
+    } else {
+      ctx.fillStyle = '#141a2a'; ctx.fillRect(10, 20, W - 20, 44); ctx.fillRect(10, H - 64, W - 20, 44);
+      ctx.fillStyle = '#EDE7DA'; ctx.font = '13px system-ui'; ctx.fillText(duels.wild.name + '  HP ' + duels.wild.hp + '/' + duels.wild.max, 20, 38);
+      ctx.fillStyle = '#E7C77C'; ctx.fillRect(20, 46, (W - 40) * duels.wild.hp / duels.wild.max, 6);
+      ctx.fillStyle = '#EDE7DA'; ctx.fillText(duels.mine.name + '  HP ' + duels.mine.hp + '/' + duels.mine.max, 20, H - 46);
+      ctx.fillStyle = '#7EE2A8'; ctx.fillRect(20, H - 38, (W - 40) * duels.mine.hp / duels.mine.max, 6);
+      ctx.fillStyle = '#cfc4ae'; ctx.font = '11px system-ui';
+      ctx.fillText('1 ' + MOVES[0].name + '    2 ' + MOVES[1].name + '    3 ' + MOVES[2].name, 20, H - 16);
+      ctx.fillStyle = '#EDE7DA'; ctx.fillText(log, 14, 92);
+      scoreEl.textContent = 'move ' + MOVES.map(function (m) { return m.name; }).length;
+    }
+    if (win) { ctx.fillStyle = 'rgba(5,6,10,.72)'; ctx.fillRect(0, H / 2 - 26, W, 52); ctx.fillStyle = '#7EE2A8'; ctx.font = '16px system-ui'; ctx.fillText('you win!', W / 2 - 32, H / 2 + 4); }
+    if (over && !win) { ctx.fillStyle = 'rgba(5,6,10,.72)'; ctx.fillRect(0, H / 2 - 26, W, 52); ctx.fillStyle = '#ff8a7a'; ctx.font = '16px system-ui'; ctx.fillText('game over', W / 2 - 38, H / 2 + 4); }
+  }
+  function frame(now) {
+    if (last === 0) last = now;
+    const dt = Math.min(60, now - last); last = now;
+    step(dt); draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function close() { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); MINI_CLOSE = null; }
+  MINI_CLOSE = close;
+  document.getElementById('miniClose').addEventListener('click', close);
   raf = requestAnimationFrame(frame);
 }
 
