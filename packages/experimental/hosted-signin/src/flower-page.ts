@@ -2473,6 +2473,8 @@ function offlineAnswer(question) {
   // Doors to the rooms: the menu is reachable, and so is the voice.
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
+  if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
+  if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10742,7 +10744,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -11004,6 +11006,230 @@ function openPromptBuilder() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   render();
+}
+
+// --- Tetris and Snake: the cabinet classics, playable offline -----------------------------------
+let CLASSIC_CLOSE = null;
+function closeClassic() { if (typeof CLASSIC_CLOSE === 'function') CLASSIC_CLOSE(); CLASSIC_CLOSE = null; }
+function openTetris() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindTetris';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(24rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">TETRIS</span><span id="tetrisHud" style="color:#EFDCA4">0 · 0 · 1</span>'
+    + '<button id="tetrisClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:8px;align-items:flex-start"><canvas id="tetrisCanvas" width="200" height="400" style="flex:1;max-width:200px;width:100%;height:auto;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<div style="width:4.2rem"><div style="font-size:9px;letter-spacing:.16em;color:#8a7c62">NEXT</div><canvas id="tetrisNext" width="56" height="56" style="width:100%;border-radius:6px;background:#05060a"></canvas>'
+    + '<div id="tetrisLines" style="color:#8a7c62;font-size:10px;margin-top:6px">lines 0<br>level 1</div></div></div>'
+    + '<div style="display:flex;gap:5px;margin-top:7px"><button data-t="left" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">◀</button>'
+    + '<button data-t="rotate" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">⟳</button>'
+    + '<button data-t="right" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">▶</button>'
+    + '<button data-t="down" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">▼</button>'
+    + '<button data-t="drop" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;font-size:14px">⤓</button></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:6px 0 0">arrows to move, up to rotate, space to drop. buttons below for touch.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('tetrisCanvas');
+  const ctx = canvas.getContext('2d');
+  const nextCanvas = document.getElementById('tetrisNext');
+  const nextCtx = nextCanvas.getContext('2d');
+  const hud = document.getElementById('tetrisHud');
+  const linesEl = document.getElementById('tetrisLines');
+  const SHAPES = {
+    I: [[1, 1, 1, 1]], O: [[1, 1], [1, 1]], T: [[0, 1, 0], [1, 1, 1]],
+    S: [[0, 1, 1], [1, 1, 0]], Z: [[1, 1, 0], [0, 1, 1]], J: [[1, 0, 0], [1, 1, 1]], L: [[0, 0, 1], [1, 1, 1]],
+  };
+  const COLORS = { I: '#7fd6ff', O: '#E7C77C', T: '#c7a3ff', S: '#7EE2A8', Z: '#ff8a7a', J: '#8fa8ff', L: '#ffb07a' };
+  const KEYS = Object.keys(SHAPES);
+  const COLS = 10, ROWS = 20, CELL = 20;
+  let board = [];
+  let piece = null;
+  let nextType = KEYS[Math.floor(Math.random() * KEYS.length)];
+  let score = 0, lines = 0, level = 1, dropTimer = 0, last = 0, over = false, raf = 0;
+  const reset = function () {
+    board = [];
+    for (let r = 0; r < ROWS; r += 1) board.push(new Array(COLS).fill(''));
+    piece = null; score = 0; lines = 0; level = 1; dropTimer = 0; over = false;
+    spawn();
+  };
+  const spawn = function () {
+    const type = nextType;
+    nextType = KEYS[Math.floor(Math.random() * KEYS.length)];
+    piece = { type: type, shape: SHAPES[type].map(function (row) { return row.slice(); }), x: Math.floor((COLS - SHAPES[type][0].length) / 2), y: 0 };
+    if (collide(piece.shape, piece.x, piece.y)) { over = true; }
+    drawNext();
+  };
+  const collide = function (shape, px, py) {
+    for (let r = 0; r < shape.length; r += 1) for (let c = 0; c < shape[r].length; c += 1) {
+      if (shape[r][c] !== 1) continue;
+      const x = px + c, y = py + r;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && board[y][x] !== '') return true;
+    }
+    return false;
+  };
+  const rotate = function () {
+    const shape = piece.shape;
+    const rotated = [];
+    for (let c = 0; c < shape[0].length; c += 1) { rotated.push([]); }
+    for (let r = 0; r < shape.length; r += 1) for (let c = 0; c < shape[r].length; c += 1) rotated[c].unshift(shape[r][c]);
+    if (!collide(rotated, piece.x, piece.y)) piece.shape = rotated;
+  };
+  const merge = function () {
+    for (let r = 0; r < piece.shape.length; r += 1) for (let c = 0; c < piece.shape[r].length; c += 1) {
+      if (piece.shape[r][c] === 1) board[piece.y + r][piece.x + c] = piece.type;
+    }
+    let cleared = 0;
+    for (let r = ROWS - 1; r >= 0; r -= 1) {
+      if (board[r].every(function (cell) { return cell !== ''; })) {
+        board.splice(r, 1); board.unshift(new Array(COLS).fill('')); cleared += 1; r += 1;
+      }
+    }
+    if (cleared > 0) {
+      const points = [0, 100, 300, 500, 800];
+      score += (points[cleared] || 800) * level;
+      lines += cleared;
+      level = 1 + Math.floor(lines / 10);
+    }
+    spawn();
+  };
+  const drop = function (hard) {
+    if (over) return;
+    if (!collide(piece.shape, piece.x, piece.y + 1)) { piece.y += 1; if (hard) drop(true); }
+    else merge();
+    dropTimer = 0;
+  };
+  const move = function (dx) { if (!over && !collide(piece.shape, piece.x + dx, piece.y)) piece.x += dx; };
+  const onKey = function (event) {
+    if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); move(-1); }
+    else if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); move(1); }
+    else if (event.key === 'ArrowDown' || event.key === 's') { event.preventDefault(); drop(false); }
+    else if (event.key === 'ArrowUp' || event.key === 'w') { event.preventDefault(); rotate(); }
+    else if (event.key === ' ') { event.preventDefault(); drop(true); }
+    else if (event.key === 'Escape') closeClassic();
+  };
+  document.addEventListener('keydown', onKey);
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    const action = target.getAttribute && target.getAttribute('data-t');
+    if (action === 'left') move(-1);
+    if (action === 'right') move(1);
+    if (action === 'down') drop(false);
+    if (action === 'rotate') rotate();
+    if (action === 'drop') drop(true);
+    if (target === panel) closeClassic();
+  });
+  document.getElementById('tetrisClose').addEventListener('click', function () { closeClassic(); });
+  const drawBlock = function (context, x, y, color, size) {
+    context.fillStyle = color; context.fillRect(x, y, size - 1, size - 1);
+    context.fillStyle = 'rgba(255,255,255,.16)'; context.fillRect(x, y, size - 1, 3);
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < ROWS; r += 1) for (let c = 0; c < COLS; c += 1) {
+      if (board[r][c] !== '') drawBlock(ctx, c * CELL, r * CELL, COLORS[board[r][c]], CELL);
+    }
+    if (piece !== null && !over) {
+      for (let r = 0; r < piece.shape.length; r += 1) for (let c = 0; c < piece.shape[r].length; c += 1) {
+        if (piece.shape[r][c] === 1) drawBlock(ctx, (piece.x + c) * CELL, (piece.y + r) * CELL, COLORS[piece.type], CELL);
+      }
+    }
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.78)'; ctx.fillRect(0, 160, canvas.width, 70); ctx.fillStyle = '#ff8a7a'; ctx.font = '16px system-ui'; ctx.fillText('game over', 56, 195); }
+    hud.textContent = score + ' · ' + lines + ' · ' + level;
+    linesEl.innerHTML = 'lines ' + lines + '<br>level ' + level;
+  };
+  const drawNext = function () {
+    nextCtx.fillStyle = '#05060a'; nextCtx.fillRect(0, 0, 56, 56);
+    const shape = SHAPES[nextType];
+    const size = 12;
+    const ox = (56 - shape[0].length * size) / 2;
+    for (let r = 0; r < shape.length; r += 1) for (let c = 0; c < shape[r].length; c += 1) if (shape[r][c] === 1) drawBlock(nextCtx, ox + c * size, 8 + r * size, COLORS[nextType], size);
+  };
+  const frame = function (now) {
+    if (last === 0) last = now;
+    const dt = now - last; last = now;
+    if (!over) {
+      dropTimer += dt;
+      const interval = Math.max(100, 800 - (level - 1) * 70);
+      if (dropTimer >= interval) { dropTimer = 0; if (!collide(piece.shape, piece.x, piece.y + 1)) piece.y += 1; else merge(); }
+    }
+    draw();
+    raf = requestAnimationFrame(frame);
+  };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  reset(); raf = requestAnimationFrame(frame);
+  say('tetris. arrows to move, up to rotate, space to drop.');
+}
+function openSnake() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindSnake';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(24rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">SNAKE</span><span id="snakeScore" style="color:#EFDCA4">0</span>'
+    + '<button id="snakeClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="snakeCanvas" width="300" height="300" style="width:100%;height:auto;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:6px 0 0">arrows or swipe. eat, grow, do not hit the walls or yourself.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('snakeCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('snakeScore');
+  const GRID = 15, CELL = 20;
+  let snake = [{ x: 7, y: 7 }, { x: 6, y: 7 }, { x: 5, y: 7 }];
+  let dir = { x: 1, y: 0 }, pending = { x: 1, y: 0 }, food = { x: 10, y: 7 }, score = 0, tick = 0, last = 0, over = false, raf = 0;
+  const placeFood = function () {
+    do { food = { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) }; }
+    while (snake.some(function (s) { return s.x === food.x && s.y === food.y; }));
+  };
+  const setDir = function (x, y) { if (x === -dir.x && y === -dir.y) return; pending = { x: x, y: y }; };
+  const onKey = function (event) {
+    if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); setDir(-1, 0); }
+    else if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); setDir(1, 0); }
+    else if (event.key === 'ArrowUp' || event.key === 'w') { event.preventDefault(); setDir(0, -1); }
+    else if (event.key === 'ArrowDown' || event.key === 's') { event.preventDefault(); setDir(0, 1); }
+    else if (event.key === 'Escape') closeClassic();
+  };
+  document.addEventListener('keydown', onKey);
+  let sw = null;
+  canvas.addEventListener('pointerdown', function (event) { sw = { x: event.clientX, y: event.clientY }; });
+  canvas.addEventListener('pointerup', function (event) {
+    if (sw === null) return;
+    const dx = event.clientX - sw.x, dy = event.clientY - sw.y;
+    if (Math.abs(dx) > Math.abs(dy)) setDir(dx > 0 ? 1 : -1, 0); else setDir(0, dy > 0 ? 1 : -1);
+    sw = null;
+  });
+  document.getElementById('snakeClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  const step = function () {
+    dir = pending;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID || snake.some(function (s) { return s.x === head.x && s.y === head.y; })) { over = true; return; }
+    snake.unshift(head);
+    if (head.x === food.x && head.y === food.y) { score += 10; placeFood(); }
+    else snake.pop();
+    scoreEl.textContent = String(score);
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#E7C77C';
+    ctx.fillRect(food.x * CELL + 2, food.y * CELL + 2, CELL - 4, CELL - 4);
+    snake.forEach(function (s, i) {
+      ctx.fillStyle = i === 0 ? '#7EE2A8' : '#3f8f66';
+      ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
+    });
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.8)'; ctx.fillRect(0, 120, canvas.width, 60); ctx.fillStyle = '#ff8a7a'; ctx.font = '16px system-ui'; ctx.fillText('game over · ' + score, 78, 155); }
+  };
+  const frame = function (now) {
+    if (last === 0) last = now;
+    tick += now - last; last = now;
+    const interval = Math.max(80, 140 - Math.floor(score / 100) * 10);
+    if (!over && tick >= interval) { tick = 0; step(); }
+    draw(); raf = requestAnimationFrame(frame);
+  };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  placeFood(); raf = requestAnimationFrame(frame);
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
