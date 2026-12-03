@@ -3959,7 +3959,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.25.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.26.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -3993,7 +3993,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.25">Download Massai 2.25 →</a>
+<a class="big" href="/install.apk?v=2.26">Download Massai 2.26 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4005,7 +4005,7 @@ appear in the assistant list and replace Google — not just sit on your home sc
 </ol>
 <p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
 just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
-<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (2.3 MB), so the
+<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (2.4 MB), so the
 visualiser turns offline. This is the offline assistant, in full: notes · time and date · arithmetic ·
 unit conversions · a coin or a die · the battery · opening apps · riddles · reminders. Answers about the
 world resume when the line does.</p>
@@ -4050,10 +4050,10 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.25 opens the old shelves</b>: the offline library — houseplants, garden,
-composting, steel and heat treatment, welding, weather, foraging — travels inside the app, with
-rooms for games, notes and chat, and the massai and royal looks. Check the version in
-Settings → Apps → Massai; if it says 2.24 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.26 is the workshop and the school</b>: a five-step prompt builder seals a
+one-turn prompt offline, the build shelves and lessons teach the mind, and every answer names who gave
+it. Check the version in Settings → Apps → Massai; if it says 2.25 or lower you are holding the old
+build.</p>
 <p class="note">A download that still shows <b>24.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
