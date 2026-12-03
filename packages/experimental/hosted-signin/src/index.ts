@@ -3723,6 +3723,51 @@ the dials panel and the pages below.</p>${sections}
     },
   })
 
+  // Shared leaderboards: opt-in aliases, capped scores, a little rate limiting.
+  const SCORE_GAMES = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'lightsout', 'darts', 'solitaire', 'reversi'])
+  const SCORE_CAPS: Record<string, number> = { tetris: 5_000_000, snake: 100_000, breakout: 500_000, asteroids: 500_000, pinball: 1_000_000, pong: 99, invaders: 100_000, platformer: 10_000, pacman: 100_000, monster: 999, flappy: 999, simon: 999, lightsout: 999, darts: 501, solitaire: 999, reversi: 64 }
+  const scoreLastSeen = new Map<string, number>()
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/scores/submit', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const ip = String(req.socket.remoteAddress ?? 'unknown')
+      const last = scoreLastSeen.get(ip) ?? 0
+      if (Date.now() - last < 1500) { respond(res, 429, { ok: false, error: 'one score at a time' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as Record<string, unknown>
+        const game = String(body['game'] ?? '').toLowerCase().slice(0, 20)
+        const score = Math.floor(Number(body['score'] ?? NaN))
+        const alias = String(body['alias'] ?? 'anonymous').replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 20) || 'anonymous'
+        if (!SCORE_GAMES.has(game)) { respond(res, 400, { ok: false, error: 'unknown game' }); return }
+        if (!Number.isFinite(score) || score < 0) { respond(res, 400, { ok: false, error: 'bad score' }); return }
+        if (score > (SCORE_CAPS[game] ?? 100_000)) { respond(res, 400, { ok: false, error: 'score above the cap for ' + game }); return }
+        await runSql('CREATE TABLE IF NOT EXISTS massai_scores (game text NOT NULL, alias text NOT NULL, score integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now())')
+        await runSql('INSERT INTO massai_scores (game, alias, score) VALUES ($1, $2, $3)', [game, alias, score])
+        scoreLastSeen.set(ip, Date.now())
+        const rows = await runSql('SELECT COUNT(*)::int AS n FROM massai_scores WHERE game = $1 AND score > $2', [game, score])
+        const rank = (rows[0] as Record<string, unknown> | undefined)?.['n']
+        respond(res, 200, { ok: true, game, alias, score, better: typeof rank === 'number' ? rank : null }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'could not store the score' })
+      }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/scores/top', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        const game = String(new URL(req.url ?? '/', 'http://localhost').searchParams.get('game') ?? '').toLowerCase().slice(0, 20)
+        if (!SCORE_GAMES.has(game)) { respond(res, 400, { ok: false, error: 'unknown game', games: Array.from(SCORE_GAMES) }); return }
+        await runSql('CREATE TABLE IF NOT EXISTS massai_scores (game text NOT NULL, alias text NOT NULL, score integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now())')
+        const rows = await runSql('SELECT alias, score, created_at::text AS at FROM massai_scores WHERE game = $1 ORDER BY score DESC, created_at ASC LIMIT 10', [game])
+        respond(res, 200, { ok: true, game, top: rows }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        respond(res, 200, { ok: true, game: 'unknown', top: [], note: error instanceof Error ? error.message : 'no scores yet' })
+      }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/stocks', auth: 'anonymous',
     handler: async (req, res) => {

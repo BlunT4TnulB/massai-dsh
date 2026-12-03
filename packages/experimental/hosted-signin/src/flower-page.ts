@@ -1126,6 +1126,17 @@ function obey(raw) {
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
   if (/^(play|start) chess$/.test(text)) { try { window.obey('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/^(leaderboards?|my records|high scores?)$/.test(text)) { openLeaderboardPanel(); return reply('leaderboards - local records, and the shared top ten if you want it.'); }
+  const topSaid = /^(?:top scores?|leaderboard) (?:for |on )?(.+)$/.exec(text);
+  if (topSaid !== null) { openLeaderboardPanel(); return reply('leaderboard for ' + topSaid[1] + '.'); }
+  const nameSaid = /^(?:set|change) (?:my )?(?:player|leaderboard) name (?:to )?(.+)$/.exec(text);
+  if (nameSaid !== null) { setPlayerName(nameSaid[1].trim()); return reply('player name: ' + playerName() + '.'); }
+  if (/^share my (?:scores|best scores)$/.test(text)) {
+    const rows = localRecords().filter(function (row) { return row.value > 0 && LEADERBOARD_ONLINE.has(row.game.id); });
+    if (rows.length === 0) return reply('no local records to share yet.');
+    rows.forEach(function (row) { void submitScore(row.game.id, row.value); });
+    return reply('sharing ' + rows.length + ' record(s) as ' + playerName() + '.');
+  }
   const reminderSaid = reminderIntent(text);
   if (reminderSaid !== null) return reply(reminderSaid);
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(text)) { openCommandPalette(); return reply('everything, in one list.'); }
@@ -2083,6 +2094,7 @@ function offlineAnswer(question) {
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
+  if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
   // Menu-only phrases that live in the voice path or on a server page: answer them here too,
@@ -11188,7 +11200,7 @@ function openTetris() {
     const type = nextType;
     nextType = KEYS[Math.floor(Math.random() * KEYS.length)];
     piece = { type: type, shape: SHAPES[type].map(function (row) { return row.slice(); }), x: Math.floor((COLS - SHAPES[type][0].length) / 2), y: 0 };
-    if (collide(piece.shape, piece.x, piece.y)) { over = true; }
+    if (collide(piece.shape, piece.x, piece.y)) { over = true; bestSet('tetris', score); }
     drawNext();
   };
   const collide = function (shape, px, py) {
@@ -11336,7 +11348,7 @@ function openSnake() {
   const step = function () {
     dir = pending;
     const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
-    if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID || snake.some(function (s) { return s.x === head.x && s.y === head.y; })) { over = true; return; }
+    if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID || snake.some(function (s) { return s.x === head.x && s.y === head.y; })) { over = true; bestSet('snake', score); return; }
     snake.unshift(head);
     if (head.x === food.x && head.y === food.y) { score += 10; placeFood(); }
     else snake.pop();
@@ -11657,7 +11669,7 @@ function openPinball() {
     }
     if (ball.y > H + 20) {
       ball.live = false; ballsLeft -= 1;
-      if (ballsLeft <= 0) { over = true; }
+      if (ballsLeft <= 0) { over = true; bestSet('pinball', score); }
     }
     scoreEl.textContent = String(score);
   };
@@ -11759,7 +11771,7 @@ function openBreakout() {
     if (ball.y < 6 + ball.r) { ball.y = 6 + ball.r; ball.vy = Math.abs(ball.vy); }
     if (ball.y > H) {
       ball.live = false; lives -= 1;
-      if (lives <= 0) { over = true; say('breakout: game over, score ' + score + '.'); } else { attach(); }
+      if (lives <= 0) { over = true; bestSet('breakout', score); say('breakout: game over, score ' + score + '.'); } else { attach(); }
       return;
     }
     if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y - ball.r <= paddle.y + paddle.h && ball.x >= paddle.x - 4 && ball.x <= paddle.x + paddle.w + 4) {
@@ -11886,7 +11898,7 @@ function openAsteroids() {
       for (const rock of rocks) {
         if (Math.hypot(ship.x - rock.x, ship.y - rock.y) < rock.r + ship.r - 2) {
           lives -= 1;
-          if (lives <= 0) { over = true; say('asteroids: game over, score ' + score + '.'); }
+          if (lives <= 0) { over = true; bestSet('asteroids', score); say('asteroids: game over, score ' + score + '.'); }
           else resetShip();
           break;
         }
@@ -11924,6 +11936,7 @@ function openAsteroids() {
 // --- Flappy, Simon and Lights Out, plus the best-score ledger -----------------------------------
 function bestGet(game) { try { return Number(window.localStorage.getItem('massai_best_' + game) || 0); } catch (error) { return 0; } }
 function bestSet(game, score) { try { if (score > bestGet(game)) window.localStorage.setItem('massai_best_' + game, String(score)); } catch (error) { void error } }
+function bestSetLow(game, score) { try { const now = bestGet(game); if (now === 0 || score < now) window.localStorage.setItem('massai_best_' + game, String(score)); } catch (error) { void error } }
 function openFlappy() {
   closeClassic();
   const panel = document.createElement('div');
@@ -11958,13 +11971,13 @@ function openFlappy() {
     bird.vy += 0.24 * dt;
     bird.y += bird.vy * dt;
     if (bird.y < bird.r) { bird.y = bird.r; bird.vy = 0; }
-    if (bird.y > H - 14) { over = true; }
+    if (bird.y > H - 14) { over = true; bestSet('flappy', score); }
     for (const pipe of pipes) pipe.x -= speed * dt;
     if (pipes.length > 0 && pipes[0].x < -pipeW) pipes.shift();
     while (pipes.length < 4) { const lastPipe = pipes[pipes.length - 1]; pipes.push({ x: (lastPipe ? lastPipe.x : W) + 190, top: 70 + Math.random() * 170 }); }
     for (const pipe of pipes) {
       if (bird.x + bird.r > pipe.x && bird.x - bird.r < pipe.x + pipeW) {
-        if (bird.y - bird.r < pipe.top || bird.y + bird.r > pipe.top + gap) over = true;
+        if (bird.y - bird.r < pipe.top || bird.y + bird.r > pipe.top + gap) { over = true; bestSet('flappy', score); }
       }
       if (!pipe.scored && pipe.x + pipeW < bird.x) { pipe.scored = true; score += 1; }
     }
@@ -12117,7 +12130,7 @@ function openLightsOut() {
     if (cells.every(function (on) { return !on; })) {
       won = true;
       const best = bestGet('lightsout');
-      bestSet('lightsout', best === 0 ? moves : Math.min(best, moves));
+      bestSetLow('lightsout', moves);
       render();
       say('lights out solved in ' + moves + ' moves.');
     }
@@ -12292,7 +12305,7 @@ function openDarts() {
     log.push(label);
     msg.textContent = label + ' · ' + darts + ' dart' + (darts === 1 ? '' : 's') + ' left this turn.';
     let next = remaining - score;
-    if (next === 0) { over = true; remaining = 0; msg.textContent = 'checked out! ' + log.join(' · '); }
+    if (next === 0) { over = true; remaining = 0; bestSet('darts', 501); msg.textContent = 'checked out! ' + log.join(' · '); }
     else if (next < 0) { next = turnStart; msg.textContent = 'bust - back to ' + turnStart + '.'; }
     else remaining = next;
     if (darts === 0 && !over) { darts = 3; turnStart = remaining; msg.textContent = 'next turn - ' + remaining + ' to go.'; }
@@ -12391,7 +12404,7 @@ function openArcade(mode) {
       if (ball.x > W - 8 - ball.r && Math.abs(ball.y - state.right) < p / 2 && ball.vx > 0) { ball.vx = -Math.abs(ball.vx) * 1.04; ball.vy += (ball.y - state.right) / 90; }
       if (ball.x < -8) { state.score[1] += 1; resetBall(1); }
       if (ball.x > W + 8) { state.score[0] += 1; resetBall(-1); }
-      if (state.score[0] >= 7 || state.score[1] >= 7) over = true;
+      if (state.score[0] >= 7 || state.score[1] >= 7) { over = true; bestSet('pong', Math.max(state.score[0], state.score[1])); }
     } else {
       const ship = state.ship;
       if (keys['ArrowLeft'] || keys['a']) state.ship = Math.max(16, ship - 0.28 * dt);
@@ -12409,7 +12422,7 @@ function openArcade(mode) {
             rock.alive = false; bullet.y = -99; state.score += 10;
           }
         }
-        if (rock.y > H - 26 && rock.alive) { over = true; }
+        if (rock.y > H - 26 && rock.alive) { over = true; bestSet('invaders', state.score); }
       }
       if (state.rocks.every(function (r) { return !r.alive; })) spawnWave();
     }
@@ -12619,7 +12632,7 @@ function openMiniGame(mode) {
     ghost.r += best[0]; ghost.c += best[1];
     if (ghost.r === pac.r && ghost.c === pac.c) {
       if (pac.powered > 0) {pac.score += 20; pac.powered = 0; pac.lives += 0;}
-      else { pac.lives -= 1; if (pac.lives <= 0) over = true; pac.r = 5; pac.c = 7; }
+      else { pac.lives -= 1; if (pac.lives <= 0) { over = true; bestSet('pacman', pac.score); } pac.r = 5; pac.c = 7; }
     }
   }
   // --- the monster duel ---
@@ -12643,7 +12656,7 @@ function openMiniGame(mode) {
     if (move.type === 'grass' && duels.wild.type === 'fire') dmg = 8;
     duels.wild.hp = Math.max(0, duels.wild.hp - dmg);
     log = 'you used ' + move.name + ' for ' + dmg + '.';
-    if (duels.wild.hp === 0) { over = true; win = true; log += ' the wild monster fainted - you win!'; return; }
+    if (duels.wild.hp === 0) { over = true; win = true; bestSet('monster', 99); log += ' the wild monster fainted - you win!'; return; }
     const moves = ['Tackle', 'Storm'];
     const hit = Math.floor(8 + Math.random() * 8);
     duels.mine.hp = Math.max(0, duels.mine.hp - hit);
@@ -12682,8 +12695,8 @@ function openMiniGame(mode) {
           else { over = true; win = false; }
         }
       }
-      if (pl.y > H + 12) { over = true; win = false; }
-      if (pl.x + pl.w > flagX) { over = true; win = true; }
+      if (pl.y > H + 12) { over = true; win = false; bestSet('platformer', pl.score); }
+      if (pl.x + pl.w > flagX) { over = true; win = true; bestSet('platformer', pl.score); }
       camX = Math.max(0, pl.x - W * 0.35);
     } else if (mode === 'pacman') {
       moveClock += dt;
@@ -14602,6 +14615,118 @@ function openMacrosPanel() {
   return 'macros panel: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
 }
 
+// --- leaderboards: local records and the optional shared board --------------------------------
+const LEADERBOARD_GAMES = [
+  { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
+  { id: 'asteroids', label: 'Asteroids' }, { id: 'pinball', label: 'Pinball' }, { id: 'pong', label: 'Pong' },
+  { id: 'invaders', label: 'Space Invaders' }, { id: 'platformer', label: 'Platformer' }, { id: 'pacman', label: 'Maze runner' },
+  { id: 'monster', label: 'Monster duel' }, { id: 'flappy', label: 'Flappy' }, { id: 'simon', label: 'Simon' },
+  { id: 'lightsout', label: 'Lights Out', low: true }, { id: 'darts', label: 'Darts' },
+  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'chess', label: 'Chess' },
+  { id: 'minesweeper', label: 'Minesweeper' }, { id: '2048', label: '2048' }, { id: 'sudoku', label: 'Sudoku' },
+  { id: 'mastermind', label: 'Mastermind' }, { id: 'crossword', label: 'Crossword' }, { id: 'scrabble', label: 'Scrabble' },
+  { id: 'go', label: 'Go' }, { id: 'checkers', label: 'Checkers' }, { id: 'battleship', label: 'Battleship' },
+  { id: 'yahtzee', label: 'Yahtzee' }, { id: 'hangman', label: 'Hangman' }, { id: 'war', label: 'War' },
+  { id: 'gofish', label: 'Go fish' }, { id: 'tictactoe', label: 'Tic tac toe' }, { id: 'memory', label: 'Memory game' },
+  { id: 'maths', label: 'Quick maths' }, { id: 'patterns', label: 'Pattern puzzles' },
+];
+const LEADERBOARD_ONLINE = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'darts', 'solitaire', 'reversi']);
+function playerName() { try { return window.localStorage.getItem('massai_player_name') || 'anonymous'; } catch (error) { return 'anonymous'; } }
+function setPlayerName(name) { try { window.localStorage.setItem('massai_player_name', String(name).slice(0, 20)); } catch (error) { void error } }
+function localRecords() {
+  return LEADERBOARD_GAMES.map(function (game) {
+    const value = bestGet(game.id);
+    return { game: game, value: value, label: game.low ? (value > 0 ? value + ' moves (best)' : 'not played') : (value > 0 ? String(value) : 'not played') };
+  });
+}
+function queueScore(game, score) {
+  try {
+    const queue = JSON.parse(window.localStorage.getItem('massai_score_queue') || '[]');
+    queue.push({ game: game, score: score, alias: playerName(), at: Date.now() });
+    window.localStorage.setItem('massai_score_queue', JSON.stringify(queue.slice(-50)));
+  } catch (error) { void error }
+}
+function submitScore(game, score) {
+  return fetch('/api/scores/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: game, score: score, alias: playerName() }) })
+    .then(function (response) { return response.json() })
+    .catch(function () { queueScore(game, score); return { ok: false, offline: true } });
+}
+function flushScoreQueue() {
+  let queue = [];
+  try { queue = JSON.parse(window.localStorage.getItem('massai_score_queue') || '[]'); } catch (error) { queue = [] }
+  if (queue.length === 0 || navigator.onLine === false) return;
+  try { window.localStorage.removeItem('massai_score_queue'); } catch (error) { void error }
+  for (const item of queue) void submitScore(item.game, item.score);
+}
+function openLeaderboardPanel(selectedId) {
+  const existing = document.getElementById('mindLeaderboard');
+  if (existing !== null) { existing.remove(); return 'leaderboard closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindLeaderboard';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">LEADERBOARDS</span>'
+    + '<button id="lbClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:8px"><input id="lbName" maxlength="20" placeholder="player name" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="lbSaveName" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save name</button></div>'
+    + '<div style="font:10px system-ui;letter-spacing:.16em;color:#7EE2A8;margin:6px 0 3px">MY RECORDS (ON THIS DEVICE)</div>'
+    + '<div id="lbLocal" style="display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:11px"></div>'
+    + '<div style="font:10px system-ui;letter-spacing:.16em;color:#E7C77C;margin:12px 0 3px">SHARED TOP 10 (ALL MASSAI USERS)</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><select id="lbGame" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></select>'
+    + '<button id="lbRefresh" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">top 10</button>'
+    + '<button id="lbShare" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">share my best</button></div>'
+    + '<div id="lbOnline" style="font-size:11px;color:#cfc4ae">choose a game and tap top 10.</div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:8px 0 0">sharing sends only your chosen player name and the score; local records never leave the device unless you share them.</p></div>';
+  document.body.appendChild(panel);
+  const nameInput = document.getElementById('lbName');
+  nameInput.value = playerName();
+  const gameSelect = document.getElementById('lbGame');
+  for (const game of LEADERBOARD_GAMES) {
+    const option = document.createElement('option');
+    option.value = game.id; option.textContent = game.label;
+    if (game.id === (selectedId || 'tetris')) option.selected = true;
+    gameSelect.appendChild(option);
+  }
+  const localBox = document.getElementById('lbLocal');
+  const onlineBox = document.getElementById('lbOnline');
+  const renderLocal = function () {
+    localBox.innerHTML = localRecords().map(function (row) {
+      return '<span style="color:#a49a86">' + row.game.label + '</span><span style="text-align:right;color:' + (row.value > 0 ? '#E7C77C' : '#6f6553') + '">' + row.label + '</span>';
+    }).join('');
+  };
+  renderLocal();
+  const showTop = function () {
+    const game = gameSelect.value;
+    onlineBox.textContent = 'loading...';
+    fetch('/api/scores/top?game=' + encodeURIComponent(game), { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body === null || body.ok !== true || !Array.isArray(body.top)) { onlineBox.textContent = 'the shared board is not reachable right now.'; return; }
+        if (body.top.length === 0) { onlineBox.textContent = 'no scores shared for ' + game + ' yet - be the first.'; return; }
+        onlineBox.innerHTML = body.top.map(function (row, i) {
+          return '<div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #1f1b16"><span>#' + (i + 1) + ' ' + String(row.alias) + '</span><span style="color:#E7C77C">' + row.score + '</span></div>';
+        }).join('');
+      })
+      .catch(function () { onlineBox.textContent = 'the shared board is offline; local records still work.'; });
+  };
+  document.getElementById('lbSaveName').addEventListener('click', function () { setPlayerName(nameInput.value.trim() || 'anonymous'); renderLocal(); onlineBox.textContent = 'name saved as ' + playerName() + '.'; });
+  document.getElementById('lbRefresh').addEventListener('click', showTop);
+  document.getElementById('lbShare').addEventListener('click', function () {
+    const game = gameSelect.value;
+    const score = bestGet(game);
+    if (score <= 0) { onlineBox.textContent = 'no local record for ' + game + ' yet.'; return; }
+    submitScore(game, score).then(function (body) {
+      if (body && body.ok === true) { onlineBox.textContent = 'shared ' + score + ' for ' + game + ' as ' + playerName() + '.'; showTop(); }
+      else { onlineBox.textContent = body && body.offline ? 'offline - the score is queued and will send next time.' : 'the shared board refused that score.'; }
+    });
+  });
+  document.getElementById('lbClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  flushScoreQueue();
+  return 'leaderboards: ' + localRecords().filter(function (row) { return row.value > 0; }).length + ' local records.';
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -15487,7 +15612,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['Games room', 'games room'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
