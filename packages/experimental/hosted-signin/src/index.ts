@@ -2059,6 +2059,11 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     { id: 'codegemma2b', name: 'CodeGemma-2B (coder)', file: 'codegemma-2b-Q4_K_M.gguf', size: '1.60 GiB', need: '~5 GB free RAM', tier: 3,
       url: 'https://huggingface.co/bartowski/codegemma-2b-GGUF/resolve/main/codegemma-2b-Q4_K_M.gguf',
       page: 'https://huggingface.co/bartowski/codegemma-2b-GGUF' },
+    // The boss coder: 7B, for phones and tablets with the room and the patience. Writes small
+    // whole apps, not just snippets - but expect ~1 to 3 tokens a second on a phone.
+    { id: 'codercoder7b', name: 'Qwen2.5-Coder-7B (boss coder)', file: 'qwen2.5-coder-7b-instruct-q4_k_m.gguf', size: '4.68 GiB', need: '~10 GB free RAM, external storage', tier: 4,
+      url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_k_m.gguf',
+      page: 'https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF' },
   ]
   ctx.webServer.register({
     kind: 'exact', path: '/api/models', auth: 'anonymous',
