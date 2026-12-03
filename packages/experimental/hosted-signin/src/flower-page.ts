@@ -1957,7 +1957,7 @@ function obey(raw) {
     rippleFrom(index);
     return reply('opening ' + describe(index) + '.');
   }
-  if (/(deeper|closer|go in|down)/.test(text)) { zoomBy(0.8); return reply('in.') }
+  if (/(deeper|closer|go in|\bdown\b)/.test(text)) { zoomBy(0.8); return reply('in.') }
   if (/(out|wider|further|away|back out)/.test(text)) { zoomBy(-0.8); return reply('out.') }
   if (/(beginning|start over|home)/.test(text)) { zoomLogTarget = 0; diveNode = -1; return reply('the beginning, then.') }
   if (/where/.test(text)) {
@@ -1989,7 +1989,7 @@ function obey(raw) {
   if (/(what is this|where am i)/.test(text)) return reply('a place made of the things you finished. keep going.')
   if (/(help|what can you do|commands)/.test(text)) return reply(SAY_HELP)
   if (/(what have i built|what have i made)/.test(text)) return reply('more than you think. the lit ones are yours.')
-  if (/(remember|last time)/.test(text)) {
+  if (/(remember|last time)/.test(text) && !/^(learn|lesson)[: ]/.test(String(text))) {
     return reply(observations.lastStar === '' ? 'i remember that you came.' : 'you were looking at ' + observations.lastStar + '.')
   }
   // Not in the vocabulary: think about it, if this person is allowed and the budget is.
@@ -2125,7 +2125,9 @@ function offlineAnswer(question) {
     if (document.getElementById('chessPanel') !== null) return CHESS.help();
     return 'say what you need. games: "play chess", "chess board", "play minesweeper", "play mastermind", "play 2048", "play sos", "crossword", "play scrabble", "play go", "play checkers", "play battleship", "play yahtzee". '
       + 'looks: "games look relic", "games look heirloom", "games look mint", "games look forge", "games look royal", "games look massai", "games look jade", "games look wood". '
-      + 'library: "what do you know", "houseplants", "growing cannabis", "cannabutter", "heat treatment", "motor winding", "metals". '
+      + 'library: "what do you know", "houseplants", "growing cannabis", "cannabutter", "heat treatment", "motor winding", "metals", "what have you built". '
+      + 'rooms: "games room", "notes room", "chat log", "settings", "prompt builder", "what have you learned", "check my repos", "download a local model". '
+      + 'looks: "themes", "theme massai", "games look royal", "next skin". '
       + 'and then "hint", "reveal e4", "flag d3", "swipe left", "roll".';
   }
   if (/^hint$/.test(said)) {
@@ -2443,6 +2445,21 @@ function offlineAnswer(question) {
   if (!/^(play|start) /.test(said)) {
     const libraryEntry = libraryMatch(said);
     if (libraryEntry !== null) return 'from the old shelves, kept for you. ' + libraryEntry.title + '. ' + libraryEntry.body;
+  }
+
+  // The way it answers, by voice.
+  if (/^answer style (brief|balanced|deep)$/.test(said)) {
+    MIND.answerStyle = (/^answer style (brief|balanced|deep)$/.exec(said) || [])[1];
+    applyMind(true);
+    return 'answer style: ' + MIND.answerStyle + '.';
+  }
+  if (/^temperament (.+)$/.test(said)) {
+    const wanted = (/^temperament (.+)$/.exec(said) || [])[1].trim();
+    const found = Object.keys(TEMPERAMENTS).find(function (key) { return key === wanted || TEMPERAMENTS[key].label === wanted; });
+    if (found === undefined) return 'temperaments: ' + Object.keys(TEMPERAMENTS).map(function (key) { return TEMPERAMENTS[key].label; }).join(', ') + '.';
+    MIND.temperament = found;
+    applyMind(true);
+    return 'temperament: ' + TEMPERAMENTS[found].label + '.';
   }
 
   // The scene behind the mind: themes set the glass, not just the boards.
@@ -9318,17 +9335,19 @@ function togglePanel() {
     + 'padding:12px 14px calc(18px + env(safe-area-inset-bottom));font:12px system-ui,sans-serif;'
     + 'color:#E7DCC6;backdrop-filter:blur(8px)';
 
-  let html = '<div style="letter-spacing:.22em;font-size:10px;color:#8a7c62;margin-bottom:8px">MASSAAI SETTINGS</div>';
+  let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span style="letter-spacing:.22em;font-size:10px;color:#8a7c62">MASSAAI SETTINGS</span>'
+    + '<button type="button" data-close="1" aria-label="close settings" style="padding:2px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">close</button></div>';
   /** One labelled slider row. */
   const slider = (key, label, min, max, step) => '<label style="display:flex;align-items:center;gap:8px;margin:3px 0">'
     + '<span style="width:6.4rem;color:#9a8f7c">' + label + '</span>'
-    + '<input type="range" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step
+    + '<input type="range" aria-label="' + label + '" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step
     + '" value="' + MIND[key] + '" style="flex:1;accent-color:#C1440E">'
     + '<span data-out="' + key + '" style="width:2.4rem;text-align:right;color:#EFDCA4">'
     + Number(MIND[key]).toFixed(2) + '</span></label>';
   /** One labelled checkbox row. */
   const toggle = (key, label) => '<label style="display:flex;gap:6px;align-items:center;margin:4px 0">'
-    + '<input type="checkbox" data-key="' + key + '"' + (MIND[key] ? ' checked' : '') + '> ' + label + '</label>';
+    + '<input type="checkbox" aria-label="' + label + '" data-key="' + key + '"' + (MIND[key] ? ' checked' : '') + '> ' + label + '</label>';
   /** One section heading. */
   const head = label => '<p style="margin:9px 0 3px;font-size:9px;letter-spacing:.2em;color:#6f6553;text-transform:uppercase">' + label + '</p>';
 
@@ -9458,6 +9477,11 @@ function togglePanel() {
     + '<button data-scene="kaleido" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;'
     + 'background:' + (KALEIDO_STATE.on ? '#2a1f12' : '#1a1714') + ';color:#E7DCC6;cursor:pointer">kaleidoscope: '
     + (KALEIDO_STATE.on ? 'on' : 'off') + '</button>';
+  html += head('offline answers');
+  html += '<button type="button" data-pref="localAnswers" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">local answers: ' + (MIND.localAnswers ? 'on' : 'off') + '</button>'
+    + '<button type="button" data-pref="onDevicePreferred" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">prefer on-device: ' + (MIND.onDevicePreferred ? 'on' : 'off') + '</button>'
+    + '<button type="button" data-pref="localUnitPreferred" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">prefer local unit: ' + (MIND.localUnitPreferred ? 'on' : 'off') + '</button>'
+    + '<p style="margin:2px 0 0;font-size:10px;color:#6f6553;line-height:1.5">Offline answers can use the installed model instead of the line. These are the same switches as the voice commands.</p>';
   html += head('the voice');
   html += '<button data-voice="wake" style="margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;'
     + 'border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">wake word: off</button>'
@@ -9544,6 +9568,19 @@ function togglePanel() {
       } catch (error) { void error }
       return;
     }
+    if (target !== null && target.getAttribute('data-pref') !== null) {
+      const which = target.getAttribute('data-pref');
+      if (which === 'localAnswers' || which === 'onDevicePreferred' || which === 'localUnitPreferred') {
+        MIND[which] = !MIND[which];
+        const storeKey = which === 'localAnswers' ? 'massai_local_answers' : which === 'onDevicePreferred' ? 'massai_on_device' : 'massai_local_unit';
+        try { window.localStorage.setItem(storeKey, MIND[which] ? '1' : '0') } catch (error) { void error }
+        const labels = { localAnswers: 'local answers', onDevicePreferred: 'prefer on-device', localUnitPreferred: 'prefer local unit' };
+        target.textContent = labels[which] + ': ' + (MIND[which] ? 'on' : 'off');
+        flashNote(labels[which] + ': ' + (MIND[which] ? 'on' : 'off'));
+      }
+      return;
+    }
+    if (target !== null && target.getAttribute('data-close') !== null) { panel.remove(); return; }
     if (target !== null && target.getAttribute('data-theme') !== null) {
       applyTheme(target.getAttribute('data-theme'));
       for (const button of panel.querySelectorAll('[data-theme]')) {

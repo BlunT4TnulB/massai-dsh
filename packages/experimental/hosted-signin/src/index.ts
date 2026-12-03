@@ -4884,7 +4884,7 @@ settings page, choose Google.</p>
   // The operator's repositories, checked for what changed. Cached by the page so the
   // answer still works with no line; the token never leaves the server.
   ctx.webServer.register({
-    kind: 'exact', path: '/api/repos/check', auth: 'anonymous',
+    kind: 'exact', path: '/api/repos/check', auth: 'required',
     handler: async (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') { respond(res, 405, { error: 'method not allowed' }); return }
       const owner = 'BlunT4TnulB'
