@@ -1,4 +1,5 @@
 import { OFFLINE_LIBRARY } from './offline-library.ts'
+import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
 
 /**
  * The immersive flower: the logo as a presence you can turn, and nothing more.
@@ -2046,6 +2047,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
+const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 // The school's memory: one line per lesson, kept on this device, fed into the next sealed prompt.
 const MASSAI_LESSONS_KEY = 'massai_lessons';
 function readLessons() {
@@ -2805,6 +2807,82 @@ function offlineAnswer(question) {
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
     return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), the offline school (teach me, quiz me, flashcards, lesson plans, report card, teaching toolkit), notes/memos, reminders (kept on the device; they fire while the page or app is open and are checked again on the next open), chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
+  }
+
+  // The Bible: whole KJV text, decompressed on first use; lookups, topics, people, books.
+  const bibleOverview = 'The Bible: 66 books in the Protestant canon (39 Old Testament, 27 New), written over roughly 1,500 years in Hebrew, Aramaic and Greek. This offline pack is the King James Version (1611), public domain. The Catholic canon adds 7 deuterocanonical books (73 total); Orthodox canons add more. Translations differ in wording and manuscript basis - KJV is formal and old, NIV/ESV modern, NRSV scholarly. Say "read john 3:16", "read psalm 23", "verses about hope", "who was moses", "what is genesis about", or "random bible verse".';
+  const bibleAsync = function (label, work) {
+    flashNote('opening the scripture pack...');
+    bibleLoad().then(function () { try { work(); } catch (error) { say('the scripture lookup failed: ' + String(error).slice(0, 120)); } })
+      .catch(function () { say('i could not open the scripture pack in this browser.'); });
+    return label;
+  };
+  if (/^(bible overview|about the bible|bible translations|bible canon|what is the bible)$/.test(said)) return bibleOverview;
+  if (/^(bible|scripture)$/.test(said)) return bibleOverview;
+  const bibleTopicSaid = /^(?:what does (?:the )?bible say about|bible verses? (?:about|on)|verses? about) (.+)$/.exec(said);
+  if (bibleTopicSaid !== null) {
+    const topic = bibleTopic(bibleTopicSaid[1]);
+    return bibleAsync('opening the scripture...', function () {
+      if (topic !== '' && BIBLE_TOPICS[topic] !== undefined) {
+        const lines = BIBLE_TOPICS[topic].map(function (refText) { const ref = bibleParseRef(refText); return ref === null ? '' : bibleVerseOne(ref); }).filter(function (line) { return line !== ''; });
+        bibleRespondWithText('verses about ' + topic, lines.join('\n'));
+        return;
+      }
+      const results = bibleSearchVerses(bibleTopicSaid[1], 5);
+      if (results.length === 0) { say('no verse with those words; try love, faith, hope, fear, money, marriage, forgiveness, prayer, wisdom, death, heaven, hell, angels, prophecy, creation, justice, patience, work, gratitude or courage.'); return; }
+      bibleRespondWithText('verses about ' + bibleTopicSaid[1], results.map(function (item) { return item.ref + ' - ' + item.text; }).join('\n'));
+    });
+  }
+  const biblePersonSaid = /^who (?:was|were) (.+)$/.exec(said);
+  if (biblePersonSaid !== null) {
+    const name = biblePersonSaid[1].trim().toLowerCase();
+    if (BIBLE_PEOPLE[name] !== undefined) {
+      return bibleAsync('opening the scripture...', function () {
+        const results = bibleSearchVerses(name, 4);
+        bibleRespondWithText('who was ' + name, BIBLE_PEOPLE[name] + (results.length > 0 ? '\n\nSome verses: ' + results.map(function (item) { return item.ref + ' - ' + item.text; }).join('; ') : ''));
+      });
+    }
+    // unknown person: search the text and report the first references
+    return bibleAsync('opening the scripture...', function () {
+      const results = bibleSearchVerses(name, 6);
+      if (results.length === 0) { say('i cannot find that name in the text. known people: ' + Object.keys(BIBLE_PEOPLE).slice(0, 12).join(', ') + '...'); return; }
+      bibleRespondWithText('mentions of ' + name, results.map(function (item) { return item.ref + ' - ' + item.text; }).join('\n'));
+    });
+  }
+  const bibleBookSaid = /^(?:what is (?:the )?(?:book of )?|bible book )(.+?) about$/.exec(said);
+  if (bibleBookSaid !== null) {
+    const book = bibleNormalizeBook(bibleBookSaid[1]);
+    if (book !== '') {
+      return bibleAsync('opening the scripture...', function () {
+        const index = bibleBookIndex(book);
+        const entry = bibleBooks()[index];
+        const summary = BIBLE_BOOK_SUMMARIES[book] || (entry.name + ' is book ' + (index + 1) + ' of the Bible, with ' + entry.chapters.length + ' chapters. First verse: ' + entry.chapters[0][0]);
+        bibleRespondWithText(entry.name, summary);
+      });
+    }
+  }
+  const bibleReadSaid = /^(?:bible verse|verse|read|look up|lookup|open) (?:the )?(?:book of )?(.+)$/.exec(said);
+  if (bibleReadSaid !== null) {
+    const ref = bibleParseRef(bibleReadSaid[1]);
+    if (ref !== null) {
+      return bibleAsync('opening the scripture...', function () {
+        if (ref.verse !== undefined) { bibleRespondWithText(ref.book + ' ' + ref.chapter + ':' + ref.verse, bibleReferenceText(ref)); }
+        else {
+          const book = bibleBooks()[bibleBookIndex(ref.book)];
+          if (ref.chapter > book.chapters.length) { say(book.name + ' has ' + book.chapters.length + ' chapters.'); return; }
+          bibleRespondWithText(ref.book + ' ' + ref.chapter + ' (whole chapter)', bibleReferenceText(ref));
+        }
+      });
+    }
+  }
+  if (/^(random (bible )?verse|verse of the day)$/.test(said)) {
+    return bibleAsync('opening the scripture...', function () {
+      const book = bibleBooks()[Math.floor(Math.random() * bibleBooks().length)];
+      const chapterIndex = Math.floor(Math.random() * book.chapters.length);
+      const chapter = book.chapters[chapterIndex];
+      const verseIndex = Math.floor(Math.random() * chapter.length);
+      bibleRespondWithText('random verse', book.name + ' ' + (chapterIndex + 1) + ':' + (verseIndex + 1) + ' - ' + chapter[verseIndex]);
+    });
   }
 
   // The Venn diagrams of the honest debates.
@@ -13289,6 +13367,202 @@ function openVennDiagram(key) {
   return 'drawn: ' + data.title + ' - shared, and what belongs only to each side.';
 }
 
+// --- the Bible: the whole King James text, decompressed on demand and never fetched -------------
+let BIBLE_TEXT = null;
+let BIBLE_LOADING = null;
+function bibleLoad() {
+  if (BIBLE_TEXT !== null) return Promise.resolve(BIBLE_TEXT);
+  if (BIBLE_LOADING !== null) return BIBLE_LOADING;
+  BIBLE_LOADING = new Promise(function (resolve, reject) {
+    try {
+      const binary = atob(BIBLE_B64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      if (typeof DecompressionStream !== 'function') { reject(new Error('this browser cannot decompress the scripture pack')); return; }
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      new Response(stream).text().then(function (text) {
+        BIBLE_TEXT = JSON.parse(text);
+        resolve(BIBLE_TEXT);
+      }).catch(reject);
+    } catch (error) { reject(error) }
+  });
+  return BIBLE_LOADING;
+}
+const BIBLE_BOOK_ALIASES = {
+  gen: 'genesis', ex: 'exodus', exod: 'exodus', lev: 'leviticus', num: 'numbers', deut: 'deuteronomy', dt: 'deuteronomy',
+  josh: 'joshua', judg: 'judges', jdg: 'judges', ruth: 'ruth', ru: 'ruth',
+  '1sam': '1 samuel', '1sa': '1 samuel', '2sam': '2 samuel', '2sa': '2 samuel',
+  '1kgs': '1 kings', '1ki': '1 kings', '2kgs': '2 kings', '2ki': '2 kings',
+  '1chr': '1 chronicles', '1ch': '1 chronicles', '2chr': '2 chronicles', '2ch': '2 chronicles',
+  ezra: 'ezra', neh: 'nehemiah', esth: 'esther', est: 'esther', job: 'job',
+  ps: 'psalms', psa: 'psalms', psalm: 'psalms', psalms: 'psalms', prov: 'proverbs', pr: 'proverbs', pro: 'proverbs',
+  eccl: 'ecclesiastes', ecc: 'ecclesiastes', song: 'song of solomon', sos: 'song of solomon', 'songofsolomon': 'song of solomon',
+  isa: 'isaiah', jer: 'jeremiah', lam: 'lamentations', ezek: 'ezekiel', eze: 'ezekiel', dan: 'daniel',
+  hos: 'hosea', joel: 'joel', amos: 'amos', obad: 'obadiah', jonah: 'jonah', mic: 'micah', nah: 'nahum',
+  hab: 'habakkuk', zeph: 'zephaniah', hag: 'haggai', zech: 'zechariah', mal: 'malachi',
+  matt: 'matthew', mt: 'matthew', mark: 'mark', mk: 'mark', luke: 'luke', lk: 'luke', john: 'john', jn: 'john',
+  acts: 'acts', ac: 'acts', rom: 'romans', '1cor': '1 corinthians', '1co': '1 corinthians', '2cor': '2 corinthians', '2co': '2 corinthians',
+  gal: 'galatians', eph: 'ephesians', phil: 'philippians', php: 'philippians', col: 'colossians',
+  '1thess': '1 thessalonians', '1th': '1 thessalonians', '2thess': '2 thessalonians', '2th': '2 thessalonians',
+  '1tim': '1 timothy', '1ti': '1 timothy', '2tim': '2 timothy', '2ti': '2 timothy', titus: 'titus', tit: 'titus',
+  philem: 'philemon', phm: 'philemon', heb: 'hebrews', jas: 'james', james: 'james', '1pet': '1 peter', '1pe': '1 peter',
+  '2pet': '2 peter', '2pe': '2 peter', '1john': '1 john', '1jn': '1 john', '2john': '2 john', '2jn': '2 john',
+  '3john': '3 john', '3jn': '3 john', jude: 'jude', rev: 'revelation', re: 'revelation', revelation: 'revelation',
+};
+function bibleBooks() { return BIBLE_TEXT || []; }
+function bibleNormalizeBook(text) {
+  const clean = String(text).toLowerCase().replace(/[.\-]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^1\s+/, '1').replace(/^2\s+/, '2').replace(/^3\s+/, '3');
+  const compact = clean.replace(/\s+/g, '');
+  if (BIBLE_BOOK_ALIASES[compact] !== undefined) return BIBLE_BOOK_ALIASES[compact];
+  if (BIBLE_BOOK_ALIASES[clean] !== undefined) return BIBLE_BOOK_ALIASES[clean];
+  for (const book of bibleBooks()) {
+    const name = String(book.name).toLowerCase();
+    if (name === clean || name.replace(/\s+/g, '') === compact) return name;
+  }
+  for (const book of bibleBooks()) {
+    const name = String(book.name).toLowerCase();
+    if (clean.length >= 3 && (name.indexOf(clean) === 0 || clean.indexOf(name) === 0)) return name;
+  }
+  return '';
+}
+function bibleParseRef(text) {
+  const cleaned = String(text).toLowerCase().replace(/[.,;!?]/g, ' ').replace(/\b(the|book|of|chapter|ch|verse|verses|read|open|look|up)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const match = /^([a-z0-9 ]*?[a-z][a-z0-9 ]*)\s+(\d+)(?:\s*[:\s]\s*(\d+)(?:\s*-\s*(\d+))?)?$/.exec(cleaned);
+  if (match === null) return null;
+  const book = bibleNormalizeBook(match[1]);
+  if (book === '') return null;
+  const chapter = Number(match[2]);
+  const verse = match[3] === undefined ? undefined : Number(match[3]);
+  const end = match[4] === undefined ? verse : Number(match[4]);
+  return { book: book, chapter: chapter, verse: verse, end: end };
+}
+function bibleBookIndex(book) { return bibleBooks().findIndex(function (entry) { return String(entry.name).toLowerCase() === book; }) }
+function bibleReferenceText(ref) {
+  const index = bibleBookIndex(ref.book);
+  if (index < 0) return '';
+  const book = bibleBooks()[index];
+  const chapter = book.chapters[ref.chapter - 1];
+  if (!Array.isArray(chapter)) return '';
+  const label = book.name + ' ' + ref.chapter;
+  if (ref.verse === undefined) {
+    return chapter.map(function (verse, i) { return (i + 1) + ' ' + verse; }).join('\n');
+  }
+  const start = Math.max(1, ref.verse);
+  const end = Math.min(chapter.length, ref.end || ref.verse);
+  const lines = [];
+  for (let v = start; v <= end; v += 1) lines.push(v + ' ' + chapter[v - 1]);
+  return label + ':' + start + (end !== start ? '-' + end : '') + '\n' + lines.join('\n');
+}
+function bibleVerseOne(ref) {
+  const index = bibleBookIndex(ref.book);
+  if (index < 0) return '';
+  const chapter = bibleBooks()[index].chapters[ref.chapter - 1];
+  if (!Array.isArray(chapter) || chapter[ref.verse - 1] === undefined) return '';
+  return bibleBooks()[index].name + ' ' + ref.chapter + ':' + ref.verse + ' - ' + chapter[ref.verse - 1];
+}
+function bibleSearchVerses(phrase, limit) {
+  const words = String(phrase).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2; });
+  if (words.length === 0) return [];
+  const results = [];
+  for (const book of bibleBooks()) {
+    for (let c = 0; c < book.chapters.length; c += 1) {
+      const chapter = book.chapters[c];
+      for (let v = 0; v < chapter.length; v += 1) {
+        const verse = String(chapter[v]).toLowerCase();
+        if (words.every(function (w) { return verse.indexOf(w) >= 0; })) {
+          results.push({ ref: book.name + ' ' + (c + 1) + ':' + (v + 1), text: chapter[v] });
+          if (results.length >= limit) return results;
+        }
+      }
+    }
+  }
+  return results;
+}
+const BIBLE_TOPICS = {
+  love: ['1 corinthians 13:4', 'john 3:16', '1 john 4:8', 'john 13:34', 'romans 5:8'],
+  faith: ['hebrews 11:1', 'proverbs 3:5', '2 corinthians 5:7', 'mark 11:22', 'james 2:17'],
+  hope: ['jeremiah 29:11', 'romans 15:13', 'psalms 42:11', 'isaiah 40:31', '1 peter 1:3'],
+  fear: ['isaiah 41:10', 'psalms 23:4', '2 timothy 1:7', 'joshua 1:9', 'matthew 6:34'],
+  money: ['1 timothy 6:10', 'matthew 6:24', 'proverbs 22:7', 'hebrews 13:5', 'luke 12:15'],
+  marriage: ['genesis 2:24', 'ephesians 5:25', '1 corinthians 7:2', 'proverbs 18:22', 'mark 10:9'],
+  forgiveness: ['ephesians 4:32', 'colossians 3:13', 'matthew 6:14', '1 john 1:9', 'proverbs 17:9'],
+  prayer: ['philippians 4:6', '1 thessalonians 5:17', 'matthew 6:9', 'james 5:16', 'luke 18:1'],
+  wisdom: ['proverbs 1:7', 'james 1:5', 'proverbs 4:7', 'colossians 2:3', 'ecclesiastes 7:12'],
+  death: ['hebrews 9:27', '1 corinthians 15:55', 'psalms 23:4', 'john 11:25', 'revelation 21:4'],
+  heaven: ['john 14:2', 'revelation 21:1', '2 corinthians 5:1', 'matthew 6:20', '1 peter 1:4'],
+  hell: ['matthew 25:41', 'mark 9:43', 'revelation 20:15', 'luke 16:23', 'jude 1:7'],
+  angels: ['hebrews 1:14', 'psalms 91:11', 'luke 1:26', 'matthew 18:10', '2 kings 6:17'],
+  prophecy: ['2 peter 1:21', 'isaiah 7:14', 'daniel 7:13', 'matthew 24:36', 'revelation 1:1'],
+  creation: ['genesis 1:1', 'john 1:1', 'psalms 19:1', 'colossians 1:16', 'hebrews 11:3'],
+  justice: ['micah 6:8', 'amos 5:24', 'isaiah 1:17', 'proverbs 21:15', 'psalms 82:3'],
+  patience: ['james 1:2', 'romans 5:3', 'galatians 6:9', 'ecclesiastes 7:8', 'psalms 37:7'],
+  work: ['colossians 3:23', 'proverbs 12:24', 'thessalonians 3:10', 'genesis 2:15', 'ecclesiastes 9:10'],
+  gratitude: ['1 thessalonians 5:18', 'psalms 100:4', 'colossians 3:17', 'philippians 4:6', 'psalms 107:1'],
+  courage: ['deuteronomy 31:6', 'joshua 1:9', 'psalms 27:14', '1 corinthians 16:13', 'act 4:13'],
+};
+const BIBLE_PEOPLE = {
+  adam: 'The first man in Genesis, placed in Eden; with Eve, the story of the fall and the first family.', moses: 'Raised in Pharaoh\'s court, called at the burning bush, led Israel out of Egypt, received the law at Sinai, died before entering Canaan.',
+  abraham: 'Called from Ur to a promised land, father of Isaac and Ishmael, the covenant and the test of faith.', david: 'Shepherd, giant-killer, king of Israel, psalmist; his dynasty and failings fill Samuel, Kings and the Psalms.',
+  solomon: 'David\'s son, built the temple, famous for wisdom and wealth; his later compromise split the kingdom.', isaiah: 'Prophet in Jerusalem; judgement and comfort, the suffering servant, "here am I, send me".',
+  mary: 'Mother of Jesus, visited by Gabriel, Magnificat, present at the cross and the upper room.', joseph: 'Mary\'s husband, a carpenter who protected the child; quiet obedience in the birth narratives.',
+  jesus: 'The central figure of the New Testament: teacher, healer, claimed Messiah, crucified under Pilate, risen according to the Gospels.', peter: 'Fisherman, first among the twelve, denied Jesus, restored, leader in Acts and the letters.', paul: 'Persecutor turned apostle, missionary to the Gentiles, wrote Romans to Philemon, martyred in Rome.',
+  'john the baptist': 'Forerunner, baptised Jesus, pointed to the Lamb, beheaded by Herod.', judas: 'One of the twelve who betrayed Jesus for thirty pieces of silver.', pilate: 'Roman governor who condemned Jesus while washing his hands.', 'mary magdalene': 'Follower of Jesus, first witness of the empty tomb in the Gospels.', noah: 'Built the ark, the flood, the covenant of the rainbow.', abram: 'See Abraham.', esther: 'Jewish queen in Persia, risked her life to save her people.', daniel: 'Exiled in Babylon, visions and the lions\' den.', jonah: 'Fled, swallowed, preached to Nineveh.', job: 'Righteous man who suffered, questioned God, and was answered.', ruth: 'Moabite widow, loyal to Naomi, ancestor of David.', 'john': 'Apostle and evangelist, the fourth Gospel, the letters and Revelation.', matthew: 'Tax collector called by Jesus, the first Gospel, the Great Commission.',
+};
+const BIBLE_BOOK_SUMMARIES = {
+  genesis: 'Beginnings: creation, the fall, the flood, Babel, and the patriarchs Abraham, Isaac, Jacob and Joseph.',
+  exodus: 'Israel in Egypt, Moses, the plagues, the Passover, the Red Sea, Sinai and the law, the golden calf, the tabernacle.',
+  leviticus: 'The sacrificial system, priesthood, purity and holiness, the Day of Atonement, the jubilee.',
+  numbers: 'The wilderness census and journeys, rebellion and patience, Balaam, the death of Moses.',
+  deuteronomy: 'Moses\' farewell sermons, the law repeated, blessings and curses, the covenant renewed.',
+  joshua: 'Conquest and settlement of Canaan: Jericho, the land divided, "as for me and my house".',
+  judges: 'Cycles of sin, oppression, deliverance: Deborah, Gideon, Samson, "everyone did what was right in their own eyes".',
+  ruth: 'Loyalty and redemption in Bethlehem; Ruth the Moabite becomes David\'s great-grandmother.',
+  '1 samuel': 'Samuel, Saul and David: kingship begins, Goliath, David\'s friendship with Jonathan, Saul\'s fall.',
+  '2 samuel': 'David\'s reign: Jerusalem, the covenant, Bathsheba and Uriah, Absalom\'s rebellion.',
+  '1 kings': 'Solomon, the temple, the kingdom splits, Elijah and Ahab, the prophets.',
+  '2 kings': 'Elisha, the fall of Samaria, Hezekiah and Josiah, and the exile of Judah.',
+  psalms: '150 songs and prayers: praise, lament, trust, regret, the whole human condition before God.',
+  proverbs: 'Wisdom sayings: fear of the Lord, the tongue, money, work, friendship, discipline.',
+  ecclesiastes: 'The limits of life and labour, "vanity of vanities", time and death, reverence and enjoyment.',
+  isaiah: 'Judgement and comfort, the holy God, the servant, the nations, a new heavens and earth.',
+  jeremiah: 'The weeping prophet: judgement, the new covenant, the potter\'s house, hope in exile.',
+  ezekiel: 'Visions in exile: the throne, the valley of dry bones, the new temple.',
+  daniel: 'Faithfulness in exile, dreams and beasts, the fiery furnace, the lions\' den.',
+  hosea: 'An unfaithful people and a faithful love, the covenant in court.',
+  jonah: 'A reluctant prophet, the fish, Nineveh\'s repentance, God\'s mercy.',
+  micah: 'Judgement and hope, "do justly, love mercy, walk humbly".',
+  matthew: 'Jesus the Messiah: genealogy, birth, Sermon on the Mount, parables, passion, resurrection, Great Commission.',
+  mark: 'The fast Gospel: Jesus the servant, miracles and conflict, the cross as the centre.',
+  luke: 'The careful account: birth narratives, the poor and the outcast, parables, resurrection, Acts follows.',
+  john: 'The theological Gospel: the Word made flesh, signs, "I am" sayings, the upper room, resurrection.',
+  acts: 'The Spirit at Pentecost, the church grows, Peter and Paul, the gospel to the Gentiles.',
+  romans: 'The fullest exposition of the gospel: sin, faith, justification, freedom, Israel, a living sacrifice.',
+  '1 corinthians': 'A divided church: the cross, love, the resurrection, gifts, order, the collection.',
+  '2 corinthians': 'Paul defends his ministry, weakness and glory, generosity, the collection.',
+  galatians: 'Justification by faith, freedom in Christ, the fruit of the Spirit - no other gospel.',
+  ephesians: 'Grace, one new humanity, the mystery of the church, the armour of God.',
+  philippians: 'Joy in chains: the humble mind of Christ, counting loss, rejoicing, peace.',
+  colossians: 'The supremacy of Christ, the old life and the new, the household.',
+  hebrews: 'Christ better than angels, Moses and the sacrifices; the new covenant, endurance, faith.',
+  james: 'Practical religion: trials, works and faith, the tongue, wealth, prayer.',
+  '1 peter': 'Suffering and hope: a living stone, the people of God, trials, humility.',
+  revelation: 'Letters to the churches, the throne, the Lamb, judgement and the new Jerusalem - a vision of the end.',
+};
+function bibleTopic(text) {
+  const lower = text.toLowerCase();
+  let best = ''; let bestScore = 0;
+  for (const key of Object.keys(BIBLE_TOPICS)) { if (lower.indexOf(key) >= 0) { const score = key.length; if (score > bestScore) { bestScore = score; best = key; } } }
+  return best;
+}
+function bibleReadRef(ref) {
+  if (ref.verse === undefined) return { label: ref.book + ' ' + ref.chapter, text: bibleReferenceText(ref) };
+  return { label: bibleVerseOne(ref) ? ref.book + ' ' + ref.chapter + ':' + ref.verse : '', text: ref.verse !== undefined ? bibleReferenceText(ref) : '' };
+}
+function bibleRespondWithText(label, text) {
+  openCodePanel('bible-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', text + '\n\nKing James Version (1611), public domain.');
+  say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -14179,6 +14453,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
+    ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
     ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
