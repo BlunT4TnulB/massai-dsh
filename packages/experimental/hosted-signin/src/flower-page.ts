@@ -2807,6 +2807,15 @@ function offlineAnswer(question) {
     return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, the coding brain (templates, local coder unit, code references, review, explain, error decoder, syntax check), the offline school (teach me, quiz me, flashcards, lesson plans, report card, teaching toolkit), notes/memos, reminders (kept on the device; they fire while the page or app is open and are checked again on the next open), chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, shop math, first aid, the toolbox, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), the market brief and ticker quotes (cached after the first online look), maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
   }
 
+  // The Venn diagrams of the honest debates.
+  const vennSaid = /^(?:venn diagram(?: of)?|venn|compare) (.+)$/.exec(said);
+  if (vennSaid !== null) {
+    const key = vennKeyFor(vennSaid[1]);
+    if (key !== '') return openVennDiagram(key);
+    return openVennDiagram('');
+  }
+  if (/^venn diagram$|^show the venn$|^the venn diagram$/.test(said)) return openVennDiagram('');
+
   // The coding brain: deterministic templates offline, and the coder unit when it is loaded.
   if (/^(fix|decode|explain) (this |my )?error$|^error decoder$|^why am i getting (this|an) error$/.test(said)) { openErrorDecoder(); return 'paste the error and i will decode it offline, then seal a fix brief.'; }
   if (/^(coding brain|offline coder|code brain|can you code offline)$/.test(said)) return codingBrainAnswer();
@@ -13196,6 +13205,90 @@ function openCommandPalette() {
   return 'everything, in one list.';
 }
 
+// --- Venn diagrams of the honest debates, drawn offline ----------------------------------------
+const VENN = {
+  heliocentric: {
+    title: 'heliocentric vs stationary Earth',
+    a: 'heliocentric: Earth spins and orbits the Sun',
+    b: 'stationary Earth: Earth fixed, heavens move',
+    both: ['day and night', 'the seasons', 'moon phases', 'eclipses', 'time zones', 'daily motion of the stars', 'retrograde motion (both can model it)'],
+    onlyA: ['stellar parallax (measured 1838)', 'aberration of starlight', 'Foucault pendulum and Coriolis', 'CMB dipole', 'spacecraft trajectories and Voyager', 'Kepler orbits predicting positions', 'GPS and satellite geometry'],
+    onlyB: ['literal readings of some scriptures', 'the everyday sensation of stillness', 'Machian argument: rotation only means rotation relative to the distant masses', 'a coordinate choice is always allowed in general relativity'],
+    note: 'The scientific question is settled: Earth spins and orbits the Sun. The honest nuance is that in general relativity any frame can be used as coordinates - a stationary-Earth coordinate chart is possible - but the physics still includes rotation (Coriolis, Foucault, the CMB dipole). Calling that "the Earth is stationary" changes coordinates, not the evidence.',
+  },
+  flat: {
+    title: 'flat Earth vs globe Earth',
+    a: 'flat Earth: a plane under a dome',
+    b: 'globe Earth: a sphere, measured',
+    both: ['the Sun rises in the east', 'seasons and their timing', 'moon phases', 'eclipses', 'time zones', 'the stars wheel overhead', 'water finds a level locally'],
+    onlyA: ['a literal dome cosmology', '"the horizon looks flat at eye level"', 'a small local Sun and Moon', 'a circle model of circumnavigation'],
+    onlyB: ['measurable horizon dip with altitude', 'curvature experiments over lakes', 'Eratosthenes\'s shadow measurement', 'Southern Cross and southern star fields', 'southern-hemisphere flights and shipping routes', 'Foucault pendulum and Coriolis', 'satellite orbits and GPS trilateration', '24-hour Antarctic sun', 'every flat map distorts distances or directions'],
+    note: 'The spherical Earth is supported by convergent, independent, repeatable measurements from surveyors, astronomers, airlines and universities - not by news clips. No flat map keeps all distances, directions and seasons at once. The legitimate debate is epistemological (what counts as evidence, how to test it), not physical: the shape question is closed by measurement.',
+  },
+  aether: {
+    title: 'aether vs modern field physics',
+    a: 'aether: a medium for light and force',
+    b: 'modern physics: fields, relativity, quanta',
+    both: ['light is a wave with a speed', 'electromagnetic energy exists', 'the vacuum is not "nothing" (Casimir effect)', 'resonance and coupling matter'],
+    onlyA: ['a mechanical medium you could tap for power', 'an absolute rest frame', 'over-unity "free energy" devices'],
+    onlyB: ['special and general relativity', 'no luminiferous medium needed', 'quantum fields and the cosmological constant', 'energy conservation with measured inputs and outputs'],
+    note: 'The luminiferous aether was removed by Michelson-Morley (1887) and Einstein (1905). The quantum vacuum is real but not a free battery. Atmospheric electricity is real but tiny: about 100 V/m with picoamps per square metre - nanowatts. Every free-energy claim must show measured input, measured output, long-run data and independent replication; none has.',
+  },
+  tesla: {
+    title: 'Tesla: documented vs myth',
+    a: 'documented work',
+    b: 'popular myth',
+    both: ['AC power and the induction motor', 'the Tesla coil and high-frequency work', 'wireless experiments', 'a showman\'s flair'],
+    onlyA: ['polyphase AC patents (1888)', 'Niagara Falls power plant (1895)', 'radio-controlled boat (1898)', 'the SI unit tesla', '300+ patents and the 1943 radio patent ruling'],
+    onlyB: ['"free energy from the aether"', 'a working death ray', '"invented everything first"', 'the 3-6-9 quote (no verified source)', 'Wardenclyffe as a completed power system'],
+    note: 'The documented Tesla genuinely electrified the world; the mythical Tesla is larger than the notebooks. Keep the patents and the AC system, question the claims that never produced a measured device.',
+  },
+};
+function vennKeyFor(text) {
+  const lower = text.toLowerCase();
+  if (/heliocentric|stationary|geocentric|heliocentr/.test(lower)) return 'heliocentric';
+  if (/flat|globe|earth shape|sphere/.test(lower)) return 'flat';
+  if (/aether|ether|vacuum|free energy|atmospher/.test(lower)) return 'aether';
+  if (/tesla|myth/.test(lower)) return 'tesla';
+  return '';
+}
+function openVennDiagram(key) {
+  if (vennKeyFor(key) === '') {
+    const existing = document.getElementById('mindVenn');
+    if (existing !== null) { existing.remove(); return 'venn closed.'; }
+    return 'which diagram? say "venn diagram heliocentric stationary", "flat earth vs globe", "aether vs modern physics" or "tesla myth".';
+  }
+  const which = vennKeyFor(key);
+  const data = VENN[which];
+  const old = document.getElementById('mindVenn');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindVenn';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  const esc = function (text) { return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  panel.innerHTML = '<div style="width:min(40rem,96vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.18em;color:#c9b389">' + esc(data.title.toUpperCase()) + '</span>'
+    + '<button id="vennClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<svg viewBox="0 0 640 300" style="width:100%;height:auto;display:block" role="img" aria-label="Venn diagram of ' + esc(data.title) + '">'
+    + '<circle cx="250" cy="150" r="115" fill="rgba(126,226,168,.16)" stroke="#7EE2A8" stroke-width="2"/>'
+    + '<circle cx="390" cy="150" r="115" fill="rgba(231,199,124,.16)" stroke="#E7C77C" stroke-width="2"/>'
+    + '<text x="250" y="26" text-anchor="middle" fill="#7EE2A8" font-size="13" font-family="system-ui">' + esc(data.a) + '</text>'
+    + '<text x="390" y="288" text-anchor="middle" fill="#E7C77C" font-size="13" font-family="system-ui">' + esc(data.b) + '</text>'
+    + '<text x="320" y="145" text-anchor="middle" fill="#EDE7DA" font-size="12" font-family="system-ui">shared</text>'
+    + '<text x="320" y="162" text-anchor="middle" fill="#8a7c62" font-size="10" font-family="system-ui">' + data.both.length + ' points</text></svg>'
+    + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px">'
+    + '<div><div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin-bottom:3px">SHARED</div><ul style="margin:0;padding-left:14px;color:#cfc4ae">' + data.both.map(function (item) { return '<li style="margin:2px 0">' + esc(item) + '</li>'; }).join('') + '</ul></div>'
+    + '<div><div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin-bottom:3px">ONLY ' + esc(data.a.split(':')[0].toUpperCase()) + '</div><ul style="margin:0;padding-left:14px;color:#cfc4ae">' + data.onlyA.map(function (item) { return '<li style="margin:2px 0">' + esc(item) + '</li>'; }).join('') + '</ul></div>'
+    + '<div><div style="font-size:10px;letter-spacing:.14em;color:#E7C77C;margin-bottom:3px">ONLY ' + esc(data.b.split(':')[0].toUpperCase()) + '</div><ul style="margin:0;padding-left:14px;color:#cfc4ae">' + data.onlyB.map(function (item) { return '<li style="margin:2px 0">' + esc(item) + '</li>'; }).join('') + '</ul></div></div>'
+    + '<p style="color:#a49a86;margin:10px 0 0;font-size:11px;line-height:1.55">' + esc(data.note) + '</p></div>';
+  document.body.appendChild(panel);
+  document.getElementById('vennClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  say('the Venn diagram of ' + data.title + ' is open.');
+  return 'drawn: ' + data.title + ' - shared, and what belongs only to each side.';
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -14086,6 +14179,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
+    ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
     ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
