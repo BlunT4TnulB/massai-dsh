@@ -1903,7 +1903,7 @@ function obey(raw) {
     'going', 'make', 'made', 'said', 'says', 'say', 'youre', 'theyre', 'were', 'its', 'it', 'be',
     'ate', 'eat', 'cup', 'tea', 'day', 'night', 'time', 'hello', 'hmm', 'huh', 'wow', 'lol', 'haha']);
   // Game words are commands, not passphrase attempts: a bare "reveal" must reach the board.
-  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score', 'cannabis', 'gardening', 'garden', 'houseplant', 'houseplants', 'composting', 'compost', 'blacksmith', 'blacksmithing', 'metallurgy', 'forging', 'welding', 'motor', 'motors', 'winding', 'magnets', 'magnet', 'foraging', 'library', 'knowledge', 'settings', 'workshop', 'notes', 'dials', 'gamesroom']);
+  const GAME_WORDS = new Set(['reveal', 'dig', 'flag', 'unflag', 'mark', 'unmark', 'help', 'hint', 'crossword', 'mastermind', 'minesweeper', 'minefield', 'sos', 'chess', 'checkers', 'draughts', 'go', 'scrabble', 'sudoku', 'war', 'battleship', 'yahtzee', 'guess', 'swipe', 'flip', 'roll', 'legal', 'pass', 'hand', 'books', 'score', 'cannabis', 'gardening', 'garden', 'houseplant', 'houseplants', 'composting', 'compost', 'blacksmith', 'blacksmithing', 'metallurgy', 'forging', 'welding', 'motor', 'motors', 'winding', 'magnets', 'magnet', 'foraging', 'library', 'knowledge', 'settings', 'workshop', 'notes', 'dials', 'gamesroom', 'lessons', 'school', 'learn', 'repos', 'spindle']);
   if (/^[a-z][a-z'-]{3,23}$/.test(text) && !COMMON_WORDS.has(text) && !GAME_WORDS.has(text) && text.length >= 4
     && !/^(mass|massa|massi|massy)$/.test(text)) {
     claimWord(text, '');
@@ -2042,6 +2042,25 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
+// The school's memory: one line per lesson, kept on this device, fed into the next sealed prompt.
+const MASSAI_LESSONS_KEY = 'massai_lessons';
+function readLessons() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(MASSAI_LESSONS_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter(function (item) { return item !== null && typeof item === 'object' && typeof item.note === 'string'; }) : [];
+  } catch (error) { return []; }
+}
+function writeLessons(list) {
+  try { window.localStorage.setItem(MASSAI_LESSONS_KEY, JSON.stringify(list.slice(-60))) } catch (error) { void error }
+}
+function addLesson(note, shape) {
+  const clean = String(note || '').trim();
+  if (clean === '') return '';
+  const list = readLessons();
+  list.push({ note: clean.slice(0, 300), shape: String(shape || ''), at: Date.now() });
+  writeLessons(list);
+  return clean.slice(0, 300);
+}
 
 /** The offline brain: everything the mind can do with no line at all. */
 function offlineAnswer(question) {
@@ -2071,7 +2090,8 @@ function offlineAnswer(question) {
     ['memory game', 'memory game'], ['memory', 'memory game'], ['quick maths', 'quick maths'], ['maths', 'quick maths'],
     ['pattern puzzles', 'pattern puzzles'], ['war', 'play war'], ['go', 'play go'],
   ];
-  if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said)
+  if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said) && !/^(build|make|create|code|design|program|write)\b/.test(said)
+    && !/mario|pokemon|platformer|monster rpg|gameboy|rpg game|style game/.test(said)
     && !/^(open )?(the )?games? room$/.test(said)
     && /(do you|would you|wanna|fancy|up for|down for|shall we|can we|could we|how about|let'?s|let us|want to|down to)\b|^(can|could|may|shall|will) i (play|try|have)\b|^(i('| woul)?d like to play|i want to play|i wanna play|let me play)\b|surprise me|pick (a|the) game|choose (a )?game|random game|any game|game/.test(said)) {
     const foundGame = GAME_STARTS.find(([name]) => new RegExp('(^|[^a-z0-9])' + name + '([^a-z0-9]|$)').test(said));
@@ -2331,11 +2351,79 @@ function offlineAnswer(question) {
   })());
 
 
+  // Which mind answered: the shelf, the phone's unit, the phone's brain, or the line.
+  if (/^(who|which (brain|model|llm)) answered|^what model (was|is) that|^who answered that|^which brain$|^what brain/.test(said)) {
+    return 'that one came from ' + LAST_SOURCE + '. ask me again and i will tell you where the next answer comes from.';
+  }
+
   // Doors to the rooms: the menu is reachable, and so is the voice.
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
+  if (/^(open )?(the )?prompt builder$|^build (a |me a )?prompt$|^offline prompt builder$/.test(said)) {
+    openPromptBuilder();
+    return 'the prompt builder - answer a few things and it seals one prompt, no line needed.';
+  }
+  if (/^(open )?(the )?(online|web) (builder|expander)$|^idea expander$|^open expand$/.test(said)) {
+    try { location.href = '/expand'; } catch (error) { void error; }
+    return 'the workshop expander - it asks the same questions online and can spend a build.';
+  }
+  if (/^(get|download|install|add) (a |the )?(local )?(brain|model|unit)$|^local brain$|^local models?$/.test(said)) {
+    try { location.href = '/local-models'; } catch (error) { void error; }
+    return 'the local brains are on that page - pick a small one first: the half-billion parameter is the easy start, then a one or three billion if your phone has room.';
+  }
   if (/^(open|show|see) (my |the )?(notes|notes room)|^notes room$/.test(said)) { openNotesRoom(); return 'your notes.'; }
   if (/^(open )?(my )?(chat log|chat history|the log)|^chat history$/.test(said)) { openLog(); return 'the log.'; }
   if (/^(open )?(the )?(settings|settings menu|dials)$|^show settings$/.test(said)) { togglePanel(); return 'the settings, here on the glass.'; }
+
+  // The school of builds: lessons the person teaches Massai, kept on this device.
+  const learned = /^(learn|lesson|remember this lesson|remember a lesson)[:]?\s+(.+)$/.exec(said);
+  if (learned !== null) {
+    const note = addLesson(learned[2], '');
+    return 'kept: ' + note + '. it goes into the school, and into the next sealed prompt.';
+  }
+  if (/^(what have you learned|your lessons|the school|school of builds|show me your lessons|lessons)$/.test(said)) {
+    const list = readLessons();
+    if (list.length === 0) return 'the school is empty so far. teach me one with "learn: the acceptance checks caught it last time".';
+    return 'the school remembers ' + list.length + (list.length === 1 ? ' lesson: ' : ' lessons: ')
+      + list.slice(-8).map(function (item, index) { return (index + 1) + '. ' + item.note; }).join(' ')
+      + (list.length > 8 ? ' ...and ' + (list.length - 8) + ' older.' : '');
+  }
+  if (/^forget (your )?(lessons|the school)$/.test(said)) { writeLessons([]); return 'the school is empty again.'; }
+
+  // The repos, checked for what changed - and cached here so offline still answers.
+  if (/^(sync|check|refresh) (my |the )?repos( for (new )?changes)?$|^my repos$|^what changed in my repos$/.test(said)) {
+    let cache = null;
+    try { cache = JSON.parse(window.localStorage.getItem('massai_repo_sync') || 'null'); } catch (error) { void error }
+    const describe = function (data) {
+      if (data === null || !Array.isArray(data.repos) || data.repos.length === 0) return null;
+      const newest = data.repos.slice(0, 5).map(function (repo) {
+        const day = String(repo.pushedAt || '').slice(0, 10);
+        return repo.name + (day === '' ? '' : ' (' + day + ')') + (repo.description ? ': ' + repo.description : '');
+      });
+      return 'the last check of your repos (' + new Date(data.at).toDateString() + '): ' + newest.join('; ') + '. '
+        + data.repos.length + ' repositories in all.';
+    };
+    const fresh = describe(cache);
+    const stale = cache === null || Date.now() - Number(cache.at ?? 0) > 5 * 60 * 1000;
+    if (navigator.onLine === false) {
+      return fresh === null ? 'no repo check is cached yet - run this once with a line and it will work offline after.' : fresh;
+    }
+    if (!stale && fresh !== null) return fresh;
+    void fetch('/api/repos/check', { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body !== null && body.ok === true && Array.isArray(body.repos)) {
+          const data = { at: Date.now(), repos: body.repos };
+          try { window.localStorage.setItem('massai_repo_sync', JSON.stringify(data)); } catch (error) { void error }
+          showSource('GitHub over the line');
+          const line = describe(data);
+          say(line === null ? 'no repositories came back.' : line);
+          return;
+        }
+        say(fresh === null ? 'github did not answer. the cached shelves still work.' : fresh);
+      })
+      .catch(function () { say(fresh === null ? 'the line to github failed; the cached shelves still work.' : fresh); });
+    return 'checking your repos...';
+  }
 
   // ---------------------------------------------------------------- the offline library
   // The bookshelf that needs no line: growing, cooking, metal, motors, weather, safety.
@@ -6641,6 +6729,7 @@ function askTheMind(question) {
   // media, calls, texts, alarms, torch, settings, battery, apps, riddles.
   const localFirst = offlineAnswer(question);
   if (localFirst !== undefined) {
+    showSource("Massai's own knowledge (offline)");
     rememberTurn('user', question);
     rememberTurn('assistant', localFirst);
     say(localFirst);
@@ -6654,6 +6743,7 @@ function askTheMind(question) {
     const host = window.MassaiHost;
     if (wantOnDevice && MIND.localUnitPreferred !== true
       && host && host.aicoreAvailable && host.aicoreAvailable() && host.aicoreAsk) {
+      showSource('the phone brain (AICore)');
       flashNote('the phone brain is thinking…');
       rememberTurn('user', question);
       window.__massaiAicoreQuestion = question;
@@ -6666,6 +6756,7 @@ function askTheMind(question) {
     const host = window.MassaiHost;
     if (host && host.localModelReady && host.localModelReady()
       && (navigator.onLine === false || MIND.localAnswers === true || MIND.localUnitPreferred === true)) {
+      showSource('the local unit on this phone');
       flashNote('the local unit is thinking…');
       rememberTurn('user', question);
       host.localAsk(question, 240);
@@ -6693,6 +6784,7 @@ function askTheMind(question) {
         const source = body.source !== null && typeof body.source === 'object'
           && typeof body.source.title === 'string' ? body.source : null;
         const spoken = source === null ? body.answer : body.answer + ' (via ' + source.title + '.)';
+        showSource(source === null ? 'the mind over the line' : String(source.title));
         rememberTurn('user', question);
         rememberTurn('assistant', body.answer);
         say(spoken);
@@ -6704,7 +6796,7 @@ function askTheMind(question) {
     })
     .catch(function () {
       const local = offlineAnswer(question);
-      if (local !== undefined) { rememberTurn('user', question); rememberTurn('assistant', local); say(local); return }
+      if (local !== undefined) { showSource("Massai's own knowledge (offline)"); rememberTurn('user', question); rememberTurn('assistant', local); say(local); return }
       say('the line went quiet. i can still do notes, time, sums, conversions, the battery, '
         + 'apps and riddles without it.');
     });
@@ -7256,6 +7348,30 @@ function say(text) {
   };
   speakFrame = requestAnimationFrame(tick);
 }
+/** Which mind answered last: Massai's own shelves, a local unit, the phone brain, or the line. */
+let LAST_SOURCE = 'Massai mind (stored knowledge)';
+function showSource(label) {
+  const text = String(label || '').trim();
+  if (text === '') return;
+  LAST_SOURCE = text;
+  try {
+    let chip = document.getElementById('mindSource');
+    if (chip === null) {
+      chip = document.createElement('div');
+      chip.id = 'mindSource';
+      chip.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6.2rem + env(safe-area-inset-bottom));'
+        + 'z-index:48;padding:4px 10px;border-radius:999px;border:1px solid rgba(247,205,140,.22);'
+        + 'background:rgba(10,9,8,.82);color:#9a8f7c;font:10px system-ui,sans-serif;letter-spacing:.06em;'
+        + 'pointer-events:none;opacity:0;transition:opacity .3s ease';
+      document.body.appendChild(chip);
+    }
+    chip.textContent = 'answered by ' + text;
+    chip.style.opacity = '1';
+    clearTimeout(chip.__hideTimer);
+    chip.__hideTimer = setTimeout(function () { chip.style.opacity = '0'; }, 6000);
+  } catch (error) { void error; }
+}
+
 /** A very quiet tone under the words, only when asked for. */
 let audioCtx = null;
 function blip() {
@@ -10131,6 +10247,221 @@ function openGamesRoom() {
   closeOnEscape(panel);
 }
 
+// --- the prompt builder: draft words for any mind, then copy them or hand them to Massai -------
+function openPromptBuilder() {
+  let panel = document.getElementById('mindPrompt');
+  if (panel !== null) { panel.remove(); return; }
+  // A draft survives a reload, so an idea started offline is not lost offline.
+  let saved = null;
+  try { saved = JSON.parse(window.localStorage.getItem('massai_prompt_draft') || 'null'); } catch (error) { void error }
+  const draft = saved !== null && typeof saved === 'object' ? saved : {};
+  const state = {
+    goal: String(draft.goal || ''), shape: String(draft.shape || 'single-page-site'),
+    audience: String(draft.audience || ''), must: String(draft.must || ''),
+    nonGoals: String(draft.nonGoals || ''), details: String(draft.details || ''),
+    never: String(draft.never || ''), tech: String(draft.tech || ''),
+    reference: String(draft.reference || ''), data: String(draft.data || ''),
+    acceptance: String(draft.acceptance || ''), styleWords: String(draft.styleWords || ''),
+    step: 0,
+  };
+  const SHAPES = {
+    'single-page-site': { label: 'a one-page site', files: 'index.html', entry: 'index.html', maxFiles: 2, maxBytes: 250000,
+      checks: ['opens directly from the filesystem with no build step', 'no console errors', 'readable on a 390px wide screen', 'every link and button does something or is removed'] },
+    'single-file-app': { label: 'a single-file app', files: 'index.html', entry: 'index.html', maxFiles: 2, maxBytes: 300000,
+      checks: ['opens directly from the filesystem with no build step', 'the primary interaction works end to end', 'no console errors', 'state survives a reload when the brief asks for it'] },
+    script: { label: 'a script', files: 'main.py', entry: 'main.py', maxFiles: 3, maxBytes: 120000,
+      checks: ['runs with the standard library of the chosen language only', 'prints a summary of what it did', 'does not destroy data without an explicit flag', 'exits non-zero on failure'] },
+    'data-view': { label: 'a data view', files: 'index.html, data.json', entry: 'index.html', maxFiles: 4, maxBytes: 400000,
+      checks: ['reads the supplied data file and hardcodes no numbers', 'the requested views are the ones shown first', 'no console errors', 'handles an empty data file without breaking'] },
+    document: { label: 'a document', files: 'document.md', entry: 'document.md', maxFiles: 3, maxBytes: 80000,
+      checks: ['contains no invented facts, dates or claims', 'the requested structure is visible', 'every placeholder the person must fill is marked clearly'] },
+  };
+  function list(value) {
+    return String(value).split(/\n|;/).map(function (line) { return line.trim(); }).filter(function (line) { return line !== ''; });
+  }
+  function seal() {
+    const shape = SHAPES[state.shape] || SHAPES['single-page-site'];
+    const must = list(state.must);
+    const style = state.styleWords.trim();
+    const lines = [];
+    lines.push('You are the builder behind Massai, a workshop that turns one clear request into one working thing.');
+    lines.push('You do not negotiate, you do not ask questions: the brief below is complete by construction.');
+    lines.push('Build the smallest artifact that satisfies it, then stop.');
+    lines.push('');
+    lines.push('THE REQUEST, IN THEIR WORDS: ' + (state.goal.trim() || '[the request]'));
+    lines.push('WHO IT IS FOR: ' + (state.audience.trim() || 'the person asking'));
+    lines.push('');
+    lines.push('MUST DO:');
+    lines.push(must.length === 0 ? '- satisfy the request as written' : must.map(function (item) { return '- ' + item; }).join('\n'));
+    lines.push('');
+    lines.push('MUST NOT DO:');
+    const nonGoals = list(state.nonGoals);
+    lines.push(nonGoals.length === 0 ? '- nothing beyond the must-do list' : nonGoals.map(function (item) { return '- ' + item; }).join('\n'));
+    lines.push('');
+    lines.push('THIS IS ' + shape.label.toUpperCase() + '. Build nothing else.');
+    lines.push('Files to produce: ' + shape.files);
+    lines.push('Entry point: ' + shape.entry);
+    lines.push('Ceiling: ' + shape.maxFiles + ' files, ' + shape.maxBytes + ' bytes total.');
+    lines.push(state.data.trim() === '' ? 'No data file is supplied; the artifact must carry its own content.' : 'DATA FILE SUPPLIED: ' + state.data.trim());
+    lines.push('');
+    const details = list(state.details);
+    if (details.length > 0) {
+      lines.push('THE PARTICULARS. Use these exactly; invent nothing beyond them:');
+      lines.push(details.map(function (item) { return '- ' + item; }).join('\n'));
+    } else {
+      lines.push('NO PARTICULARS WERE SUPPLIED. Use only what the brief states. Where a specific value would be needed,');
+      lines.push('leave a visible marker instead of inventing one: [your price].');
+    }
+    lines.push('');
+    const never = list(state.never);
+    lines.push('NEVER INVENT ANY OF THE FOLLOWING. Leave a visible marker such as [your review] instead:');
+    lines.push(never.length === 0 ? '- prices, phone numbers, addresses, dates, people, measurements, claims' : never.map(function (item) { return '- ' + item; }).join('\n'));
+    lines.push('A visible blank is a correct answer. A plausible invention is a failed build.');
+    lines.push('');
+    lines.push('WHERE IT RUNS - this decides whether it works at all:');
+    lines.push(state.tech.trim() || 'Opened directly as a file, with no internet at build time, no installs and no CDN links.');
+    lines.push('');
+    lines.push('FORBIDDEN STRINGS. A search catches these, and any one fails the build:');
+    lines.push('- "TODO" -> write the thing, or a bracketed note such as [decide the price]');
+    lines.push('- "FIXME" -> fix it now; a known defect is not finished');
+    lines.push('- "lorem ipsum" -> real copy, even if short');
+    lines.push('- "example.com" -> [your link]');
+    lines.push('');
+    lines.push('EVERY REQUIREMENT MUST LEAVE A TRACE IN THE ARTIFACT.');
+    lines.push('If the brief says "loads from data.json", the file must read data.json and the page must say so where a reader can see it.');
+    lines.push('A feature that exists only in your head fails the check that greps for it. Name what you built, in the words the brief used, in visible text.');
+    lines.push('');
+    lines.push('WHERE THE BUILD RUNS:');
+    lines.push('You are writing files into an empty workspace. Nothing is preinstalled beyond a standard toolchain.');
+    lines.push('There is no internet at build time: no CDN links, no package installs, no fonts from the network.');
+    lines.push('Anything visual must work from a single file opened directly in a browser.');
+    lines.push('Write real content, never lorem ipsum, never a placeholder image.');
+    lines.push('');
+    lines.push('STYLE - concrete values, not adjectives:');
+    lines.push(style === '' ? 'No visual reference was given: clean type, generous spacing, one accent colour.' : 'How it should feel: ' + style + '. Translate that into concrete colours, numbers and spacing in the file.');
+    lines.push('Type sizes and spacing must be stated in numbers in the file, not left to taste.');
+    lines.push('');
+    const lessons = readLessons();
+    if (lessons.length > 0) {
+      lines.push('WHAT THE WORKSHOP HAS LEARNED FROM EARLIER BUILDS (do not repeat these failures):');
+      lines.push(lessons.slice(-8).map(function (item) { return '- ' + item.note; }).join('\n'));
+      lines.push('');
+    }
+    lines.push('CAPABILITIES THE BUILD CAN LEAN ON: geometry and canvas, dashboards and data views, browser apps, scripts, scanners and inventory, documents, tests, Mario-style platformers and Pokemon-style monster RPGs. The workshop has already built a mind with a real rotation matrix, an infinite log-octave zoom, additive sprite fog and framerate-independent motion; it has shipped single-file offline pages, scanned networks, routed models and cut releases. Use that house knowledge, do not reinvent it.');
+    lines.push('HOUSE STYLE: offline-first single files; tap, voice and keyboard all work; settings behind one door and abilities behind another; measure at a phone viewport; every control does something or is removed.');
+    lines.push('');
+    lines.push('These checks define "done". Every one must pass:');
+    lines.push(shape.checks.map(function (item) { return '- ' + item; }).join('\n'));
+    const extra = list(state.acceptance);
+    if (extra.length > 0) lines.push(extra.map(function (item) { return '- ' + item; }).join('\n'));
+    lines.push('');
+    lines.push('BEFORE YOU ANSWER:');
+    lines.push('Open the entry file mentally as a stranger would. Walk each acceptance check once, fix what fails, walk again.');
+    lines.push('Remove every element that does not serve the brief - unused sections are defects, not generosity.');
+    lines.push('Search your own output for "TODO", "FIXME", "lorem ipsum" and "example.com", and remove every hit.');
+    lines.push('For each must-do item, state the file and the few lines that satisfy it. Run the checks and report each as PASS or FAIL.');
+    lines.push('Do not claim a check passed that you did not run.');
+    return lines.join('\n');
+  }
+  let compiled = '';
+  function refresh() {
+    compiled = seal();
+    try { window.localStorage.setItem('massai_prompt_draft', JSON.stringify(state)); } catch (error) { void error }
+  }
+  function fieldRow(label, key, placeholder) {
+    return '<label style="display:block;margin:7px 0 0;font-size:11px;color:#9a8f7c">' + label
+      + '<textarea data-pb="' + key + '" rows="2" placeholder="' + placeholder + '" style="display:block;width:100%;margin-top:3px;padding:6px;border-radius:8px;'
+      + 'border:1px solid #3a332a;background:#141210;color:#EDE7DA;font:12px system-ui;resize:vertical">' + state[key] + '</textarea></label>';
+  }
+  function stepHtml() {
+    if (state.step === 0) {
+      return '<p class="pbq">What do you want made? Say it plainly, in your own words.</p>'
+        + '<textarea data-pb="goal" rows="3" placeholder="e.g. a page for my lawn care business with my phone number and a list of services" style="width:100%;padding:8px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;font:13px system-ui">' + state.goal + '</textarea>'
+        + '<p class="pbq" style="margin-top:10px">What kind of thing is it?</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'
+        + Object.keys(SHAPES).map(function (name) {
+          return '<button data-shape="' + name + '" style="padding:7px;border-radius:9px;border:1px solid '
+            + (state.shape === name ? 'rgba(247,205,140,.7)' : '#3a332a') + ';background:' + (state.shape === name ? '#3a2d1a' : '#1a1714')
+            + ';color:#EDE7DA;font:12px system-ui;cursor:pointer">' + SHAPES[name].label + '</button>';
+        }).join('') + '</div>'
+        + '<p style="font-size:10px;color:#6f6553;margin-top:6px">example: ' + SHAPES[state.shape].exampleFor + '</p>';
+    }
+    if (state.step === 1) {
+      return '<p class="pbq">Who is it for?</p><textarea data-pb="audience" rows="1" placeholder="e.g. my customers, my crew, just me" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;font:12px system-ui">' + state.audience + '</textarea>'
+        + fieldRow('What must it do? One per line (up to seven).', 'must', 'call me from the page; list the services; show prices')
+        + '<p style="font-size:10px;color:#6f6553">short list - if it needs more than seven, it is really two requests.</p>';
+    }
+    if (state.step === 2) {
+      return fieldRow('What must it NOT do? One per line (optional).', 'nonGoals', 'no booking system; no blog')
+        + fieldRow('The particulars: names, numbers, wording that must be exact. One per line.', 'details', 'the business is called Cedar Lawn Care; phone 780-555-0142; three services: mow, trim, clean')
+        + fieldRow('What must be left blank rather than invented? One per line.', 'never', 'prices; the address; testimonials');
+    }
+    if (state.step === 3) {
+      return fieldRow('Where will it run, and what are the hard limits?', 'tech', 'opened as a single html file on a phone, no internet, no installs')
+        + fieldRow('A look to match, or the feeling you want.', 'styleWords', 'calm; earthy; big type; amber and black')
+        + fieldRow('Where does its data come from? (empty if none)', 'data', 'a data.json beside it, or: nothing, it carries its own content')
+        + fieldRow('How will you judge that it is done? One check per line (optional).', 'acceptance', 'my phone number is tappable; it looks right on my phone');
+    }
+    return '<p class="pbq">The sealed prompt. This is the whole brief - the builder gets nothing else.</p>'
+      + '<pre id="pbPreview" style="white-space:pre-wrap;max-height:42vh;overflow:auto;margin:8px 0;padding:8px;border-radius:8px;background:#0d0c0a;border:1px solid #2a2620;color:#cfc4ae;font:10.5px/1.5 ui-monospace,monospace">' + compiled.replace(/[<>&]/g, '') + '</pre>'
+      + '<p style="font-size:10px;color:#6f6553">' + compiled.length + ' characters, about ' + Math.ceil(compiled.length / 4) + ' tokens. works offline; copy it anywhere.</p>';
+  }
+  for (const name of Object.keys(SHAPES)) {
+    SHAPES[name].exampleFor = { 'single-page-site': 'a page for my lawn care business', 'single-file-app': 'a tip calculator that splits by people', script: 'rename every photo in a folder to the date it was taken', 'data-view': 'a dashboard of this csv: revenue by month', document: 'a resume from this text for a warehouse supervisor role' }[name];
+  }
+  panel = document.createElement('div');
+  panel.id = 'mindPrompt';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.85);backdrop-filter:blur(10px);padding:12px';
+  panel.innerHTML = '<style>#mindPrompt .pbq{color:#d9cdb6;margin:8px 0 4px;font:12px system-ui}#mindPrompt textarea,#mindPrompt pre{box-sizing:border-box}</style>'
+    + '<div style="width:min(34rem,95vw);max-height:92vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:14px 16px;color:#EDE7DA;font:13px system-ui,sans-serif">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
+    + '<span style="letter-spacing:.2em;font-size:11px;color:#c9b389">THE PROMPT BUILDER</span>'
+    + '<button id="promptClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;margin:0 0 6px;font-size:11px">the offline idea expander. answer a few things and it seals one prompt a builder can run in a single turn.</p>'
+    + '<div id="pbStep"></div>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">'
+    + '<button id="pbBack" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.25);background:transparent;color:#EDE7DA;cursor:pointer">back</button>'
+    + '<span id="pbCount" style="font-size:10px;color:#8a7c62"></span>'
+    + '<div style="display:flex;gap:6px"><button id="pbCopy" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.3);background:transparent;color:#EDE7DA;cursor:pointer">copy</button>'
+    + '<button id="pbNext" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:#2a1f12;color:#F2E8D5;cursor:pointer">next</button></div></div>'
+    + '<div style="margin-top:8px;font-size:10px;color:#6f6553">also online: the workshop expander at /expand. this one needs no line at all.</div>'
+    + '</div>';
+  document.body.appendChild(panel);
+  const stepBox = document.getElementById('pbStep');
+  const nextBtn = document.getElementById('pbNext');
+  const backBtn = document.getElementById('pbBack');
+  const countEl = document.getElementById('pbCount');
+  function render() {
+    refresh();
+    stepBox.innerHTML = stepHtml();
+    for (const field of stepBox.querySelectorAll('[data-pb]')) {
+      field.addEventListener('input', function () {
+        state[field.getAttribute('data-pb')] = field.value;
+        refresh();
+      });
+    }
+    for (const button of stepBox.querySelectorAll('[data-shape]')) {
+      button.addEventListener('click', function () { state.shape = button.getAttribute('data-shape'); render(); });
+    }
+    countEl.textContent = 'step ' + (state.step + 1) + ' of 5';
+    backBtn.style.visibility = state.step === 0 ? 'hidden' : 'visible';
+    nextBtn.textContent = state.step >= 4 ? 'done' : 'next';
+  }
+  nextBtn.addEventListener('click', function () {
+    if (state.step >= 4) { panel.remove(); return; }
+    state.step += 1;
+    render();
+  });
+  backBtn.addEventListener('click', function () { if (state.step > 0) { state.step -= 1; render(); } });
+  document.getElementById('promptClose').addEventListener('click', function () { panel.remove(); });
+  document.getElementById('pbCopy').addEventListener('click', function () {
+    refresh();
+    navigator.clipboard.writeText(compiled).then(function () { flashNote('sealed prompt copied'); }).catch(function () { flashNote('select and copy'); });
+  });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -11005,11 +11336,11 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['Games room', 'games room'], ['The workshop', 'open the workshop'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Ask Massai', 'ask'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Workshop', [['The workshop', 'open the workshop'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['The school of builds', 'what have you learned'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ["What's playing", "what's playing on my phone"], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
-    ['You', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security', 'security'], ['Personalise', 'personalise']]],
-    ['Build', [['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
+    ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
     ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
     ['Settings', [['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];

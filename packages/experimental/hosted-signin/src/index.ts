@@ -4881,6 +4881,43 @@ settings page, choose Google.</p>
     },
   })
 
+  // The operator's repositories, checked for what changed. Cached by the page so the
+  // answer still works with no line; the token never leaves the server.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/repos/check', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { respond(res, 405, { error: 'method not allowed' }); return }
+      const owner = 'BlunT4TnulB'
+      const token = process.env.MASSAA_GIT_PAT ?? process.env.GITHUB_PAT ?? ''
+      try {
+        const response = await fetch('https://api.github.com/users/' + owner + '/repos?per_page=100&sort=pushed', {
+          headers: token === ''
+            ? { accept: 'application/vnd.github+json' }
+            : { accept: 'application/vnd.github+json', authorization: 'Bearer ' + token },
+          signal: AbortSignal.timeout(8000),
+        })
+        if (!response.ok) {
+          respond(res, 200, { ok: false, reason: 'github answered ' + response.status })
+          return
+        }
+        const list = (await response.json()) as Array<Record<string, unknown>>
+        const repos = (Array.isArray(list) ? list : []).slice(0, 60).map(function (repo) {
+          return {
+            name: String(repo['name'] ?? ''),
+            description: String(repo['description'] ?? ''),
+            language: String(repo['language'] ?? ''),
+            pushedAt: String(repo['pushed_at'] ?? ''),
+            url: String(repo['html_url'] ?? ''),
+          }
+        })
+        respond(res, 200, { ok: true, checkedAt: new Date().toISOString(), repos })
+      } catch (error) {
+        respond(res, 200, { ok: false, reason: 'the line to github failed' })
+        void error
+      }
+    },
+  })
+
   // The live view: what the workshop is doing, for the flower to turn toward.
   // Coarse by design — a capability and a few words, nothing about the content.
   ctx.webServer.register({
