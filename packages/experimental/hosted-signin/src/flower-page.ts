@@ -2510,6 +2510,8 @@ function offlineAnswer(question) {
   if (/^(play )?flappy( bird)?$/.test(said)) { openFlappy(); return 'flappy. tap or space to flap.'; }
   if (/^(play )?simon$/.test(said)) { openSimon(); return 'simon. tap start, watch, repeat.'; }
   if (/^(play )?lights out$|^(play )?lights$/.test(said)) { openLightsOut(); return 'lights out. turn every light off.'; }
+  if (/^(play )?reversi$|^(play )?othello$/.test(said)) { openReversi(); return 'reversi. you are black - tap a highlighted square.'; }
+  if (/^(play )?darts$/.test(said)) { openDarts(); return 'darts. 501 to zero - click the board.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10864,7 +10866,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -12117,6 +12119,183 @@ function openLightsOut() {
   CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
   newBoard();
   say('lights out. turn every light off.');
+}
+
+// --- Reversi/Othello and Darts: two more cabinet pieces ----------------------------------------
+function openReversi() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindReversi';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(26rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">REVERSI</span>'
+    + '<span id="revScore" style="color:#EFDCA4">you 2 · house 2</span>'
+    + '<div><button id="revNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new</button> '
+    + '<button id="revClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<div id="revGrid" style="display:grid;grid-template-columns:repeat(8,1fr);gap:3px"></div>'
+    + '<p id="revMsg" style="color:#8a7c62;font:10px system-ui;margin:6px 0 0">you are black. tap a highlighted square.</p></div>';
+  document.body.appendChild(panel);
+  const grid = document.getElementById('revGrid');
+  const scoreEl = document.getElementById('revScore');
+  const msg = document.getElementById('revMsg');
+  let board = [], turn = 1, busy = false, over = false;
+  const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const inBoard = function (r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; };
+  const flipsFor = function (brd, player, r, c) {
+    if (brd[r][c] !== 0) return [];
+    const flips = [];
+    for (const [dr, dc] of DIRS) {
+      const line = [];
+      let rr = r + dr, cc = c + dc;
+      while (inBoard(rr, cc) && brd[rr][cc] === 3 - player) { line.push([rr, cc]); rr += dr; cc += dc; }
+      if (line.length > 0 && inBoard(rr, cc) && brd[rr][cc] === player) flips.push.apply(flips, line);
+    }
+    return flips;
+  };
+  const legal = function (player) {
+    const moves = [];
+    for (let r = 0; r < 8; r += 1) for (let c = 0; c < 8; c += 1) { const flips = flipsFor(board, player, r, c); if (flips.length > 0) moves.push({ r: r, c: c, flips: flips }); }
+    return moves;
+  };
+  const counts = function () { let black = 0, white = 0; for (const row of board) for (const cell of row) { if (cell === 1) black += 1; if (cell === 2) white += 1; } return { black: black, white: white } };
+  const newGame = function () {
+    board = [];
+    for (let r = 0; r < 8; r += 1) board.push(new Array(8).fill(0));
+    board[3][3] = 2; board[4][4] = 2; board[3][4] = 1; board[4][3] = 1;
+    turn = 1; busy = false; over = false; render();
+  };
+  const render = function () {
+    const moves = legal(turn);
+    const moveKeys = {};
+    for (const m of moves) moveKeys[m.r + ',' + m.c] = true;
+    let html = '';
+    for (let r = 0; r < 8; r += 1) for (let c = 0; c < 8; c += 1) {
+      const cell = board[r][c];
+      const isMove = moveKeys[r + ',' + c] === true && turn === 1 && !busy && !over;
+      let disc = '';
+      if (cell === 1) disc = '<span style="display:block;width:74%;height:74%;margin:13%;border-radius:50%;background:#111"></span>';
+      if (cell === 2) disc = '<span style="display:block;width:74%;height:74%;margin:13%;border-radius:50%;background:#f3ead3"></span>';
+      if (isMove && cell === 0) disc = '<span style="display:block;width:30%;height:30%;margin:35%;border-radius:50%;background:rgba(126,226,168,.55)"></span>';
+      html += '<button data-r="' + r + '" data-c="' + c + '" style="aspect-ratio:1;border-radius:4px;border:1px solid #2a2620;background:#1c3a28;cursor:' + (isMove ? 'pointer' : 'default') + '">' + disc + '</button>';
+    }
+    grid.innerHTML = html;
+    const count = counts();
+    scoreEl.textContent = 'you ' + count.black + ' · house ' + count.white;
+  };
+  const finishIfOver = function () {
+    const mine = legal(1).length, theirs = legal(2).length;
+    if (mine === 0 && theirs === 0) {
+      over = true;
+      const count = counts();
+      msg.textContent = count.black > count.white ? 'you win ' + count.black + ' to ' + count.white + '.' : count.black < count.white ? 'the house wins ' + count.white + ' to ' + count.black + '.' : 'a draw.';
+      render();
+      return true;
+    }
+    return false;
+  };
+  const aiMove = function () {
+    busy = true; render();
+    setTimeout(function () {
+      const moves = legal(2);
+      if (moves.length === 0) { turn = 1; busy = false; msg.textContent = 'the house passes - your turn.'; render(); finishIfOver(); return; }
+      let best = moves[0], bestScore = -999;
+      for (const move of moves) {
+        let score = move.flips.length;
+        if ((move.r === 0 || move.r === 7) && (move.c === 0 || move.c === 7)) score += 12;
+        if (move.r === 0 || move.r === 7 || move.c === 0 || move.c === 7) score += 2;
+        if (score > bestScore) { bestScore = score; best = move; }
+      }
+      board[best.r][best.c] = 2;
+      for (const [r, c] of best.flips) board[r][c] = 2;
+      turn = 1; busy = false;
+      if (!finishIfOver()) { msg.textContent = 'your turn.'; render(); }
+    }, 420);
+  };
+  grid.addEventListener('click', function (event) {
+    if (busy || over || turn !== 1) return;
+    const target = event.target.closest('[data-r]');
+    if (target === null) return;
+    const r = Number(target.getAttribute('data-r')), c = Number(target.getAttribute('data-c'));
+    const flips = flipsFor(board, 1, r, c);
+    if (flips.length === 0) return;
+    board[r][c] = 1;
+    for (const [rr, cc] of flips) board[rr][cc] = 1;
+    turn = 2; msg.textContent = 'the house is thinking...'; render();
+    if (finishIfOver()) return;
+    aiMove();
+  });
+  document.getElementById('revNew').addEventListener('click', newGame);
+  document.getElementById('revClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  newGame();
+  say('reversi. you are black - tap a highlighted square.');
+}
+function openDarts() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindDarts';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(26rem,96vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389">DARTS</span>'
+    + '<span id="dartScore" style="color:#EFDCA4">501</span>'
+    + '<div><button id="dartNew" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new</button> '
+    + '<button id="dartClose" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div></div>'
+    + '<canvas id="dartCanvas" width="300" height="300" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<p id="dartMsg" style="color:#8a7c62;font:10px system-ui;margin:6px 0 0">501. three darts per turn. click the board to throw.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('dartCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('dartScore');
+  const msg = document.getElementById('dartMsg');
+  const W = 300, H = 300, cx = 150, cy = 150;
+  const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  let remaining = 501, darts = 3, turnStart = 501, over = false, log = [];
+  const reset = function () { remaining = 501; darts = 3; turnStart = 501; over = false; log = []; msg.textContent = '501. three darts per turn.'; scoreEl.textContent = '501'; };
+  const drawBoard = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    const rings = [{ r: 132, color: '#141210' }, { r: 118, color: '#f3ead3' }, { r: 112, color: '#141210' }, { r: 92, color: '#f3ead3' }, { r: 62, color: '#141210' }, { r: 56, color: '#f3ead3' }, { r: 24, color: '#141210' }, { r: 18, color: '#e05252' }, { r: 8, color: '#f3ead3' }, { r: 4, color: '#e05252' }];
+    for (const ring of rings) { ctx.beginPath(); ctx.arc(cx, cy, ring.r, 0, Math.PI * 2); ctx.fillStyle = ring.color; ctx.fill(); }
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 20; i += 1) { const a = i * Math.PI / 10 - Math.PI / 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 118, cy + Math.sin(a) * 118); ctx.stroke(); }
+    ctx.fillStyle = '#EDE7DA'; ctx.font = '10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 20; i += 1) { const a = i * Math.PI / 10 - Math.PI / 2 + Math.PI / 20; ctx.fillText(String(ORDER[i]), cx + Math.cos(a) * 128, cy + Math.sin(a) * 128); }
+    ctx.fillStyle = '#8a7c62'; ctx.font = '9px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (log.length > 0) ctx.fillText(log.slice(-6).join(' · '), 8, 288);
+  };
+  const throwDart = function (event) {
+    if (over) { reset(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * W, y = ((event.clientY - rect.top) / rect.height) * H;
+    const dist = Math.hypot(x - cx, y - cy), angle = Math.atan2(y - cy, x - cx);
+    let score = 0, label = 'miss';
+    if (dist <= 4) { score = 50; label = 'bullseye 50'; }
+    else if (dist <= 8) { score = 25; label = 'outer bull 25'; }
+    else if (dist <= 56) {
+      const sector = Math.floor(((angle + Math.PI / 2 + Math.PI / 20 + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 10));
+      const value = ORDER[sector % 20];
+      const mult = dist >= 48 ? 3 : dist >= 40 ? 2 : 1;
+      score = value * mult; label = (mult === 3 ? 'triple ' : mult === 2 ? 'double ' : '') + value;
+    }
+    darts -= 1;
+    log.push(label);
+    msg.textContent = label + ' · ' + darts + ' dart' + (darts === 1 ? '' : 's') + ' left this turn.';
+    let next = remaining - score;
+    if (next === 0) { over = true; remaining = 0; msg.textContent = 'checked out! ' + log.join(' · '); }
+    else if (next < 0) { next = turnStart; msg.textContent = 'bust - back to ' + turnStart + '.'; }
+    else remaining = next;
+    if (darts === 0 && !over) { darts = 3; turnStart = remaining; msg.textContent = 'next turn - ' + remaining + ' to go.'; }
+    scoreEl.textContent = String(remaining);
+  };
+  canvas.addEventListener('pointerdown', throwDart);
+  document.getElementById('dartNew').addEventListener('click', reset);
+  document.getElementById('dartClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
+  reset(); drawBoard();
+  say('darts. 501 to zero - click the board to throw.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
