@@ -3693,8 +3693,8 @@ the dials panel and the pages below.</p>${sections}
         const body = await response.json() as Record<string, unknown>
         const candles = Array.isArray(body['candles']) ? body['candles'] as Array<Record<string, unknown>> : []
         if (candles.length === 0) { respond(res, 404, { ok: false, error: 'no candles for ' + symbol }); return }
-        const last = candles[candles.length - 1]
-        const prior = candles.length > 1 ? candles[candles.length - 2] : last
+        const last = (candles[candles.length - 1] ?? {}) as Record<string, unknown>
+        const prior = (candles.length > 1 ? candles[candles.length - 2] : last) as Record<string, unknown>
         const close = numberAt(last['close']) ?? 0
         const priorClose = numberAt(prior['close']) ?? close
         const change = close - priorClose
