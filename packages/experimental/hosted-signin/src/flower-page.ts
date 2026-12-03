@@ -2505,6 +2505,8 @@ function offlineAnswer(question) {
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
   if (/^(play )?pinball$/.test(said)) { openPinball(); return 'pinball. arrows flip, space launches.'; }
+  if (/^(play )?breakout$|^(play )?arkanoid$/.test(said)) { openBreakout(); return 'breakout. drag or arrows, tap or space to launch.'; }
+  if (/^(play )?asteroids$/.test(said)) { openAsteroids(); return 'asteroids. arrows turn and thrust, space fires.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10859,7 +10861,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -11670,6 +11672,238 @@ function openPinball() {
   CLASSIC_CLOSE = close;
   raf = requestAnimationFrame(frame);
   say('pinball. arrows flip, space launches - hit the bumpers.');
+}
+
+// --- Breakout and Asteroids: two more cabinet classics ------------------------------------------
+function openBreakout() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindBreakout';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(24rem,96vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">BREAKOUT</span>'
+    + '<span id="brkScore" style="color:#EFDCA4">0 · 3 lives</span>'
+    + '<button id="brkClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="brkCanvas" width="320" height="420" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><button data-b="left" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">◀</button>'
+    + '<button data-b="launch" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;font-size:11px">launch</button>'
+    + '<button data-b="right" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;font-size:14px">▶</button></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">drag or arrows move, tap or space launches.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('brkCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('brkScore');
+  const W = 320, H = 420;
+  const paddle = { w: 62, h: 8, x: W / 2 - 31, y: 392 };
+  const ball = { x: W / 2, y: 382, vx: 0, vy: 0, r: 6, live: false };
+  const bricks = [];
+  let score = 0, lives = 3, level = 1, last = 0, raf = 0, over = false;
+  const buildBricks = function () {
+    bricks.length = 0;
+    const rows = Math.min(6, 4 + level);
+    const cols = 8, bw = 36, bh = 16, gap = 3, ox = 10, oy = 44;
+    for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) bricks.push({ x: ox + c * (bw + gap), y: oy + r * (bh + gap), w: bw, h: bh, color: ['#ff8a7a', '#ffcf7a', '#7EE2A8', '#7fd6ff', '#c7a3ff', '#E7C77C'][r % 6], alive: true });
+  };
+  const attach = function () { ball.live = false; ball.vx = 0; ball.vy = 0; ball.x = paddle.x + paddle.w / 2; ball.y = paddle.y - ball.r - 1; };
+  const launch = function () { if (ball.live || over) return; ball.live = true; ball.vx = (Math.random() < 0.5 ? -1 : 1) * (2.4 + level * 0.2); ball.vy = -(3.6 + level * 0.25); };
+  const reset = function () { score = 0; lives = 3; level = 1; over = false; buildBricks(); attach(); };
+  const onKey = function (event) {
+    if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); paddle.x = Math.max(6, paddle.x - 26); if (!ball.live) attach(); }
+    if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); paddle.x = Math.min(W - paddle.w - 6, paddle.x + 26); if (!ball.live) attach(); }
+    if (event.key === ' ') { event.preventDefault(); launch(); }
+    if (event.key === 'Escape') closeClassic();
+  };
+  document.addEventListener('keydown', onKey);
+  let pointerX = null;
+  canvas.addEventListener('pointermove', function (event) {
+    const rect = canvas.getBoundingClientRect();
+    pointerX = ((event.clientX - rect.left) / rect.width) * W;
+    paddle.x = Math.max(6, Math.min(W - paddle.w - 6, pointerX - paddle.w / 2));
+    if (!ball.live) attach();
+  });
+  canvas.addEventListener('pointerdown', function (event) {
+    const rect = canvas.getBoundingClientRect();
+    pointerX = ((event.clientX - rect.left) / rect.width) * W;
+    paddle.x = Math.max(6, Math.min(W - paddle.w - 6, pointerX - paddle.w / 2));
+    launch();
+  });
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    const action = target.getAttribute && target.getAttribute('data-b');
+    if (action === 'launch') launch();
+    if (action === 'left') { paddle.x = Math.max(6, paddle.x - 30); if (!ball.live) attach(); }
+    if (action === 'right') { paddle.x = Math.min(W - paddle.w - 6, paddle.x + 30); if (!ball.live) attach(); }
+    if (target === panel) closeClassic();
+  });
+  document.getElementById('brkClose').addEventListener('click', function () { closeClassic(); });
+  const step = function (dt) {
+    if (!ball.live) { attach(); return; }
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    if (ball.x < 6 + ball.r) { ball.x = 6 + ball.r; ball.vx = Math.abs(ball.vx); }
+    if (ball.x > W - 6 - ball.r) { ball.x = W - 6 - ball.r; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y < 6 + ball.r) { ball.y = 6 + ball.r; ball.vy = Math.abs(ball.vy); }
+    if (ball.y > H) {
+      ball.live = false; lives -= 1;
+      if (lives <= 0) { over = true; say('breakout: game over, score ' + score + '.'); } else { attach(); }
+      return;
+    }
+    if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y - ball.r <= paddle.y + paddle.h && ball.x >= paddle.x - 4 && ball.x <= paddle.x + paddle.w + 4) {
+      ball.y = paddle.y - ball.r; 
+      const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+      ball.vx = hit * 4.2; ball.vy = -Math.abs(ball.vy) * 1.02;
+      if (Math.abs(ball.vx) < 1) ball.vx = ball.vx < 0 ? -1 : 1;
+    }
+    for (const brick of bricks) {
+      if (!brick.alive) continue;
+      if (ball.x + ball.r > brick.x && ball.x - ball.r < brick.x + brick.w && ball.y + ball.r > brick.y && ball.y - ball.r < brick.y + brick.h) {
+        brick.alive = false; score += 10; ball.vy = -ball.vy;
+        break;
+      }
+    }
+    if (bricks.every(function (brick) { return !brick.alive; })) { level += 1; buildBricks(); attach(); say('level ' + level + '.'); }
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    for (const brick of bricks) { if (!brick.alive) continue; ctx.fillStyle = brick.color; ctx.fillRect(brick.x, brick.y, brick.w, brick.h); }
+    ctx.fillStyle = '#EDE7DA'; ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fillStyle = '#E7C77C'; ctx.fill();
+    scoreEl.textContent = score + ' · ' + lives + ' lives · level ' + level;
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.8)'; ctx.fillRect(0, 170, W, 80); ctx.fillStyle = '#ff8a7a'; ctx.font = '17px system-ui'; ctx.fillText('game over · ' + score, 82, 215); }
+  };
+  const frame = function (now) { if (last === 0) last = now; const dt = Math.min(32, now - last) / 16.67; last = now; if (!over) step(dt); draw(); raf = requestAnimationFrame(frame); };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  reset(); raf = requestAnimationFrame(frame);
+  say('breakout. drag or arrows, tap or space to launch.');
+}
+function openAsteroids() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindAsteroids';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(25rem,96vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">ASTEROIDS</span>'
+    + '<span id="astScore" style="color:#EFDCA4">0 · 3 ships</span>'
+    + '<button id="astClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="astCanvas" width="340" height="420" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<div style="display:flex;gap:4px;margin-top:5px"><button data-a="left" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">⟲</button>'
+    + '<button data-a="thrust" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">▲</button>'
+    + '<button data-a="right" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">⟳</button>'
+    + '<button data-a="fire" style="flex:1;padding:8px 0;border-radius:8px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA">fire</button></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">arrows turn and thrust, space fires.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('astCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('astScore');
+  const W = 340, H = 420;
+  const ship = { x: W / 2, y: H / 2, angle: -Math.PI / 2, vx: 0, vy: 0, r: 9 };
+  let bullets = [];
+  let rocks = [];
+  let score = 0, lives = 3, wave = 1, last = 0, raf = 0, over = false, invulnerable = 0;
+  const spawnWave = function () {
+    rocks = [];
+    for (let i = 0; i < Math.min(8, 3 + wave); i += 1) {
+      let x = 0, y = 0, tries = 0;
+      do { x = 30 + Math.random() * (W - 60); y = 30 + Math.random() * (H - 60); tries += 1; }
+      while (tries < 20 && Math.hypot(x - ship.x, y - ship.y) < 110);
+      const angle = Math.random() * Math.PI * 2, speed = 0.5 + Math.random() * 0.6 + wave * 0.06;
+      rocks.push({ x: x, y: y, r: 26, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, rot: 0, spin: (Math.random() - 0.5) * 0.02 });
+    }
+  };
+  const resetShip = function () { ship.x = W / 2; ship.y = H / 2; ship.vx = 0; ship.vy = 0; ship.angle = -Math.PI / 2; invulnerable = 90; bullets = []; };
+  const reset = function () { score = 0; lives = 3; wave = 1; over = false; resetShip(); spawnWave(); };
+  const fire = function () {
+    if (over || bullets.length >= 6) return;
+    bullets.push({ x: ship.x + Math.cos(ship.angle) * 12, y: ship.y + Math.sin(ship.angle) * 12, vx: Math.cos(ship.angle) * 6 + ship.vx, vy: Math.sin(ship.angle) * 6 + ship.vy, life: 70 });
+  };
+  const onKey = function (event) {
+    if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); ship.angle -= 0.12; }
+    if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); ship.angle += 0.12; }
+    if (event.key === 'ArrowUp' || event.key === 'w') { event.preventDefault(); ship.vx += Math.cos(ship.angle) * 0.14; ship.vy += Math.sin(ship.angle) * 0.14; }
+    if (event.key === ' ') { event.preventDefault(); fire(); }
+    if (event.key === 'Escape') closeClassic();
+  };
+  document.addEventListener('keydown', onKey);
+  let touchTimer = null;
+  canvas.addEventListener('pointerdown', function (event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    if (x < 0.33) ship.angle -= 0.2; else if (x > 0.66) ship.angle += 0.2; else { ship.vx += Math.cos(ship.angle) * 0.2; ship.vy += Math.sin(ship.angle) * 0.2; }
+  });
+  panel.addEventListener('click', function (event) {
+    const target = event.target;
+    const action = target.getAttribute && target.getAttribute('data-a');
+    if (action === 'left') ship.angle -= 0.18;
+    if (action === 'right') ship.angle += 0.18;
+    if (action === 'thrust') { ship.vx += Math.cos(ship.angle) * 0.18; ship.vy += Math.sin(ship.angle) * 0.18; }
+    if (action === 'fire') fire();
+    if (target === panel) closeClassic();
+  });
+  document.getElementById('astClose').addEventListener('click', function () { closeClassic(); });
+  const wrap = function (obj, margin) { if (obj.x < -margin) obj.x = W + margin; if (obj.x > W + margin) obj.x = -margin; if (obj.y < -margin) obj.y = H + margin; if (obj.y > H + margin) obj.y = -margin; };
+  const step = function (dt) {
+    invulnerable = Math.max(0, invulnerable - dt);
+    ship.vx *= 0.995; ship.vy *= 0.995;
+    ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+    wrap(ship, 10);
+    for (const bullet of bullets) { bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt; bullet.life -= dt; wrap(bullet, 5); }
+    bullets = bullets.filter(function (b) { return b.life > 0; });
+    for (const rock of rocks) { rock.x += rock.vx * dt; rock.y += rock.vy * dt; rock.rot += rock.spin * dt; wrap(rock, rock.r); }
+    for (let i = rocks.length - 1; i >= 0; i -= 1) {
+      const rock = rocks[i];
+      for (let j = bullets.length - 1; j >= 0; j -= 1) {
+        const bullet = bullets[j];
+        if (Math.hypot(bullet.x - rock.x, bullet.y - rock.y) < rock.r) {
+          bullets.splice(j, 1);
+          rocks.splice(i, 1);
+          score += rock.r > 20 ? 20 : rock.r > 14 ? 50 : 100;
+          if (rock.r > 14) {
+            for (let k = 0; k < 2; k += 1) {
+              const angle = Math.random() * Math.PI * 2, speed = 0.6 + Math.random() * 0.7;
+              rocks.push({ x: rock.x, y: rock.y, r: rock.r > 20 ? 15 : 9, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, rot: 0, spin: (Math.random() - 0.5) * 0.03 });
+            }
+          }
+          break;
+        }
+      }
+    }
+    if (invulnerable <= 0) {
+      for (const rock of rocks) {
+        if (Math.hypot(ship.x - rock.x, ship.y - rock.y) < rock.r + ship.r - 2) {
+          lives -= 1;
+          if (lives <= 0) { over = true; say('asteroids: game over, score ' + score + '.'); }
+          else resetShip();
+          break;
+        }
+      }
+    }
+    if (rocks.length === 0) { wave += 1; spawnWave(); say('wave ' + wave + '.'); }
+  };
+  const drawShip = function () {
+    if (invulnerable > 0 && Math.floor(invulnerable / 6) % 2 === 0) return;
+    ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
+    ctx.strokeStyle = '#7EE2A8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -7); ctx.lineTo(-4, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    for (const rock of rocks) {
+      ctx.strokeStyle = '#E7C77C'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k += 1) { const a = rock.rot + k * Math.PI / 4; const rr = rock.r * (0.82 + (k % 3) * 0.08); const px = rock.x + Math.cos(a) * rr, py = rock.y + Math.sin(a) * rr; if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+      ctx.closePath(); ctx.stroke();
+    }
+    for (const bullet of bullets) { ctx.fillStyle = '#EDE7DA'; ctx.fillRect(bullet.x - 1.5, bullet.y - 1.5, 3, 3); }
+    drawShip();
+    scoreEl.textContent = score + ' · ' + lives + ' ships · wave ' + wave;
+    if (over) { ctx.fillStyle = 'rgba(5,6,10,.8)'; ctx.fillRect(0, 170, W, 80); ctx.fillStyle = '#ff8a7a'; ctx.font = '17px system-ui'; ctx.fillText('game over · ' + score, 92, 215); }
+  };
+  const frame = function (now) { if (last === 0) last = now; const dt = Math.min(32, now - last) / 16.67; last = now; if (!over) step(dt); draw(); raf = requestAnimationFrame(frame); };
+  const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); if (touchTimer !== null) clearTimeout(touchTimer); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  reset(); raf = requestAnimationFrame(frame);
+  say('asteroids. arrows turn and thrust, space fires.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
