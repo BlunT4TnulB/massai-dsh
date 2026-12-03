@@ -4186,7 +4186,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.49.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.50.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -4220,7 +4220,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.49">Download Massai 2.49 →</a>
+<a class="big" href="/install.apk?v=2.50">Download Massai 2.50 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4277,7 +4277,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.49 adds Breakout and Asteroids</b>: the paddle-and-bricks classic and the rock-splitting shooter, offline in the games room - now fifteen playable games alongside the school, the Bible, the debates and the toolbox. Check the version in Settings → Apps → Massai; if it says 2.48 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.50 adds Flappy, Simon and Lights Out</b>: one-button flappy, a tone-and-pads memory game, and the 5x5 lights puzzle - with best scores kept per game. Eighteen playable games offline now. Check the version in Settings → Apps → Massai; if it says 2.49 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.5 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
