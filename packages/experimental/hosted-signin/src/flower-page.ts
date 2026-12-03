@@ -2596,6 +2596,91 @@ function offlineAnswer(question) {
     return 'phone care lives in the app: device health, storage, battery, heavy processes, root check, and cleaning my own cache. on the page there is no host, so i can tell you what to look at but cannot read the phone. in the app, say "device health", "clean the cache", "am i rooted" or "root tools".';
   }
 
+  // The toolbox: units, money, dates, timers and dice - all offline.
+  if (/^stop the timer$|^cancel the timer$/.test(said)) { stopTimer(); return 'timer cleared.'; }
+  const timerSaid = /^set a timer for (\d+(?:\.\d+)?) (second|minute|hour)s?$/.exec(said);
+  if (timerSaid !== null) {
+    const count = Number(timerSaid[1]);
+    const unit = timerSaid[2];
+    return startTimer(unit === 'second' ? count : unit === 'minute' ? count * 60 : count * 3600);
+  }
+  if (/^flip a coin$|^toss a coin$|^heads or tails$/.test(said)) { return 'it came up ' + (Math.random() < 0.5 ? 'heads' : 'tails') + '.'; }
+  const rollSaid = /^roll (\d+ )?(dice|die)$/.exec(said);
+  if (rollSaid !== null) {
+    const count = Math.min(10, Number(rollSaid[1] || 1));
+    const rolls = [];
+    for (let i = 0; i < count; i += 1) rolls.push(1 + Math.floor(Math.random() * 6));
+    return 'rolled ' + rolls.join(', ') + (count > 1 ? ' (total ' + rolls.reduce(function (a, b) { return a + b; }, 0) + ').' : '.');
+  }
+  const pickSaid = /^pick a number between (-?\d+) and (-?\d+)$/.exec(said);
+  if (pickSaid !== null) {
+    let low = Math.min(Number(pickSaid[1]), Number(pickSaid[2]));
+    let high = Math.max(Number(pickSaid[1]), Number(pickSaid[2]));
+    if (high - low > 1000000000) { high = low + 1000000000; }
+    return String(low + Math.floor(Math.random() * (high - low + 1))) + '.';
+  }
+  let convAmount = NaN;
+  let convFrom = '';
+  let convTo = '';
+  const convOne = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s+([a-z° ]+?)\s+(?:to|in|into)\s+([a-z° ]+)$/.exec(said);
+  const convMany = /^how many ([a-z° ]+?) (?:in|to) ([a-z° ]+)$/.exec(said);
+  const convLoose = /(-?\d+(?:\.\d+)?)\s+([a-z]+)\s+(?:to|into)\s+([a-z]+)$/.exec(said);
+  if (convOne !== null) { convAmount = Number(convOne[1]); convFrom = convOne[2]; convTo = convOne[3]; }
+  else if (convMany !== null) { convAmount = 1; convFrom = convMany[1]; convTo = convMany[2]; }
+  else if (convLoose !== null) { convAmount = Number(convLoose[1]); convFrom = convLoose[2]; convTo = convLoose[3]; }
+  if (convFrom !== '' && convTo !== '') {
+    const answer = convertUnits(convAmount, convFrom, convTo);
+    if (answer !== undefined) return answer + '.';
+  }
+  const tempSaid = /^(-?\d+(?:\.\d+)?)\s*°?\s*(c|celsius|f|fahrenheit|k|kelvin)$/.exec(said);
+  if (tempSaid !== null) return tempSaid[1] + ' ' + tempSaid[2] + ' is ' + (convertUnits(Number(tempSaid[1]), tempSaid[2], /^(c|celsius)$/.test(tempSaid[2]) ? 'f' : 'c') || 'not a temperature') + '.';
+  const tipSaid = /^tip (?:on )?(\d+(?:\.\d+)?)(?: at (\d+(?:\.\d+)?) ?%?)?$/.exec(said);
+  if (tipSaid !== null) {
+    const bill = Number(tipSaid[1]);
+    const pct = Number(tipSaid[2] || 15);
+    const tip = bill * pct / 100;
+    return 'at ' + pct + '% the tip is ' + (Math.round(tip * 100) / 100).toFixed(2) + ', so the total is ' + (Math.round((bill + tip) * 100) / 100).toFixed(2) + '.';
+  }
+  const loanSaid = /^loan (\d+(?:\.\d+)?) at (\d+(?:\.\d+)?) ?%? for (\d+) (year|month)s?$/.exec(said);
+  if (loanSaid !== null) {
+    const principal = Number(loanSaid[1]);
+    const rate = Number(loanSaid[2]) / 100 / 12;
+    const months = Number(loanSaid[3]) * (loanSaid[4] === 'year' ? 12 : 1);
+    const payment = rate === 0 ? principal / months : principal * rate / (1 - Math.pow(1 + rate, -months));
+    return 'over ' + months + ' months the payment is about ' + (Math.round(payment * 100) / 100).toFixed(2) + ' per month, total ' + (Math.round(payment * months * 100) / 100).toFixed(2) + '.';
+  }
+  const compoundSaid = /^compound (\d+(?:\.\d+)?) at (\d+(?:\.\d+)?) ?% for (\d+) (year|month)s?$/.exec(said);
+  if (compoundSaid !== null) {
+    const principal = Number(compoundSaid[1]);
+    const rate = Number(compoundSaid[2]) / 100 / 12;
+    const months = Number(compoundSaid[3]) * (compoundSaid[4] === 'year' ? 12 : 1);
+    const value = principal * Math.pow(1 + rate, months);
+    return 'compounded monthly: ' + (Math.round(value * 100) / 100).toFixed(2) + ' after ' + months + ' months, growth ' + (Math.round((value - principal) * 100) / 100).toFixed(2) + '.';
+  }
+  const daysSaid = /^days (?:until|to) (\d{4})-(\d{2})-(\d{2})$/.exec(said);
+  if (daysSaid !== null) {
+    const target = new Date(Number(daysSaid[1]), Number(daysSaid[2]) - 1, Number(daysSaid[3]));
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((target - start) / 86400000);
+    return days + ' day(s) from today (' + target.toDateString() + ').';
+  }
+  const daySaid = /^(?:what|which) day (?:is|was) (\d{4})-(\d{2})-(\d{2})$/.exec(said);
+  if (daySaid !== null) return new Date(Number(daySaid[1]), Number(daySaid[2]) - 1, Number(daySaid[3])).toDateString() + '.';
+  const addSaid = /^add (\d+) (day|week|month|year)s? to today$/.exec(said);
+  if (addSaid !== null) {
+    const d = new Date();
+    const n = Number(addSaid[1]);
+    if (addSaid[2] === 'day') d.setDate(d.getDate() + n);
+    if (addSaid[2] === 'week') d.setDate(d.getDate() + n * 7);
+    if (addSaid[2] === 'month') d.setMonth(d.getMonth() + n);
+    if (addSaid[2] === 'year') d.setFullYear(d.getFullYear() + n);
+    return d.toDateString() + '.';
+  }
+  if (/^(cpr|choking|severe bleeding|bleeding|burn|burns|shock|poisoning|heat stroke|hypothermia|first aid)$/.test(said)) {
+    return firstAidAnswer(said);
+  }
+
   // What actually works with no line, and what honestly needs one.
   if (/^(what works offline|offline guide|offline readiness|can you work offline|what can you do offline|offline mode)$/.test(said)) {
     return 'offline in Massai: the games room (chess, minesweeper, mastermind, 2048, SOS, crossword, scrabble, go, checkers, battleship, yahtzee, sudoku, word games, and Pong, Space Invaders, the platformer, the maze and the monster duel), the full library and school, the prompt builder, notes/memos, chat history, the lessons store, all settings and looks, the moon/eclipses/zodiac sky, morse/NATO/resistor/knots, cocktails and cooking, and the music finder when the phone media session is readable. Needs the line: questions to the big mind, Spotify streaming, link-reading and screenshot-vision, repo checks (cached after the first), live market/scanner data, maps, and plant photos unless the phone has the phone brain or a local unit. Install the APK or add /mind to the home screen and the page itself is offline.';
@@ -11549,6 +11634,121 @@ function openCodeCheck() {
   closeOnEscape(panel);
 }
 
+// --- the toolbox: units, money, dates, timers and dice, all offline ------------------------------
+const UNIT_TABLE = {
+  length: { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344, nmi: 1852 },
+  mass: { mg: 0.000001, g: 0.001, kg: 1, t: 1000, oz: 0.028349523125, lb: 0.45359237, st: 6.35029318, ton: 907.18474 },
+  volume: { ml: 0.001, l: 1, tsp: 0.00492892159, tbsp: 0.0147867648, cup: 0.2365882365, pint: 0.473176473, quart: 0.946352946, gallon: 3.785411784, floz: 0.0295735296 },
+  area: { mm2: 0.000001, cm2: 0.0001, m2: 1, km2: 1000000, in2: 0.00064516, ft2: 0.09290304, yd2: 0.83612736, acre: 4046.8564224, ha: 10000 },
+  speed: { mps: 1, kph: 0.277777778, mph: 0.44704, knot: 0.514444444, fps: 0.3048 },
+  data: { b: 1, kb: 1000, mb: 1000000, gb: 1000000000, tb: 1000000000000, kib: 1024, mib: 1048576, gib: 1073741824 },
+};
+const UNIT_ALIASES = {
+  mm: 'mm', millimeter: 'mm', millimetre: 'mm', cm: 'cm', centimeter: 'cm', centimetre: 'cm', m: 'm', meter: 'm', metre: 'm',
+  km: 'km', kilometer: 'km', kilometre: 'km', in: 'in', inch: 'in', ft: 'ft', foot: 'ft', feet: 'ft', yd: 'yd', yard: 'yd',
+  mi: 'mi', mile: 'mi', nmi: 'nmi', nautical: 'nmi', 'nautical mile': 'nmi',
+  mg: 'mg', g: 'g', gram: 'g', kg: 'kg', kilogram: 'kg', t: 't', tonne: 't', oz: 'oz', ounce: 'oz', lb: 'lb', lbs: 'lb',
+  pound: 'lb', st: 'st', stone: 'st', ton: 'ton',
+  ml: 'ml', l: 'l', liter: 'l', litre: 'l', tsp: 'tsp', teaspoon: 'tsp', tbsp: 'tbsp', tablespoon: 'tbsp', cup: 'cup',
+  cups: 'cup', pint: 'pint', quart: 'quart', gallon: 'gallon', gal: 'gallon', floz: 'floz',
+  m2: 'm2', 'sq m': 'm2', cm2: 'cm2', km2: 'km2', in2: 'in2', 'sq in': 'in2', ft2: 'ft2', 'sq ft': 'ft2', yd2: 'yd2',
+  'sq yd': 'yd2', acre: 'acre', acres: 'acre', ha: 'ha', hectare: 'ha',
+  mps: 'mps', 'm/s': 'mps', kph: 'kph', kmh: 'kph', 'km/h': 'kph', mph: 'mph', knot: 'knot', knots: 'knot', fps: 'fps',
+  b: 'b', byte: 'b', bytes: 'b', kb: 'kb', mb: 'mb', gb: 'gb', tb: 'tb', kib: 'kib', mib: 'mib', gib: 'gib',
+};
+const TEMP_UNITS = { c: 'c', celsius: 'c', centigrade: 'c', f: 'f', fahrenheit: 'f', k: 'k', kelvin: 'k' };
+function unitKind(unit) {
+  const key = UNIT_ALIASES[unit];
+  if (key === undefined) return undefined;
+  for (const kind of Object.keys(UNIT_TABLE)) if (UNIT_TABLE[kind][key] !== undefined) return kind;
+  return undefined;
+}
+function prettyNumber(value) {
+  if (!isFinite(value)) return 'not a number';
+  const rounded = Math.abs(value) >= 1000 ? Math.round(value) : Math.round(value * 1e6) / 1e6;
+  return String(rounded);
+}
+function convertUnits(amount, from, to) {
+  const tidy = function (unit) { return String(unit).toLowerCase().replace(/^an?\s+/, '').replace(/\s+/g, ' ').trim(); };
+  from = tidy(from);
+  to = tidy(to);
+  const tempFrom = TEMP_UNITS[from];
+  const tempTo = TEMP_UNITS[to];
+  if (tempFrom !== undefined || tempTo !== undefined) {
+    if (tempFrom === undefined || tempTo === undefined) return undefined;
+    const celsius = tempFrom === 'c' ? amount : tempFrom === 'f' ? (amount - 32) * 5 / 9 : amount - 273.15;
+    const out = tempTo === 'c' ? celsius : tempTo === 'f' ? celsius * 9 / 5 + 32 : celsius + 273.15;
+    return prettyNumber(out) + ' ' + tempTo.toUpperCase();
+  }
+  const resolveUnit = function (unit) {
+    if (UNIT_ALIASES[unit] !== undefined) return UNIT_ALIASES[unit];
+    if (UNIT_ALIASES[unit.replace(/s$/, '')] !== undefined) return UNIT_ALIASES[unit.replace(/s$/, '')];
+    if (UNIT_ALIASES[unit.replace(/es$/, '')] !== undefined) return UNIT_ALIASES[unit.replace(/es$/, '')];
+    return undefined;
+  };
+  const fromKey = resolveUnit(from);
+  const toKey = resolveUnit(to);
+  const kindOf = function (key) {
+    if (key === undefined) return undefined;
+    for (const kind of Object.keys(UNIT_TABLE)) if (UNIT_TABLE[kind][key] !== undefined) return kind;
+    return undefined;
+  };
+  const kind = kindOf(fromKey);
+  if (kind === undefined || kindOf(toKey) !== kind) return undefined;
+  const out = amount * UNIT_TABLE[kind][fromKey] / UNIT_TABLE[kind][toKey];
+  return prettyNumber(out) + ' ' + to;
+}
+function firstAidAnswer(what) {
+  const disclaimer = ' Call emergency services first if the person is not breathing, unconscious, or bleeding heavily. This is a memory aid, not a substitute for training.';
+  const answers = {
+    cpr: 'CPR for an adult: check response and breathing; if none, call emergency and start chest compressions - centre of the chest, about 5 to 6 cm deep, 100 to 120 per minute, let it fully recoil; 30 compressions then 2 rescue breaths if trained, otherwise keep doing compressions.',
+    choking: 'Choking, adult: encourage coughing if they can; if they cannot breathe or speak, give 5 firm back blows between the shoulder blades, then 5 abdominal thrusts (Heimlich), alternating until it clears or they collapse; if they collapse, start CPR.',
+    bleeding: 'Severe bleeding: press hard directly on the wound with a clean cloth and do not lift it to look; add layers if it soaks through; if a limb, keep pressure and raise it; a tourniquet only for a life-threatening limb bleed, high and tight, and note the time.',
+    burn: 'A burn: cool it under cool running water for 20 minutes (not ice), remove rings and tight things before swelling, cover loosely with cling film or a clean non-fluffy cloth, do not pop blisters or apply butter or toothpaste; seek help for large, deep, facial, hand or electrical burns.',
+    shock: 'Shock: lay the person down, keep them warm with a blanket or coat, raise the legs if no injury prevents it, do not give food or drink, reassure and monitor breathing, call emergency services.',
+    poisoning: 'Poisoning: call emergency services or the poison centre immediately; do not make the person vomit; keep the container or a photo of it; if they are unconscious but breathing, put them on their side.',
+    'first aid': 'First aid basics: danger first, then response, airway, breathing, circulation; call emergency services early; control bleeding with pressure; cool burns with water; keep the person warm; never move someone with a suspected spinal injury unless they are in danger.',
+  };
+  const key = what === 'burns' ? 'burn' : what === 'severe bleeding' ? 'bleeding' : what;
+  return (answers[key] || answers['first aid']) + disclaimer;
+}
+function startTimer(seconds) {
+  stopTimer();
+  if (!isFinite(seconds) || seconds <= 0) return 'that is not a length of time.';
+  const panel = document.createElement('div');
+  panel.id = 'mindTimer';
+  panel.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:76;padding:10px 12px;border-radius:12px;border:1px solid rgba(247,205,140,.4);background:rgba(14,12,10,.96);color:#EDE7DA;font:13px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.5)';
+  panel.innerHTML = '<div style="letter-spacing:.18em;font-size:9px;color:#c9b389">TIMER</div><div id="timerClock" style="font:1.4rem ui-monospace;color:#E7C77C">--:--</div>';
+  document.body.appendChild(panel);
+  const ends = Date.now() + seconds * 1000;
+  const clock = document.getElementById('timerClock');
+  window.__massaiTimer = setInterval(function () {
+    const left = Math.max(0, Math.round((ends - Date.now()) / 1000));
+    const m = Math.floor(left / 60), s = left % 60;
+    clock.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    if (left <= 0) {
+      stopTimer();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) { const ctx = new AudioCtx(); const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.frequency.value = 880; osc.connect(gain); gain.connect(ctx.destination); gain.gain.value = 0.12; osc.start(); osc.stop(ctx.currentTime + 0.5); }
+      } catch (error) { void error }
+      say('time is up.');
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (error) { void error }
+      const done = document.createElement('div');
+      done.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:76;padding:10px 12px;border-radius:12px;border:1px solid rgba(126,226,168,.5);background:rgba(14,12,10,.96);color:#7EE2A8;font:13px system-ui';
+      done.textContent = 'timer done';
+      document.body.appendChild(done);
+      setTimeout(function () { done.remove(); }, 10000);
+    }
+  }, 250);
+  return 'timer is running. say "stop the timer" when you want it gone.';
+}
+function stopTimer() {
+  if (window.__massaiTimer) { clearInterval(window.__massaiTimer); window.__massaiTimer = null; }
+  const panel = document.getElementById('mindTimer');
+  if (panel !== null) panel.remove();
+}
+
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
   let panel = document.getElementById('mindNotes');
@@ -12433,6 +12633,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Start', [['Games room', 'games room'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Chat log', 'chat log'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
+    ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
