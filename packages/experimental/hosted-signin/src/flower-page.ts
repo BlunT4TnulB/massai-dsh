@@ -2534,6 +2534,7 @@ function offlineAnswer(question) {
   if (/^(play )?lights out$|^(play )?lights$/.test(said)) { openLightsOut(); return 'lights out. turn every light off.'; }
   if (/^(play )?reversi$|^(play )?othello$/.test(said)) { openReversi(); return 'reversi. you are black - tap a highlighted square.'; }
   if (/^(play )?darts$/.test(said)) { openDarts(); return 'darts. 501 to zero - click the board.'; }
+  if (/^(play )?pocket tanks$|^(play )?tanks$/.test(said)) { openPocketTanks(); return 'pocket tanks. angle, power, ammo, fire.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -10888,7 +10889,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -12319,6 +12320,224 @@ function openDarts() {
   CLASSIC_CLOSE = function () { panel.remove(); CLASSIC_CLOSE = null; };
   reset(); drawBoard();
   say('darts. 501 to zero - click the board to throw.');
+}
+
+// --- Pocket Tanks: heightmap terrain, wind, ammo and a bot --------------------------------------
+function openPocketTanks() {
+  closeClassic();
+  const panel = document.createElement('div');
+  panel.id = 'mindPocketTanks';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:6px';
+  panel.innerHTML = '<div style="width:min(26rem,98vw);max-height:97vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:8px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">POCKET TANKS</span>'
+    + '<span id="ptHud" style="color:#EFDCA4">you 100 · bot 100</span>'
+    + '<button id="ptClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="ptCanvas" width="360" height="420" style="width:100%;height:auto;display:block;border-radius:8px;background:#05060a;touch-action:none"></canvas>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:5px;font-size:10px;color:#8a7c62"><span id="ptTurn">your turn</span><span id="ptWind" style="margin-left:auto">wind 0</span></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="width:2.6rem;color:#8a7c62">angle</span><input id="ptAngle" type="range" min="10" max="80" value="45" style="flex:1;accent-color:#C1440E"><span id="ptAngleOut" style="width:2rem;text-align:right;color:#E7C77C">45</span></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:2px"><span style="width:2.6rem;color:#8a7c62">power</span><input id="ptPower" type="range" min="20" max="100" value="70" style="flex:1;accent-color:#C1440E"><span id="ptPowerOut" style="width:2rem;text-align:right;color:#E7C77C">70</span></div>'
+    + '<div style="display:flex;gap:4px;margin-top:5px"><button data-ammo="standard" class="ptAmmo" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">std</button>'
+    + '<button data-ammo="big" class="ptAmmo" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">big 3</button>'
+    + '<button data-ammo="cluster" class="ptAmmo" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">cluster 2</button>'
+    + '<button data-ammo="digger" class="ptAmmo" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">digger 2</button>'
+    + '<button id="ptFire" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">fire</button></div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">destroy the bot before it destroys you. wind pushes shells.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('ptCanvas');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('ptHud');
+  const turnEl = document.getElementById('ptTurn');
+  const windEl = document.getElementById('ptWind');
+  const angleInput = document.getElementById('ptAngle');
+  const powerInput = document.getElementById('ptPower');
+  const W = 360, H = 420;
+  let heights = [];
+  let wind = 0;
+  let player = { x: 46, hp: 100 };
+  let bot = { x: W - 46, hp: 100 };
+  let shell = null;
+  let raf = 0, last = 0, over = false, playerTurn = true;
+  let ammo = { standard: 99, big: 3, cluster: 2, digger: 2, selected: 'standard' };
+  const baseHeight = 360;
+  const groundAt = function (x) {
+    const i = Math.max(0, Math.min(W - 1, Math.round(x)));
+    return heights[i];
+  };
+  const settle = function (tank) { tank.y = groundAt(tank.x); };
+  const buildTerrain = function () {
+    heights = [];
+    const points = 7 + Math.floor(Math.random() * 4);
+    const anchors = [];
+    for (let i = 0; i <= points; i += 1) anchors.push(baseHeight - 20 + Math.random() * 60);
+    for (let x = 0; x < W; x += 1) {
+      const t = x / (W - 1) * (anchors.length - 1);
+      const i = Math.min(anchors.length - 2, Math.floor(t));
+      const f = t - i;
+      heights.push(anchors[i] * (1 - f) + anchors[i + 1] * f);
+    }
+    for (let pass = 0; pass < 2; pass += 1) for (let x = 1; x < W - 1; x += 1) heights[x] = (heights[x] + heights[x - 1] + heights[x + 1]) / 3;
+  };
+  const newMatch = function () {
+    buildTerrain();
+    player = { x: 46, hp: 100 };
+    bot = { x: W - 46, hp: 100 };
+    settle(player); settle(bot);
+    ammo = { standard: 99, big: 3, cluster: 2, digger: 2, selected: 'standard' };
+    wind = Math.round((Math.random() - 0.5) * 20) / 100;
+    shell = null; over = false; playerTurn = true;
+    renderAmmo();
+    hud.textContent = 'you 100 · bot 100';
+    turnEl.textContent = 'your turn';
+    windEl.textContent = 'wind ' + (wind > 0 ? '→' : wind < 0 ? '←' : '·') + ' ' + Math.abs(Math.round(wind * 100));
+    draw();
+  };
+  const renderAmmo = function () {
+    for (const button of panel.querySelectorAll('[data-ammo]')) {
+      const kind = button.getAttribute('data-ammo');
+      const left = ammo[kind];
+      button.textContent = (kind === 'standard' ? 'std' : kind + ' ' + (left === 99 ? '∞' : left));
+      button.style.borderColor = kind === ammo.selected ? '#7EE2A8' : '#3a332a';
+      button.style.color = left === 0 && kind !== 'standard' ? '#5a4a3a' : '#EDE7DA';
+    }
+  };
+  const crater = function (x, y, radius, power) {
+    for (let i = Math.max(0, Math.floor(x - radius)); i < Math.min(W, Math.ceil(x + radius)); i += 1) {
+      const d = Math.abs(i - x);
+      if (d > radius) continue;
+      const depth = (1 - d / radius) * power;
+      heights[i] = Math.min(H - 20, heights[i] + depth);
+    }
+    settle(player); settle(bot);
+  };
+  const damage = function (tank, x, y, radius) {
+    const dx = tank.x - x, dy = tank.y - 8 - y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < radius + 14) {
+      const amount = Math.round((1 - Math.min(1, dist / (radius + 14))) * (radius > 24 ? 42 : 28));
+      tank.hp = Math.max(0, tank.hp - amount);
+      hud.textContent = 'you ' + player.hp + ' · bot ' + bot.hp;
+    }
+  };
+  const fire = function (fromPlayer) {
+    if (shell !== null || over || !fromPlayer && playerTurn) return;
+    const tank = fromPlayer ? player : bot;
+    const angleDeg = fromPlayer ? Number(angleInput.value) : Number(angleInput.value) + (Math.random() * 16 - 8);
+    const power = fromPlayer ? Number(powerInput.value) : 55 + Math.random() * 35;
+    const angle = angleDeg * Math.PI / 180;
+    const dir = fromPlayer ? 1 : -1;
+    const speed = power * 0.105;
+    shell = { x: tank.x, y: tank.y - 12, vx: Math.cos(angle) * speed * dir, vy: -Math.sin(angle) * speed, fromPlayer: fromPlayer };
+    playerTurn = false;
+  };
+  const enemyTurn = function () {
+    if (over) return;
+    wind = Math.round((Math.random() - 0.5) * 20) / 100;
+    windEl.textContent = 'wind ' + (wind > 0 ? '→' : wind < 0 ? '←' : '·') + ' ' + Math.abs(Math.round(wind * 100));
+    turnEl.textContent = 'bot is aiming...';
+    setTimeout(function () { if (!over) fire(false) }, 700);
+  };
+  const explode = function (x, y) {
+    const kind = ammo.selected;
+    ammo[kind] = kind === 'standard' ? 99 : Math.max(0, ammo[kind] - 1);
+    renderAmmo();
+    if (kind === 'cluster') {
+      crater(x, y, 26, 18); crater(x - 22, y, 16, 10); crater(x + 22, y, 16, 10);
+      damage(player, x, y, 30); damage(bot, x, y, 30);
+    } else if (kind === 'digger') {
+      crater(x, y, 38, 34); damage(player, x, y, 20); damage(bot, x, y, 20);
+    } else if (kind === 'big') {
+      crater(x, y, 32, 26); damage(player, x, y, 34); damage(bot, x, y, 34);
+    } else {
+      crater(x, y, 18, 14); damage(player, x, y, 24); damage(bot, x, y, 24);
+    }
+    const fromPlayer = shell.fromPlayer;
+    shell = null;
+    if (bot.hp <= 0 || player.hp <= 0) {
+      over = true;
+      turnEl.textContent = player.hp > 0 ? 'you win!' : 'the bot wins.';
+      bestSet('pockettanks', player.hp > 0 ? 1 : 0);
+      return;
+    }
+    if (fromPlayer) {
+      turnEl.textContent = 'bot turn';
+      setTimeout(function () { if (!over && shell === null) enemyTurn(); }, 650);
+    } else {
+      playerTurn = true;
+      turnEl.textContent = 'your turn';
+      angleInput.value = String(10 + Math.floor(Math.random() * 70));
+      document.getElementById('ptAngleOut').textContent = angleInput.value;
+    }
+  };
+  const step = function (dt) {
+    if (shell === null) return;
+    shell.vy += 0.10 * dt;
+    shell.vx += wind * 0.02 * dt;
+    shell.x += shell.vx * dt;
+    shell.y += shell.vy * dt;
+    const hitTank = (shell.fromPlayer ? bot : player);
+    if (Math.hypot(shell.x - hitTank.x, shell.y - hitTank.y + 8) < 14) { explode(shell.x, shell.y); return; }
+    if (shell.y >= groundAt(shell.x)) { explode(shell.x, shell.y); return; }
+    if (shell.x < -20 || shell.x > W + 20 || shell.y > H + 40) {
+      const fromPlayer = shell.fromPlayer;
+      shell = null;
+      if (fromPlayer) { turnEl.textContent = 'bot turn'; setTimeout(function () { if (!over && shell === null) enemyTurn(); }, 650); }
+      else { playerTurn = true; turnEl.textContent = 'your turn'; }
+    }
+  };
+  const drawAim = function () {
+    if (!playerTurn || shell !== null || over) return;
+    const angle = Number(angleInput.value) * Math.PI / 180;
+    const speed = Number(powerInput.value) * 0.105;
+    let x = player.x, y = player.y - 12, vx = Math.cos(angle) * speed, vy = -Math.sin(angle) * speed;
+    for (let i = 0; i < 120; i += 1) {
+      vy += 0.10; vx += wind * 0.02; x += vx; y += vy;
+      if (y >= groundAt(x)) break;
+      if (i % 5 === 0) { ctx.fillStyle = 'rgba(231,199,124,.35)'; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fill(); }
+    }
+  };
+  const drawTank = function (tank, color) {
+    ctx.fillStyle = color; ctx.fillRect(tank.x - 10, tank.y - 10, 20, 8);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(tank.x, tank.y - 12, 6, 0, Math.PI * 2); ctx.fill();
+  };
+  const draw = function () {
+    ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x < W; x += 1) ctx.lineTo(x, heights[x] || baseHeight);
+    ctx.lineTo(W, H); ctx.closePath();
+    ctx.fillStyle = '#1f3a2c'; ctx.fill();
+    ctx.strokeStyle = '#3f7a5a'; ctx.lineWidth = 2; ctx.stroke();
+    drawAim();
+    drawTank(player, '#7EE2A8');
+    drawTank(bot, '#ff8a7a');
+    if (shell !== null) { ctx.fillStyle = '#E7C77C'; ctx.beginPath(); ctx.arc(shell.x, shell.y, 4, 0, Math.PI * 2); ctx.fill(); }
+    if (!playerTurn && shell === null && !over) { ctx.fillStyle = '#8a7c62'; ctx.font = '11px system-ui'; ctx.fillText('bot thinking...', W / 2 - 38, 20); }
+  };
+  const frame = function (now) {
+    if (last === 0) last = now;
+    const dt = Math.min(32, now - last) / 16.67; last = now;
+    step(dt); draw(); raf = requestAnimationFrame(frame);
+  };
+  angleInput.addEventListener('input', function () { document.getElementById('ptAngleOut').textContent = angleInput.value; });
+  powerInput.addEventListener('input', function () { document.getElementById('ptPowerOut').textContent = powerInput.value; });
+  panel.querySelectorAll('[data-ammo]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const kind = button.getAttribute('data-ammo');
+      if (ammo[kind] <= 0) { turnEl.textContent = 'no ' + kind + ' left'; return; }
+      ammo.selected = kind; renderAmmo();
+    });
+  });
+  document.getElementById('ptFire').addEventListener('click', function () {
+    if (!playerTurn || shell !== null || over) return;
+    fire(true);
+  });
+  document.getElementById('ptClose').addEventListener('click', function () { closeClassic(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeClassic(); });
+  closeOnEscape(panel);
+  const close = function () { cancelAnimationFrame(raf); panel.remove(); CLASSIC_CLOSE = null; };
+  CLASSIC_CLOSE = close;
+  newMatch();
+  raf = requestAnimationFrame(frame);
+  say('pocket tanks. set angle and power, pick ammo, fire.');
 }
 
 // --- the arcade: Pong and Space Invaders, playable offline on one canvas ----------------------
@@ -14622,7 +14841,7 @@ const LEADERBOARD_GAMES = [
   { id: 'invaders', label: 'Space Invaders' }, { id: 'platformer', label: 'Platformer' }, { id: 'pacman', label: 'Maze runner' },
   { id: 'monster', label: 'Monster duel' }, { id: 'flappy', label: 'Flappy' }, { id: 'simon', label: 'Simon' },
   { id: 'lightsout', label: 'Lights Out', low: true }, { id: 'darts', label: 'Darts' },
-  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'chess', label: 'Chess' },
+  { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'chess', label: 'Chess' },
   { id: 'minesweeper', label: 'Minesweeper' }, { id: '2048', label: '2048' }, { id: 'sudoku', label: 'Sudoku' },
   { id: 'mastermind', label: 'Mastermind' }, { id: 'crossword', label: 'Crossword' }, { id: 'scrabble', label: 'Scrabble' },
   { id: 'go', label: 'Go' }, { id: 'checkers', label: 'Checkers' }, { id: 'battleship', label: 'Battleship' },
