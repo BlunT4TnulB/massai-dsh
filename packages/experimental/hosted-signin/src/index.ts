@@ -3959,7 +3959,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.26.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.28.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -3993,7 +3993,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.26">Download Massai 2.26 →</a>
+<a class="big" href="/install.apk?v=2.28">Download Massai 2.28 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4050,10 +4050,10 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.26 is the workshop and the school</b>: a five-step prompt builder seals a
-one-turn prompt offline, the build shelves and lessons teach the mind, and every answer names who gave
-it. Check the version in Settings → Apps → Massai; if it says 2.25 or lower you are holding the old
-build.</p>
+<p class="note"><b>Version 2.28 is the bar, the kitchen and the arcade</b>: cocktails and cooking with
+real measures and times, playable Pong and Space Invaders offline, a Music section with the music finder,
+and a rebuild-a-link brief. Check the version in Settings → Apps → Massai; if it says 2.27 or lower you
+are holding the old build.</p>
 <p class="note">A download that still shows <b>24.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
