@@ -2113,6 +2113,8 @@ function offlineAnswer(question) {
   if (/^kids mode off$/.test(said)) { kidsSet(false); return 'kids mode off.'; }
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
+  if (/^(frequency gallery|pattern gallery|my patterns|saved patterns)$/.test(said)) return openFrequencyGallery();
+  if (/^save (this|the) pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press save this pattern.'; }
   const toneSaid = /^(?:play|generate|make) (\d+(?:\.\d+)?) ?hz(?: tone)?$/.exec(said);
   if (toneSaid !== null) { openFrequencyRoom(Number(toneSaid[1])); return 'frequency room open at ' + toneSaid[1] + ' Hz - press play.'; }
   if (/^(?:what is|explain) (?:the )?432 ?hz$/.test(said)) return '432 Hz is a tuning choice: A4 tuned to 432 instead of the ISO standard 440 Hz. The difference is about -31.8 cents. It is not scientifically shown to be healthier or more cosmic - preference and culture are real, but the health claims are not established. Ask "frequency" for the physics.';
@@ -16542,6 +16544,11 @@ function openFrequencyRoom(presetFreq) {
     + '<input id="frNoteIn" placeholder="note, e.g. A4" style="width:6.5rem;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="frNoteGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">Hz</button></div>'
     + '<div id="frOut" style="color:#8a7c62;font-size:10px;margin-top:4px">432 Hz is a tuning choice; A4=440 Hz is the ISO standard. resonance is real physics; health claims need evidence.</div>'
+    + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">' + FREQ_PRESETS.map(function (pair) {
+      return '<button data-fp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;font-size:10px">' + pair[0] + '</button>';
+    }).join('') + '</div>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><button id="frSavePattern" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">save this pattern</button>'
+    + '<button id="frOpenGallery" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">gallery</button></div>'
     + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">keep the volume low, especially with headphones; stop if it is uncomfortable. not a medical treatment.</p></div>';
   document.body.appendChild(panel);
   const canvas = document.getElementById('frCanvas');
@@ -16593,6 +16600,15 @@ function openFrequencyRoom(presetFreq) {
   freqInput.addEventListener('input', function () { setFreq(freqInput.value); });
   vol.addEventListener('input', function () { if (gain !== null && audio !== null) gain.gain.setTargetAtTime(Number(vol.value) / 100, audio.currentTime, 0.05); });
   shape.addEventListener('change', function () { if (osc !== null) osc.type = shape.value; });
+  panel.querySelectorAll('[data-fp]').forEach(function (button) {
+    button.addEventListener('click', function () { setFreq(Number(button.getAttribute('data-fp'))); });
+  });
+  document.getElementById('frSavePattern').addEventListener('click', function () {
+    const image = canvas.toDataURL('image/png');
+    const count = freqGalleryAdd(frequency, view.value, image);
+    out.textContent = 'pattern saved (' + frequency.toFixed(0) + ' Hz, ' + view.value + ') - ' + count + ' in the gallery.';
+  });
+  document.getElementById('frOpenGallery').addEventListener('click', function () { openFrequencyGallery(); });
   document.getElementById('frRatioGo').addEventListener('click', function () {
     const m = /^\s*(\d+(?:\.\d+)?)\s*[\/:]\s*(\d+(?:\.\d+)?)\s*$/.exec(document.getElementById('frRatio').value);
     if (m === null) { out.textContent = 'write a ratio like 3/2 or 5/4.'; return; }
@@ -17245,6 +17261,63 @@ function openTrophyRoom() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'trophy room: ' + count + ' of ' + TROPHIES.length + ' earned.';
+}
+
+const FREQ_PRESETS = [
+  ['7.83', 'Schumann'], ['40', 'deep calm'], ['100', 'hum'], ['128', 'octave'], ['174', 'tone'],
+  ['256', 'middle C'], ['285', 'tone'], ['396', 'solfeggio'], ['417', 'solfeggio'], ['432', 'natural tuning'],
+  ['440', 'A4 standard'], ['528', 'love tone'], ['639', 'solfeggio'], ['741', 'solfeggio'], ['852', 'solfeggio'], ['963', 'solfeggio'],
+];
+const FREQ_GALLERY_KEY = 'massai_freq_gallery';
+function freqGalleryLoad() { try { return JSON.parse(window.localStorage.getItem(FREQ_GALLERY_KEY) || 'null') || []; } catch (error) { return [] } }
+function freqGallerySave(list) { try { window.localStorage.setItem(FREQ_GALLERY_KEY, JSON.stringify(list.slice(0, 40))); } catch (error) { void error } }
+function freqGalleryAdd(freq, mode, image) {
+  const list = freqGalleryLoad();
+  list.unshift({ id: Date.now(), freq: Math.round(Number(freq)), mode: mode, image: image, date: new Date().toISOString().slice(0, 10) });
+  freqGallerySave(list);
+  return list.length;
+}
+function openFrequencyGallery() {
+  const old = document.getElementById('mindFreqGallery');
+  if (old !== null) old.remove();
+  const list = freqGalleryLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindFreqGallery';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">FREQUENCY GALLERY</span>'
+    + '<span style="color:#8a7c62;font-size:10px">' + list.length + ' saved patterns</span>'
+    + '<button id="fgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">tap a frequency to hear it and draw it; save patterns from the frequency room and they appear here.</p>'
+    + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + FREQ_PRESETS.map(function (pair) {
+      return '<button data-pf="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">' + pair[0] + ' Hz<br><span style="font-size:8px;color:#8a7c62">' + pair[1] + '</span></button>';
+    }).join('') + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">' + (list.length === 0 ? '<p style="color:#8a7c62;grid-column:1/-1">no saved patterns yet - open the frequency room and press "save this pattern".</p>'
+      : list.map(function (entry) {
+        return '<div style="border:1px solid #241f19;border-radius:9px;padding:4px;text-align:center"><img src="' + entry.image + '" style="width:100%;border-radius:6px;display:block">'
+          + '<div style="font-size:9px;color:#E7C77C;margin-top:2px">' + entry.freq + ' Hz · ' + entry.mode + '</div>'
+          + '<button data-del="' + entry.id + '" style="margin-top:2px;padding:2px 8px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a;font-size:9px">delete</button></div>';
+      }).join('')) + '</div></div>';
+  document.body.appendChild(panel);
+  panel.querySelectorAll('[data-pf]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      panel.remove();
+      openFrequencyRoom(Number(button.getAttribute('data-pf')));
+      const playBtn = document.getElementById('frPlay');
+      if (playBtn !== null) playBtn.click();
+    });
+  });
+  panel.querySelectorAll('[data-del]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const id = Number(button.getAttribute('data-del'));
+      freqGallerySave(freqGalleryLoad().filter(function (entry) { return entry.id !== id; }));
+      panel.remove(); openFrequencyGallery();
+    });
+  });
+  document.getElementById('fgClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'frequency gallery: ' + list.length + ' saved patterns.';
 }
 
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
@@ -18566,7 +18639,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Start', [['My pets', 'my pets'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
-    ['Toolbox', [['Frequency room', 'frequency room'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
+    ['Toolbox', [['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
