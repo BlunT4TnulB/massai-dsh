@@ -23,14 +23,100 @@ public class MassaiAutomationService extends AccessibilityService {
   private static MassaiAutomationService instance = null;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private boolean running = false;
+  private static volatile String guardBlocked = null;
+  private static volatile long guardBedMin = -1;
+  private static volatile long guardWakeMin = -1;
+  private static volatile int guardScreenLimit = -1;
+  private static long guardLastHold = 0;
 
   @Override protected void onServiceConnected() {
     instance = this;
   }
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-    // Deliberately quiet: nothing is observed until a script asks for something.
+    try { guardCheck(event); } catch (Throwable ignored) { }
   }
+
+  /** The safety net: hold back blocked apps, bedtime and the daily screen-time cap. */
+  private void guardCheck(AccessibilityEvent event) {
+    if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+    CharSequence pkg = event.getPackageName();
+    if (pkg == null || pkg.length() == 0) return;
+    String packageName = pkg.toString();
+    String own = getPackageName();
+    if (packageName.equals(own)) return;
+    boolean essential = packageName.startsWith("com.android.") || packageName.equals("com.google.android.permissioncontroller");
+    long now = System.currentTimeMillis();
+    if (now - guardLastHold < 2000) return;
+    long minutesOfDay = (System.currentTimeMillis() / 60000L) % 1440L;
+    boolean held = false;
+    String reason = "";
+    if (guardBedMin >= 0 && guardWakeMin >= 0) {
+      boolean inWindow = guardBedMin <= guardWakeMin ? (minutesOfDay >= guardBedMin && minutesOfDay < guardWakeMin)
+          : (minutesOfDay >= guardBedMin || minutesOfDay < guardWakeMin);
+      if (inWindow && !essential && blockedApp(packageName)) { held = true; reason = "bedtime"; }
+    }
+    if (!held && blockedApp(packageName)) { held = true; reason = "held back by the family rules"; }
+    if (!held && guardScreenLimit >= 0 && !essential && usageMinutes() > guardScreenLimit) { held = true; reason = "screen time is up for today"; }
+    if (held) {
+      guardLastHold = now;
+      performGlobalAction(GLOBAL_ACTION_HOME);
+      android.widget.Toast.makeText(this, "Massai: " + reason + " (" + packageName + ")", android.widget.Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private boolean blockedApp(String packageName) {
+    String blocked = guardBlocked;
+    if (blocked == null || blocked.length() == 0) return false;
+    String lower = packageName.toLowerCase(java.util.Locale.ROOT);
+    String[] entries = blocked.toLowerCase(java.util.Locale.ROOT).split("\u0001");
+    for (String entry : entries) {
+      if (entry.length() == 0) continue;
+      if (lower.contains(entry) || entry.contains(lower)) return true;
+      if ("games".equals(entry) && (lower.contains("roblox") || lower.contains("minecraft") || lower.contains("fortnite"))) return true;
+    }
+    return false;
+  }
+
+  private int usageMinutes() {
+    try {
+      android.app.usage.UsageStatsManager manager = (android.app.usage.UsageStatsManager) getSystemService(android.content.Context.USAGE_STATS_SERVICE);
+      if (manager == null) return 0;
+      long end = System.currentTimeMillis();
+      long start = end - (minutesOfDayNow() + 1) * 60000L;
+      List<android.app.usage.UsageStats> stats = manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, start, end);
+      long total = 0;
+      String own = getPackageName();
+      if (stats != null) for (android.app.usage.UsageStats entry : stats) {
+        if (entry.getPackageName().equals(own) || entry.getPackageName().startsWith("com.android.")) continue;
+        total += entry.getTotalTimeInForeground();
+      }
+      return (int) (total / 60000L);
+    } catch (Throwable error) { return 0; }
+  }
+
+  private long minutesOfDayNow() {
+    long now = System.currentTimeMillis();
+    java.util.Calendar calendar = java.util.Calendar.getInstance();
+    calendar.setTimeInMillis(now);
+    return calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60L + calendar.get(java.util.Calendar.MINUTE);
+  }
+
+  /** Called by MainActivity whenever the page saves or syncs family rules. */
+  static void setGuard(String blockedApps, long bedMin, long wakeMin, int screenLimit) {
+    guardBlocked = blockedApps;
+    guardBedMin = bedMin;
+    guardWakeMin = wakeMin;
+    guardScreenLimit = screenLimit;
+  }
+
+  static String guardSummary() {
+    if (guardBlocked == null) return "no rules";
+    int count = guardBlocked.split("\u0001").length;
+    return count + " apps watched" + (guardBedMin >= 0 ? ", bedtime on" : "") + (guardScreenLimit >= 0 ? ", screen cap " + guardScreenLimit + " min" : "");
+  }
+
+  static int usageToday() { return instance == null ? -1 : instance.usageMinutes(); }
 
   @Override public void onInterrupt() {
     stop();

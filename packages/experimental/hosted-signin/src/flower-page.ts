@@ -16692,9 +16692,14 @@ function parentalIsBedtime() {
   if (wake <= bed) wake.setDate(wake.getDate() + 1);
   return now >= bed || now < new Date(wake.getTime() - 86400000);
 }
+function parentalPushToHost(rules) {
+  try { if (window.MassaiHost && window.MassaiHost.setGuardRules) { window.MassaiHost.setGuardRules(JSON.stringify(rules)); return true; } } catch (error) { void error }
+  return false;
+}
 function parentalUploadRules() {
   const fam = familyLoad();
   const rules = parentalRulesNow();
+  parentalPushToHost(rules);
   if (fam === null || !fam.code) { parentalSaveRules(rules); return 'rules saved on this device - link the family to push them to the other phone.'; }
   const code = fam.code.replace(/[^A-Z0-9]/g, '');
   return fetch('/api/family/rules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, rules: rules }) })
@@ -16709,7 +16714,7 @@ function parentalSyncRules() {
   return fetch('/api/family/rules?code=' + code, { headers: { accept: 'application/json' } })
     .then(function (response) { return response.json() })
     .then(function (body) {
-      if (body && body.ok === true && body.rules && Object.keys(body.rules).length > 0) { parentalSaveRules(Object.assign(parentalDefaultRules(), body.rules)); return 'rules synced from the family.'; }
+      if (body && body.ok === true && body.rules && Object.keys(body.rules).length > 0) { const merged = Object.assign(parentalDefaultRules(), body.rules); parentalSaveRules(merged); parentalPushToHost(merged); return 'rules synced from the family.'; }
       return 'no family rules yet - a parent can set them from their phone.';
     })
     .catch(function () { return 'offline - using the last known rules.'; });
@@ -16804,6 +16809,7 @@ function openParentalPanel() {
     rules2.webFilter = document.getElementById('pcWeb').value;
     rules2.updatedAt = new Date().toISOString();
     parentalSaveRules(rules2);
+    parentalPushToHost(rules2);
     status.textContent = 'saving...';
     parentalUploadRules().then(function (text) { status.textContent = text; });
   });

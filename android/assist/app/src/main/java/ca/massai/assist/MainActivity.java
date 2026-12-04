@@ -1015,6 +1015,63 @@ public class MainActivity extends Activity {
       MassaiAutomationService.stop();
     }
 
+    /** Family rules from the page: blocked apps, bedtime, screen-time cap. Enforced by the service. */
+    @JavascriptInterface public boolean setGuardRules(String json) {
+      try {
+        if (json == null) return false;
+        org.json.JSONObject rules = new org.json.JSONObject(json);
+        org.json.JSONArray blocked = rules.optJSONArray("blockedApps");
+        StringBuilder list = new StringBuilder();
+        if (blocked != null) for (int i = 0; i < blocked.length(); i += 1) {
+          String entry = String.valueOf(blocked.opt(i)).trim().toLowerCase(java.util.Locale.ROOT);
+          if (entry.length() == 0) continue;
+          if (list.length() > 0) list.append("\u0001");
+          list.append(entry);
+        }
+        String bedtime = rules.optString("bedtime", "");
+        String[] parts = bedtime.split(":");
+        long bedMin = -1, wakeMin = -1;
+        if (parts.length >= 2) {
+          try { bedMin = Long.parseLong(parts[0].trim()) * 60 + Long.parseLong(parts[1].trim()); } catch (Throwable ignored) { }
+          String wake = rules.optString("wake", "07:00");
+          String[] wakeParts = wake.split(":");
+          try { wakeMin = Long.parseLong(wakeParts[0].trim()) * 60 + Long.parseLong(wakeParts[1].trim()); } catch (Throwable ignored) { }
+        }
+        int screen = rules.optInt("screenTimeMinutes", -1);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("guard_rules", json).apply();
+        MassaiAutomationService.setGuard(list.toString(), bedMin, wakeMin, screen);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** What the safety net is doing right now, for the parental panel. */
+    @JavascriptInterface public String guardStatus() {
+      String summary = MassaiAutomationService.guardSummary();
+      boolean granted = MassaiAutomationService.granted(MainActivity.this);
+      return (granted ? "on" : "off") + "|" + summary;
+    }
+
+    /** Minutes of screen time today, from Android usage stats; -1 when permission is missing. */
+    @JavascriptInterface public String usageMinutes() {
+      int minutes = MassaiAutomationService.usageToday();
+      boolean has = false;
+      try {
+        android.app.usage.UsageStatsManager manager = (android.app.usage.UsageStatsManager) getSystemService(android.content.Context.USAGE_STATS_SERVICE);
+        if (manager != null) { List<android.app.usage.UsageStats> probe = manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, System.currentTimeMillis() - 60000L, System.currentTimeMillis()); has = probe != null; }
+      } catch (Throwable ignored) { }
+      return (has ? String.valueOf(minutes) : "-1");
+    }
+
+    /** Open the usage-access screen, once, so the screen-time cap can count minutes. */
+    @JavascriptInterface public boolean openUsageSettings() {
+      try {
+        android.content.Intent intent = new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS);
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
     /** What this device is, for choosing a local model it can actually run. */
     @JavascriptInterface public String deviceProfile() {
       try {
