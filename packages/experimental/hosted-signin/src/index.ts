@@ -3271,21 +3271,22 @@ Answer as much or as little as you like — every question has an option, and ev
     handler: (req, res) => {
       const body = Buffer.from([
         "const CACHE = 'massai-mind-v1';",
-        "self.addEventListener('install', function (event) { self.skipWaiting(); });",
-        "self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });",
+        "const precache = function () { return caches.open(CACHE).then(function (cache) { return cache.add(new Request('/mind', { cache: 'reload' })); }).catch(function () { }); };",
+        "self.addEventListener('install', function (event) { event.waitUntil(self.skipWaiting().then(precache)); });",
+        "self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim().then(precache)); });",
         "self.addEventListener('fetch', function (event) {",
         "  const url = new URL(event.request.url);",
         "  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.indexOf('/pyodide/') >= 0) {",
         "    event.respondWith(caches.open(CACHE).then(function (cache) { return cache.match(event.request).then(function (hit) { const fetched = fetch(event.request).then(function (response) { if (response && response.ok) cache.put(event.request, response.clone()); return response; }); return hit || fetched; }); }));",
         "    return;",
         "  }",
-        "  if (url.pathname !== '/mind' || event.request.method !== 'GET') return;",
+        "  if ((url.pathname !== '/mind' && url.pathname !== '/') || event.request.method !== 'GET') return;",
         "  event.respondWith(fetch(event.request).then(function (response) {",
-        "    if (response && response.ok) { const copy = response.clone(); caches.open(CACHE).then(function (cache) { return cache.put('/mind', copy); }); }",
+        "    if (response && response.ok) { const copy = response.clone(); const key = url.pathname === '/' ? '/' : '/mind'; caches.open(CACHE).then(function (cache) { return cache.put(key, copy); }); }",
         "    return response;",
         "  }).catch(function () { return caches.match('/mind'); }));",
         "});",
-        "self.addEventListener('message', function (event) { if (event.data === 'refresh') caches.delete(CACHE); });",
+        "self.addEventListener('message', function (event) { if (event.data === 'refresh') { return caches.delete(CACHE) } if (event.data === 'precache') { return precache() } });",
       ].join('\n'))
       res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'content-length': String(body.byteLength), 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)

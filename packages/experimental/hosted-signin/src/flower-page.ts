@@ -19656,7 +19656,11 @@ setTimeout(function () { try { checkRemindersDue(false); } catch (error) { void 
 // worker keeps the last /mind so Add to Home Screen still opens when the line is gone.
 try {
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
-    navigator.serviceWorker.register('/mind-sw.js').catch(function () { void 0 });
+    navigator.serviceWorker.register('/mind-sw.js').then(function () {
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      if (reg && reg.active) { reg.active.postMessage('precache') }
+    }).catch(function () { void 0 });
   }
 } catch (error) { void error }
 `
