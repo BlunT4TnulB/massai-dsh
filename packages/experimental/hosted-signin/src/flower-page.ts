@@ -2739,7 +2739,13 @@ function offlineAnswer(question) {
     try { location.href = '/local-models'; } catch (error) { void error; }
     return 'the local brains are on that page - pick a small one first: the half-billion parameter is the easy start, then a one or three billion if your phone has room.';
   }
-  if (/^(open|show|see) (my |the )?(notes|notes room)|^notes room$/.test(said)) { openNotesRoom(); return 'your notes.'; }
+  if (/^(open|show|see) (my |the )?(notes|notes room)|^notes room$/.test(said)) { openNotesRoom(); return notesIsLocked() ? 'your notes are locked - the password, please.' : 'your notes.'; }
+  const lockNotesSaid = /^lock my notes (?:with |password )?(.+)$/.exec(said);
+  if (lockNotesSaid !== null) { notesLock(lockNotesSaid[1].trim()).then(function (text) { say(text); }); return 'locking the notes...'; }
+  if (/^lock my notes$/.test(said)) { openNotesRoom(); return 'open the notes room and press lock to set the password.'; }
+  const unlockNotesSaid = /^unlock my notes (?:with )?(.+)$/.exec(said);
+  if (unlockNotesSaid !== null) { notesUnlock(unlockNotesSaid[1].trim()).then(function (text) { say(text); }); return 'unlocking...'; }
+  if (/^unlock my notes$/.test(said)) { openNotesUnlockPrompt(); return 'the password, please.'; }
   if (/^(open )?(my )?(chat log|chat history|the log)|^chat history$/.test(said)) { openLog(); return 'the log.'; }
   if (/^(open )?(the )?(settings|settings menu|dials)$|^show settings$/.test(said)) { togglePanel(); return 'the settings, here on the glass.'; }
 
@@ -18404,6 +18410,83 @@ function openFrequencyHonesty() {
   return 'frequency honesty: green is fact, grey is claim.';
 }
 
+// --- encrypted notes: AES-GCM with a passphrase, on this device only ----------------------------
+let NOTES_PASS = null;
+const NOTES_LOCK_KEY = 'massai_notes_lock';
+function notesIsLocked() {
+  try { return window.localStorage.getItem(NOTES_LOCK_KEY) !== null; } catch (error) { return false }
+}
+function notesLockBlob() {
+  try { return JSON.parse(window.localStorage.getItem(NOTES_LOCK_KEY) || 'null'); } catch (error) { return null }
+}
+function notesKey(pass, salt) {
+  const enc = new TextEncoder();
+  return window.crypto.subtle.importKey('raw', enc.encode(String(pass)), 'PBKDF2', false, ['deriveKey'])
+    .then(function (key) {
+      return window.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+        key, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    });
+}
+function notesLock(pass) {
+  if (String(pass).length < 4) return Promise.resolve('the password needs at least four characters.');
+  const notes = window.localStorage.getItem('massai_notes') || '[]';
+  const memos = window.localStorage.getItem('massai_memos') || '[]';
+  const plain = JSON.stringify({ notes: notes, memos: memos });
+  const enc = new TextEncoder();
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  return notesKey(pass, salt).then(function (key) {
+    return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(plain)).then(function (cipher) {
+      const bytes = function (arr) { let out = ''; for (let i = 0; i < arr.length; i += 1) out += String.fromCharCode(arr[i]); return btoa(out); };
+      const blob = { v: 1, salt: bytes(salt), iv: bytes(iv), data: bytes(new Uint8Array(cipher)) };
+      window.localStorage.setItem(NOTES_LOCK_KEY, JSON.stringify(blob));
+      window.localStorage.removeItem('massai_notes');
+      window.localStorage.removeItem('massai_memos');
+      NOTES_PASS = String(pass);
+      return 'notes locked - only the password opens them, and there is no recovery.';
+    });
+  });
+}
+function notesUnlock(pass) {
+  const blob = notesLockBlob();
+  if (blob === null) return Promise.resolve('the notes are not locked.');
+  const unbytes = function (b64) { const raw = atob(b64); const out = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i); return out; };
+  return notesKey(pass, unbytes(blob.salt)).then(function (key) {
+    return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unbytes(blob.iv) }, key, unbytes(blob.data)).then(function (plainBuf) {
+      const plain = JSON.parse(new TextDecoder().decode(plainBuf));
+      window.localStorage.setItem('massai_notes', plain.notes);
+      window.localStorage.setItem('massai_memos', plain.memos);
+      window.localStorage.removeItem(NOTES_LOCK_KEY);
+      NOTES_PASS = String(pass);
+      return 'notes unlocked - they stay open until you lock them again.';
+    }).catch(function () { return 'that password does not open them.'; });
+  });
+}
+function openNotesUnlockPrompt() {
+  const old = document.getElementById('mindNotesLock');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindNotesLock';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.92)';
+  panel.innerHTML = '<div style="width:min(20rem,92vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="letter-spacing:.2em;color:#c9b389;margin-bottom:6px">🔐 LOCKED NOTES</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">encrypted on this device. no password recovery exists - if it is forgotten, the notes are unreadable, by design.</p>'
+    + '<input id="nlPass" type="password" placeholder="password" style="width:100%;padding:8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><button id="nlOk" style="flex:1;padding:8px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">unlock</button>'
+    + '<button id="nlClose" style="padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">back</button></div>'
+    + '<div id="nlMsg" style="color:#8a7c62;font-size:10px;margin-top:5px"></div></div>';
+  document.body.appendChild(panel);
+  document.getElementById('nlOk').addEventListener('click', function () {
+    notesUnlock(document.getElementById('nlPass').value).then(function (text) {
+      document.getElementById('nlMsg').textContent = text;
+      if (text.indexOf('unlocked') >= 0) { panel.remove(); openNotesRoom(); }
+    });
+  });
+  document.getElementById('nlClose').addEventListener('click', function () { panel.remove(); });
+  closeOnEscape(panel);
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -18901,6 +18984,7 @@ function openLeaderboardPanel(selectedId) {
 
 // --- the notes room: read them here, or have Massai read them aloud -----------------------------
 function openNotesRoom() {
+  if (notesIsLocked()) { openNotesUnlockPrompt(); return 'your notes are locked - the password, please.'; }
   let panel = document.getElementById('mindNotes');
   if (panel !== null) { panel.remove(); return; }
   let notes = [], memos = [];
@@ -18926,7 +19010,8 @@ function openNotesRoom() {
     + list
     + '<div style="display:flex;gap:8px;margin-top:12px">'
     + '<button id="notesRead" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.3);background:transparent;color:#EDE7DA;cursor:pointer">read them aloud</button>'
-    + '<button id="notesClear" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.2);background:transparent;color:#8a7c62;cursor:pointer">clear</button></div>'
+    + '<button id="notesClear" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.2);background:transparent;color:#8a7c62;cursor:pointer">clear</button>'
+    + '<button id="notesLockBtn" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">🔐 lock</button></div>'
     + '</div>';
   document.body.appendChild(panel);
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
@@ -18939,6 +19024,11 @@ function openNotesRoom() {
     try { window.localStorage.removeItem('massai_notes'); window.localStorage.removeItem('massai_memos'); } catch (error) { void error; }
     panel.remove();
     say('notes cleared.');
+  });
+  document.getElementById('notesLockBtn').addEventListener('click', function () {
+    const pass = prompt('set a password to lock the notes (no recovery):');
+    if (pass === null || String(pass).trim() === '') return;
+    notesLock(String(pass).trim()).then(function (text) { say(text); panel.remove(); });
   });
   closeOnEscape(panel);
 }
