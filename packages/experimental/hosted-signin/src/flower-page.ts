@@ -2104,6 +2104,10 @@ function offlineAnswer(question) {
   const looked = /^(?:encyclopedia|look up|lookup) (.+)$/.exec(said);
   if (looked !== null) return encyclopediaLookup(looked[1]);
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
+  if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
+  const hsGrade = /^homeschool (?:planner )?for grade (\d{1,2})$/.exec(said);
+  if (hsGrade !== null) { openHomeschoolPlanner(Number(hsGrade[1])); return 'homeschool planner open for grade ' + hsGrade[1] + '.'; }
+  if (/^(homeschool )?portfolio$/.test(said)) { openHomeschoolPlanner(); return 'portfolio builder open - press portfolio.'; }
   const schoolSaid = /^(?:school question|homework help|homework|ask school)[:]?\s+(.+)$/.exec(said);
   if (schoolSaid !== null) { const answer = schoolAnswer(schoolSaid[1]); openSchoolQa(schoolSaid[1]); return answer === null ? 'no offline answer yet - the school panel is open for a browse.' : answer; }
   const gradeSaid = /^grade (\d{1,2})(?: (?:math|science|english|school))?[:]?\s*(.*)$/.exec(said);
@@ -15841,6 +15845,171 @@ function openSchoolQa(initialQuery, gradeBand) {
   return 'school Q&A: ' + SCHOOL_QA.length + ' bank questions, grade 1-12, plus a maths solver.';
 }
 
+// --- homeschooling: planner, weekly workflow, records and portfolio -----------------------------
+const HOMESCHOOL_KEY = 'massai_homeschool';
+function homeschoolLoad() { try { return JSON.parse(window.localStorage.getItem(HOMESCHOOL_KEY) || 'null'); } catch (error) { return null } }
+function homeschoolSave(state) { try { window.localStorage.setItem(HOMESCHOOL_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function homeschoolBand(grade) {
+  const n = Number(grade);
+  if (n <= 2) return 'K-2';
+  if (n <= 5) return '3-5';
+  if (n <= 8) return '6-8';
+  return '9-12';
+}
+const HOMESCHOOL_TOPICS = {
+  'K-2': ['addition-subtraction', 'multiplication-division', 'reading-comprehension', 'grammar', 'plants-photosynthesis', 'human-body', 'communities-social-studies', 'geography-basics', 'health-safety'],
+  '3-5': ['fractions', 'measurement', 'geometry-basics', 'earth-science', 'plants-photosynthesis', 'electricity', 'reading-comprehension', 'grammar', 'geography-basics', 'money-interest'],
+  '6-8': ['percentages', 'algebra-basics', 'geometry-basics', 'probability', 'cells', 'chemistry-atoms', 'physics-motion', 'world-history', 'civics-government', 'essay-writing'],
+  '9-12': ['quadratics', 'trigonometry', 'functions', 'calculus-derivatives', 'calculus-integrals', 'chemistry-atoms', 'genetics', 'classical-mechanics', 'world-history', 'civics-government', 'literature', 'essay-writing', 'macroeconomics', 'psychology', 'philosophy-ethics', 'algorithms'],
+};
+function homeschoolPlanText(opts) {
+  const band = homeschoolBand(opts.grade);
+  const topics = (HOMESCHOOL_TOPICS[band] || HOMESCHOOL_TOPICS['6-8']).map(function (key) { return TEACH[key] ? TEACH[key].title : key; });
+  const weeks = Math.max(12, Math.min(52, Number(opts.weeks) || 36));
+  const days = Math.max(3, Math.min(5, Number(opts.days) || 4));
+  const terms = Math.ceil(weeks / 12);
+  const lines = [];
+  lines.push('HOMESCHOOL PLAN - ' + (opts.child || 'the learner') + ' - GRADE ' + opts.grade);
+  lines.push('Start: ' + opts.start + '. Length: ' + weeks + ' weeks, ' + days + ' days/week. Style: ' + opts.style + '.');
+  lines.push('Prepared offline by Massai. This is a planner and record-keeper, not legal advice - check your province/state homeschool rules.');
+  lines.push('');
+  lines.push('1. YEAR AT A GLANCE');
+  for (let t = 1; t <= terms; t += 1) {
+    const first = (t - 1) * 12 + 1, last = Math.min(weeks, t * 12);
+    lines.push('Term ' + t + ' (weeks ' + first + '-' + last + '): themes - ' + topics[(t - 1) % topics.length] + '; ' + topics[t % topics.length] + '; ' + topics[(t + 1) % topics.length] + '.');
+  }
+  lines.push('');
+  lines.push('2. WEEKLY RHYTHM (' + days + ' days)');
+  const blocks = [
+    ['Morning', 'maths (20-40 min) + reading (20 min)'],
+    ['Mid-morning', 'writing / grammar / spelling (20 min)'],
+    ['Afternoon', 'science or history (30 min) + read-aloud'],
+    ['Project', 'one hands-on or outside block (60 min)'],
+    ['Review', 'quiz, narration or flashcards (15 min)'],
+  ];
+  for (let d = 1; d <= days; d += 1) {
+    const rotate = (d - 1) % blocks.length;
+    lines.push('Day ' + d + ': ' + blocks[rotate][0] + ' - ' + blocks[rotate][1] + '.');
+  }
+  lines.push('');
+  lines.push('3. SUBJECT SCOPE AND SEQUENCE (Massai commands)');
+  topics.forEach(function (title, i) {
+    lines.push('- ' + title + ': teach me ' + title + '; quiz me on ' + title + '; exam paper for ' + title + '.');
+  });
+  lines.push('Daily core: 20 minutes reading + 20 minutes maths + one write/draw response. Add science or history on alternate days.');
+  lines.push('');
+  lines.push('4. ASSESSMENT AND RECORDS');
+  lines.push('- Weekly: ask the learner to narrate or teach back one idea. Record date, subject, minutes.');
+  lines.push('- Every 4 weeks: use "quiz me on <topic>" and keep the score. Reteach anything below 80%.');
+  lines.push('- Term end: portfolio - 3 pieces of writing, 3 maths samples, 2 science/history projects, a reading list, and photos of hands-on work.');
+  lines.push('- Attendance log: write the date, hours and subjects in the record below.');
+  lines.push('');
+  lines.push('5. PORTFOLIO CHECKLIST');
+  ['Reading list (title, date finished)', 'Writing samples (narrative, informative, opinion)', 'Maths work samples (one per month)', 'Science notes or project', 'History timeline or project', 'Art or music response', 'Field trips (date, place, what was learned)', 'Assessment record and parent notes'].forEach(function (item) { lines.push('  [ ] ' + item); });
+  lines.push('');
+  lines.push('6. DAILY RECORD TEMPLATE');
+  lines.push('Date | minutes | subjects | book/lesson | narration or notes | mood/energy');
+  lines.push('Example: 2026-09-01 | 180 | maths, reading, science | fractions, frog life cycle | explained 3/4 with pizza | good');
+  lines.push('');
+  lines.push('7. WEEKLY PLANNER TEMPLATE');
+  for (let d = 1; d <= days; d += 1) lines.push('Day ' + d + ': maths ____ | reading ____ | writing ____ | science/history ____ | project ____ | minutes ____');
+  lines.push('');
+  lines.push('8. PARENT NOTES');
+  lines.push('- Short lessons, consistent time, and reading aloud beat marathon sessions.');
+  lines.push('- Use the school engine: "teach me X", "quiz me on X", "lesson plan for X", "exam paper for X", "class mode".');
+  lines.push('- Massai keeps a progress report: "parent report" and "my report card".');
+  lines.push('- Adjust the plan after four weeks based on what is actually working.');
+  lines.push('');
+  lines.push('Generated ' + new Date().toLocaleDateString() + ' by Massai - offline.');
+  return lines.join('\n');
+}
+function openHomeschoolPlanner(presetGrade) {
+  const old = document.getElementById('mindHomeschool');
+  if (old !== null) old.remove();
+  const saved = homeschoolLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindHomeschool';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(36rem,98vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">HOMESCHOOL PLANNER</span>'
+    + '<button id="hsClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px"><input id="hsChild" placeholder="learner name" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="hsGrade" type="number" min="1" max="12" value="' + (presetGrade || 5) + '" placeholder="grade" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="hsStart" type="date" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="hsWeeks" type="number" min="12" max="52" value="36" placeholder="weeks" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="hsDays" type="number" min="3" max="5" value="4" placeholder="days/week" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<select id="hsStyle" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>traditional</option><option>classical</option><option>Charlotte Mason</option><option>unit study</option><option>unschooling</option><option>eclectic</option></select></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="hsMake" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA;cursor:pointer">make the plan</button>'
+    + '<button id="hsSave" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">save</button>'
+    + '<button id="hsPortfolio" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.35);background:transparent;color:#7EE2A8;cursor:pointer">portfolio</button>'
+    + '<button id="hsLog" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">log a day</button></div>'
+    + '<div id="hsStatus" style="color:#8a7c62;font-size:10px;margin-bottom:4px">' + (saved ? 'saved plan: ' + saved.child + ', grade ' + saved.grade + ', ' + saved.weeks + ' weeks' : 'no saved plan yet') + '</div>'
+    + '<pre id="hsOut" style="white-space:pre-wrap;background:#11100d;border:1px solid #2a2620;border-radius:9px;padding:8px;color:#cfc4ae;font:10px/1.45 ui-monospace,Menlo,monospace;max-height:38vh;overflow:auto"></pre></div>';
+  document.body.appendChild(panel);
+  const status = document.getElementById('hsStatus');
+  const out = document.getElementById('hsOut');
+  const readForm = function () {
+    return {
+      child: document.getElementById('hsChild').value.trim() || 'the learner',
+      grade: Number(document.getElementById('hsGrade').value) || 5,
+      start: document.getElementById('hsStart').value || new Date().toISOString().slice(0, 10),
+      weeks: Number(document.getElementById('hsWeeks').value) || 36,
+      days: Number(document.getElementById('hsDays').value) || 4,
+      style: document.getElementById('hsStyle').value,
+    };
+  };
+  let current = null;
+  const make = function () {
+    current = readForm();
+    const text = homeschoolPlanText(current);
+    out.textContent = text;
+    status.textContent = 'plan ready - save it, copy it, or print it from the panel.';
+    return text;
+  };
+  document.getElementById('hsMake').addEventListener('click', make);
+  document.getElementById('hsSave').addEventListener('click', function () {
+    if (current === null) make();
+    const state = { child: current.child, grade: current.grade, start: current.start, weeks: current.weeks, days: current.days, style: current.style, plan: out.textContent, savedAt: new Date().toISOString(), log: (homeschoolLoad() && homeschoolLoad().log) || [] };
+    homeschoolSave(state);
+    status.textContent = 'saved plan for ' + current.child + ' (grade ' + current.grade + ').';
+    say('homeschool plan saved.');
+  });
+  document.getElementById('hsPortfolio').addEventListener('click', function () {
+    const state = homeschoolLoad();
+    const school = schoolLoad();
+    const topics = Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards' && TEACH[key] !== undefined; });
+    const lines = ['HOMESCHOOL PORTFOLIO', 'Date: ' + new Date().toDateString(), 'Learner: ' + (state ? state.child : (current ? current.child : 'the learner')), 'Grade: ' + (state ? state.grade : (current ? current.grade : '')), '', 'TOPICS STUDIED AND QUIZ RECORDS'];
+    if (topics.length === 0) lines.push('- no school topics recorded yet; use "teach me <topic>" and "quiz me on <topic>".');
+    topics.forEach(function (key) { const row = school[key]; lines.push('- ' + TEACH[key].title + ': taught ' + (row.taught || 0) + ', quiz ' + (row.correct || 0) + '/' + (row.asked || 0) + '.'); });
+    lines.push('');
+    lines.push('ATTENDANCE / LOG');
+    const log = state && Array.isArray(state.log) ? state.log : [];
+    if (log.length === 0) lines.push('- no days logged yet; use "log a day".');
+    log.slice(-30).forEach(function (entry) { lines.push('- ' + entry.date + ' | ' + entry.minutes + ' min | ' + entry.subjects + (entry.notes ? ' | ' + entry.notes : '')); });
+    lines.push('');
+    lines.push('PORTFOLIO CHECKLIST');
+    ['writing samples', 'maths samples', 'science/history project', 'reading list', 'art/music response', 'field trips', 'assessment record'].forEach(function (item) { lines.push('  [ ] ' + item); });
+    lines.push('');
+    lines.push('NOTES: keep this with dated work samples; check local homeschool reporting requirements.');
+    openCodePanel('homeschool-portfolio-' + new Date().toISOString().slice(0, 10) + '.txt', lines.join('\n'));
+    return 'portfolio ready in the panel.';
+  });
+  document.getElementById('hsLog').addEventListener('click', function () {
+    const state = homeschoolLoad() || { child: (current ? current.child : 'the learner'), grade: (current ? current.grade : 5), log: [] };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push({ date: new Date().toISOString().slice(0, 10), minutes: 180, subjects: 'reading, maths, science', notes: 'logged from the planner' });
+    homeschoolSave(state);
+    status.textContent = 'logged today: 180 minutes, default subjects. Edit in localStorage or ask for a detailed log next.';
+    say('homeschool day logged.');
+  });
+  document.getElementById('hsClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  if (saved && saved.plan) out.textContent = saved.plan;
+  else make();
+  return 'homeschool planner open.';
+}
+
 // --- leaderboards: local records and the optional shared board --------------------------------
 const LEADERBOARD_GAMES = [
   { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
@@ -16845,7 +17014,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
