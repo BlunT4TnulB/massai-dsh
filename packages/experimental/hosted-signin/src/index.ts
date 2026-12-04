@@ -3824,7 +3824,6 @@ the dials panel and the pages below.</p>${sections}
           const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
           const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
           const member = String(body['member'] ?? '');
-          const name = String(body['name'] ?? 'child').slice(0, 24);
           const payload = JSON.stringify(body['snapshot'] ?? {});
           if (code.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
           await runSql('INSERT INTO massai_family_snapshot (code, member, payload, at) VALUES ($1, $2, $3, now())', [code, member, payload]);
@@ -3837,7 +3836,8 @@ the dials panel and the pages below.</p>${sections}
         const out = [];
         for (const member of members) {
           const snap = await runSql('SELECT payload, at::text AS at FROM massai_family_snapshot WHERE code = $1 AND member = $2 ORDER BY at DESC LIMIT 1', [code, member['id']]);
-          out.push({ id: member['id'], role: member['role'], name: member['name'], snapshot: snap.length > 0 ? JSON.parse(String(snap[0]['payload'] ?? '{}')) : null, at: snap.length > 0 ? String(snap[0]['at']) : null });
+          const first = snap[0] as Record<string, unknown> | undefined;
+          out.push({ id: member['id'], role: member['role'], name: member['name'], snapshot: first !== undefined ? JSON.parse(String(first['payload'] ?? '{}')) : null, at: first !== undefined ? String(first['at']) : null });
         }
         respond(res, 200, { ok: true, code, members: out }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'snapshot failed' }) }
