@@ -67,7 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '2.97'
+const ASSIST_VERSION = '2.98'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4651,7 +4651,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.97 is the beast master build</b>: 37 species (including the ghost line and the branching Mimkin), loyalty that makes an old pet stronger, second abilities at level 12, a choice to evolve or stay, an eight-gym circuit with badges and a one-of-a-kind mythic reward, sparring, and honest labelled cymatic art. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 2.96 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.98 is the fifty-two beast build</b>: 52 species (electric mouse, fire lizard, water turtle, leaf bulb, mimic, copycat, mythic-twinned, fighter, bird and the Splish that turns into a monster at level 20), a rival who picks their own beast and grows with you, ability choices at level 12, patience rewards for holding evolution, and a physics-true Chladni view in the frequency room. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 2.97 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
