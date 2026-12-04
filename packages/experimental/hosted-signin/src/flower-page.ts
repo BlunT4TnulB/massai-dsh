@@ -2111,6 +2111,8 @@ function offlineAnswer(question) {
   const kidsOnSaid = /^kids mode (?:on|enable)[:,]?\s*(?:[, ]*pin ?(\d{4}))?(?:[, ]*(?:for|name) ?(.+))?$/.exec(said);
   if (kidsOnSaid !== null) { kidsSet(true, kidsOnSaid[1] || (kidsState() || {}).pin || '', kidsOnSaid[2] || (kidsState() || {}).name || 'friend'); return 'kids mode on - big buttons, safe menus, and a parent pin to exit.'; }
   if (/^kids mode off$/.test(said)) { kidsSet(false); return 'kids mode off.'; }
+  const kidsOffPin = /^kids mode off,? pin (\d{4,8})$/.exec(said);
+  if (kidsOffPin !== null) { const kids = kidsState(); if (String(kids.pin) === kidsOffPin[1]) { kidsSet(false); return 'kids mode off.'; } return 'that pin does not match.'; }
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
   if (/^(python console|python|run python|python offline)$/.test(said)) { openPythonPanel(); return 'python console open - real python, offline after the first fetch.'; }
@@ -2134,7 +2136,7 @@ function offlineAnswer(question) {
   if (/^report card$/.test(said)) { openCodePanel('report-card.txt', hsReportCard()); return 'report card ready in the panel.'; }
   if (/^(weekly )?timetable$/.test(said)) { openCodePanel('timetable.txt', hsTimetable()); return 'timetable ready in the panel.'; }
   if (/^(book list|reading list|read-aloud schedule)$/.test(said)) { const grade = (homeschoolLoad() || {}).grade || 5; openCodePanel('book-list.txt', hsBookListText(homeschoolBand(grade))); return 'book list and read-aloud schedule ready in the panel.'; }
-  if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
+  if (/^(my quest|my quests|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
   if (/^(my pets?|pets?|my pet)$/.test(said)) { openPetsPanel(); return openPetsPanel() ? 'pets open.' : 'pets open.'; }
   if (/^(adopt|hatch) (a |an )?(pet|egg)$/.test(said)) { openPetsPanel(); return 'pets open - press adopt an egg.'; }
   if (/^feed my pet$/.test(said)) return petAction('feed');
@@ -2440,7 +2442,7 @@ function offlineAnswer(question) {
   // ---------------------------------------------------------------- the two words a game needs
   // "help" and "hint" are context words: they mean whatever board is open. Both come
   // before every other router so a game can answer even while the door is asking for a word.
-  if (/^help$|^what can i say$|^commands$/.test(said)) {
+  if (/^help$|^what can i say$|^the commands$|^commands$/.test(said)) {
     if (document.getElementById('chessPanel') !== null) return CHESS.help();
     return 'say what you need. games: "play chess", "chess board", "play minesweeper", "play mastermind", "play 2048", "play sos", "crossword", "play scrabble", "play go", "play checkers", "play battleship", "play yahtzee". '
       + 'looks: "games look relic", "games look heirloom", "games look mint", "games look forge", "games look royal", "games look massai", "games look jade", "games look wood". '
@@ -2715,7 +2717,7 @@ function offlineAnswer(question) {
   if (/^(play )?mancala$/.test(said)) { openMancala(); return 'mancala. tap a pit in your bottom row.'; }
   if (/^(play )?nonogram$/.test(said)) { openNonogram(); return 'nonogram. tap cells to match the runs.'; }
   if (/^(play )?dominoes$/.test(said)) { openDominoes(); return 'dominoes. match an end; draw if stuck.'; }
-  if (/^(play )?(two player|2 player) pong$|^pong two$/.test(said)) { openPongTwo(); return 'two-player pong. w/s on the left, arrows on the right.'; }
+  if (/^(play )?(two player|2 player) pong$|^pong two$|^pong two player$/.test(said)) { openPongTwo(); return 'two-player pong. w/s on the left, arrows on the right.'; }
   if (/^(play )?(the )?(mario|mario style|platformer|jump) game$|^(play )?platformer$/.test(said)) { openMiniGame('platformer'); return 'the platformer. arrows to run, space to jump, reach the flag.'; }
   if (/^(play )?(the )?(pac ?man|maze) game$|^(play )?pac ?man$/.test(said)) { openMiniGame('pacman'); return 'maze runner. eat every dot, avoid the ghosts; big dots let you bite back.'; }
   if (/^(play )?(the )?(pokemon|monster|duel) game$|^(play )?monster duel$/.test(said)) { openMiniGame('monster'); return 'monster duel. pick a move with 1, 2 or 3.'; }
@@ -15198,8 +15200,9 @@ function remindersSyncNow() {
           for (const device of listBody.devices) {
             if (device.member === fam.id) continue;
             for (const item of device.items) {
-              if (merged.some(function (existing) { return String(existing.id).indexOf(String(item.id)) >= 0; })) continue;
-              merged.push({ id: 'sync-' + String(item.id), text: item.text + ' · ' + device.name, due: item.due, done: item.done === true, remote: device.name });
+              const mergeId = 'sync-' + String(device.member) + '-' + String(item.id);
+              if (merged.some(function (existing) { return String(existing.id) === mergeId; })) continue;
+              merged.push({ id: mergeId, text: item.text + ' · ' + device.name, due: item.due, done: item.done === true, remote: device.name });
               added += 1;
             }
           }
@@ -18757,8 +18760,8 @@ function openPetsPanel() {
       + '<button id="petHunt" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌲 hunting</button>'
       + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
     + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpeciesOf(entry); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
-      + (pet.hunting ? '<div style="color:#9CCBFF;font-size:10px;margin:4px 0">' + (HUNT_LOCATIONS.find(function (l) { return l.id === pet.hunting.location; }) || {}).emoji + ' out hunting - ' + (pet.hunting.returnsAt <= Date.now() ? 'back! say "collect my hunt"' : 'returns in ' + Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000)) + ' min') + '</div>' : '')
-      + '<div style="margin-top:8px;text-align:left;font-size:10px;color:#8a7c62"><div style="letter-spacing:.12em;color:#7EE2A8;margin-bottom:2px">GROWTH</div>' + ((pet.growth || []).slice(-4).map(function (entry) { return '· ' + String(entry.at).slice(0, 10) + ' ' + entry.event; }).join('<br>') || '· just starting out.') + '</div>'
+      + (pet !== null && pet.hunting ? '<div style="color:#9CCBFF;font-size:10px;margin:4px 0">' + (HUNT_LOCATIONS.find(function (l) { return l.id === pet.hunting.location; }) || {}).emoji + ' out hunting - ' + (pet.hunting.returnsAt <= Date.now() ? 'back! say "collect my hunt"' : 'returns in ' + Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000)) + ' min') + '</div>' : '')
+      + (pet === null ? '' : '<div style="margin-top:8px;text-align:left;font-size:10px;color:#8a7c62"><div style="letter-spacing:.12em;color:#7EE2A8;margin-bottom:2px">GROWTH</div>' + ((pet.growth || []).slice(-4).map(function (entry) { return '· ' + String(entry.at).slice(0, 10) + ' ' + entry.event; }).join('<br>') || '· just starting out.') + '</div>')
       + '<div style="margin-top:6px;display:flex;gap:5px;justify-content:center"><button id="petGrowth" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">📖 growth book</button></div>'
     + '</div>';
   document.body.appendChild(panel);
@@ -19201,25 +19204,8 @@ function riddle() {
     if (question === '') return;
     input.value = '';
     input.blur();
-    flashNote('thinking…');
-    const context = VIEWER_PROJECT === '' ? '' : 'their last project was ' + VIEWER_PROJECT + '.';
-    fetch('/api/mind/ask', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: question, context, style: MIND.answerStyle, lookup: MIND.lookItUp, backbone: MIND.backbone, tone: MIND.presence }),
-    })
-      .then(function (response) { return response.json() })
-      .then(function (body) {
-        if (body !== null && body.ok === true && typeof body.answer === 'string') {
-          const source = body.source !== null && typeof body.source === 'object' && typeof body.source.title === 'string'
-            ? ' (via ' + body.source.title + '.)' : '';
-          logExchange(question, body.answer);
-          say(body.answer + source);
-          return;
-        }
-        say(body !== null && typeof body.say === 'string' ? body.say : 'the line went quiet. ask me again.');
-      })
-      .catch(function () { say('the line went quiet. ask me again.'); });
+    logExchange(question, '');
+    askTheMind(question);
   });
   input.addEventListener('keydown', function (event) { event.stopPropagation() });
 })();
