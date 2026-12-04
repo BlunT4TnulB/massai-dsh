@@ -4468,7 +4468,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.86.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.88.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -4502,7 +4502,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.86">Download Massai 2.86 →</a>
+<a class="big" href="/install.apk?v=2.88">Download Massai 2.88 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4559,7 +4559,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.86 syncs reminders across devices</b>: press sync in the reminders panel and your reminders push to the family and every other device's reminders pull in, tagged with their source - feed the dog, on every phone. Check the version in Settings → Apps → Massai; if it says 2.85 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.86 syncs reminders across devices</b>: press sync in the reminders panel and your reminders push to the family and every other device's reminders pull in, tagged with their source - feed the dog, on every phone. Check the version in Settings → Apps → Massai; if it says 2.86 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
