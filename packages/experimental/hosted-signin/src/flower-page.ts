@@ -2113,6 +2113,7 @@ function offlineAnswer(question) {
   if (/^kids mode off$/.test(said)) { kidsSet(false); return 'kids mode off.'; }
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
+  if (/^(python console|python|run python|python offline)$/.test(said)) { openPythonPanel(); return 'python console open - real python, offline after the first fetch.'; }
   if (/^(frequency gallery|pattern gallery|my patterns|saved patterns)$/.test(said)) return openFrequencyGallery();
   if (/^save (this|the) pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press save this pattern.'; }
   const toneSaid = /^(?:play|generate|make) (\d+(?:\.\d+)?) ?hz(?: tone)?$/.exec(said);
@@ -17970,6 +17971,100 @@ function openHuntPanel() {
   return 'hunting: pick a pet and a place.';
 }
 
+// --- Python offline: Pyodide once with a line, then the cache keeps it forever ------------------
+let PYODIDE_READY = null;
+let PYODIDE_LOADING = null;
+function pyodideLoad() {
+  if (PYODIDE_READY !== null) return PYODIDE_READY;
+  if (PYODIDE_LOADING !== null) return PYODIDE_LOADING;
+  PYODIDE_LOADING = new Promise(function (resolve, reject) {
+    const url = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+    const existing = document.getElementById('pyodide-script');
+    const boot = function () {
+      try {
+        const indexURL = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
+        window.loadPyodide({ indexURL: indexURL }).then(function (pyodide) {
+          PYODIDE_READY = pyodide;
+          window.__massaiPyodide = pyodide;
+          try { window.localStorage.setItem('massai_python_ready', '1'); } catch (error) { void error }
+          try {
+            caches.open('massai-mind-v1').then(function (cache) {
+              return cache.addAll([url, indexURL + 'pyodide.asm.wasm']);
+            }).catch(function () { });
+          } catch (error) { void error }
+          resolve(pyodide);
+        }).catch(reject);
+      } catch (error) { reject(error) }
+    };
+    if (existing !== null) { if (window.loadPyodide) boot(); else existing.addEventListener('load', boot); return; }
+    const script = document.createElement('script');
+    script.id = 'pyodide-script';
+    script.src = url;
+    script.onload = boot;
+    script.onerror = function () { reject(new Error('the python engine could not be fetched - it needs the line once.')); };
+    document.head.appendChild(script);
+  });
+  return PYODIDE_LOADING;
+}
+function openPythonPanel() {
+  const old = document.getElementById('mindPython');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindPython';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(36rem,96vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">PYTHON · OFFLINE</span>'
+    + '<span id="pyStatus" style="color:#8a7c62;font-size:10px">status...</span>'
+    + '<button id="pyClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">real Python runs here. first run needs the line once to fetch the engine (about 10 MB); after that it is cached and works with no connection at all.</p>'
+    + '<textarea id="pyCode" spellcheck="false" style="width:100%;min-height:9rem;background:#0d0c0a;color:#9CCBFF;border:1px solid #3a332a;border-radius:9px;padding:8px;font:12px/1.5 ui-monospace,Menlo,monospace">print("hello from Massai")\nfor i in range(3):\n    print("quest", i+1)</textarea>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><button id="pyRun" style="padding:7px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">run</button>'
+    + '<button id="pyHello" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">hello</button>'
+    + '<button id="pyFib" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">fibonacci</button>'
+    + '<button id="pySqrt" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">sqrt</button></div>'
+    + '<pre id="pyOut" style="background:#0d0c0a;border:1px solid #2a2620;border-radius:9px;padding:8px;margin-top:6px;min-height:5rem;color:#cfc4ae;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap"></pre></div>';
+  document.body.appendChild(panel);
+  const status = document.getElementById('pyStatus');
+  const out = document.getElementById('pyOut');
+  const code = document.getElementById('pyCode');
+  const run = function () {
+    const text = code.value;
+    if (PYODIDE_READY !== null) {
+      try {
+        PYODIDE_READY.runPythonAsync(text).then(function () {
+          const stdout = PYODIDE_READY.runPython('import sys\\nsys.stdout.getvalue()');
+          out.textContent = stdout;
+        }).catch(function (error) { out.textContent = 'python said: ' + String(error).slice(0, 200); });
+        return;
+      } catch (error) { out.textContent = 'python error: ' + String(error).slice(0, 200); return; }
+    }
+    if (navigator.onLine === false) {
+      const value = mathEval(text);
+      if (value !== null) { out.textContent = String(value); return; }
+      out.textContent = 'offline and the python engine is not cached yet. connect once, run any script, and it stays available offline after that.';
+      return;
+    }
+    out.textContent = 'fetching the python engine (once)...';
+    status.textContent = 'loading python...';
+    pyodideLoad().then(function () { status.textContent = 'python ready · cached for offline'; run(); })
+      .catch(function (error) { status.textContent = 'python unavailable'; out.textContent = String(error).slice(0, 200); });
+  };
+  document.getElementById('pyRun').addEventListener('click', run);
+  document.getElementById('pyHello').addEventListener('click', function () { code.value = 'print("hello from Massai")\\nname = "friend"\\nprint("hi", name)'; run(); });
+  document.getElementById('pyFib').addEventListener('click', function () { code.value = 'def fib(n):\\n    a, b = 0, 1\\n    for _ in range(n):\\n        a, b = b, a + b\\n    return a\\nprint([fib(i) for i in range(12)])'; run(); });
+  document.getElementById('pySqrt').addEventListener('click', function () { code.value = 'import math\\nprint(math.sqrt(2), math.pi)'; run(); });
+  document.getElementById('pyClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  if (PYODIDE_READY !== null) status.textContent = 'python ready · cached for offline';
+  else if (window.localStorage.getItem('massai_python_ready') === '1') status.textContent = 'python cached - loading it...';
+  else status.textContent = 'first run needs the line once';
+  if (window.localStorage.getItem('massai_python_ready') === '1' && PYODIDE_READY === null && navigator.onLine !== false) {
+    pyodideLoad().then(function () { status.textContent = 'python ready · cached for offline'; }).catch(function () { });
+  }
+  return 'python console open.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -19348,7 +19443,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Start', [['My pets', 'my pets'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
-    ['Toolbox', [['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
+    ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
