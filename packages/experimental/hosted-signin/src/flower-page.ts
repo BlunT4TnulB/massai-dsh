@@ -2150,6 +2150,9 @@ function offlineAnswer(question) {
   if (/^(growth book|pet growth|my pets? story)$/.test(said)) return openPetGrowth();
   if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
+  if (/^(the )?collection book$|^pet ?dex$|^my collection$/.test(said)) return openPetCollection();
+  if (/^(what )?mutations?$|^explain mutations?$/.test(said)) return 'a mutation is a permanent gift on a pet: giant (+25% hp), tiny (+25% speed), glowing (+10% all), lucky (more coins), mystic (+50% xp) or ironhide (+20% defence). they appear at hatch (rare), breeding (rarer with mutated parents), wild finds, or from a 60-coin mutagen in the reward shop. say "collection book" to see what you have found.';
+  if (/^my genes$|^pet genes$/.test(said)) { const pet = petNow(); return pet === null || pet.genes === undefined ? 'no genes to show yet - hatch or breed a pet.' : pet.name + ': ' + petGeneLine(pet) + '.'; }
   if (/^(hunting|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
   if (/^(pet garden|the garden|garden)$/.test(said)) return openPetGarden();
   if (/^collect (?:my )?(?:hunt|loot)$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : huntCollect(pet); }
@@ -17607,6 +17610,10 @@ const TROPHIES = [
   { id: 'elite-champ', icon: '🏆', name: 'Elite Champion', desc: 'clear the whole elite board', check: function (ctx) { return ctx.elite === 5; } },
   { id: 'hunter', icon: '🎯', name: 'Hunter', desc: 'finish 5 hunts', check: function (ctx) { return ctx.trophies.hunt >= 5; } },
   { id: 'rare-find', icon: '💎', name: 'Rare Find', desc: 'find a rare wild pet, egg or treasure', check: function (ctx) { return ctx.trophies.rare >= 1; } },
+  { id: 'mutation', icon: '🧬', name: 'Mutant', desc: 'hatch or breed a mutated pet', check: function (ctx) { return ctx.dex.mutations >= 1; } },
+  { id: 'collector', icon: '📖', name: 'Collector', desc: 'discover 20 pet species', check: function (ctx) { return ctx.dex.species >= 20; } },
+  { id: 'breeder', icon: '💕', name: 'Breeder', desc: 'breed 10 hybrid pets', check: function (ctx) { return ctx.dex.bred >= 10; } },
+  { id: 'geneticist', icon: '🔬', name: 'Geneticist', desc: 'find all six mutations', check: function (ctx) { return ctx.dex.mutationKinds >= 6; } },
 ];
 function trophyContext() {
   const school = schoolLoad();
@@ -17620,6 +17627,7 @@ function trophyContext() {
   return {
     quest: questLoad(), school: school, trophies: trophyLoad(), asked: asked, taught: taught,
     elite: Object.keys(eliteLoad()).filter(function (id) { return ELITE_BOARD.some(function (entry) { return entry.id === id; }); }).length,
+    dex: (function () { try { const dex = petCollectionLoad(); const keys = Object.keys(dex); let mutations = 0, bred = 0; const kinds = {}; for (const key of keys) { const entry = dex[key]; mutations += (entry.mutations || []).length; bred += Number(entry.bred || 0); for (const kind of (entry.mutations || [])) kinds[kind] = true; } return { species: keys.length, mutations: mutations, bred: bred, mutationKinds: Object.keys(kinds).length }; } catch (error) { return { species: 0, mutations: 0, bred: 0, mutationKinds: 0 }; } })(),
     topic: function (key) { const row = school[key] || {}; return row.asked >= 3 && row.correct / row.asked >= 0.8; },
   };
 }
@@ -17793,7 +17801,8 @@ function openRewardsShop() {
     + item('🍎', 'pet snack', 5, 'feed the active pet (+30 hunger, +5 hp)', 'snack')
     + item('🎾', 'pet toy', 8, 'play boost (+30 happy)', 'toy')
     + item('💎', 'evolution stone', 30, '+50 xp toward the next evolution', 'stone')
-    + item('🥚', 'mystery egg', 50, 'hatch a random new pet (up to six)', 'egg')
+    + item('🥚', 'mystery egg', 50, 'hatch a random new pet (up to twelve)', 'egg')
+    + item('🧬', 'mutagen', 60, 'give the active pet a random permanent mutation', 'mutagen')
     + '<div id="rwOut" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
   document.body.appendChild(panel);
   const out = document.getElementById('rwOut');
@@ -17810,19 +17819,34 @@ function openRewardsShop() {
       if (kind === 'snack') { pet.hunger = Math.min(100, pet.hunger + 30); pet.hp = Math.min(petStats(pet).hp, pet.hp + 5); }
       if (kind === 'toy') { pet.happy = Math.min(100, pet.happy + 30); pet.xp = (pet.xp || 0) + 3; }
       if (kind === 'stone') { pet.xp = (pet.xp || 0) + 50; }
+      if (kind === 'mutagen') {
+        if (pet.mutation !== undefined && pet.mutation !== null && pet.mutation !== '') { out.textContent = pet.name + ' is already mutated (' + petMutation(pet).name + ').'; rerender(); return; }
+        pet.mutation = PET_MUTATIONS[Math.floor(Math.random() * PET_MUTATIONS.length)].id;
+        petNote(pet, 'mutated by a mutagen: ' + petMutation(pet).name);
+        petCollectionAdd(pet.species, 'mutations', pet.mutation);
+        petsSave(data);
+        out.textContent = pet.name + ' mutated: ' + petMutation(pet).mark + ' ' + petMutation(pet).name + ' (' + petMutation(pet).desc + ')!';
+        rerender();
+        return;
+      }
       petsSave(data);
       if (kind === 'egg') {
         const data2 = petsLoad();
         if (data2 !== null && data2.pets.length >= 12) { out.textContent = 'the house is full - twelve pets is the limit.'; return; }
-        const wild = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; }).length)];
+        const pool = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; });
+        const wild = pool[Math.floor(Math.random() * pool.length)];
+        const eggBaby = { sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'uncommon', event: 'hatched from a mystery egg!' };
+        const eggMut = petMutationRoll(eggBaby, 0.03);
+        if (eggMut !== '') eggBaby.event = 'hatched with a ' + eggMut + ' mutation!';
+        petNote(eggBaby, 'hatched from a mystery egg');
+        petCollectionNote(wild.id, 'found');
+        petCollectionAdd(wild.id, 'abilities', petAbility(eggBaby)[0]);
+        if (eggMut !== '') petCollectionAdd(wild.id, 'mutations', eggBaby.mutation);
         if (data2 === null || data2.pets.length === 0) {
-          const fresh = { pets: [], active: 0 };
-          fresh.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from a mystery egg!' });
-          petNote(fresh.pets[0], 'hatched from a mystery egg');
+          const fresh = { pets: [eggBaby], active: 0 };
           petsSave(fresh);
         } else {
-          data2.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from a mystery egg!' });
-          petNote(data2.pets[data2.pets.length - 1], 'hatched from a mystery egg');
+          data2.pets.push(eggBaby);
           data2.active = data2.pets.length - 1;
           petsSave(data2);
         }
@@ -17841,7 +17865,7 @@ function openRewardsShop() {
   panel.querySelectorAll('[data-reward]').forEach(function (button) {
     button.addEventListener('click', function () {
       const kind = button.getAttribute('data-reward');
-      buy(kind, kind === 'snack' ? 5 : kind === 'toy' ? 8 : kind === 'stone' ? 30 : 50);
+      buy(kind, kind === 'snack' ? 5 : kind === 'toy' ? 8 : kind === 'stone' ? 30 : kind === 'egg' ? 50 : 60);
     });
   });
   document.getElementById('rwClose').addEventListener('click', function () { panel.remove(); });
@@ -17990,6 +18014,10 @@ function openPetBreed() {
     if (data2.pets.length >= 12) { out.textContent = 'twelve pets is the house limit for now.'; return; }
     const sa = petSpeciesOf(a), sb = petSpeciesOf(b);
     const baby = breedPets(a, b);
+    const mutBonus = (a.mutation ? 0.03 : 0) + (b.mutation ? 0.03 : 0);
+    let mutated = petMutationRoll(baby, mutBonus);
+    if (mutated === '') { baby.mutation = ''; }
+    baby.event = (mutated !== '' ? 'born with a ' + mutated + ' mutation!' : 'a hybrid egg!');
     data2.pets.push(baby);
     data2.active = data2.pets.length - 1;
     a.breedAt = Date.now() + 86400000;
@@ -17997,7 +18025,10 @@ function openPetBreed() {
     petNote(a, 'became a parent');
     petNote(b, 'became a parent');
     petsSave(data2);
-    say('an egg! ' + sa.emoji + ' and ' + sb.emoji + ' made ' + baby.name + ' - ' + baby.spec.quirk + '.');
+    petCollectionNote('hybrid', 'bred');
+    petCollectionAdd('hybrid', 'abilities', petAbility(baby)[0]);
+    if (mutated !== '') petCollectionAdd('hybrid', 'mutations', baby.mutation);
+    say('an egg! ' + sa.emoji + ' and ' + sb.emoji + ' made ' + baby.name + ' - ' + baby.spec.quirk + (mutated !== '' ? ' with a ' + mutated + ' mutation!' : '.') + ' genes: ' + petGeneLine(baby) + '.');
     rerender();
   });
   document.getElementById('brClose').addEventListener('click', function () { panel.remove(); });
@@ -18024,6 +18055,11 @@ function breedPets(a, b) {
   const sameType = sa.id === sb.id || (sa.evolve === sb.evolve && sa.evolve !== '');
   const variant = sameType ? [' Prime', ' Nova', ' Alpha', ' Delta', ' Prism'][Math.floor(Math.random() * 5)] : '';
   const name = 'Hybri' + variant;
+  const genes = {
+    size: Math.random() < 0.5 ? (a.genes ? a.genes.size : (Math.random() < 0.5 ? 'small' : 'large')) : (b.genes ? b.genes.size : (Math.random() < 0.5 ? 'small' : 'large')),
+    temper: Math.random() < 0.5 ? (a.genes ? a.genes.temper : (Math.random() < 0.5 ? 'calm' : 'fierce')) : (b.genes ? b.genes.temper : (Math.random() < 0.5 ? 'calm' : 'fierce')),
+    spark: Math.random() < 0.5 ? (a.genes ? a.genes.spark : (Math.random() < 0.5 ? 'dull' : 'bright')) : (b.genes ? b.genes.spark : (Math.random() < 0.5 ? 'dull' : 'bright')),
+  };
   const spec = { id: 'hybrid', name: 'Hybrid' + variant + ' of ' + sa.name + ' and ' + sb.name, emoji: emoji, base: base, quirk: quirk, evolve: 'hybrid2', evolveLevel: 10 };
   const spec2 = { id: 'hybrid2', name: 'Grand Hybrid ' + name, emoji: emoji, base: { hp: Math.round(base.hp * 1.3), atk: Math.round(base.atk * 1.3), def: Math.round(base.def * 1.3), spd: Math.round(base.spd * 1.3) }, quirk: quirk, evolve: '', evolveLevel: 0 };
   spec.evolveSpec = spec2;
@@ -18032,6 +18068,7 @@ function breedPets(a, b) {
     hp: base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0,
     lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female',
     growth: [], event: 'a hybrid egg!', trait: 'talent: ' + best[1], variant: sameType === true,
+    genes: genes, mutation: '', parents: [String(a.name), String(b.name)], rarity: sameType ? 'rare' : 'uncommon',
   };
 }
 
@@ -18170,13 +18207,25 @@ function huntCollect(pet) {
     const rare = Math.floor(Math.random() * 3);
     if (rare === 0 && data.pets.length < 12) {
       const wild = PET_SPECIES[Math.floor(Math.random() * PET_SPECIES.length)];
-      data.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'found in the wild!', variant: true });
+      const caught = { sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'uncommon', event: 'found in the wild!', variant: true };
+      const caughtMut = petMutationRoll(caught, 0.07);
+      if (caughtMut !== '') caught.event = 'found in the wild with a ' + caughtMut + ' mutation!';
+      petCollectionNote(wild.id, 'found');
+      petCollectionAdd(wild.id, 'abilities', petAbility(caught)[0]);
+      if (caughtMut !== '') petCollectionAdd(wild.id, 'mutations', caught.mutation);
+      data.pets.push(caught);
       data.active = data.pets.length - 1;
       lines.push('a wild ' + wild.name + ' joined the house!');
     } else if (rare === 1) {
       const pool = PET_SPECIES.filter(function (entry) { return entry.evolveLevel === 12; });
       const wild = pool[Math.floor(Math.random() * pool.length)];
-      data.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 5, xp: 0, hp: wild.base.hp + 15, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from an ancient egg!', variant: true });
+      const ancient = { sid: Date.now(), name: wild.name, species: wild.id, level: 5, xp: 0, hp: wild.base.hp + 15, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'rare', event: 'hatched from an ancient egg!', variant: true };
+      const ancientMut = petMutationRoll(ancient, 0.12);
+      if (ancientMut !== '') ancient.event = 'ancient egg hatched with a ' + ancientMut + ' mutation!';
+      petCollectionNote(wild.id, 'found');
+      petCollectionAdd(wild.id, 'abilities', petAbility(ancient)[0]);
+      if (ancientMut !== '') petCollectionAdd(wild.id, 'mutations', ancient.mutation);
+      data.pets.push(ancient);
       data.active = data.pets.length - 1;
       lines.push('an ancient egg hatched: ' + wild.name + ' at level 5!');
     } else {
@@ -19327,6 +19376,40 @@ function openBackupRoom() {
   return 'backup room: ' + Object.keys(backupCollect()).length + ' local keys.';
 }
 
+// --- the collection book: species found, mutations discovered, lines bred ------------------------
+function openPetCollection() {
+  const old = document.getElementById('mindPetDex');
+  if (old !== null) { old.remove(); return 'collection book closed.' }
+  const dex = petCollectionLoad();
+  const keys = Object.keys(dex);
+  let mutationKinds = {};
+  let totalBred = 0;
+  for (const key of keys) { const entry = dex[key]; totalBred += Number(entry.bred || 0); for (const kind of (entry.mutations || [])) mutationKinds[kind] = true; }
+  const mutationCount = Object.keys(mutationKinds).length;
+  const speciesRows = PET_SPECIES.map(function (species) {
+    const entry = dex[species.id];
+    const found = entry !== undefined;
+    return '<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #241f19;padding:3px 0;font-size:11px">'
+      + '<span style="color:' + (found ? '#EDE7DA' : '#4a443a') + '">' + (found ? species.emoji : '·') + ' ' + species.name + '</span>'
+      + '<span style="color:#8a7c62">' + (found ? ((entry.mutations || []).length > 0 ? '🧬 ' + (entry.mutations || []).length + ' ' : '') + ((entry.bred || 0) > 0 ? 'bred ' + entry.bred : '') : 'not found yet') + '</span></div>';
+  }).join('');
+  const hybrid = dex['hybrid'] === undefined ? '' : '<div style="margin-top:6px;font-size:11px;color:#7EE2A8">hybrids bred: ' + Number(dex['hybrid'].bred || 0) + ' · mutations: ' + (dex['hybrid'].mutations || []).length + ' { ' + (dex['hybrid'].mutations || []).join(', ') + ' }</div>';
+  const panel = document.createElement('div');
+  panel.id = 'mindPetDex';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.92);backdrop-filter:blur(10px);padding:10px';
+  panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">COLLECTION BOOK</span>'
+    + '<button id="dexClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:6px"><span>species ' + keys.length + ' / ' + PET_SPECIES.length + '</span><span>mutations ' + mutationCount + ' / ' + PET_MUTATIONS.length + '</span><span>hybrids bred ' + totalBred + '</span></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">find species by hatching eggs and hunting; breed hybrids for variants and mutations. a mutation is a permanent gift: size, speed, glow, luck, mystic or ironhide.</p>'
+    + speciesRows + hybrid + '</div>';
+  document.body.appendChild(panel);
+  document.getElementById('dexClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'collection: ' + keys.length + ' of ' + PET_SPECIES.length + ' species, ' + mutationCount + ' mutation kinds, ' + totalBred + ' hybrids bred.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -19437,9 +19520,89 @@ const PET_SPECIES = [
   { id: 'frostpip', name: 'Frostpip', emoji: '❄️', base: { hp: 36, atk: 9, def: 8, spd: 11 }, quirk: 'loves wash', evolve: 'glaciel', evolveLevel: 5 },
   { id: 'glaciel', name: 'Glaciel', emoji: '🐧', base: { hp: 56, atk: 15, def: 14, spd: 13 }, quirk: 'loves wash and sleep', evolve: 'aurora', evolveLevel: 12 },
   { id: 'aurora', name: 'Aurora', emoji: '🦄', base: { hp: 86, atk: 21, def: 19, spd: 16 }, quirk: 'northern lights in its mane', evolve: '', evolveLevel: 0 },
+  { id: 'sprig', name: 'Sprig', emoji: '🌱', base: { hp: 34, atk: 9, def: 9, spd: 10 }, quirk: 'loves water and sun', evolve: 'bloomfern', evolveLevel: 5 },
+  { id: 'bloomfern', name: 'Bloomfern', emoji: '🌿', base: { hp: 54, atk: 15, def: 16, spd: 12 }, quirk: 'grows a little every day', evolve: 'verdant', evolveLevel: 12 },
+  { id: 'verdant', name: 'Verdant', emoji: '🌳', base: { hp: 92, atk: 21, def: 24, spd: 12 }, quirk: 'a whole forest in one pet', evolve: '', evolveLevel: 0 },
+  { id: 'zaplet', name: 'Zaplet', emoji: '⚡', base: { hp: 30, atk: 12, def: 5, spd: 15 }, quirk: 'loves play and storms', evolve: 'voltace', evolveLevel: 5 },
+  { id: 'voltace', name: 'Voltace', emoji: '🐉', base: { hp: 50, atk: 19, def: 9, spd: 19 }, quirk: 'crackles when happy', evolve: 'tempest', evolveLevel: 12 },
+  { id: 'tempest', name: 'Tempest', emoji: '🌪️', base: { hp: 78, atk: 27, def: 14, spd: 24 }, quirk: 'the eye of the storm', evolve: '', evolveLevel: 0 },
+  { id: 'pebblit', name: 'Pebblit', emoji: '🪨', base: { hp: 42, atk: 8, def: 13, spd: 6 }, quirk: 'loves sleep and rocks', evolve: 'geodel', evolveLevel: 5 },
+  { id: 'geodel', name: 'Geodel', emoji: '💎', base: { hp: 62, atk: 14, def: 20, spd: 8 }, quirk: 'sparkles from inside', evolve: 'prismane', evolveLevel: 12 },
+  { id: 'prismane', name: 'Prismane', emoji: '🌈', base: { hp: 88, atk: 22, def: 26, spd: 12 }, quirk: 'scatters light into colours', evolve: '', evolveLevel: 0 },
 ];
 function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
 function petSpeciesOf(pet) { try { return pet.spec || petSpecies(pet.species); } catch (error) { return petSpecies(pet.species); } }
+const PET_ABILITIES = {
+  fuzzon: ['cuddle', 'heals 5 hp for its pet after a won battle'],
+  fluff: ['fluff guard', 'takes 2 less damage from every hit'],
+  aqua: ['tide', 'hits twice in the first round'],
+  croak: ['splash', 'never misses the first strike'],
+  dash: ['dash', 'always strikes first'],
+  shell: ['shell', 'takes 3 less damage from every hit'],
+  sparkbit: ['spark', 'first hit deals +4'],
+  puff: ['puff', 'first hit deals +3'],
+  glimmer: ['glimmer', '10% extra critical chance'],
+  titan: ['stone skin', 'takes 4 less damage from every hit'],
+  blazetail: ['ember', 'first hit deals +6'],
+  inferno: ['inferno', 'first hit deals +8 and ignores 2 defence'],
+  glaciel: ['frost veil', 'takes 3 less damage and slows the foe'],
+  aurora: ['aurora', 'heals 4 hp at the start of each round'],
+  bloomfern: ['photosynthesis', 'heals 3 hp every round'],
+  verdant: ['root', 'foe loses 2 speed in the first round'],
+  voltace: ['static', 'first hit stuns (foe speed halved for a round)'],
+  tempest: ['gale', 'always strikes first with +3'],
+  geodel: ['crystal', '+10% critical chance'],
+  prismane: ['prism', '+15% critical chance'],
+};
+const PET_MUTATIONS = [
+  { id: 'giant', name: 'Giant', mark: '🐘', desc: '+25% hp', hp: 1.25 },
+  { id: 'tiny', name: 'Tiny', mark: '🐜', desc: '+25% speed', spd: 1.25 },
+  { id: 'glow', name: 'Glowing', mark: '✨', desc: '+10% to every stat', all: 1.1 },
+  { id: 'lucky', name: 'Lucky', mark: '🍀', desc: 'finds more coins', coins: 1.5 },
+  { id: 'mystic', name: 'Mystic', mark: '🔮', desc: 'earns +50% xp', xp: 1.5 },
+  { id: 'iron', name: 'Ironhide', mark: '🛡️', desc: '+20% defence', def: 1.2 },
+];
+function petAbility(pet) {
+  const ability = PET_ABILITIES[pet.species];
+  if (ability !== undefined) return ability;
+  return ['steady', 'no special effect - a good honest pet'];
+}
+function petMutation(pet) { return PET_MUTATIONS.find(function (entry) { return entry.id === pet.mutation; }) || null; }
+function petMutationRoll(pet, bonus) {
+  if (pet.mutation !== undefined && pet.mutation !== null && pet.mutation !== '') return '';
+  const chance = 0.06 + (Number(bonus) || 0);
+  if (Math.random() > chance) return '';
+  const picked = PET_MUTATIONS[Math.floor(Math.random() * PET_MUTATIONS.length)];
+  pet.mutation = picked.id;
+  petNote(pet, 'mutated: ' + picked.name);
+  return picked.name;
+}
+function petGenesRoll() { return { size: Math.random() < 0.5 ? 'small' : 'large', temper: Math.random() < 0.5 ? 'calm' : 'fierce', spark: Math.random() < 0.5 ? 'dull' : 'bright' }; }
+function petGeneLine(pet) {
+  const genes = pet.genes;
+  if (genes === undefined || genes === null) return '';
+  return (genes.size === 'small' ? 'small' : 'large') + ' · ' + (genes.temper === 'fierce' ? 'fierce' : 'calm') + ' · ' + (genes.spark === 'bright' ? 'bright' : 'dull');
+}
+function petCollectionLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_petdex') || 'null'); return saved !== null && typeof saved === 'object' ? saved : {}; } catch (error) { return {} }
+}
+function petCollectionNote(speciesId, kind) {
+  const dex = petCollectionLoad();
+  const entry = dex[speciesId] || { at: new Date().toISOString(), mutations: [], abilities: [], bred: 0, found: 0 };
+  if (kind === 'found') entry.found += 1;
+  if (kind === 'bred') entry.bred += 1;
+  dex[speciesId] = entry;
+  try { window.localStorage.setItem('massai_petdex', JSON.stringify(dex)); } catch (error) { void error }
+  return dex;
+}
+function petCollectionAdd(speciesId, field, value) {
+  if (value === '' || value === null || value === undefined) return;
+  const dex = petCollectionLoad();
+  const entry = dex[speciesId] || { at: new Date().toISOString(), mutations: [], abilities: [], bred: 0, found: 0 };
+  if (Array.isArray(entry[field]) && entry[field].indexOf(value) < 0) entry[field].push(value);
+  dex[speciesId] = entry;
+  try { window.localStorage.setItem('massai_petdex', JSON.stringify(dex)); } catch (error) { void error }
+}
 function petNote(pet, event) {
   try {
     pet.growth = Array.isArray(pet.growth) ? pet.growth : [];
@@ -19467,7 +19630,22 @@ function petNow() {
 function petStats(pet) {
   const species = petSpeciesOf(pet);
   const level = pet.level || 1;
-  return { hp: species.base.hp + level * 3, atk: species.base.atk + level * 2, def: species.base.def + level * 2, spd: species.base.spd + level };
+  const stats = { hp: species.base.hp + level * 3, atk: species.base.atk + level * 2, def: species.base.def + level * 2, spd: species.base.spd + level };
+  const mutation = petMutation(pet);
+  if (mutation !== null) {
+    if (mutation.hp !== undefined) stats.hp = Math.round(stats.hp * mutation.hp);
+    if (mutation.spd !== undefined) stats.spd = Math.round(stats.spd * mutation.spd);
+    if (mutation.def !== undefined) stats.def = Math.round(stats.def * mutation.def);
+    if (mutation.all !== undefined) { stats.hp = Math.round(stats.hp * mutation.all); stats.atk = Math.round(stats.atk * mutation.all); stats.def = Math.round(stats.def * mutation.all); stats.spd = Math.round(stats.spd * mutation.all); }
+  }
+  const genes = pet.genes;
+  if (genes !== undefined && genes !== null) {
+    if (genes.size === 'large') stats.hp = Math.round(stats.hp * 1.03);
+    if (genes.size === 'small') stats.spd = Math.round(stats.spd * 1.03);
+    if (genes.temper === 'fierce') stats.atk = Math.round(stats.atk * 1.03);
+    if (genes.temper === 'calm') stats.def = Math.round(stats.def * 1.03);
+  }
+  return stats;
 }
 function petTick(pet, data) {
   const now = Date.now();
@@ -19573,13 +19751,17 @@ function openPetsPanel() {
   panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">MASSAI PETS</span>'
     + '<span style="display:flex;gap:5px"><button id="petAdoptAny" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">🥚 adopt an egg</button>'
-    + '<button id="petGarden" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌷 garden</button></span>'
+    + '<button id="petGarden" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌷 garden</button>'
+    + '<button id="petDex" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">📖 collection</button></span>'
     + '<button id="petClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + (pet === null
       ? '<div style="text-align:center;padding:20px 0"><div style="font-size:3rem">🥚</div><p style="color:#cfc4ae">no pet yet.</p><button id="petAdopt" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">adopt an egg</button></div>'
       : '<div style="text-align:center"><div style="font-size:' + petEmojiSize(pet) + ';transition:font-size .4s">' + species.emoji + '</div>'
       + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + (pet.gender === 'male' ? ' ♂' : ' ♀') + (pet.variant ? ' ⭐' : '') + '</div>'
       + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + ' · ' + petAgeDays(pet) + ' days old · ' + petStage(pet) + (pet.trait ? ' · ' + pet.trait : '') + '</div>'
+      + '<div style="font-size:10px;color:#9CCBFF;margin-top:2px">ability: ' + petAbility(pet)[0] + ' - ' + petAbility(pet)[1] + '</div>'
+      + (petMutation(pet) !== null ? '<div style="font-size:10px;color:#E7C77C">mutation: ' + petMutation(pet).mark + ' ' + petMutation(pet).name + ' (' + petMutation(pet).desc + ')</div>' : '')
+      + (pet.genes ? '<div style="font-size:10px;color:#8a7c62">genes: ' + petGeneLine(pet) + '</div>' : '')
       + '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:10px;color:#8a7c62"><span>hp ' + pet.hp + '/' + stats.hp + '</span><span>trained ' + (pet.trained || 0) + '</span></div>' + bar(pet.hp / stats.hp * 100, '#7EE2A8') + '</div>'
       + '<div style="text-align:left;font-size:10px;color:#8a7c62"><div>hunger ' + bar(pet.hunger, '#E7C77C') + 'happy ' + bar(pet.happy, '#ff8a7a') + 'energy ' + bar(pet.energy, '#9CCBFF') + 'clean ' + bar(pet.clean, '#c9b389') + '</div></div>'
       + (pet.event ? '<div style="color:#7EE2A8;font-size:10px;margin:4px 0">' + pet.name + ' ' + pet.event + '.</div>' : '')
@@ -19605,6 +19787,8 @@ function openPetsPanel() {
   const rerender = function () { panel.remove(); openPetsPanel(); };
   const adoptAny = document.getElementById('petAdoptAny');
   if (adoptAny !== null) adoptAny.addEventListener('click', function () { adoptBtn.click(); });
+  const dexBtn = document.getElementById('petDex');
+  if (dexBtn !== null) dexBtn.addEventListener('click', function () { say(openPetCollection()); });
   const gardenBtn = document.getElementById('petGarden');
   if (gardenBtn !== null) gardenBtn.addEventListener('click', function () { say(openPetGarden()); });
   const adoptBtn = document.getElementById('petAdopt');
@@ -19612,8 +19796,14 @@ function openPetsPanel() {
     const species = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * 5)];
     const data2 = petsLoad() || { pets: [], active: 0 };
     if (data2.pets.length >= 12) { say('twelve pets is the house limit - care for the ones you have.'); return; }
-    data2.pets.push({ sid: Date.now(), name: species.name, species: species.id, level: 1, xp: 0, hp: species.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'just hatched!' });
-        petNote(data2.pets[data2.pets.length - 1], 'hatched from the egg');
+    const baby = { sid: Date.now(), name: species.name, species: species.id, level: 1, xp: 0, hp: species.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'common', event: 'just hatched!' };
+    petNote(baby, 'hatched from the egg');
+    const mutated = petMutationRoll(baby, 0.02);
+    if (mutated !== '') baby.event = 'hatched with a ' + mutated + ' mutation!';
+    petCollectionNote(species.id, 'found');
+    petCollectionAdd(species.id, 'abilities', petAbility(baby)[0]);
+    if (mutated !== '') petCollectionAdd(species.id, 'mutations', baby.mutation);
+    data2.pets.push(baby);
     data2.active = data2.pets.length - 1;
     petsSave(data2);
     try { trophyNote('pet'); } catch (error) { void error }
@@ -19672,21 +19862,33 @@ function petBattle() {
   const wildStats = { hp: wildSpecies.base.hp + wildLevel * 3, atk: wildSpecies.base.atk + wildLevel * 2, def: wildSpecies.base.def + wildLevel * 2, spd: wildSpecies.base.spd + wildLevel };
   let myHp = pet.hp, wildHp = wildStats.hp;
   const log = [];
-  const strike = function (atk, def, spd) { const power = Math.max(2, Math.round(atk * (0.8 + Math.random() * 0.5)) - Math.round(def / 3)); const crit = Math.random() < 0.12 ? 2 : 1; const first = spd + Math.random() * 5; return { damage: Math.max(1, Math.round(power * crit)), crit: crit === 2, first: first }; };
-  const myStrike = strike(myStats.atk, wildStats.def, myStats.spd);
-  const wildStrike = strike(wildStats.atk, myStats.def, wildStats.spd);
-  const myFirst = myStrike.first >= wildStrike.first;
+  const ability = petAbility(pet);
+  const abilityId = ability[0];
+  const strike = function (atk, def, spd, critBonus) { const power = Math.max(2, Math.round(atk * (0.8 + Math.random() * 0.5)) - Math.round(def / 3)); const crit = Math.random() < (0.12 + (Number(critBonus) || 0)) ? 2 : 1; const first = spd + Math.random() * 5; return { damage: Math.max(1, Math.round(power * crit)), crit: crit === 2, first: first }; };
+  const myCrit = abilityId === 'glimmer' ? 0.1 : abilityId === 'crystal' ? 0.1 : abilityId === 'prism' ? 0.15 : 0;
+  const myStrike = strike(myStats.atk, wildStats.def, myStats.spd, myCrit);
+  const wildStrike = strike(wildStats.atk, myStats.def, wildStats.spd, 0);
+  const guard = abilityId === 'fluff guard' ? 2 : abilityId === 'shell' ? 3 : abilityId === 'stone skin' ? 4 : abilityId === 'frost veil' ? 3 : 0;
+  wildStrike.damage = Math.max(1, wildStrike.damage - guard);
+  const firstBonus = abilityId === 'spark' ? 4 : abilityId === 'puff' ? 3 : abilityId === 'ember' ? 6 : abilityId === 'inferno' ? 8 : abilityId === 'gale' ? 3 : 0;
+  const alwaysFirst = abilityId === 'dash' || abilityId === 'gale' || abilityId === 'splash';
+  const myFirst = alwaysFirst || myStrike.first >= wildStrike.first;
+  const healPerRound = abilityId === 'aurora' ? 4 : abilityId === 'photosynthesis' ? 3 : 0;
   let turn = 0;
+  let firstHit = true;
   while (myHp > 0 && wildHp > 0 && turn < 30) {
     if (myFirst) {
-      wildHp -= myStrike.damage;
+      wildHp -= myStrike.damage + (firstHit ? firstBonus : 0);
+      firstHit = false;
       if (wildHp <= 0) break;
       myHp -= wildStrike.damage;
     } else {
       myHp -= wildStrike.damage;
       if (myHp <= 0) break;
-      wildHp -= myStrike.damage;
+      wildHp -= myStrike.damage + (firstHit ? firstBonus : 0);
+      firstHit = false;
     }
+    if (healPerRound > 0 && myHp > 0) myHp = Math.min(myStats.hp, myHp + healPerRound);
     turn += 1;
   }
   const quest = questLoad();
@@ -20702,7 +20904,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Collection book', 'collection book'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
