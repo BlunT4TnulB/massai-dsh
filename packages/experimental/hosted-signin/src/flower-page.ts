@@ -2152,6 +2152,7 @@ function offlineAnswer(question) {
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
   if (/^(the )?collection book$|^pet ?dex$|^my collection$/.test(said)) return openPetCollection();
   if (/^(the )?gym circuit$|^gyms$|^gym battles$|^challenge the gyms$/.test(said)) return openGymCircuit();
+  if (/^(the )?wilds$|^explore$|^go walking$|^walk with my pet$|^catch a beast$|^find a beast$/.test(said)) return openWilds();
   if (/^(my )?rival$|^battle my rival$|^fight my rival$/.test(said)) return openRivalPanel();
   const abilityChoice = /^(?:learn|choose) ability (.+)$/.exec(said);
   if (abilityChoice !== null) { const option = PET_ABILITY_OPTIONS.find(function (entry) { return entry.id === abilityChoice[1].trim() || entry.name.toLowerCase() === abilityChoice[1].trim(); }); const data = petsLoad(); if (option === undefined || data === null || data.pets.length === 0) return 'choose guard, focus, vigour or ferocity.'; const pet = data.pets[data.active] || data.pets[0]; if ((pet.level || 1) < 12) return pet.name + ' learns that ability at level 12.'; pet.secondChoice = option.id; petNote(pet, 'learned the ' + option.name + ' ability'); petsSave(data); return pet.name + ' learned ' + option.name + ': ' + option.desc + '.'; }
@@ -19448,7 +19449,7 @@ function openPetCollection() {
   panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">COLLECTION BOOK</span>'
     + '<button id="dexClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:6px"><span>species ' + keys.length + ' / ' + PET_SPECIES.length + '</span><span>mutations ' + mutationCount + ' / ' + PET_MUTATIONS.length + '</span><span>hybrids bred ' + totalBred + '</span></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:6px"><span>species ' + keys.length + ' / ' + PET_SPECIES.length + '</span><span>mutations ' + mutationCount + ' / ' + PET_MUTATIONS.length + '</span><span>hybrids bred ' + totalBred + '</span><span>caught in the wilds ' + (Number((function () { try { return JSON.parse(localStorage.getItem('massai_wilds') || '{}').caught || 0 } catch (error) { return 0 } })())) + '</span></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">find species by hatching eggs and hunting; breed hybrids for variants and mutations. a mutation is a permanent gift: size, speed, glow, luck, mystic or ironhide.</p>'
     + speciesRows + hybrid + '</div>';
   document.body.appendChild(panel);
@@ -19720,6 +19721,225 @@ function openRivalPanel() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return rival.name + ' is your rival - level ' + rival.level + ' ' + species.name + '.';
+}
+
+// --- the Wilds: a little overworld where your pet walks with you and beasts are met ------------
+const WILDS_KEY = 'massai_wilds';
+const WILDS_TILES = [
+  { id: 'grass', emoji: '🌿', name: 'meadow', table: ['fluff', 'fuzzon', 'sprig', 'bulblet', 'cheekster', 'mimkin', 'flitwing', 'splish'] },
+  { id: 'tall', emoji: '🌾', name: 'tall grass', table: ['spark', 'zaplet', 'emberling', 'pebblit', 'kickpaw', 'dittoling', 'mimekin'] },
+  { id: 'water', emoji: '🌊', name: 'shallows', table: ['aqua', 'croak', 'shellpup', 'frostpip', 'tidortle', 'mimwave'] },
+  { id: 'cave', emoji: '🪨', name: 'cave mouth', table: ['gloom', 'wispurn', 'gloom', 'geodel', 'wispurn', 'rockhide'] },
+  { id: 'ruin', emoji: '🏛️', name: 'old stones', table: ['mewtwin', 'glimmer', 'gloom', 'nyxshade', 'dittoling', 'voltmouse'] },
+];
+const WILDS_MAP = [
+  'GGGTGGGGGWW',
+  'GGGGTTGGWWW',
+  'GGTGGGGGGWW',
+  'GGGGCCGGGRR',
+  'GGGCCGGGGRR',
+  'GTTGGGGGRRR',
+  'GGGGGTTGGRR',
+  'GGGGGGGGGGG',
+  'GGWWWGGGGGG',
+];
+const TILE_OF = { G: 'grass', T: 'tall', W: 'water', C: 'cave', R: 'ruin' };
+function wildsLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(WILDS_KEY) || 'null'); if (saved !== null && saved.x !== undefined) return saved; } catch (error) { void error }
+  return { x: 1, y: 1, steps: 0, met: [], caught: 0, seen: {} };
+}
+function wildsSave(state) { try { window.localStorage.setItem(WILDS_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function wildsTileAt(x, y) {
+  if (y < 0 || y >= WILDS_MAP.length || x < 0 || x >= WILDS_MAP[y].length) return null;
+  const code = WILDS_MAP[y][x];
+  return WILDS_TILES.find(function (entry) { return entry.id === TILE_OF[code]; }) || WILDS_TILES[0];
+}
+function wildsLeadPet() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return null;
+  return data.pets[data.active] || data.pets[0];
+}
+function wildsEncounter(state) {
+  const tile = wildsTileAt(state.x, state.y);
+  if (tile === null) return null;
+  const state2 = wildsLoad();
+  const badges = (function () { try { const g = JSON.parse(localStorage.getItem('massai_gyms') || '{}'); return Object.keys(g).length } catch (error) { return 0 } })();
+  const lead = wildsLeadPet();
+  const leadLevel = lead === null ? 1 : (lead.level || 1);
+  const level = Math.max(1, Math.min(30, leadLevel + Math.floor(Math.random() * 3) - 1 + Math.floor(badges / 3)));
+  const speciesId = tile.table[Math.floor(Math.random() * tile.table.length)];
+  const species = petSpecies(speciesId);
+  if (species === undefined) return null;
+  const hp = species.base.hp + level * 3;
+  return { speciesId: speciesId, species: species, level: level, hp: hp, maxHp: hp, tile: tile };
+}
+function wildsTryBefriend(encounter) {
+  const lead = wildsLeadPet();
+  const data = petsLoad();
+  if (lead === null || data === null) return Promise.resolve('adopt a pet first.');
+  const quest = questLoad();
+  const cost = 8;
+  if (quest.coins < cost) return Promise.resolve('befriending costs ' + cost + ' coins - do a quest or win a battle.');
+  quest.coins -= cost;
+  questSave(quest);
+  const chance = 0.5 + petBondLevel(lead) * 0.05 + (1 - encounter.hp / encounter.maxHp) * 0.3;
+  if (Math.random() > chance) {
+    encounter.hp = Math.max(1, encounter.hp - 6);
+    return Promise.resolve(encounter.species.name + ' slipped away! it looks weaker now - try again.');
+  }
+  if (data.pets.length >= 12) return Promise.resolve('the house is full - twelve pets is the limit. release one in the garden first.');
+  const wild = { sid: Date.now() + Math.floor(Math.random() * 999), name: encounter.species.name, species: encounter.speciesId, level: encounter.level, xp: 0, hp: encounter.maxHp, happy: 80, hunger: 80, energy: 70, clean: 80, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: encounter.species.evolveLevel === 12 ? 'rare' : 'common', event: 'befriended in the ' + encounter.tile.name + '!' };
+  const mut = petMutationRoll(wild, 0.04);
+  if (mut !== '') wild.event = 'befriended with a ' + mut + ' mutation!';
+  petCollectionNote(encounter.speciesId, 'found');
+  petCollectionAdd(encounter.speciesId, 'abilities', petAbility(wild)[0]);
+  const dex = (function () { try { return JSON.parse(localStorage.getItem('massai_petdex') || '{}'); } catch (error) { return {}; } })();
+  if (dex[encounter.speciesId] !== undefined) dex[encounter.speciesId].caught = true;
+  try { window.localStorage.setItem('massai_petdex', JSON.stringify(dex)); } catch (error) { void error }
+  data.pets.push(wild);
+  data.active = data.pets.length - 1;
+  petsSave(data);
+  const state = wildsLoad();
+  state.caught = Number(state.caught || 0) + 1;
+  wildsSave(state);
+  return Promise.resolve(encounter.species.name + ' was befriended! (level ' + encounter.level + ', ' + wild.genes.size + '/' + wild.genes.temper + ' genes)' + (mut !== '' ? ' with a ' + mut + ' mutation!' : '.'));
+}
+function openWilds() {
+  const old = document.getElementById('mindWilds');
+  if (old !== null) { old.remove(); return 'wilds closed.' }
+  const state = wildsLoad();
+  const tile = wildsTileAt(state.x, state.y) || WILDS_TILES[0];
+  const panel = document.createElement('div');
+  panel.id = 'mindWilds';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.92);backdrop-filter:blur(10px);padding:10px';
+  panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">THE WILDS</span>'
+    + '<span id="wildsWhere" style="color:#7EE2A8;font-size:10px">' + tile.name + ' · ' + tile.emoji + '</span>'
+    + '<button id="wildsClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">walk the map with your lead pet. tall grass hides beasts; water, caves and old stones hide rarer ones. befriend or battle them.</p>'
+    + '<canvas id="wildsCanvas" width="352" height="264" style="width:100%;height:auto;display:block;border-radius:10px;background:#0c1a12"></canvas>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px"><div id="wildsHud" style="color:#cfc4ae;font-size:11px;flex:1"></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(3,2.1rem);grid-gap:3px"><span></span><button data-walk="up" style="padding:6px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">↑</button><span></span>'
+    + '<button data-walk="left" style="padding:6px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">←</button><button data-walk="down" style="padding:6px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">↓</button><button data-walk="right" style="padding:6px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">→</button></div></div>'
+    + '<div id="wildsMeet" style="margin-top:6px"></div>'
+    + '<div id="wildsMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('wildsCanvas');
+  const ctx = canvas.getContext('2d');
+  const msg = document.getElementById('wildsMsg');
+  const meetEl = document.getElementById('wildsMeet');
+  const hud = document.getElementById('wildsHud');
+  const where = document.getElementById('wildsWhere');
+  const T = 32;
+  const draw = function () {
+    const state2 = wildsLoad();
+    const lead = wildsLeadPet();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < WILDS_MAP.length; y += 1) {
+      for (let x = 0; x < WILDS_MAP[y].length; x += 1) {
+        const t = wildsTileAt(x, y) || WILDS_TILES[0];
+        const colors = { grass: '#1b3a24', tall: '#2a4d1f', water: '#12314a', cave: '#2a2a2e', ruin: '#3a3330' };
+        ctx.fillStyle = colors[t.id] || '#1b3a24';
+        ctx.fillRect(x * T, y * T, T - 1, T - 1);
+        ctx.font = '14px system-ui';
+        ctx.fillStyle = 'rgba(255,255,255,.25)';
+        ctx.fillText(t.emoji, x * T + 8, y * T + 22);
+      }
+    }
+    if (lead !== null) {
+      const species = petSpeciesOf(lead);
+      ctx.font = '20px system-ui';
+      ctx.fillText(species.emoji, state2.x * T + 6, state2.y * T + 24);
+      ctx.font = '10px system-ui';
+      ctx.fillStyle = '#E7C77C';
+      ctx.fillText(lead.name, state2.x * T + 2, state2.y * T + 31);
+    }
+    hud.innerHTML = lead === null ? 'adopt a pet to walk with you.' : '<b style="color:#EFDCA4">' + lead.name + '</b> lv ' + lead.level + ' · hp ' + lead.hp + ' · energy ' + lead.energy + ' · happy ' + lead.happy + ' · bond ' + Number(lead.bond || 0) + '<br><span style="color:#8a7c62">steps ' + state2.steps + ' · caught ' + Number(state2.caught || 0) + '</span>';
+    where.textContent = (wildsTileAt(state2.x, state2.y) || WILDS_TILES[0]).name + ' · ' + (wildsTileAt(state2.x, state2.y) || WILDS_TILES[0]).emoji;
+  };
+  let encounter = null;
+  const showMeet = function (found) {
+    encounter = found;
+    if (found === null) { meetEl.innerHTML = ''; return; }
+    meetEl.innerHTML = '<div style="border:1px solid rgba(255,138,122,.4);border-radius:9px;background:#11100d;padding:7px"><b style="color:#ff8a7a">' + found.species.emoji + ' a wild ' + found.species.name + ' (level ' + found.level + ')</b><div style="color:#8a7c62;font-size:10px">hp ' + found.hp + '/' + found.maxHp + ' · ' + found.tile.name + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:4px"><button id="wildsFight" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">fight it</button>'
+      + '<button id="wildsFriend" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">befriend (8¢)</button>'
+      + '<button id="wildsFlee" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">walk away</button></div></div>';
+    document.getElementById('wildsFlee').addEventListener('click', function () { showMeet(null); msg.textContent = 'you leave it be.'; });
+    document.getElementById('wildsFight').addEventListener('click', function () {
+      const lead = wildsLeadPet();
+      const data = petsLoad();
+      if (lead === null || data === null) return;
+      const stats = petStats(lead);
+      const result = battlePets({ hp: lead.hp, atk: stats.atk, def: stats.def, spd: stats.spd }, { hp: found.hp, atk: found.species.base.atk + found.level * 2, def: found.species.base.def + found.level * 2, spd: found.species.base.spd + found.level }, lead.name, found.species.name);
+      lead.hp = result.hpLeft;
+      if (result.won) {
+        lead.xp = (lead.xp || 0) + 20 + found.level * 3;
+        petBondGain(lead, 3);
+        const quest = questLoad();
+        quest.coins += 10 + found.level;
+        questSave(quest);
+        petNote(lead, 'beat a wild ' + found.species.name + ' in the wilds');
+      } else { petBondGain(lead, 1); }
+      petsSave(data);
+      const evolved = petEvolve(lead);
+      msg.textContent = (result.won ? 'you won! +' + (20 + found.level * 3) + ' xp' : 'you lost and limped home.') + (evolved !== '' ? ' ' + lead.name + ' evolved into ' + evolved + '!' : '');
+      showMeet(null);
+      draw();
+    });
+    document.getElementById('wildsFriend').addEventListener('click', function () {
+      wildsTryBefriend(found).then(function (text) { msg.textContent = text; if (text.indexOf('befriended') >= 0) showMeet(null); draw(); });
+    });
+  };
+  const walk = function (dir) {
+    const state2 = wildsLoad();
+    const lead = wildsLeadPet();
+    if (lead === null) { msg.textContent = 'adopt a pet first.'; return; }
+    if (lead.energy <= 0) { msg.textContent = lead.name + ' is too tired to walk - feed it or let it sleep.'; return; }
+    let nx = state2.x, ny = state2.y;
+    if (dir === 'up') ny -= 1;
+    if (dir === 'down') ny += 1;
+    if (dir === 'left') nx -= 1;
+    if (dir === 'right') nx += 1;
+    const tile = wildsTileAt(nx, ny);
+    if (tile === null) { msg.textContent = 'that way is the edge of the wilds.'; return; }
+    state2.x = nx; state2.y = ny;
+    state2.steps = Number(state2.steps || 0) + 1;
+    wildsSave(state2);
+    const data = petsLoad();
+    if (data !== null && data.pets.length > 0) {
+      const pet = data.pets[data.active] || data.pets[0];
+      pet.energy = Math.max(0, pet.energy - 1);
+      pet.hunger = Math.max(0, pet.hunger - 1);
+      petTick(pet, data);
+      petsSave(data);
+    }
+    draw();
+    const chance = tile.id === 'tall' ? 0.3 : tile.id === 'grass' ? 0.16 : 0.26;
+    if (Math.random() < chance) {
+      const found = wildsEncounter(state2);
+      if (found !== null) { showMeet(found); msg.textContent = ''; return; }
+    }
+    showMeet(null);
+    msg.textContent = 'you walk into the ' + tile.name + '.';
+  };
+  panel.querySelectorAll('[data-walk]').forEach(function (button) {
+    button.addEventListener('click', function () { walk(button.getAttribute('data-walk')); });
+  });
+  document.addEventListener('keydown', function handler(event) {
+    if (event.target instanceof HTMLInputElement) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(event.key) < 0) return;
+    event.preventDefault();
+    if (event.key === 'ArrowUp') walk('up');
+    if (event.key === 'ArrowDown') walk('down');
+    if (event.key === 'ArrowLeft') walk('left');
+    if (event.key === 'ArrowRight') walk('right');
+  });
+  document.getElementById('wildsClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  draw();
+  return 'the wilds: you are in the ' + tile.name + '. step around and find a beast.';
 }
 
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
@@ -20129,6 +20349,7 @@ function openPetsPanel() {
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">MASSAI PETS</span>'
     + '<span style="display:flex;gap:5px"><button id="petAdoptAny" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">🥚 adopt an egg</button>'
     + '<button id="petGarden" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌷 garden</button>'
+    + '<button id="petWilds" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">🌍 the wilds</button>'
     + '<button id="petDex" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">📖 collection</button></span>'
     + '<button id="petClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + (pet === null
@@ -20176,6 +20397,8 @@ function openPetsPanel() {
   if (adoptAny !== null) adoptAny.addEventListener('click', function () { adoptBtn.click(); });
   const dexBtn = document.getElementById('petDex');
   if (dexBtn !== null) dexBtn.addEventListener('click', function () { say(openPetCollection()); });
+  const wildsBtn = document.getElementById('petWilds');
+  if (wildsBtn !== null) wildsBtn.addEventListener('click', function () { say(openWilds()); });
   const gardenBtn = document.getElementById('petGarden');
   if (gardenBtn !== null) gardenBtn.addEventListener('click', function () { say(openPetGarden()); });
   const adoptBtn = document.getElementById('petAdopt');
@@ -21355,7 +21578,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
