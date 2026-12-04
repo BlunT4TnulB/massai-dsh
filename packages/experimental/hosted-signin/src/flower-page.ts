@@ -2143,6 +2143,7 @@ function offlineAnswer(question) {
   if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
   if (/^(hunting|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
+  if (/^(pet garden|the garden|garden)$/.test(said)) return openPetGarden();
   if (/^collect (?:my )?(?:hunt|loot)$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : huntCollect(pet); }
   if (/^how old is my pet$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : pet.name + ' is ' + petAgeDays(pet) + ' days old (' + petStage(pet) + ', level ' + pet.level + ').'; }
   if (/^(reward shop|rewards|pet shop)$/.test(said)) return openRewardsShop();
@@ -17552,7 +17553,26 @@ function openRewardsShop() {
       if (kind === 'toy') { pet.happy = Math.min(100, pet.happy + 30); pet.xp = (pet.xp || 0) + 3; }
       if (kind === 'stone') { pet.xp = (pet.xp || 0) + 50; }
       petsSave(data);
-      if (kind === 'egg') { out.textContent = 'eggs hatch from the pets panel - tap adopt there.'; rerender(); return; }
+      if (kind === 'egg') {
+        const data2 = petsLoad();
+        if (data2 !== null && data2.pets.length >= 12) { out.textContent = 'the house is full - twelve pets is the limit.'; return; }
+        const wild = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; }).length)];
+        if (data2 === null || data2.pets.length === 0) {
+          const fresh = { pets: [], active: 0 };
+          fresh.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from a mystery egg!' });
+          petNote(fresh.pets[0], 'hatched from a mystery egg');
+          petsSave(fresh);
+        } else {
+          data2.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from a mystery egg!' });
+          petNote(data2.pets[data2.pets.length - 1], 'hatched from a mystery egg');
+          data2.active = data2.pets.length - 1;
+          petsSave(data2);
+        }
+        try { trophyNote('pet'); } catch (error) { void error }
+        out.textContent = 'the egg hatched: ' + wild.name + '!';
+        rerender();
+        return;
+      }
       const evolved = petEvolve(pet);
       out.textContent = kind + ' used on ' + pet.name + (evolved !== '' ? ' - evolved into ' + evolved + '!' : '.');
     } else {
@@ -18065,6 +18085,79 @@ function openPythonPanel() {
   return 'python console open.';
 }
 
+// --- the pet garden: everyone roams free, tap to care -------------------------------------------
+function openPetGarden() {
+  const old = document.getElementById('mindGarden');
+  if (old !== null) old.remove();
+  const data = petsLoad() || { pets: [], active: 0 };
+  const panel = document.createElement('div');
+  panel.id = 'mindGarden';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">PET GARDEN</span>'
+    + '<span style="color:#8a7c62;font-size:10px">' + data.pets.length + ' pets roaming</span>'
+    + '<button id="gaClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="gaCanvas" width="360" height="240" style="width:100%;height:auto;display:block;border-radius:10px;background:linear-gradient(#0a120c,#0d1a10)"></canvas>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><button id="gaFeed" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">🍎 feed selected</button>'
+    + '<button id="gaPlay" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#ff8a7a">🎾 play with selected</button></div>'
+    + '<div id="gaOut" style="color:#8a7c62;font-size:10px;margin-top:4px">tap a pet in the grass, then feed or play. everyone wanders at their own speed.</div></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('gaCanvas');
+  const ctx = canvas.getContext('2d');
+  const out = document.getElementById('gaOut');
+  const spots = data.pets.map(function (pet, i) {
+    const species = petSpeciesOf(pet);
+    return { sid: pet.sid, emoji: species.emoji, name: pet.name, x: 40 + Math.random() * 280, y: 60 + Math.random() * 150, vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.5, phase: Math.random() * 6 };
+  });
+  let selected = null;
+  let raf = 0;
+  const draw = function () {
+    ctx.clearRect(0, 0, 360, 240);
+    ctx.fillStyle = 'rgba(126,226,168,.08)';
+    for (let i = 0; i < 30; i += 1) { ctx.fillRect((i * 47) % 360, 216 + (i % 5) * 5, 26, 3); }
+    for (const spot of spots) {
+      spot.x += spot.vx; spot.y += spot.vy;
+      if (spot.x < 18 || spot.x > 342) spot.vx = -spot.vx;
+      if (spot.y < 30 || spot.y > 205) spot.vy = -spot.vy;
+      const bob = Math.sin(Date.now() / 500 + spot.phase) * 3;
+      ctx.font = '22px system-ui';
+      ctx.textAlign = 'center';
+      if (selected !== null && selected.sid === spot.sid) { ctx.fillStyle = 'rgba(231,199,124,.22)'; ctx.beginPath(); ctx.arc(spot.x, spot.y + bob, 17, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillText(spot.emoji, spot.x, spot.y + bob);
+      ctx.font = '8px system-ui';
+      ctx.fillStyle = '#8a7c62';
+      ctx.fillText(spot.name, spot.x, spot.y + bob + 16);
+    }
+    raf = requestAnimationFrame(draw);
+  };
+  canvas.addEventListener('click', function (event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width * 360;
+    const y = (event.clientY - rect.top) / rect.height * 240;
+    selected = null;
+    for (const spot of spots) { if (Math.hypot(spot.x - x, spot.y - y) < 20) selected = spot; }
+    out.textContent = selected === null ? 'no pet there - tap closer to one.' : selected.name + ' is selected.';
+  });
+  const act = function (kind) {
+    if (selected === null) { out.textContent = 'tap a pet first.'; return; }
+    const data2 = petsLoad();
+    const pet = data2.pets.find(function (entry) { return String(entry.sid) === String(selected.sid); });
+    if (pet === undefined) { out.textContent = 'that pet is gone.'; return; }
+    petTick(pet, data2);
+    if (kind === 'feed') { pet.hunger = Math.min(100, pet.hunger + 25); pet.hp = Math.min(petStats(pet).hp, pet.hp + 4); out.textContent = pet.name + ' nibbled happily. hunger ' + pet.hunger + '.'; }
+    else { pet.happy = Math.min(100, pet.happy + 25); pet.xp = (pet.xp || 0) + 4; pet.energy = Math.max(0, pet.energy - 8); out.textContent = pet.name + ' played in the grass. happy ' + pet.happy + '.'; }
+    petsSave(data2);
+  };
+  document.getElementById('gaFeed').addEventListener('click', function () { act('feed'); });
+  document.getElementById('gaPlay').addEventListener('click', function () { act('play'); });
+  document.getElementById('gaClose').addEventListener('click', function () { cancelAnimationFrame(raf); panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) { cancelAnimationFrame(raf); panel.remove(); } });
+  closeOnEscape(panel);
+  if (data.pets.length === 0) out.textContent = 'the garden is empty - adopt an egg first.';
+  raf = requestAnimationFrame(draw);
+  return 'the garden: ' + data.pets.length + ' pets roaming.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -18310,6 +18403,8 @@ function openPetsPanel() {
   };
   panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">MASSAI PETS</span>'
+    + '<span style="display:flex;gap:5px"><button id="petAdoptAny" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">🥚 adopt an egg</button>'
+    + '<button id="petGarden" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌷 garden</button></span>'
     + '<button id="petClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + (pet === null
       ? '<div style="text-align:center;padding:20px 0"><div style="font-size:3rem">🥚</div><p style="color:#cfc4ae">no pet yet.</p><button id="petAdopt" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">adopt an egg</button></div>'
@@ -18339,6 +18434,10 @@ function openPetsPanel() {
     + '</div>';
   document.body.appendChild(panel);
   const rerender = function () { panel.remove(); openPetsPanel(); };
+  const adoptAny = document.getElementById('petAdoptAny');
+  if (adoptAny !== null) adoptAny.addEventListener('click', function () { adoptBtn.click(); });
+  const gardenBtn = document.getElementById('petGarden');
+  if (gardenBtn !== null) gardenBtn.addEventListener('click', function () { say(openPetGarden()); });
   const adoptBtn = document.getElementById('petAdopt');
   if (adoptBtn !== null) adoptBtn.addEventListener('click', function () {
     const species = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * 5)];
