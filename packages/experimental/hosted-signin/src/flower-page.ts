@@ -1,5 +1,6 @@
 import { OFFLINE_LIBRARY } from './offline-library.ts'
 import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
+import { ENCYCLOPEDIA } from './encyclopedia.ts'
 
 /**
  * The immersive flower: the logo as a presence you can turn, and nothing more.
@@ -2061,6 +2062,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
+const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 // The school's memory: one line per lesson, kept on this device, fed into the next sealed prompt.
 const MASSAI_LESSONS_KEY = 'massai_lessons';
@@ -2096,6 +2098,9 @@ function offlineAnswer(question) {
   }
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
+  if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
+  const looked = /^(?:encyclopedia|look up|lookup) (.+)$/.exec(said);
+  if (looked !== null) return encyclopediaLookup(looked[1]);
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
   // Menu-only phrases that live in the voice path or on a server page: answer them here too,
   // so nothing in the menu is silent when typed into the mind.
@@ -15491,6 +15496,90 @@ function openMacrosPanel() {
   return 'macros panel: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
 }
 
+// --- the core encyclopedia: 125 compact offline articles, searchable --------------------------
+function openEncyclopediaPanel(initialQuery) {
+  const existing = document.getElementById('mindEncyclopedia');
+  if (existing !== null) {
+    const existingSearch = existing.querySelector('#encSearch');
+    if (existingSearch !== null && initialQuery !== undefined && initialQuery !== '') { existingSearch.value = String(initialQuery); existingSearch.dispatchEvent(new Event('input')); }
+    return 'encyclopedia is open.';
+  }
+  const panel = document.createElement('div');
+  panel.id = 'mindEncyclopedia';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(36rem,96vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">ENCYCLOPEDIA</span>'
+    + '<span id="encCount" style="color:#8a7c62;font-size:10px"></span>'
+    + '<button id="encClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="encSearch" placeholder="search 125 topics" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<select id="encCat" style="max-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></select></div>'
+    + '<div id="encList" style="display:flex;flex-direction:column;gap:4px"></div>'
+    + '<div id="encArticle" style="display:none"></div></div>';
+  document.body.appendChild(panel);
+  const search = document.getElementById('encSearch');
+  const cat = document.getElementById('encCat');
+  const list = document.getElementById('encList');
+  const article = document.getElementById('encArticle');
+  const count = document.getElementById('encCount');
+  const cats = ['All'].concat(Array.from(new Set(ENCYCLOPEDIA.map(function (entry) { return entry.category; }))).sort());
+  for (const name of cats) { const option = document.createElement('option'); option.value = name; option.textContent = name; cat.appendChild(option); }
+  const matches = function () {
+    const q = search.value.trim().toLowerCase();
+    const chosen = cat.value;
+    return ENCYCLOPEDIA.filter(function (entry) {
+      if (chosen !== 'All' && entry.category !== chosen) return false;
+      if (q === '') return true;
+      return entry.title.toLowerCase().indexOf(q) >= 0 || entry.keys.some(function (k) { return k.indexOf(q) >= 0; }) || entry.body.toLowerCase().indexOf(q) >= 0;
+    });
+  };
+  const showArticle = function (entry) {
+    list.style.display = 'none'; article.style.display = 'block';
+    article.innerHTML = '<button id="encBack" style="margin-bottom:6px;padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">← all topics</button>'
+      + '<div style="font:600 1.1rem system-ui;color:#EFDCA4">' + entry.title + '</div>'
+      + '<div style="font-size:10px;color:#7EE2A8;letter-spacing:.14em;margin:2px 0 8px">' + entry.category.toUpperCase() + '</div>'
+      + '<p style="line-height:1.5;color:#cfc4ae;font-size:12px;white-space:pre-wrap">' + entry.body + '</p>'
+      + '<p style="color:#6f6553;font-size:10px;margin-top:8px">Massai core encyclopedia · ' + ENCYCLOPEDIA.length + ' topics offline. Ask "look up <topic>" or search above.</p>';
+    document.getElementById('encBack').addEventListener('click', function () { article.style.display = 'none'; list.style.display = 'flex'; render(); });
+  };
+  const render = function () {
+    const found = matches();
+    count.textContent = found.length + ' / ' + ENCYCLOPEDIA.length;
+    list.innerHTML = found.length === 0 ? '<p style="color:#8a7c62">nothing matched - try a shorter word.</p>'
+      : found.map(function (entry, i) {
+        const snippet = entry.body.slice(0, 92);
+        return '<button data-enc="' + i + '" style="text-align:left;padding:6px 8px;border-radius:8px;border:1px solid #241f19;background:#11100d;color:#EDE7DA;cursor:pointer"><b style="color:#EFDCA4">' + entry.title + '</b> <span style="font-size:9px;color:#7EE2A8">' + entry.category + '</span><br><span style="font-size:10px;color:#8a7c62">' + snippet.replace(/</g, '&lt;') + '...</span></button>';
+      }).join('');
+    list.querySelectorAll('[data-enc]').forEach(function (button) {
+      button.addEventListener('click', function () { showArticle(found[Number(button.getAttribute('data-enc'))]); });
+    });
+  };
+  search.addEventListener('input', render);
+  cat.addEventListener('change', render);
+  document.getElementById('encClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  if (initialQuery !== undefined && initialQuery !== '') { search.value = String(initialQuery); }
+  render();
+  return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline.';
+}
+function encyclopediaLookup(text) {
+  const q = String(text).trim().toLowerCase();
+  if (q === '') return openEncyclopediaPanel('');
+  const scored = ENCYCLOPEDIA.map(function (entry) {
+    let score = 0;
+    if (entry.title.toLowerCase() === q) score += 10;
+    if (entry.title.toLowerCase().indexOf(q) >= 0) score += 5;
+    if (entry.keys.some(function (k) { return k === q; })) score += 8;
+    if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 3;
+    return { entry: entry, score: score };
+  }).filter(function (row) { return row.score > 0; }).sort(function (a, b) { return b.score - a.score; });
+  if (scored.length === 0) { openEncyclopediaPanel(text); return 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.'; }
+  const best = scored[0].entry;
+  openEncyclopediaPanel(text);
+  const more = scored.slice(1, 4).map(function (row) { return row.entry.title; });
+  return best.title + ' (' + best.category + '): ' + best.body + (more.length > 0 ? 'Â· also see: ' + more.join(', ') + '.' : '');
+}
+
 // --- leaderboards: local records and the optional shared board --------------------------------
 const LEADERBOARD_GAMES = [
   { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
@@ -16488,7 +16577,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['Games room', 'games room'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
