@@ -4366,7 +4366,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.68.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-2.69.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -4400,7 +4400,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.68">Download Massai 2.68 →</a>
+<a class="big" href="/install.apk?v=2.69">Download Massai 2.69 →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
@@ -4457,7 +4457,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.68 enforces the rules on the phone</b>: the assist app now holds back blocked apps (Roblox and friends), enforces bedtime and the daily screen-time cap with a gentle home-press, and counts real usage minutes - turn Massai on in accessibility, grant usage access once, and the safety net is on. Check the version in Settings → Apps → Massai; if it says 2.67 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.69 adds the trophy room and full guardrails</b>: 25 collectible trophies earned from real learning, age presets for 6-9/10-12/13+, allowlist mode, bedtime lockdown, and a root firewall that blocks roblox.com and friends in the hosts file itself. Check the version in Settings → Apps → Massai; if it says 2.68 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.8 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
