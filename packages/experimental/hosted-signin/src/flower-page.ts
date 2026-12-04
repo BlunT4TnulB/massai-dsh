@@ -1,6 +1,7 @@
 import { OFFLINE_LIBRARY } from './offline-library.ts'
 import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
 import { ENCYCLOPEDIA } from './encyclopedia.ts'
+import { SCHOOL_QA } from './school-qa.ts'
 
 /**
  * The immersive flower: the logo as a presence you can turn, and nothing more.
@@ -2063,6 +2064,7 @@ function rememberTurn(role, text) {
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
 const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA)};
+const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 // The school's memory: one line per lesson, kept on this device, fed into the next sealed prompt.
 const MASSAI_LESSONS_KEY = 'massai_lessons';
@@ -2101,6 +2103,13 @@ function offlineAnswer(question) {
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
   const looked = /^(?:encyclopedia|look up|lookup) (.+)$/.exec(said);
   if (looked !== null) return encyclopediaLookup(looked[1]);
+  if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
+  const schoolSaid = /^(?:school question|homework help|homework|ask school)[:]?\s+(.+)$/.exec(said);
+  if (schoolSaid !== null) { const answer = schoolAnswer(schoolSaid[1]); openSchoolQa(schoolSaid[1]); return answer === null ? 'no offline answer yet - the school panel is open for a browse.' : answer; }
+  const gradeSaid = /^grade (\d{1,2})(?: (?:math|science|english|school))?[:]?\s*(.*)$/.exec(said);
+  if (gradeSaid !== null) { const n = Number(gradeSaid[1]); const band = n <= 3 ? '1-3' : n <= 6 ? '4-6' : n <= 9 ? '7-9' : '10-12'; openSchoolQa(gradeSaid[2] || '', band); return 'school Q&A open for grade ' + gradeSaid[1] + '.'; }
+  const explainSaid = /^(?:what is|what are|explain) (.+)$/.exec(said);
+  if (explainSaid !== null) { const answer = schoolAnswer(explainSaid[1]); if (answer !== null) return answer; }
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
   // Menu-only phrases that live in the voice path or on a server page: answer them here too,
   // so nothing in the menu is silent when typed into the mind.
@@ -2931,6 +2940,8 @@ function offlineAnswer(question) {
   if (vennSaid !== null) {
     const key = vennKeyFor(vennSaid[1]);
     if (key !== '') return openVennDiagram(key);
+    const parts = vennSaid[1].split(/\s+(?:vs\.?|versus|and|&)\s+|,\s*/i).map(function (part) { return part.trim(); }).filter(function (part) { return part.length > 0; });
+    if (parts.length >= 2) return openGenericVenn(parts.slice(0, 3));
     return openVennDiagram('');
   }
   if (/^venn diagram$|^show the venn$|^the venn diagram$/.test(said)) return openVennDiagram('');
@@ -5511,6 +5522,11 @@ function offlineAnswer(question) {
     return 'it is ' + now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '.';
   }
   // arithmetic, spoken or typed
+  const percentOf = /^(?:what is )?(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)$/.exec(said);
+  if (percentOf !== null) {
+    const value = Number(percentOf[1]) * Number(percentOf[2]) / 100;
+    return percentOf[1] + '% of ' + percentOf[2] + ' is ' + value + '.';
+  }
   const spoken = said.replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
     .replace(/\btimes\b|\bmultiplied by\b/g, '*').replace(/\bdivided by\b|\bover\b/g, '/')
     .replace(/\bpercent of\b/g, '/100*').replace(/[^0-9+\-*/%^(). ]+/g, ' ').trim();
@@ -15198,6 +15214,98 @@ function vennKeyFor(text) {
   if (/tesla|myth/.test(lower)) return 'tesla';
   return '';
 }
+const VENN_STOP = new Set(['the','a','an','and','or','of','to','in','on','for','with','is','are','was','were','be','been','being','that','this','these','those','it','its','as','at','by','from','into','than','then','so','such','can','could','may','might','will','would','should','has','have','had','do','does','did','but','not','no','more','most','also','very','all','any','each','every','both','some','many','much','other','own','same','only','just','about','between','through','over','under','while','where','when','which','who','whom','whose','what','how','why','there','their','they','them','we','our','you','your','he','she','his','her','i','me','my','one','two','first','new','used','use','using','known','called','often','usually','generally','around','during','after','before','because','however','including','include','includes']);
+function vennTopic(text) {
+  const q = String(text).toLowerCase().trim();
+  if (q === '') return null;
+  const enc = ENCYCLOPEDIA.find(function (entry) { return entry.title.toLowerCase() === q || entry.keys.some(function (k) { return k === q; }); })
+    || ENCYCLOPEDIA.find(function (entry) { return entry.title.toLowerCase().indexOf(q) >= 0 || entry.keys.some(function (k) { return k.indexOf(q) >= 0; }); });
+  if (enc) return { title: enc.title, text: enc.body, source: 'encyclopedia' };
+  const tk = Object.keys(TEACH).find(function (key) { return key === q || TEACH[key].title === q || TEACH[key].keys.some(function (k) { return k === q; }); })
+    || Object.keys(TEACH).find(function (key) { return TEACH[key].title.indexOf(q) >= 0 || TEACH[key].keys.some(function (k) { return k.indexOf(q) >= 0; }); });
+  if (tk) return { title: TEACH[tk].title, text: TEACH[tk].adult + ' ' + TEACH[tk].facts.join(' '), source: 'school' };
+  const lib = MASSAI_LIBRARY.find(function (entry) { return entry.title.toLowerCase() === q || entry.keys.some(function (k) { return k === q; }); })
+    || MASSAI_LIBRARY.find(function (entry) { return entry.title.toLowerCase().indexOf(q) >= 0 || entry.keys.some(function (k) { return k.indexOf(q) >= 0; }); });
+  if (lib) return { title: lib.title, text: lib.body, source: 'library' };
+  return null;
+}
+function vennTerms(text) {
+  const counts = {};
+  String(text).toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).forEach(function (word) {
+    if (word.length < 4 || VENN_STOP.has(word)) return;
+    counts[word] = (counts[word] || 0) + 1;
+  });
+  return Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 24);
+}
+function vennFirst(text) {
+  const clean = String(text).replace(/\s+/g, ' ').trim();
+  const cut = clean.search(/[.!?](\s|$)/);
+  return cut > 0 ? clean.slice(0, cut + 1) : clean.slice(0, 220);
+}
+function openGenericVenn(topics) {
+  const found = topics.map(vennTopic);
+  const missing = topics.filter(function (t, i) { return found[i] === null; });
+  if (found.filter(Boolean).length < 2) {
+    return 'i do not have enough offline entries for ' + missing.join(', ') + ' yet. try encyclopedia topics (gravity, dna, rome, japan) or school topics (fractions, cells, trigonometry).';
+  }
+  const data = found.filter(Boolean).slice(0, 3);
+  const sets = data.map(function (entry) { return new Set(vennTerms(entry.text)); });
+  const sharedAll = data.length === 3 ? Array.from(sets[0]).filter(function (w) { return sets[1].has(w) && sets[2].has(w); }) : [];
+  const pairAB = data.length >= 2 ? Array.from(sets[0]).filter(function (w) { return sets[1].has(w); }) : [];
+  const only = data.map(function (_, i) {
+    return Array.from(sets[i]).filter(function (w) {
+      return sets.every(function (other, j) { return i === j || !other.has(w); });
+    }).slice(0, 10);
+  });
+  const old = document.getElementById('mindVenn');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindVenn';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
+  const esc = function (text) { return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  const colors = ['#7EE2A8', '#E7C77C', '#9CCBFF'];
+  const title = data.map(function (entry) { return entry.title; }).join(' vs ');
+  let svg = '';
+  if (data.length === 2) {
+    svg = '<svg viewBox="0 0 640 300" style="width:100%;height:auto" role="img" aria-label="Venn diagram of ' + esc(title) + '">'
+      + '<circle cx="250" cy="150" r="115" fill="rgba(126,226,168,.14)" stroke="#7EE2A8" stroke-width="2"/>'
+      + '<circle cx="390" cy="150" r="115" fill="rgba(231,199,124,.14)" stroke="#E7C77C" stroke-width="2"/>'
+      + '<text x="190" y="22" text-anchor="middle" fill="#7EE2A8" font-size="13" font-family="system-ui">' + esc(data[0].title) + '</text>'
+      + '<text x="450" y="22" text-anchor="middle" fill="#E7C77C" font-size="13" font-family="system-ui">' + esc(data[1].title) + '</text>'
+      + '<text x="320" y="145" text-anchor="middle" fill="#EDE7DA" font-size="12" font-family="system-ui">shared</text>'
+      + '<text x="320" y="162" text-anchor="middle" fill="#8a7c62" font-size="10" font-family="system-ui">' + pairAB.length + ' terms</text></svg>';
+  } else {
+    svg = '<svg viewBox="0 0 640 320" style="width:100%;height:auto" role="img" aria-label="Venn diagram of ' + esc(title) + '">'
+      + '<circle cx="270" cy="130" r="110" fill="rgba(126,226,168,.13)" stroke="#7EE2A8" stroke-width="2"/>'
+      + '<circle cx="370" cy="130" r="110" fill="rgba(231,199,124,.13)" stroke="#E7C77C" stroke-width="2"/>'
+      + '<circle cx="320" cy="220" r="110" fill="rgba(156,203,255,.13)" stroke="#9CCBFF" stroke-width="2"/>'
+      + '<text x="180" y="24" text-anchor="middle" fill="#7EE2A8" font-size="12" font-family="system-ui">' + esc(data[0].title) + '</text>'
+      + '<text x="460" y="24" text-anchor="middle" fill="#E7C77C" font-size="12" font-family="system-ui">' + esc(data[1].title) + '</text>'
+      + '<text x="320" y="312" text-anchor="middle" fill="#9CCBFF" font-size="12" font-family="system-ui">' + esc(data[2].title) + '</text>'
+      + '<text x="320" y="175" text-anchor="middle" fill="#EDE7DA" font-size="11" font-family="system-ui">all three: ' + sharedAll.length + '</text></svg>';
+  }
+  const columns = data.map(function (entry, i) {
+    return '<div><div style="font-size:10px;letter-spacing:.14em;color:' + colors[i] + ';margin-bottom:3px">ONLY ' + esc(entry.title.toUpperCase()) + '</div><ul style="margin:0;padding-left:14px;color:#cfc4ae;font-size:11px">' + (only[i].length === 0 ? '<li>(none prominent)</li>' : only[i].map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('')) + '</ul></div>';
+  }).join('');
+  const sharedList = (data.length === 3 ? sharedAll : pairAB).slice(0, 12);
+  panel.innerHTML = '<div style="width:min(42rem,96vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.18em;color:#c9b389">' + esc(title.toUpperCase()) + '</span>'
+    + '<button id="vennClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="font-size:10px;color:#8a7c62;margin-bottom:4px">auto-compare from the offline shelves - keyword overlap, useful for study, not a proof.</div>'
+    + svg
+    + '<div style="display:grid;grid-template-columns:repeat(' + data.length + ',1fr);gap:8px;margin-top:6px">'
+    + '<div><div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin-bottom:3px">SHARED</div><ul style="margin:0;padding-left:14px;color:#cfc4ae;font-size:11px">' + (sharedList.length === 0 ? '<li>(no strong shared term)</li>' : sharedList.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('')) + '</ul></div>'
+    + columns + '</div>'
+    + '<div style="margin-top:8px;font-size:11px;color:#a49a86;line-height:1.5">' + data.map(function (entry, i) { return '<b style="color:' + colors[i] + '">' + esc(entry.title) + '</b>: ' + esc(vennFirst(entry.text)); }).join('<br>') + '</div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:8px 0 0">Built from ' + data.map(function (entry) { return entry.source; }).join(' + ') + '. For a curated diagram: "venn diagram flat earth globe", "aether vs modern physics", "tesla myth".</p></div>';
+  document.body.appendChild(panel);
+  document.getElementById('vennClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  say('the Venn diagram of ' + title + ' is open.');
+  return 'drawn: ' + title + ' - ' + pairAB.length + ' shared terms, ' + only.map(function (list) { return list.length; }).join('/') + ' unique.';
+}
+
 function openVennDiagram(key) {
   if (vennKeyFor(key) === '') {
     const existing = document.getElementById('mindVenn');
@@ -15578,6 +15686,159 @@ function encyclopediaLookup(text) {
   openEncyclopediaPanel(text);
   const more = scored.slice(1, 4).map(function (row) { return row.entry.title; });
   return best.title + ' (' + best.category + '): ' + best.body + (more.length > 0 ? 'Â· also see: ' + more.join(', ') + '.' : '');
+}
+
+// --- school questions, grade 1 to 12: math solver, QA bank, and shelf fallback ------------------
+function mathEval(expr) {
+  const text = String(expr).replace(/\^/g, '^').replace(/\s+/g, ' ');
+  if (!/^[0-9+\-*/().^ ]+$/.test(text)) return null;
+  let i = 0;
+  const peek = function () { while (i < text.length && text[i] === ' ') i += 1; return text[i]; };
+  const parseFactor = function () {
+    if (peek() === '(') { i += 1; const v = parseExpr(); if (peek() === ')') i += 1; return v; }
+    if (peek() === '-') { i += 1; return -parseFactor(); }
+    const start = i;
+    while (i < text.length && /[0-9.]/.test(text[i])) i += 1;
+    if (i === start) throw new Error('number expected');
+    return parseFloat(text.slice(start, i));
+  };
+  const parsePower = function () { let base = parseFactor(); if (peek() === '^') { i += 1; base = Math.pow(base, parsePower()); } return base; };
+  const parseTerm = function () { let v = parsePower(); for (;;) { const op = peek(); if (op !== '*' && op !== '/') return v; i += 1; const next = parsePower(); v = op === '*' ? v * next : v / next; } };
+  function parseExpr() { let v = parseTerm(); for (;;) { const op = peek(); if (op !== '+' && op !== '-') return v; i += 1; const next = parseTerm(); v = op === '+' ? v + next : v - next; } }
+  try { const value = parseExpr(); if (i < text.length) return null; return Number.isFinite(value) ? value : null; } catch (error) { return null; }
+}
+function asFraction(value) {
+  if (!Number.isFinite(value)) return '';
+  if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+  for (let den = 2; den <= 1000; den += 1) {
+    const num = value * den;
+    if (Math.abs(num - Math.round(num)) < 1e-9) {
+      let a = Math.round(num), b = den;
+      const gcd = function (x, y) { while (y !== 0) { const t = y; y = x % y; x = t; } return Math.abs(x); };
+      const g = gcd(a, b); a /= g; b /= g;
+      return a + '/' + b;
+    }
+  }
+  return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+}
+function solveLinear(text) {
+  const cleaned = String(text).replace(/\s+/g, '');
+  const m = /^(?:solve|findx|whatisx(?:if|when)?|x=?)?:?(.+?)=(.+)$/.exec(cleaned);
+  if (m === null || !/x/.test(cleaned)) return null;
+  const parseSide = function (side) {
+    const tokens = side.match(/[+-]?\d*\.?\d*x?|[+-]?\d+\.?\d*/g);
+    if (tokens === null) return null;
+    let a = 0, b = 0;
+    for (const token of tokens) {
+      if (token === '' || token === '+') continue;
+      if (token.indexOf('x') >= 0) {
+        const coeff = token.replace('x', '');
+        a += coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : Number(coeff);
+      } else {
+        const value = Number(token);
+        if (!Number.isFinite(value)) return null;
+        b += value;
+      }
+    }
+    return { a: a, b: b };
+  };
+  const left = parseSide(m[1]), right = parseSide(m[2]);
+  if (left === null || right === null) return null;
+  const a = left.a - right.a, b = right.b - left.b;
+  if (Math.abs(a) < 1e-12) return null;
+  return { x: b / a };
+}
+function schoolAnswer(question, grade) {
+  const raw = String(question).trim();
+  const lower = raw.toLowerCase().replace(/\?+$/, '').trim();
+  if (raw === '') return null;
+  const percent = /^(?:what is )?(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/.exec(lower);
+  if (percent !== null) { const value = Number(percent[1]) * Number(percent[2]) / 100; return percent[1] + '% of ' + percent[2] + ' = ' + asFraction(value) + ' (' + value + ').'; }
+  if (/^[\d\s+\-*/().^]+$/.test(raw)) { const value = mathEval(raw); if (value !== null) return raw + ' = ' + asFraction(value) + ' (' + value + ').'; }
+  if (/x\s*=|=.*x|solve.*x/.test(lower) && /[=]/.test(lower)) {
+    const solved = solveLinear(raw.replace(/^solve\s+|^find\s+x\s*[:=]?\s*/i, ''));
+    if (solved !== null) return 'x = ' + asFraction(solved.x) + ' (' + solved.x + '). Check it in the original equation.';
+  }
+  const scored = SCHOOL_QA.map(function (row) {
+    let score = 0;
+    if (lower === row.q.toLowerCase().replace(/\?+$/, '')) score += 10;
+    if (row.q.toLowerCase().indexOf(lower) >= 0 && lower.length >= 6) score += 4;
+    for (const key of row.keys) { if (lower.indexOf(key) >= 0) score += key.length >= 6 ? 3 : 2; }
+    return { row: row, score: score };
+  }).filter(function (item) { return item.score > 0; }).sort(function (a, b) { return b.score - a.score; });
+  if (scored.length > 0) {
+    const best = scored[0].row;
+    return 'Grade ' + best.grade + ' ' + best.subject + ' — ' + best.q + ' ' + best.a + (scored.length > 1 ? ' (Also offline: ' + scored.slice(1, 4).map(function (item) { return item.row.q; }).join(' | ') + ')' : '');
+  }
+  const topic = vennTopic(lower);
+  if (topic !== null) {
+    const sentences = String(topic.text).replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).slice(0, 3).join(' ');
+    return topic.title + ' (' + topic.source + '): ' + sentences;
+  }
+  return null;
+}
+function openSchoolQa(initialQuery, gradeBand) {
+  const existing = document.getElementById('mindSchoolQa');
+  if (existing !== null) {
+    if (initialQuery) { const input = existing.querySelector('#sqAsk'); if (input !== null) input.value = initialQuery; }
+    existing.remove();
+  }
+  const panel = document.createElement('div');
+  panel.id = 'mindSchoolQa';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(36rem,96vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">SCHOOL Q&amp;A</span>'
+    + '<span style="color:#8a7c62;font-size:10px">grade 1-12 · offline</span>'
+    + '<button id="sqClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:5px;margin-bottom:5px"><input id="sqAsk" placeholder="ask a school question (e.g. how do I solve 2x+3=11?)" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="sqGo" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">ask</button></div>'
+    + '<div style="display:flex;gap:5px;margin-bottom:6px"><select id="sqGrade" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="all">all grades</option><option value="1-3">grade 1-3</option><option value="4-6">grade 4-6</option><option value="7-9">grade 7-9</option><option value="10-12">grade 10-12</option></select>'
+    + '<select id="sqSubject" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="all">all subjects</option></select>'
+    + '<input id="sqSearch" placeholder="search the bank" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
+    + '<div id="sqOut" style="padding:8px;border-radius:9px;border:1px solid #2a2620;background:#11100d;color:#cfc4ae;font-size:11px;line-height:1.5;margin-bottom:6px">Ask anything from grade 1 to grade 12: arithmetic, fractions, algebra, geometry, trig, sciences, history, civics, reading and writing.</div>'
+    + '<div id="sqList" style="display:flex;flex-direction:column;gap:3px"></div></div>';
+  document.body.appendChild(panel);
+  const askInput = document.getElementById('sqAsk');
+  const out = document.getElementById('sqOut');
+  const list = document.getElementById('sqList');
+  const gradeSel = document.getElementById('sqGrade');
+  const subjectSel = document.getElementById('sqSubject');
+  const search = document.getElementById('sqSearch');
+  const subjects = ['all'].concat(Array.from(new Set(SCHOOL_QA.map(function (row) { return row.subject; }))));
+  for (const name of subjects) { const option = document.createElement('option'); option.value = name; option.textContent = name === 'all' ? 'all subjects' : name; subjectSel.appendChild(option); }
+  const render = function () {
+    const g = gradeSel.value, sub = subjectSel.value, q = search.value.trim().toLowerCase();
+    const rows = SCHOOL_QA.filter(function (row) {
+      if (g !== 'all' && row.grade !== g) return false;
+      if (sub !== 'all' && row.subject !== sub) return false;
+      if (q !== '' && (row.q.toLowerCase().indexOf(q) < 0 && row.a.toLowerCase().indexOf(q) < 0)) return false;
+      return true;
+    });
+    list.innerHTML = rows.length === 0 ? '<p style="color:#8a7c62">no bank question matched - type it above and press ask.</p>'
+      : rows.map(function (row, i) { return '<button data-sq="' + i + '" style="text-align:left;padding:5px 7px;border-radius:7px;border:1px solid #241f19;background:#141210;color:#cfc4ae;cursor:pointer">' + row.q + ' <span style="color:#7EE2A8;font-size:9px">g' + row.grade + ' ' + row.subject + '</span></button>'; }).join('');
+    list.querySelectorAll('[data-sq]').forEach(function (button) {
+      button.addEventListener('click', function () { const row = rows[Number(button.getAttribute('data-sq'))]; out.textContent = row.q + ' — ' + row.a; });
+    });
+    return rows;
+  };
+  const ask = function () {
+    const text = askInput.value.trim();
+    if (text === '') { out.textContent = 'type a question first.'; return; }
+    const answer = schoolAnswer(text);
+    out.textContent = answer === null ? 'i do not have an offline answer for that yet. try rephrasing it as a topic (photosynthesis, fractions, Cold War) or ask "teach me <topic>".' : answer;
+  };
+  document.getElementById('sqGo').addEventListener('click', ask);
+  askInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') ask(); });
+  gradeSel.addEventListener('change', render);
+  subjectSel.addEventListener('change', render);
+  search.addEventListener('input', render);
+  document.getElementById('sqClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  if (gradeBand) { gradeSel.value = gradeBand; }
+  if (initialQuery) { askInput.value = String(initialQuery); out.textContent = schoolAnswer(initialQuery) || ('no offline answer for "' + initialQuery + '" yet - try a topic or rephrase.'); }
+  render();
+  return 'school Q&A: ' + SCHOOL_QA.length + ' bank questions, grade 1-12, plus a maths solver.';
 }
 
 // --- leaderboards: local records and the optional shared board --------------------------------
@@ -16584,7 +16845,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
