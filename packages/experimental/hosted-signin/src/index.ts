@@ -4624,7 +4624,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.92 adds the chore chart</b>: add a job with points, claim it when done, and it pays that many quest coins - the chart syncs between family phones like the shopping list. Check the version in Settings → Apps → Massai; if it says 2.91 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.93 adds the update check</b>: the mind compares itself with the server, says whether you are current and offers the newer download - notes, pets, lists and chores stay because they live on the device. Check the version in Settings → Apps → Massai; if it says 2.92 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
