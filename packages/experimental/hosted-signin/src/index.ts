@@ -3779,7 +3779,8 @@ the dials panel and the pages below.</p>${sections}
     return runSql('CREATE TABLE IF NOT EXISTS massai_family (code text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())')
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_member (id text PRIMARY KEY, code text NOT NULL, role text NOT NULL, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_snapshot (code text NOT NULL, member text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
-      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') });
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/create', auth: 'anonymous',
@@ -3844,6 +3845,30 @@ the dials panel and the pages below.</p>${sections}
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'snapshot failed' }) }
     },
   })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/rules', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const payload = JSON.stringify(body['rules'] ?? {});
+          if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+          await runSql('INSERT INTO massai_family_rules (code, payload, at) VALUES ($1, $2, now())', [code, payload]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT payload, at::text AS at FROM massai_family_rules WHERE code = $1 ORDER BY at DESC LIMIT 1', [code]);
+        const first = rows[0] as Record<string, unknown> | undefined;
+        respond(res, 200, { ok: true, rules: first !== undefined ? JSON.parse(String(first['payload'] ?? '{}')) : {}, at: first !== undefined ? String(first['at']) : null }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'rules failed' }) }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/missions', auth: 'anonymous',
     handler: async (req, res) => {

@@ -2113,6 +2113,62 @@ function offlineAnswer(question) {
   if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
   if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
   if (/^(family link|family mode|family|link my family)$/.test(said)) { openFamilyPanel(); return 'family link open - parent and child phones, one code.'; }
+  if (/^(parental controls?|parent controls?|kids mode)$/.test(said)) { openParentalPanel(); return 'parental controls open.'; }
+  const blockAppSaid = /^block (?:the )?(.+)$/.exec(said);
+  if (blockAppSaid !== null && !/^block (?:the )?(?:site|website)/.test(said)) {
+    const rules = parentalRulesNow();
+    const app = blockAppSaid[1].trim().toLowerCase().replace(/\s+/g, ' ');
+    if (rules.blockedApps.indexOf(app) < 0) rules.blockedApps.push(app);
+    parentalSaveRules(rules);
+    return 'blocking ' + app + ' on the child phone. say "save my rules" to push it.';
+  }
+  const allowAppSaid = /^allow (?:the )?(.+)$/.exec(said);
+  if (allowAppSaid !== null) {
+    const rules = parentalRulesNow();
+    const app = allowAppSaid[1].trim().toLowerCase().replace(/\s+/g, ' ');
+    const at = rules.blockedApps.indexOf(app);
+    if (at >= 0) rules.blockedApps.splice(at, 1);
+    parentalSaveRules(rules);
+    return 'allowing ' + app + ' again. say "save my rules" to push it.';
+  }
+  const bedtimeSaid = /^(?:set )?bedtime ?(\d{1,2})(?::(\d{2}))? ?(am|pm)?$/.exec(said);
+  if (bedtimeSaid !== null) {
+    const rules = parentalRulesNow();
+    let hour = Number(bedtimeSaid[1]);
+    const minute = bedtimeSaid[2] === undefined ? 0 : Number(bedtimeSaid[2]);
+    if (bedtimeSaid[3] === 'pm' && hour < 12) hour += 12;
+    if (bedtimeSaid[3] === 'am' && hour === 12) hour = 0;
+    rules.bedtime = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    parentalSaveRules(rules);
+    return 'bedtime set to ' + rules.bedtime + '.';
+  }
+  const screenSaid = /^screen time (\d+(?:\.\d+)?) ?(hours?|minutes?)?$/.exec(said);
+  if (screenSaid !== null) {
+    const rules = parentalRulesNow();
+    const value = Number(screenSaid[1]);
+    rules.screenTimeMinutes = Math.round(screenSaid[2] === 'hours' || screenSaid[2] === 'hour' ? value * 60 : value);
+    parentalSaveRules(rules);
+    return 'screen time set to ' + rules.screenTimeMinutes + ' minutes a day.';
+  }
+  if (/^(school mode|study mode)$/.test(said)) { const rules = parentalRulesNow(); rules.schoolMode = !rules.schoolMode; parentalSaveRules(rules); return 'school mode ' + (rules.schoolMode ? 'on.' : 'off.'); }
+  if (/^strict (web|filter|mode)$/.test(said)) { const rules = parentalRulesNow(); rules.webFilter = 'strict'; parentalSaveRules(rules); return 'web filter: strict.'; }
+  if (/^(lockdown|lock it down)$/.test(said)) {
+    const rules = parentalRulesNow();
+    for (const app of ['roblox', 'tiktok', 'instagram', 'snapchat', 'discord', 'games', 'youtube', 'netflix']) { if (rules.blockedApps.indexOf(app) < 0) rules.blockedApps.push(app); }
+    rules.schoolMode = true;
+    parentalSaveRules(rules);
+    return 'lockdown: social and games blocked, school mode on. say "save my rules" to push them.';
+  }
+  if (/^(save my rules|push my rules|sync rules)$/.test(said)) { parentalUploadRules().then(function (text) { say(text); }); return 'pushing the rules to the family...'; }
+  if (/^how much screen time (today|have i used|do i have)?$/.test(said)) {
+    if (window.MassaiHost && window.MassaiHost.usageMinutes) { try { return 'the phone reports ' + String(window.MassaiHost.usageMinutes()).split('|')[0] + ' minutes of screen time today.'; } catch (error) { void error } }
+    return 'the phone has not shared screen time yet - turn Massai on in accessibility and it can count app minutes.';
+  }
+  if (/^can i play (roblox|games|youtube|tiktok)?$/.test(said)) {
+    const rules = parentalRules();
+    if (rules !== null && rules.schoolMode) return 'school mode is on - the fun apps are held back until your parent turns it off. finish one quest instead?';
+    return 'ask your parent; the family rules decide that.';
+  }
   if (/^upload my progress$/.test(said)) { familyUploadSnapshot().then(function (text) { say(text); }); return 'uploading your progress...'; }
   if (/^how is my (kid|child|son|daughter) doing$/.test(said)) {
     const fam = familyLoad();
@@ -16599,6 +16655,171 @@ function openFamilyPanel() {
   return 'family link open.';
 }
 
+// --- parental controls: app blocklists, screen time, bedtime, web filter ------------------------
+const RULES_KEY = 'massai_rules';
+function parentalRules() {
+  try { return JSON.parse(window.localStorage.getItem(RULES_KEY) || 'null'); } catch (error) { return null }
+  return null;
+}
+function parentalSaveRules(rules) { try { window.localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch (error) { void error } }
+function parentalDefaultRules() {
+  return { blockedApps: [], screenTimeMinutes: 120, bedtime: '20:30', wake: '07:00', webFilter: 'off', schoolMode: false, updatedAt: new Date().toISOString() };
+}
+const PARENTAL_PRESETS = [
+  ['roblox', 'Roblox'], ['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'],
+  ['snapchat', 'Snapchat'], ['browser', 'Browser (Chrome etc.)'], ['netflix', 'Netflix'], ['games', 'Games'],
+  ['discord', 'Discord'], ['whatsapp', 'WhatsApp'],
+];
+function parentalRulesNow() { return parentalRules() || parentalDefaultRules(); }
+function parentalIsBlocked(appName) {
+  const rules = parentalRules();
+  if (rules === null) return false;
+  const name = String(appName).toLowerCase();
+  return rules.blockedApps.some(function (entry) {
+    const block = String(entry).toLowerCase();
+    return name.indexOf(block) >= 0 || block.indexOf(name) >= 0;
+  }) || (rules.blockedApps.indexOf('games') >= 0 && /game|roblox|minecraft|fortnite/.test(name));
+}
+function parentalIsBedtime() {
+  const rules = parentalRules();
+  if (rules === null || !rules.bedtime) return false;
+  const now = new Date();
+  const parts = String(rules.bedtime).split(':').map(Number);
+  if (parts.length < 2) return false;
+  const bed = new Date(); bed.setHours(parts[0], parts[1], 0, 0);
+  const wakeParts = String(rules.wake || '07:00').split(':').map(Number);
+  const wake = new Date(); wake.setHours(wakeParts[0], wakeParts[1], 0, 0);
+  if (wake <= bed) wake.setDate(wake.getDate() + 1);
+  return now >= bed || now < new Date(wake.getTime() - 86400000);
+}
+function parentalUploadRules() {
+  const fam = familyLoad();
+  const rules = parentalRulesNow();
+  if (fam === null || !fam.code) { parentalSaveRules(rules); return 'rules saved on this device - link the family to push them to the other phone.'; }
+  const code = fam.code.replace(/[^A-Z0-9]/g, '');
+  return fetch('/api/family/rules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, rules: rules }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) { return body && body.ok === true ? 'rules saved and pushed to the family.' : 'rules saved here; the server is not reachable.'; })
+    .catch(function () { return 'rules saved here; they will push when the line returns.'; });
+}
+function parentalSyncRules() {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) return Promise.resolve('no family link yet.');
+  const code = fam.code.replace(/[^A-Z0-9]/g, '');
+  return fetch('/api/family/rules?code=' + code, { headers: { accept: 'application/json' } })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (body && body.ok === true && body.rules && Object.keys(body.rules).length > 0) { parentalSaveRules(Object.assign(parentalDefaultRules(), body.rules)); return 'rules synced from the family.'; }
+      return 'no family rules yet - a parent can set them from their phone.';
+    })
+    .catch(function () { return 'offline - using the last known rules.'; });
+}
+function openParentalPanel() {
+  const old = document.getElementById('mindParental');
+  if (old !== null) old.remove();
+  const fam = familyLoad();
+  const isParent = fam !== null && fam.role === 'parent';
+  const rules = parentalRulesNow();
+  const panel = document.createElement('div');
+  panel.id = 'mindParental';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">PARENTAL CONTROLS</span>'
+    + '<span style="font-size:10px;color:#8a7c62">' + (isParent ? 'parent phone' : 'child phone') + '</span>'
+    + '<button id="pcClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">' + (isParent ? 'set the rules here; the child phone picks them up. non-root: app blocks + screen time + bedtime via accessibility. root: full firewall, DNS and deep locks.' : 'these are the family rules your parent set. Massai enforces what the phone allows.') + '</p>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin-bottom:3px">APPS TO HOLD BACK</div>'
+    + '<div id="pcApps" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' + PARENTAL_PRESETS.map(function (pair) {
+      const on = rules.blockedApps.indexOf(pair[0]) >= 0;
+      return '<button data-app="' + pair[0] + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + (on ? 'rgba(255,138,122,.5)' : '#3a332a') + ';background:' + (on ? '#2a1210' : '#141210') + ';color:' + (on ? '#ff8a7a' : '#8a7c62') + ';cursor:pointer">' + pair[1] + (on ? ' · blocked' : '') + '</button>';
+    }).join('') + '</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><input id="pcApp" placeholder="another app (e.g. roblox)" style="flex:1;min-width:9rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="pcBlockAdd" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">block</button></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><label style="color:#8a7c62;font-size:11px">screen time (min/day)</label><input id="pcTime" type="number" min="0" max="600" value="' + rules.screenTimeMinutes + '" style="width:5rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<label style="color:#8a7c62;font-size:11px">bedtime</label><input id="pcBed" type="time" value="' + (rules.bedtime || '20:30') + '" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<select id="pcWeb" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="off"' + (rules.webFilter === 'off' ? ' selected' : '') + '>web: off</option><option value="safe"' + (rules.webFilter === 'safe' ? ' selected' : '') + '>web: safe search</option><option value="strict"' + (rules.webFilter === 'strict' ? ' selected' : '') + '>web: strict</option></select></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="pcSchool" style="padding:6px 10px;border-radius:8px;border:1px solid ' + (rules.schoolMode ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (rules.schoolMode ? '#0f1f15' : '#141210') + ';color:' + (rules.schoolMode ? '#7EE2A8' : '#8a7c62') + '">school mode ' + (rules.schoolMode ? 'ON' : 'off') + '</button>'
+    + '<button id="pcLockdown" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">lockdown (block social + games)</button>'
+    + '<button id="pcSave" style="margin-left:auto;padding:6px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">save & push</button></div>'
+    + '<div id="pcStatus" style="color:#8a7c62;font-size:10px;min-height:14px"></div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:4px 0 0">honest tiers: the web page manages the rules. non-root enforcement needs the Android accessibility service (Massai presses home on a blocked app); root adds a hosts-file/DNS firewall that truly blocks websites like roblox.com. both ship in the next assist update.</p></div>';
+  document.body.appendChild(panel);
+  const status = document.getElementById('pcStatus');
+  const renderApps = function () {
+    const rules2 = parentalRulesNow();
+    panel.querySelectorAll('[data-app]').forEach(function (button) {
+      const app = button.getAttribute('data-app');
+      const on = rules2.blockedApps.indexOf(app) >= 0;
+      button.textContent = (PARENTAL_PRESETS.find(function (pair) { return pair[0] === app; }) || [app, app])[1] + (on ? ' · blocked' : '');
+      button.style.borderColor = on ? 'rgba(255,138,122,.5)' : '#3a332a';
+      button.style.background = on ? '#2a1210' : '#141210';
+      button.style.color = on ? '#ff8a7a' : '#8a7c62';
+    });
+  };
+  panel.querySelectorAll('[data-app]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+      const app = button.getAttribute('data-app');
+      const rules2 = parentalRulesNow();
+      const at = rules2.blockedApps.indexOf(app);
+      if (at >= 0) rules2.blockedApps.splice(at, 1); else rules2.blockedApps.push(app);
+      parentalSaveRules(rules2);
+      renderApps();
+      status.textContent = app + (at >= 0 ? ' allowed again.' : ' blocked.');
+    });
+  });
+  document.getElementById('pcBlockAdd').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const app = document.getElementById('pcApp').value.trim().toLowerCase();
+    if (app === '') return;
+    const rules2 = parentalRulesNow();
+    if (rules2.blockedApps.indexOf(app) < 0) rules2.blockedApps.push(app);
+    parentalSaveRules(rules2);
+    document.getElementById('pcApp').value = '';
+    renderApps();
+    status.textContent = app + ' blocked on the child phone.';
+  });
+  document.getElementById('pcSchool').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.schoolMode = !rules2.schoolMode;
+    parentalSaveRules(rules2);
+    document.getElementById('pcSchool').textContent = 'school mode ' + (rules2.schoolMode ? 'ON' : 'off');
+    status.textContent = rules2.schoolMode ? 'school mode on - games and social held back until it is off.' : 'school mode off.';
+  });
+  document.getElementById('pcLockdown').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    for (const app of ['roblox', 'tiktok', 'instagram', 'snapchat', 'discord', 'games', 'youtube', 'netflix']) { if (rules2.blockedApps.indexOf(app) < 0) rules2.blockedApps.push(app); }
+    rules2.schoolMode = true;
+    parentalSaveRules(rules2);
+    renderApps();
+    document.getElementById('pcSchool').textContent = 'school mode ON';
+    status.textContent = 'lockdown: social and games blocked, school mode on.';
+  });
+  document.getElementById('pcSave').addEventListener('click', function () {
+    const rules2 = parentalRulesNow();
+    rules2.screenTimeMinutes = Math.max(0, Math.min(600, Number(document.getElementById('pcTime').value) || 120));
+    rules2.bedtime = document.getElementById('pcBed').value || '20:30';
+    rules2.webFilter = document.getElementById('pcWeb').value;
+    rules2.updatedAt = new Date().toISOString();
+    parentalSaveRules(rules2);
+    status.textContent = 'saving...';
+    parentalUploadRules().then(function (text) { status.textContent = text; });
+  });
+  document.getElementById('pcClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  if (!isParent) {
+    parentalSyncRules().then(function (text) { status.textContent = text; });
+    status.textContent = 'syncing rules from the family...';
+  }
+  renderApps();
+  // the hook the Android assist app calls to decide whether to step in
+  window.MassaiGuard = { rules: parentalRules, blocked: parentalIsBlocked, bedtime: parentalIsBedtime };
+  return 'parental controls open.';
+}
+
 // --- leaderboards: local records and the optional shared board --------------------------------
 const LEADERBOARD_GAMES = [
   { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
@@ -17603,7 +17824,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Family link', 'family link'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
