@@ -157,7 +157,7 @@ public class MassaiAutomationService extends AccessibilityService {
           long minutes = entry.getTotalTimeInForeground() / 60000L;
           if (minutes < 1 || entry.getPackageName().startsWith("com.android.")) continue;
           if (written > 0) json.append(",");
-          json.append("{"pkg":"").append(entry.getPackageName().replace(""", "")).append("","min":").append(minutes).append("}");
+          json.append("{\"pkg\":\"").append(entry.getPackageName().replace("\"", "")).append("\",\"min\":").append(minutes).append("}");
           written += 1;
           if (written >= 15) break;
         }
