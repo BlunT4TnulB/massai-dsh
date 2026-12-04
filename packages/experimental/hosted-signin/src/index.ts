@@ -3780,7 +3780,8 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_member (id text PRIMARY KEY, code text NOT NULL, role text NOT NULL, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_snapshot (code text NOT NULL, member text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') })
-      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') });
   };
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/create', auth: 'anonymous',
@@ -3866,6 +3867,76 @@ the dials panel and the pages below.</p>${sections}
         const first = rows[0] as Record<string, unknown> | undefined;
         respond(res, 200, { ok: true, rules: first !== undefined ? JSON.parse(String(first['payload'] ?? '{}')) : {}, at: first !== undefined ? String(first['at']) : null }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'rules failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/pets/arena', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const challenger = String(body['challenger'] ?? '').slice(0, 60);
+          const name = String(body['name'] ?? 'friend').slice(0, 24);
+          const pet = JSON.stringify(body['pet'] ?? {});
+          if (code.length !== 8 || challenger === '') { respond(res, 400, { ok: false, error: 'code and challenger are required' }); return }
+          const rows = await runSql('INSERT INTO massai_pets_arena (code, challenger, cname, pet) VALUES ($1, $2, $3, $4) RETURNING id', [code, challenger, name, pet]);
+          respond(res, 200, { ok: true, id: rows[0] === undefined ? 0 : rows[0]['id'] }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const id = Number(url.searchParams.get('id') ?? 0);
+        if (id > 0) {
+          const rows = await runSql('SELECT status, cname, aname, result, at::text AS at FROM massai_pets_arena WHERE id = $1', [id]);
+          const first = rows[0] as Record<string, unknown> | undefined;
+          respond(res, 200, { ok: true, status: first === undefined ? 'missing' : first['status'], challenger: first === undefined ? '' : first['cname'], accepter: first === undefined ? '' : first['aname'], result: first === undefined ? {} : (String(first['result'] || '') === '' ? {} : JSON.parse(String(first['result']))) }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        const me = String(url.searchParams.get('me') ?? '');
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT id, challenger, cname, pet, status, aname, result, at::text AS at FROM massai_pets_arena WHERE code = $1 ORDER BY at DESC LIMIT 30', [code]);
+        respond(res, 200, { ok: true, challenges: rows.map(function (row) {
+          return { id: row['id'], challenger: row['challenger'], cname: row['cname'], pet: JSON.parse(String(row['pet'] || '{}')), status: row['status'], aname: row['aname'], result: String(row['result'] || '') === '' ? null : JSON.parse(String(row['result'])), mine: row['challenger'] === me, at: row['at'] };
+        }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'arena failed' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/pets/arena/accept', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+        const id = Number(body['id'] ?? 0);
+        const accepter = String(body['accepter'] ?? '').slice(0, 60);
+        const name = String(body['name'] ?? 'friend').slice(0, 24);
+        const pet = JSON.stringify(body['pet'] ?? {});
+        const rows = await runSql('SELECT challenger, cname, pet, status FROM massai_pets_arena WHERE id = $1', [id]);
+        if (rows.length === 0) { respond(res, 404, { ok: false, error: 'no such challenge' }); return }
+        const row = rows[0] as Record<string, unknown>;
+        if (row['status'] !== 'open') { respond(res, 400, { ok: false, error: 'that challenge is already settled' }); return }
+        const mine = body['pet'] as Record<string, unknown> | undefined || {};
+        const theirs = JSON.parse(String(row['pet'] || '{}')) as Record<string, unknown>;
+        const myStats = { atk: Number(mine['atk'] ?? 10), def: Number(mine['def'] ?? 6), spd: Number(mine['spd'] ?? 8), hp: Number(mine['hp'] ?? 60) };
+        const theirStats = { atk: Number(theirs['atk'] ?? 10), def: Number(theirs['def'] ?? 6), spd: Number(theirs['spd'] ?? 8), hp: Number(theirs['hp'] ?? 60) };
+        let myHp = myStats.hp, theirHp = theirStats.hp;
+        const log = [];
+        const hit = function (atk, def) { return Math.max(2, Math.round(atk * (0.7 + Math.random() * 0.6) - def / 2)); };
+        let turn = 0;
+        while (myHp > 0 && theirHp > 0 && turn < 30) {
+          const a = hit(myStats.atk, theirStats.def), b = hit(theirStats.atk, myStats.def);
+          if (myStats.spd >= theirStats.spd) { theirHp -= a; if (theirHp <= 0) { log.push(String(mine['name'] ?? 'your pet') + ' lands ' + a + ' and wins!'); break; } myHp -= b; log.push(String(mine['name'] ?? 'your pet') + ' hits ' + a + '; ' + String(theirs['name'] ?? 'their pet') + ' hits back ' + b + '.'); }
+          else { myHp -= b; if (myHp <= 0) { log.push(String(theirs['name'] ?? 'their pet') + ' lands ' + b + ' and wins!'); break; } theirHp -= a; log.push(String(theirs['name'] ?? 'their pet') + ' hits ' + b + '; ' + String(mine['name'] ?? 'your pet') + ' hits back ' + a + '.'); }
+          turn += 1;
+        }
+        const won = myHp > 0;
+        const result = { winner: won ? name : String(row['cname']), winnerPet: won ? String(mine['name'] ?? '') : String(theirs['name'] ?? ''), log: log.join(' '), xp: won ? 25 : 10, coins: won ? 20 : 5, hpLeft: Math.max(1, Math.round(myHp)) };
+        await runSql('UPDATE massai_pets_arena SET status = $1, accepter = $2, aname = $3, apet = $4, result = $5 WHERE id = $6', ['done', accepter, name, pet, JSON.stringify(result), id]);
+        respond(res, 200, { ok: true, result: result }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'arena accept failed' }) }
     },
   })
 
