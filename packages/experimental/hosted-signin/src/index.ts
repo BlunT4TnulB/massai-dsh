@@ -3773,7 +3773,7 @@ the dials panel and the pages below.</p>${sections}
     const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     let out = '';
     for (let i = 0; i < 8; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
-    return out.slice(0, 4) + '-' + out.slice(4);
+    return out;
   };
   const familyTables = function () {
     return runSql('CREATE TABLE IF NOT EXISTS massai_family (code text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())')
