@@ -4559,7 +4559,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.86 syncs reminders across devices</b>: press sync in the reminders panel and your reminders push to the family and every other device's reminders pull in, tagged with their source - feed the dog, on every phone. Check the version in Settings → Apps → Massai; if it says 2.86 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.88 is the flawless-pass build</b>: the ask-it box answers offline first, empty pets no longer crash, reminder sync merges correctly, kids mode leaves with a pin - and a full first-time-user tour passes 89/89, on top of Python offline, human resonance presets, honest frequencies, reminder sync and encrypted notes. Check the version in Settings → Apps → Massai; if it says 2.87 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
