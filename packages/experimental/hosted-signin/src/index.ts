@@ -3789,10 +3789,11 @@ the dials panel and the pages below.</p>${sections}
         await familyTables();
         const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
         const name = String(body['name'] ?? 'parent').replace(/[^A-Za-z0-9 ._-]/g, '').trim().slice(0, 24) || 'parent';
-        const code = familyCode();
-        await runSql('INSERT INTO massai_family (code) VALUES ($1) ON CONFLICT DO NOTHING', [code]);
+        const raw = familyCode();
+        await runSql('INSERT INTO massai_family (code) VALUES ($1) ON CONFLICT DO NOTHING', [raw]);
         const id = 'p-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-        await runSql('INSERT INTO massai_family_member (id, code, role, name) VALUES ($1, $2, $3, $4)', [id, code, 'parent', name]);
+        await runSql('INSERT INTO massai_family_member (id, code, role, name) VALUES ($1, $2, $3, $4)', [id, raw, 'parent', name]);
+        const code = raw.slice(0, 4) + '-' + raw.slice(4);
         respond(res, 200, { ok: true, code, parentId: id }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'could not create the family' }) }
     },
