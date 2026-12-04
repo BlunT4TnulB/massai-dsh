@@ -2246,7 +2246,7 @@ function offlineAnswer(question) {
   const gradeSaid = /^grade (\d{1,2})(?: (?:math|science|english|school))?[:]?\s*(.*)$/.exec(said);
   if (gradeSaid !== null) { const n = Number(gradeSaid[1]); const band = n <= 3 ? '1-3' : n <= 6 ? '4-6' : n <= 9 ? '7-9' : '10-12'; openSchoolQa(gradeSaid[2] || '', band); return 'school Q&A open for grade ' + gradeSaid[1] + '.'; }
   const explainSaid = /^(?:what is|what are|explain) (.+)$/.exec(said);
-  if (explainSaid !== null) { const answer = schoolAnswer(explainSaid[1]); if (answer !== null) return answer; }
+  if (explainSaid !== null) { const answer = schoolAnswer(explainSaid[1]); if (answer !== null) return answer; const brain = localBrainTry(explainSaid[1]); if (brain !== null) return brain; }
   if (/^(everything you can do|all commands|command list|command palette|what can i ask)$/.test(said)) { openCommandPalette(); return 'everything, in one list - tap one or search.'; }
   // Menu-only phrases that live in the voice path or on a server page: answer them here too,
   // so nothing in the menu is silent when typed into the mind.
@@ -6324,6 +6324,8 @@ function offlineAnswer(question) {
       return reply(ready ? 'the local unit is loaded and answering here.' : 'no local unit is loaded. say "load the local unit", or install one at /local-models.');
     } catch (error) { return reply('local units live in the app.') }
   }
+  if (/^(clear|forget) (my )?local recall$/.test(text)) { try { window.localStorage.removeItem('massai_local_recall'); return reply('local recall cleared.') } catch (error) { return reply('could not clear the recall.') } }
+  if (/^how (much|many) do i recall$|^local recall( status)?$/.test(text)) { const cache = localRecallGet(); return reply('local recall: ' + Object.keys(cache).length + ' remembered answers, kept on this device.') }
   if (/^local answers? (on|off)$|^always answer locally$/.test(text)) {
     MIND.localAnswers = !/ off$/.test(text) && !/^local answers off$/.test(text);
     try { window.localStorage.setItem('massai_local_answers', MIND.localAnswers ? '1' : '0') } catch (error) { void error }
@@ -6725,7 +6727,41 @@ window.__massaiAicoreStatus = function (state, note) {
   try { flashNote('phone brain: ' + AICORE_STATE + (note ? ' (' + note + ')' : '')); } catch (error) { void error }
   try { if (typeof refreshVoicePanel === 'function') refreshVoicePanel(); } catch (error) { void error }
 };
+const LOCAL_RECALL_KEY = 'massai_local_recall';
+function localRecallGet() { try { return JSON.parse(window.localStorage.getItem(LOCAL_RECALL_KEY) || 'null') || {}; } catch (error) { return {} } }
+function localRecallPut(question, answer) {
+  try {
+    const cache = localRecallGet();
+    cache[String(question).trim().toLowerCase().slice(0, 240)] = { a: String(answer).slice(0, 900), at: new Date().toISOString() };
+    const keys = Object.keys(cache);
+    if (keys.length > 200) { keys.slice(0, keys.length - 200).forEach(function (key) { delete cache[key]; }); }
+    window.localStorage.setItem(LOCAL_RECALL_KEY, JSON.stringify(cache));
+  } catch (error) { void error }
+}
+function localRecallFind(question) {
+  const cache = localRecallGet();
+  return cache[String(question).trim().toLowerCase().slice(0, 240)] || null;
+}
+function localBrainTry(question) {
+  try {
+    const host = window.MassaiHost;
+    if (host && host.localModelReady && host.localModelReady() && host.localAsk) {
+      flashNote('the local unit is thinking…');
+      window.__massaiLocalQuestion = String(question);
+      host.localAsk(String(question), 240);
+      return 'the local unit is thinking…';
+    }
+    if (host && host.aicoreAvailable && host.aicoreAvailable() && host.aicoreAsk) {
+      flashNote('the phone brain is thinking…');
+      window.__massaiAicoreQuestion = String(question);
+      host.aicoreAsk(String(question));
+      return 'the phone brain is thinking…';
+    }
+  } catch (error) { void error }
+  return null;
+}
 window.__massaiAicoreAnswer = function (text) {
+  try { if (window.__massaiAicoreQuestion) localRecallPut(window.__massaiAicoreQuestion, text); } catch (error) { void error }
   if (typeof text !== 'string' || text.trim() === '') { window.__massaiAicoreError('nothing came back'); return }
   rememberTurn('assistant', text.trim());
   say(text.trim());
@@ -6747,6 +6783,7 @@ window.__massaiAicoreError = function (message) {
 };
 
 window.__massaiLocalAnswer = function (text) {
+  try { if (window.__massaiLocalQuestion) localRecallPut(window.__massaiLocalQuestion, text); } catch (error) { void error }
   if (typeof text !== 'string' || text.trim() === '') { say('the local unit had nothing to say.'); return }
   let cleaned = text.trim();
   if (window.__massaiCodePending !== null && window.__massaiCodePending !== undefined) {
@@ -7653,6 +7690,14 @@ function askTheMind(question) {
   }
   // On-device first when there is no line, or when the person asked for on-device.
   // Online and not asked, the server answers — it is stronger, and costs fractions of a cent.
+  const recalled = localRecallFind(question);
+  if (recalled !== null) {
+    showSource('local recall (remembered)');
+    rememberTurn('user', question);
+    rememberTurn('assistant', recalled.a);
+    say(recalled.a);
+    return;
+  }
   const wantOnDevice = navigator.onLine === false || MIND.onDevicePreferred === true;
   // The phone's own brain (Gemini Nano via AICore) is the fastest zero-file option.
   try {
@@ -7675,6 +7720,7 @@ function askTheMind(question) {
       showSource('the local unit on this phone');
       flashNote('the local unit is thinking…');
       rememberTurn('user', question);
+      window.__massaiLocalQuestion = question;
       host.localAsk(question, 240);
       return;
     }
@@ -15973,7 +16019,7 @@ function encyclopediaLookup(text) {
     if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 3;
     return { entry: entry, score: score };
   }).filter(function (row) { return row.score > 0; }).sort(function (a, b) { return b.score - a.score; });
-  if (scored.length === 0) { openEncyclopediaPanel(text); return 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.'; }
+  if (scored.length === 0) { openEncyclopediaPanel(text); const brain = localBrainTry(text); return brain === null ? 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.' : brain; }
   const best = scored[0].entry;
   openEncyclopediaPanel(text);
   try { trophyNote('explore'); } catch (error) { void error }
@@ -16118,7 +16164,10 @@ function openSchoolQa(initialQuery, gradeBand) {
     const text = askInput.value.trim();
     if (text === '') { out.textContent = 'type a question first.'; return; }
     const answer = schoolAnswer(text);
-    out.textContent = answer === null ? 'i do not have an offline answer for that yet. try rephrasing it as a topic (photosynthesis, fractions, Cold War) or ask "teach me <topic>".' : answer;
+    if (answer === null) {
+      const brain = localBrainTry(text);
+      out.textContent = brain === null ? 'i do not have an offline answer for that yet. try rephrasing it as a topic (photosynthesis, fractions, Cold War) or ask "teach me <topic>".' : brain;
+    } else out.textContent = answer;
   };
   document.getElementById('sqGo').addEventListener('click', ask);
   askInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') ask(); });
@@ -18648,7 +18697,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
     ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
-    ['Settings', [['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
+    ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
