@@ -67,6 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
+const ASSIST_VERSION = '2.93'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4523,7 +4524,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
           'content-type': 'application/vnd.android.package-archive',
           'content-length': String(body.byteLength),
           // Versioned file name and no caching: a phone must never receive yesterday's build.
-          'content-disposition': 'attachment; filename="massai-assist-2.92.apk"',
+          'content-disposition': 'attachment; filename="massai-assist-' + ASSIST_VERSION + '.apk"',
           // Versioned query: safe to cache at the edge for a year, which makes installs fast.
           'cache-control': req.url?.includes('?v=') === true
             ? 'public, max-age=31536000, immutable'
@@ -4535,6 +4536,15 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
         res.end('the installer is not in this build')
         void error
       }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/app/version', auth: 'anonymous',
+    handler: (_req, res) => {
+      const payload = JSON.stringify({ ok: true, version: ASSIST_VERSION, apk: '/install.apk?v=' + ASSIST_VERSION, page: '/install' });
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': String(Buffer.byteLength(payload)), 'cache-control': 'no-store' });
+      res.end(_req.method === 'HEAD' ? undefined : payload);
     },
   })
 
@@ -4557,7 +4567,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=2.92">Download Massai 2.92 →</a>
+<a class="big" href="/install.apk?v=${ASSIST_VERSION}">Download Massai ${ASSIST_VERSION} →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>

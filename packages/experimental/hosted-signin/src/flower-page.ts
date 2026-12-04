@@ -15333,6 +15333,7 @@ function reminderIntent(said) {
     return choreClaim(item.id);
   }
   if (/^sync (the )?chores$/.test(text)) { choreSyncNow().then(function (line) { say(line); }); return 'syncing the chart...'; }
+  if (/^(check for )?updates?$|^am i up to date$|^update (the )?app$/.test(text)) return openUpdatePanel();
   if (/^(add|save) (a )?recipe$/.test(text)) return openRecipeBox();
   if (/^what are my reminders$|^my reminders$|^list my reminders$|^any reminders$|^reminders$|^what reminders do i have$|^do i have any reminders$/.test(text)) return remindersText();
   const remindIn = /^remind me (?:to |about )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|min|mins|hour|hours|hr|hrs|day|days)$/.exec(text);
@@ -18868,6 +18869,50 @@ function openChoreChart() {
   return 'chore chart: ' + choreLoad().filter(function (item) { return item.claimed !== true; }).length + ' unpaid chore(s).';
 }
 
+// --- keep the app current: compare this build with the newest the server serves -----------------
+const APP_PAGE_VERSION = '2.93';
+function openUpdatePanel() {
+  const old = document.getElementById('mindUpdate');
+  if (old !== null) { old.remove(); return 'update panel closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindUpdate';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(28rem,94vw);border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">UPDATE CHECK</span>'
+    + '<button id="upClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="upBody" style="font-size:12px;color:#cfc4ae">checking...</div>'
+    + '<div id="upMsg" style="color:#8a7c62;font-size:10px;margin-top:6px">this page is version ' + APP_PAGE_VERSION + '.</div></div>';
+  document.body.appendChild(panel);
+  const body = document.getElementById('upBody');
+  const msg = document.getElementById('upMsg');
+  const renderOffline = function () {
+    body.innerHTML = '<p>this page is <b>' + APP_PAGE_VERSION + '</b>, running offline. when the line is back, check again - the newest build and the installer link come from the server.</p>';
+  };
+  if (navigator.onLine === false) { renderOffline(); }
+  else {
+    fetch('/api/app/version', { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (info) {
+        if (!info || info.ok !== true) { body.innerHTML = '<p>the update line is out of reach. this page is <b>' + APP_PAGE_VERSION + '</b>.</p>'; return; }
+        const latest = String(info.version || '');
+        const newer = latest !== '' && latest.split('.').map(Number).reduce(function (acc, part, index) { return acc + part * Math.pow(1000, 2 - index); }, 0) > APP_PAGE_VERSION.split('.').map(Number).reduce(function (acc, part, index) { return acc + part * Math.pow(1000, 2 - index); }, 0);
+        if (newer) {
+          body.innerHTML = '<p><b>A newer build is out: ' + latest + '</b> (this page is ' + APP_PAGE_VERSION + ').</p>'
+            + '<p style="color:#8a7c62;font-size:11px">installing the new assistant replaces the old one; your notes, pets, lists and chores stay - they live on the device, not in the app.</p>'
+            + '<a class="big" href="' + String(info.apk || '/install.apk') + '" style="display:block;text-align:center;padding:10px;border-radius:10px;background:linear-gradient(180deg,#c1440e,#96330a);color:#fff;text-decoration:none;font-weight:700">download Massai ' + latest + '</a>';
+        } else {
+          body.innerHTML = '<p>you are current: <b>' + APP_PAGE_VERSION + '</b> is the newest build served.</p>';
+        }
+        msg.textContent = 'checked against ' + latest + '.';
+      })
+      .catch(function () { renderOffline(); });
+  }
+  document.getElementById('upClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'update check: this page is ' + APP_PAGE_VERSION + '.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -20254,7 +20299,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
-    ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
+    ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Check for updates', 'check for updates'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
     ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];
   var menu = document.getElementById('mindMenu');
