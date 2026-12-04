@@ -2229,6 +2229,7 @@ function offlineAnswer(question) {
     return 'ask your parent; the family rules decide that.';
   }
   if (/^upload my progress$/.test(said)) { familyUploadSnapshot().then(function (text) { say(text); }); return 'uploading your progress...'; }
+  if (/^sync my reminders$|^reminders from other devices$/.test(said)) { remindersSyncNow().then(function (text) { say(text); }); return 'syncing reminders...'; }
   if (/^how is my (kid|child|son|daughter) doing$/.test(said)) {
     const fam = familyLoad();
     if (fam === null || fam.role !== 'parent') { openFamilyPanel(); return 'link the family first - the panel is open.'; }
@@ -15173,6 +15174,35 @@ function reminderByNumber(n) {
   const items = remindersUpcoming();
   return items[n - 1];
 }
+function remindersSyncNow() {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) return 'link the family first - reminders sync through it.';
+  const code = fam.code.replace(/[^A-Z0-9]/g, '');
+  const local = remindersLoad();
+  return fetch('/api/family/reminders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: fam.id, name: fam.name, items: local }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (!body || body.ok !== true) return 'the sync server is not reachable.';
+      return fetch('/api/family/reminders?code=' + code, { headers: { accept: 'application/json' } })
+        .then(function (response) { return response.json() })
+        .then(function (listBody) {
+          if (!listBody || listBody.ok !== true) return 'pushed, but could not pull.';
+          const merged = local.slice();
+          let added = 0;
+          for (const device of listBody.devices) {
+            if (device.member === fam.id) continue;
+            for (const item of device.items) {
+              if (merged.some(function (existing) { return String(existing.id).indexOf(String(item.id)) >= 0; })) continue;
+              merged.push({ id: 'sync-' + String(item.id), text: item.text + ' · ' + device.name, due: item.due, done: item.done === true, remote: device.name });
+              added += 1;
+            }
+          }
+          remindersSave(merged);
+          return 'synced: pushed yours, pulled ' + added + ' from ' + (listBody.devices.length - 1) + ' other device(s).';
+        });
+    })
+    .catch(function () { return 'the sync server is offline.'; });
+}
 function openRemindersPanel() {
   const existing = document.getElementById('mindReminders');
   if (existing !== null) { existing.remove(); return 'reminders closed.'; }
@@ -15192,6 +15222,7 @@ function openRemindersPanel() {
   };
   panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:88vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">REMINDERS</span>'
+    + '<button id="remindersSync" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8;cursor:pointer">⇄ sync</button>'
     + '<button id="remindersClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<div id="reminderList" style="margin:6px 0"></div>'
     + '<p style="color:#8a7c62;font-size:11px;margin:8px 0 4px">add one: what, and when.</p>'
@@ -15201,6 +15232,14 @@ function openRemindersPanel() {
     + '<p style="color:#6f6553;font-size:10px;margin:8px 0 0">kept on this device. while the app or page is open it fires on time; if it was closed, the reminder waits here and shows up next time.</p></div>';
   document.body.appendChild(panel);
   render();
+  const syncStatus = document.createElement('div');
+  syncStatus.style.cssText = 'color:#7EE2A8;font-size:10px;margin:4px 0';
+  try { const statusSlot = document.getElementById('reminderList'); if (statusSlot !== null) statusSlot.parentNode.insertBefore(syncStatus, statusSlot); } catch (error) { void error }
+  const syncBtn = document.getElementById('remindersSync');
+  if (syncBtn !== null) syncBtn.addEventListener('click', function () {
+    syncStatus.textContent = 'syncing...';
+    remindersSyncNow().then(function (text) { syncStatus.textContent = text; render(); });
+  });
   document.getElementById('remindersClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) {
     const target = event.target;
