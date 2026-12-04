@@ -2151,6 +2151,13 @@ function offlineAnswer(question) {
   if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
   if (/^(the )?collection book$|^pet ?dex$|^my collection$/.test(said)) return openPetCollection();
+  if (/^(the )?gym circuit$|^gyms$|^gym battles$|^challenge the gyms$/.test(said)) return openGymCircuit();
+  if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
+  if (/^(my )?bond$|^loyalty$|^how bonded are we$/.test(said)) { const pet = petNow(); return pet === null ? 'no pet yet.' : pet.name + ': bond ' + Number(pet.bond || 0) + ' (' + petBondTitle(pet) + ', level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ', an elder (+5% stats)' : '') + (petIsMastered(pet) ? ', mastered (+5% atk/def)' : '') + '.'; }
+  if (/^hold (the )?evolution$|^stay as (it is|you are)$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; pet.hold = true; petsSave(data); return pet.name + ' will stay as it is - say "evolve now" when ready.'; }
+  if (/^evolve now$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; pet.hold = false; const evolved = petEvolve(pet); petsSave(data); return evolved === '' ? 'not ready to evolve yet.' : pet.name + ' evolved into ' + evolved + '!'; }
+  const evolveInto = /^evolve into (.+)$/.exec(said);
+  if (evolveInto !== null) { const target = evolveInto[1].trim(); const branch = PET_SPECIES.find(function (entry) { return entry.name.toLowerCase() === target || entry.id === target; }); const data = petsLoad(); if (branch === undefined || data === null || data.pets.length === 0) return 'the adoption office could not find that path.'; const pet = data.pets[data.active] || data.pets[0]; const branches = PET_BRANCHES[pet.species] || []; if (branches.indexOf(branch.id) < 0) return pet.name + ' cannot become ' + branch.name + '.'; pet.species = branch.id; pet.level = (pet.level || 1) + 1; petNote(pet, 'chose the path of ' + branch.name); petsSave(data); return pet.name + ' evolved into ' + branch.name + ' by choice!'; }
   if (/^(what )?mutations?$|^explain mutations?$/.test(said)) return 'a mutation is a permanent gift on a pet: giant (+25% hp), tiny (+25% speed), glowing (+10% all), lucky (more coins), mystic (+50% xp) or ironhide (+20% defence). they appear at hatch (rare), breeding (rarer with mutated parents), wild finds, or from a 60-coin mutagen in the reward shop. say "collection book" to see what you have found.';
   if (/^my genes$|^pet genes$/.test(said)) { const pet = petNow(); return pet === null || pet.genes === undefined ? 'no genes to show yet - hatch or breed a pet.' : pet.name + ': ' + petGeneLine(pet) + '.'; }
   if (/^(hunting|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
@@ -16693,6 +16700,7 @@ function openFrequencyRoom(presetFreq) {
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">FREQUENCY ROOM</span>'
     + '<button id="frClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<canvas id="frCanvas" width="360" height="240" style="width:100%;height:auto;display:block;border-radius:10px;background:#05060a"></canvas>'
+    + '<p style="color:#8a7c62;font-size:9px;margin:3px 0 0">honest note: these are Massai\'s artistic pattern families computed from the frequency and view - not photographs of real cymatic plates. the same frequency and view always begin from the same shape.</p>'
     + '<div style="display:flex;gap:6px;margin-top:5px;align-items:center"><button id="frPlay" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">play tone</button>'
     + '<span id="frNote" style="color:#EFDCA4;font-size:11px">A4 440 Hz · 440.0 Hz</span>'
     + '<span id="frWave" style="margin-left:auto;color:#8a7c62;font-size:10px">sine</span></div>'
@@ -16730,10 +16738,18 @@ function openFrequencyRoom(presetFreq) {
   const view = document.getElementById('frView');
   let frequency = presetFreq || 432;
   let phase = 0;
+  const seedPhase = function () {
+    const key = frequency.toFixed(2) + '|' + String(view.value);
+    let h = 0;
+    for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) % 100000;
+    phase = (h / 100000) * Math.PI * 2;
+  };
+  seedPhase();
   let raf = 0;
   let audio = null, osc = null, gain = null;
   const setFreq = function (value) {
     frequency = Math.max(0.1, Math.min(2000, Number(value) || 432));
+    seedPhase();
     freqInput.value = String(Math.min(1200, frequency));
     hz.textContent = frequency.toFixed(0);
     const note = freqToNote(frequency);
@@ -17614,6 +17630,8 @@ const TROPHIES = [
   { id: 'collector', icon: '📖', name: 'Collector', desc: 'discover 20 pet species', check: function (ctx) { return ctx.dex.species >= 20; } },
   { id: 'breeder', icon: '💕', name: 'Breeder', desc: 'breed 10 hybrid pets', check: function (ctx) { return ctx.dex.bred >= 10; } },
   { id: 'geneticist', icon: '🔬', name: 'Geneticist', desc: 'find all six mutations', check: function (ctx) { return ctx.dex.mutationKinds >= 6; } },
+  { id: 'gym-champ', icon: '🏅', name: 'Gym Champion', desc: 'collect all eight gym badges', check: function (ctx) { return ctx.gyms >= 8; } },
+  { id: 'mythic-owner', icon: '🐉', name: 'Mythic Owner', desc: 'own a one-of-a-kind mythic beast', check: function (ctx) { return ctx.mythic === true; } },
 ];
 function trophyContext() {
   const school = schoolLoad();
@@ -17627,6 +17645,8 @@ function trophyContext() {
   return {
     quest: questLoad(), school: school, trophies: trophyLoad(), asked: asked, taught: taught,
     elite: Object.keys(eliteLoad()).filter(function (id) { return ELITE_BOARD.some(function (entry) { return entry.id === id; }); }).length,
+    gyms: (function () { try { const state = gymLoad(); return GYMS.filter(function (gym) { return state[gym.id] !== undefined; }).length; } catch (error) { return 0; } })(),
+    mythic: (function () { try { const data = petsLoad(); return data !== null && data.pets.some(function (entry) { return entry.species === 'mythic' || entry.spec !== undefined && entry.spec.id === 'mythic'; }); } catch (error) { return false; } })(),
     dex: (function () { try { const dex = petCollectionLoad(); const keys = Object.keys(dex); let mutations = 0, bred = 0; const kinds = {}; for (const key of keys) { const entry = dex[key]; mutations += (entry.mutations || []).length; bred += Number(entry.bred || 0); for (const kind of (entry.mutations || [])) kinds[kind] = true; } return { species: keys.length, mutations: mutations, bred: bred, mutationKinds: Object.keys(kinds).length }; } catch (error) { return { species: 0, mutations: 0, bred: 0, mutationKinds: 0 }; } })(),
     topic: function (key) { const row = school[key] || {}; return row.asked >= 3 && row.correct / row.asked >= 0.8; },
   };
@@ -18200,6 +18220,7 @@ function huntCollect(pet) {
   mine.energy = Math.max(0, mine.energy - 10);
   mine.hunger = Math.max(0, mine.hunger - 10);
   petNote(mine, 'returned from ' + location.name + ' with ' + coins + ' coins');
+  petBondGain(mine, 2);
   try { trophyNote('hunt'); } catch (error) { void error }
   mine.hunting = null;
   const lines = [mine.name + ' came back from ' + location.name + ': +' + coins + ' coins, +' + xp + ' xp.'];
@@ -19410,6 +19431,181 @@ function openPetCollection() {
   return 'collection: ' + keys.length + ' of ' + PET_SPECIES.length + ' species, ' + mutationCount + ' mutation kinds, ' + totalBred + ' hybrids bred.';
 }
 
+// --- loyalty, branches and the gym circuit: reasons to keep the old beast ----------------------
+const PET_BRANCHES = { mimkin: ['mimburn', 'mimwave', 'mimleaf'] };
+function petBondGain(pet, amount) {
+  if (pet === undefined || pet === null) return;
+  pet.bond = Math.max(0, Number(pet.bond || 0) + Math.round(amount));
+  const level = petBondLevel(pet);
+  if (pet.bond % 50 === 0 && pet.bond > 0) petNote(pet, 'bond level ' + level + ' with its person');
+}
+function petBondLevel(pet) { return Math.max(0, Math.min(5, Math.floor(Number(pet.bond || 0) / 50))); }
+function petBondTitle(pet) {
+  const level = petBondLevel(pet);
+  if (level >= 5) return 'soulbound';
+  if (level >= 4) return 'devoted';
+  if (level >= 3) return 'trusted';
+  if (level >= 2) return 'fond';
+  if (level >= 1) return 'friendly';
+  return 'new friend';
+}
+function petIsElder(pet) { return petAgeDays(pet) >= 30; }
+function petIsMastered(pet) {
+  const species = petSpeciesOf(pet);
+  return species.evolve === '' && petStage(pet) !== 'baby' && petIsElder(pet);
+}
+function petAbilities(pet) {
+  const list = [petAbility(pet)];
+  const second = PET_SECOND_ABILITIES[pet.species];
+  if (second !== undefined && (pet.level || 1) >= 12) list.push(second);
+  return list;
+}
+function petMythicRoll() {
+  const first = ['Ash', 'Ember', 'Frost', 'Gloom', 'Iron', 'Moss', 'Night', 'Pearl', 'Quill', 'Rune', 'Storm', 'Thorn', 'Void', 'Wisp', 'Zephyr', 'Sun', 'Moon', 'Cinder', 'Glacier', 'Shadow'];
+  const second = ['beak', 'claw', 'fang', 'fin', 'horn', 'mane', 'paw', 'scale', 'shell', 'tail', 'wing', 'tooth', 'whisker', 'gaze', 'crown', 'crest'];
+  const emojis = ['🐲', '🦅', '🦂', '🐙', '🦞', '🦌', '🐺', '🦉', '🐚', '🦎', '🐡', '🦇', '🕷️', '🦭', '🐉'];
+  const quirks = ['born of the storm', 'a one-of-a-kind beast', 'quiet until it matters', 'glows when it is happy', 'older than it looks', 'carries a little thunder'];
+  const name = first[Math.floor(Math.random() * first.length)] + second[Math.floor(Math.random() * second.length)];
+  const base = { hp: 44 + Math.floor(Math.random() * 30), atk: 12 + Math.floor(Math.random() * 12), def: 9 + Math.floor(Math.random() * 12), spd: 9 + Math.floor(Math.random() * 12) };
+  return { sid: Date.now() + Math.floor(Math.random() * 999), name: name, species: 'mythic', spec: { id: 'mythic', name: name, emoji: emojis[Math.floor(Math.random() * emojis.length)], base: base, quirk: quirks[Math.floor(Math.random() * quirks.length)], evolve: '', evolveLevel: 0 }, level: 1, xp: 0, hp: base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'mythic', event: 'a one-of-a-kind mythic!' };
+}
+const GYMS = [
+  { id: 'g1', name: 'Pebble Gym', badge: 'Stone Badge', emoji: '🪨', leader: 'Rocky', pet: { name: 'Pebblit', emoji: '🪨', level: 4, atk: 14, def: 18, spd: 6, hp: 66 }, reward: 20 },
+  { id: 'g2', name: 'Petal Gym', badge: 'Leaf Badge', emoji: '🌿', leader: 'Fern', pet: { name: 'Sprig', emoji: '🌱', level: 7, atk: 17, def: 16, spd: 14, hp: 76 }, reward: 30 },
+  { id: 'g3', name: 'Storm Gym', badge: 'Spark Badge', emoji: '⚡', leader: 'Volt', pet: { name: 'Zaplet', emoji: '⚡', level: 10, atk: 24, def: 12, spd: 24, hp: 84 }, reward: 40 },
+  { id: 'g4', name: 'Tide Gym', badge: 'Wave Badge', emoji: '🌊', leader: 'Marin', pet: { name: 'Tidalfin', emoji: '🐬', level: 13, atk: 27, def: 18, spd: 20, hp: 94 }, reward: 50 },
+  { id: 'g5', name: 'Ember Gym', badge: 'Flame Badge', emoji: '🔥', leader: 'Cinder', pet: { name: 'Blazetail', emoji: '🦊', level: 16, atk: 32, def: 16, spd: 22, hp: 104 }, reward: 60 },
+  { id: 'g6', name: 'Frost Gym', badge: 'Frost Badge', emoji: '❄️', leader: 'Glace', pet: { name: 'Glaciel', emoji: '🐧', level: 19, atk: 30, def: 24, spd: 18, hp: 118 }, reward: 70 },
+  { id: 'g7', name: 'Dusk Gym', badge: 'Shadow Badge', emoji: '🌑', leader: 'Morrow', pet: { name: 'Grinmaw', emoji: '😈', level: 22, atk: 36, def: 20, spd: 26, hp: 128 }, reward: 85 },
+  { id: 'g8', name: 'Champion Gym', badge: 'Champion Badge', emoji: '🏆', leader: 'The Warden', pet: { name: 'Grand Warden', emoji: '🎖️', level: 26, atk: 40, def: 30, spd: 24, hp: 150 }, reward: 120 },
+];
+function gymLoad() { try { return JSON.parse(window.localStorage.getItem('massai_gyms') || 'null') || {}; } catch (error) { return {} } }
+function gymSave(state) { try { window.localStorage.setItem('massai_gyms', JSON.stringify(state)); } catch (error) { void error } }
+function gymBattle(gym) {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 'adopt a pet first.';
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  if (pet.hp <= 1) return pet.name + ' needs healing before a gym.';
+  const stats = petStats(pet);
+  const abilities = petAbilities(pet);
+  let guard = 0, bonus = 0, heal = 0;
+  for (const ability of abilities) {
+    if (ability[0] === 'fluff guard') guard = Math.max(guard, 2);
+    if (ability[0] === 'shell') guard = Math.max(guard, 3);
+    if (ability[0] === 'stone skin') guard = Math.max(guard, 4);
+    if (ability[0] === 'frost veil') guard = Math.max(guard, 3);
+    if (ability[0] === 'spark') bonus = Math.max(bonus, 4);
+    if (ability[0] === 'ember') bonus = Math.max(bonus, 6);
+    if (ability[0] === 'inferno') bonus = Math.max(bonus, 8);
+    if (ability[0] === 'shadow strike') bonus = Math.max(bonus, 6);
+    if (ability[0] === 'aurora') heal = Math.max(heal, 4);
+    if (ability[0] === 'photosynthesis') heal = Math.max(heal, 3);
+  }
+  let myHp = pet.hp, bossHp = gym.pet.hp;
+  const log = [];
+  let turn = 0;
+  let first = true;
+  while (myHp > 0 && bossHp > 0 && turn < 40) {
+    const myHit = Math.max(2, Math.round(stats.atk * (0.85 + Math.random() * 0.4)) - Math.round(gym.pet.def / 3) + (first ? bonus : 0));
+    const bossHit = Math.max(2, Math.round(gym.pet.atk * (0.85 + Math.random() * 0.4)) - Math.round(stats.def / 3) - guard);
+    const iFirst = stats.spd >= gym.pet.spd || first;
+    first = false;
+    if (iFirst) { bossHp -= myHit; if (bossHp <= 0) break; myHp -= bossHit; }
+    else { myHp -= bossHit; if (myHp <= 0) break; bossHp -= myHit; }
+    if (heal > 0) myHp = Math.min(stats.hp, myHp + heal);
+    turn += 1;
+    if (turn === 3) log.push('the gym leader swaps tactics.');
+  }
+  const won = bossHp <= 0;
+  if (won) {
+    pet.hp = Math.max(1, myHp);
+    const quest = questLoad();
+    quest.coins += gym.reward;
+    pet.xp = (pet.xp || 0) + 25 + gym.pet.level * 3;
+    petBondGain(pet, 4);
+    petNote(pet, 'won ' + gym.name + ' (' + gym.badge + ')');
+    questSave(quest);
+    const state = gymLoad();
+    state[gym.id] = new Date().toISOString().slice(0, 10);
+    gymSave(state);
+    try { trophyNote('gym'); } catch (error) { void error }
+    const evolved = petEvolve(pet);
+    if (gym.id === 'g8') {
+      const data2 = petsLoad();
+      if (data2.pets.length < 12) {
+        const mythic = petMythicRoll();
+        data2.pets.push(mythic);
+        data2.active = data2.pets.length - 1;
+        petsSave(data2);
+        say(gym.emoji + ' ' + gym.name + ' cleared! a mythic beast joins you: ' + mythic.spec.emoji + ' ' + mythic.name + '!');
+        return 'champion cleared! +' + gym.reward + ' coins and a mythic beast: ' + mythic.name + '.';
+      }
+    }
+    petsSave(data);
+    return 'you beat ' + gym.name + '! +' + gym.reward + ' coins, +' + (25 + gym.pet.level * 3) + ' xp' + (evolved !== '' ? ' and ' + pet.name + ' evolved into ' + evolved : '') + '.';
+  }
+  pet.hp = Math.max(1, myHp);
+  petNote(pet, 'lost to ' + gym.name);
+  petsSave(data);
+  return pet.name + ' lost to ' + gym.leader + ' at ' + gym.name + '. train, heal and come back - gyms do not scale down.';
+}
+function openGymCircuit() {
+  const old = document.getElementById('mindGyms');
+  if (old !== null) { old.remove(); return 'gym circuit closed.' }
+  const state = gymLoad();
+  const beaten = GYMS.filter(function (gym) { return state[gym.id] !== undefined; }).length;
+  const panel = document.createElement('div');
+  panel.id = 'mindGyms';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.92);backdrop-filter:blur(10px);padding:10px';
+  panel.innerHTML = '<div style="width:min(34rem,96vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">GYM CIRCUIT</span>'
+    + '<span style="color:#E7C77C;font-size:11px">' + beaten + ' / ' + GYMS.length + ' badges</span>'
+    + '<button id="gymClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">eight gyms, in order, each with a leader and a badge. they do not scale down - build your beast, then come for them. the eighth pays a one-of-a-kind mythic.</p>'
+    + GYMS.map(function (gym, index) {
+      const done = state[gym.id] !== undefined;
+      return '<div style="display:flex;gap:6px;align-items:center;border:1px solid ' + (done ? 'rgba(126,226,168,.4)' : '#241f19') + ';background:' + (done ? '#0c1810' : '#11100d') + ';border-radius:9px;padding:6px;margin-bottom:4px">'
+        + '<span style="font-size:1.4rem">' + gym.emoji + '</span>'
+        + '<span style="flex:1"><b style="color:' + (done ? '#7EE2A8' : '#EFDCA4') + '">' + (index + 1) + '. ' + gym.name + '</b> <span style="color:#8a7c62;font-size:10px">' + gym.leader + ' · ' + gym.pet.name + ' lv ' + gym.pet.level + ' · ' + gym.reward + '¢</span><br><span style="font-size:10px;color:#8a7c62">' + gym.badge + '</span></span>'
+        + (done ? '<span style="color:#7EE2A8;font-size:10px">badge ✓</span>' : '<button data-gym="' + gym.id + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">fight</button>')
+        + '</div>';
+    }).join('')
+    + '<div style="color:#8a7c62;font-size:10px;margin-top:4px">training: say "spar with my pet" for a friendly bout against a scaled copy of your own beast - it earns xp but no coins.</div></div>';
+  document.body.appendChild(panel);
+  panel.querySelectorAll('[data-gym]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const gym = GYMS.find(function (entry) { return entry.id === button.getAttribute('data-gym'); });
+      say(gymBattle(gym));
+      panel.remove(); openGymCircuit();
+    });
+  });
+  document.getElementById('gymClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'gym circuit: ' + beaten + ' of ' + GYMS.length + ' badges.';
+}
+function petSpar() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 'adopt a pet first.';
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  if (pet.hp <= 1) return pet.name + ' needs healing before sparring.';
+  const stats = petStats(pet);
+  const scale = 0.85 + Math.random() * 0.2;
+  const foe = { name: pet.name + ' (shadow)', emoji: '👤', level: Math.max(1, pet.level), atk: Math.round(stats.atk * scale), def: Math.round(stats.def * scale), spd: Math.round(stats.spd * scale), hp: Math.round(stats.hp * scale) };
+  const result = battlePets({ hp: pet.hp, atk: stats.atk, def: stats.def, spd: stats.spd }, { hp: foe.hp, atk: foe.atk, def: foe.def, spd: foe.spd }, pet.name, foe.name);
+  pet.hp = result.hpLeft;
+  if (result.won) {
+    pet.xp = (pet.xp || 0) + 12 + pet.level;
+    petBondGain(pet, 2);
+    petNote(pet, 'won a sparring bout');
+  } else petBondGain(pet, 1);
+  petsSave(data);
+  const evolved = petEvolve(pet);
+  return (result.won ? 'sparring won: +' + (12 + pet.level) + ' xp' : 'sparring lost - no shame, the copy hit hard') + (evolved !== '' ? '; ' + pet.name + ' evolved into ' + evolved : '') + '. ' + result.log.slice(0, 160);
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -19529,6 +19725,13 @@ const PET_SPECIES = [
   { id: 'pebblit', name: 'Pebblit', emoji: '🪨', base: { hp: 42, atk: 8, def: 13, spd: 6 }, quirk: 'loves sleep and rocks', evolve: 'geodel', evolveLevel: 5 },
   { id: 'geodel', name: 'Geodel', emoji: '💎', base: { hp: 62, atk: 14, def: 20, spd: 8 }, quirk: 'sparkles from inside', evolve: 'prismane', evolveLevel: 12 },
   { id: 'prismane', name: 'Prismane', emoji: '🌈', base: { hp: 88, atk: 22, def: 26, spd: 12 }, quirk: 'scatters light into colours', evolve: '', evolveLevel: 0 },
+  { id: 'wispurn', name: 'Wispurn', emoji: '👻', base: { hp: 30, atk: 12, def: 6, spd: 13 }, quirk: 'loves the dark and play', evolve: 'grinmaw', evolveLevel: 5 },
+  { id: 'grinmaw', name: 'Grinmaw', emoji: '😈', base: { hp: 52, atk: 19, def: 10, spd: 16 }, quirk: 'grins when it battles', evolve: 'nyxshade', evolveLevel: 12 },
+  { id: 'nyxshade', name: 'Nyxshade', emoji: '🌑', base: { hp: 84, atk: 27, def: 16, spd: 20 }, quirk: 'a shadow with a soft spot', evolve: '', evolveLevel: 0 },
+  { id: 'mimkin', name: 'Mimkin', emoji: '🦊', base: { hp: 38, atk: 13, def: 9, spd: 14 }, quirk: 'can become many things', evolve: '', evolveLevel: 5 },
+  { id: 'mimburn', name: 'Mimburn', emoji: '🔥', base: { hp: 66, atk: 26, def: 14, spd: 18 }, quirk: 'chose the fire path', evolve: '', evolveLevel: 0 },
+  { id: 'mimwave', name: 'Mimwave', emoji: '🌊', base: { hp: 72, atk: 20, def: 20, spd: 16 }, quirk: 'chose the water path', evolve: '', evolveLevel: 0 },
+  { id: 'mimleaf', name: 'Mimleaf', emoji: '🍃', base: { hp: 70, atk: 17, def: 22, spd: 14 }, quirk: 'chose the leaf path', evolve: '', evolveLevel: 0 },
 ];
 function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
 function petSpeciesOf(pet) { try { return pet.spec || petSpecies(pet.species); } catch (error) { return petSpecies(pet.species); } }
@@ -19553,6 +19756,20 @@ const PET_ABILITIES = {
   tempest: ['gale', 'always strikes first with +3'],
   geodel: ['crystal', '+10% critical chance'],
   prismane: ['prism', '+15% critical chance'],
+  wispurn: ['flicker', 'dodges the first hit (takes half damage)'],
+  grinmaw: ['grin', 'heals 3 hp whenever it lands a critical'],
+  nyxshade: ['shadow strike', 'first hit deals +6 and always strikes first'],
+};
+const PET_SECOND_ABILITIES = {
+  fuzzon: ['cuddle', 'heals 5 hp after a won battle'],
+  fluff: ['fluff guard', 'takes 2 less damage from every hit'],
+  sparkbit: ['spark', 'first hit deals +4'],
+  titan: ['stone skin', 'takes 4 less damage from every hit'],
+  aurora: ['aurora', 'heals 4 hp at the start of each round'],
+  verdant: ['root', 'foe loses 2 speed in the first round'],
+  tempest: ['gale', 'always strikes first with +3'],
+  prismane: ['prism', '+15% critical chance'],
+  nyxshade: ['shadow strike', 'first hit deals +6 and always strikes first'],
 };
 const PET_MUTATIONS = [
   { id: 'giant', name: 'Giant', mark: '🐘', desc: '+25% hp', hp: 1.25 },
@@ -19645,6 +19862,10 @@ function petStats(pet) {
     if (genes.temper === 'fierce') stats.atk = Math.round(stats.atk * 1.03);
     if (genes.temper === 'calm') stats.def = Math.round(stats.def * 1.03);
   }
+  const bondBonus = 1 + petBondLevel(pet) * 0.02;
+  if (bondBonus > 1) { stats.hp = Math.round(stats.hp * bondBonus); stats.atk = Math.round(stats.atk * bondBonus); stats.def = Math.round(stats.def * bondBonus); stats.spd = Math.round(stats.spd * bondBonus); }
+  if (petIsElder(pet)) { stats.hp = Math.round(stats.hp * 1.05); stats.atk = Math.round(stats.atk * 1.05); stats.def = Math.round(stats.def * 1.05); stats.spd = Math.round(stats.spd * 1.05); }
+  if (petIsMastered(pet)) { stats.atk = Math.round(stats.atk * 1.05); stats.def = Math.round(stats.def * 1.05); }
   return stats;
 }
 function petTick(pet, data) {
@@ -19694,6 +19915,7 @@ function petAction(kind) {
     pet.trained = (pet.trained || 0) + 1;
     pet.xp = (pet.xp || 0) + 10;
     if (species.quirk.indexOf('train') >= 0) pet.xp += 4;
+    petBondGain(pet, 2);
     if ((pet.trained || 0) % 5 === 0) petNote(pet, 'training milestone: ' + pet.trained + ' sessions');
     reply.push(pet.name + ' trained. trained ' + pet.trained + ', xp ' + pet.xp + '.');
   }
@@ -19712,7 +19934,10 @@ function petAction(kind) {
 function petEvolve(pet) {
   const level = 1 + Math.floor((pet.xp || 0) / 30);
   if (level > pet.level) { pet.level = level; }
+  if (pet.hold === true) return '';
   const species = petSpeciesOf(pet);
+  const branches = PET_BRANCHES[pet.species];
+  if (branches !== undefined && pet.level >= (species.evolveLevel || 5)) return '';
   if (species.evolve !== '' && pet.level >= species.evolveLevel) {
     if (pet.spec && pet.spec.evolveSpec) {
       const next = pet.spec.evolveSpec;
@@ -19759,7 +19984,13 @@ function openPetsPanel() {
       : '<div style="text-align:center"><div style="font-size:' + petEmojiSize(pet) + ';transition:font-size .4s">' + species.emoji + '</div>'
       + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + (pet.gender === 'male' ? ' ♂' : ' ♀') + (pet.variant ? ' ⭐' : '') + '</div>'
       + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + ' · ' + petAgeDays(pet) + ' days old · ' + petStage(pet) + (pet.trait ? ' · ' + pet.trait : '') + '</div>'
-      + '<div style="font-size:10px;color:#9CCBFF;margin-top:2px">ability: ' + petAbility(pet)[0] + ' - ' + petAbility(pet)[1] + '</div>'
+      + '<div style="font-size:10px;color:#9CCBFF;margin-top:2px">abilities: ' + petAbilities(pet).map(function (entry) { return entry[0]; }).join(' + ') + ' - ' + petAbilities(pet)[0][1] + '</div>'
+      + '<div style="font-size:10px;color:#E7C77C">bond ' + Number(pet.bond || 0) + ' · ' + petBondTitle(pet) + ' (level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ' · elder (+5%)' : '') + (petIsMastered(pet) ? ' · mastered (+5% atk/def)' : '') + '</div>'
+      + ((function () {
+        const branches = PET_BRANCHES[pet.species];
+        if (branches === undefined || pet.level < (petSpeciesOf(pet).evolveLevel || 5)) return '';
+        return '<div style="font-size:10px;color:#7EE2A8;margin-top:2px">' + pet.name + ' can take a new path:</div><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:2px">' + branches.map(function (branchId) { const branchSpecies = petSpecies(branchId); return '<button data-branch="' + branchId + '" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">' + (branchSpecies ? branchSpecies.emoji + ' ' + branchSpecies.name : branchId) + '</button>'; }).join('') + '<button data-hold="1" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">stay as is</button></div>';
+      })())
       + (petMutation(pet) !== null ? '<div style="font-size:10px;color:#E7C77C">mutation: ' + petMutation(pet).mark + ' ' + petMutation(pet).name + ' (' + petMutation(pet).desc + ')</div>' : '')
       + (pet.genes ? '<div style="font-size:10px;color:#8a7c62">genes: ' + petGeneLine(pet) + '</div>' : '')
       + '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:10px;color:#8a7c62"><span>hp ' + pet.hp + '/' + stats.hp + '</span><span>trained ' + (pet.trained || 0) + '</span></div>' + bar(pet.hp / stats.hp * 100, '#7EE2A8') + '</div>'
@@ -19777,6 +20008,8 @@ function openPetsPanel() {
       + '<button id="petBreed" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">💕 breed</button>'
       + '<button id="petElite" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.5);background:transparent;color:#E7C77C">🏆 elite board</button>'
       + '<button id="petHunt" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌲 hunting</button>'
+      + '<button id="petGyms" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">🏟️ gym circuit</button>'
+      + '<button id="petSpar" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🥊 spar</button>'
       + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
     + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpeciesOf(entry); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
       + (pet !== null && pet.hunting ? '<div style="color:#9CCBFF;font-size:10px;margin:4px 0">' + (HUNT_LOCATIONS.find(function (l) { return l.id === pet.hunting.location; }) || {}).emoji + ' out hunting - ' + (pet.hunting.returnsAt <= Date.now() ? 'back! say "collect my hunt"' : 'returns in ' + Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000)) + ' min') + '</div>' : '')
@@ -19817,6 +20050,10 @@ function openPetsPanel() {
   if (arenaBtn !== null) arenaBtn.addEventListener('click', function () { say(openPetArena()); });
   const growthBtn = document.getElementById('petGrowth');
   if (growthBtn !== null) growthBtn.addEventListener('click', function () { say(openPetGrowth()); });
+  const gymsBtn = document.getElementById('petGyms');
+  if (gymsBtn !== null) gymsBtn.addEventListener('click', function () { say(openGymCircuit()); });
+  const sparBtn = document.getElementById('petSpar');
+  if (sparBtn !== null) sparBtn.addEventListener('click', function () { say(petSpar()); });
   const huntBtn = document.getElementById('petHunt');
   if (huntBtn !== null) huntBtn.addEventListener('click', function () { say(openHuntPanel()); });
   const eliteBtn = document.getElementById('petElite');
@@ -19825,6 +20062,32 @@ function openPetsPanel() {
   if (breedBtn !== null) breedBtn.addEventListener('click', function () { say(openPetBreed()); });
   const shopBtn = document.getElementById('petShop');
   if (shopBtn !== null) shopBtn.addEventListener('click', function () { say(openRewardsShop()); });
+  panel.querySelectorAll('[data-branch]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const data3 = petsLoad();
+      const target = data3.pets[data3.active] || data3.pets[0];
+      const branchSpecies = petSpecies(String(button.getAttribute('data-branch')));
+      if (branchSpecies === undefined) { say('that path is not open.'); return; }
+      target.species = branchSpecies.id;
+      target.level = (target.level || 1) + 1;
+      target.hold = false;
+      petNote(target, 'chose the path of ' + branchSpecies.name);
+      petBondGain(target, 5);
+      petsSave(data3);
+      openPetsPanel();
+      say(target.name + ' evolved into ' + branchSpecies.name + ' by choice!');
+    });
+  });
+  const holdBtn = panel.querySelector('[data-hold]');
+  if (holdBtn !== null) holdBtn.addEventListener('click', function () {
+    const data3 = petsLoad();
+    const target = data3.pets[data3.active] || data3.pets[0];
+    target.hold = true;
+    petNote(target, 'decided to stay as it is for now');
+    petsSave(data3);
+    openPetsPanel();
+    say(target.name + ' will stay as it is. say "evolve now" when you are ready.');
+  });
   const battleBtn = document.getElementById('petBattle');
   if (battleBtn !== null) battleBtn.addEventListener('click', function () { say(petBattle()); rerender(); });
   const renameBtn = document.getElementById('petRename');
@@ -19862,18 +20125,31 @@ function petBattle() {
   const wildStats = { hp: wildSpecies.base.hp + wildLevel * 3, atk: wildSpecies.base.atk + wildLevel * 2, def: wildSpecies.base.def + wildLevel * 2, spd: wildSpecies.base.spd + wildLevel };
   let myHp = pet.hp, wildHp = wildStats.hp;
   const log = [];
-  const ability = petAbility(pet);
-  const abilityId = ability[0];
+  const abilities = petAbilities(pet);
+  const ids = abilities.map(function (entry) { return entry[0]; });
   const strike = function (atk, def, spd, critBonus) { const power = Math.max(2, Math.round(atk * (0.8 + Math.random() * 0.5)) - Math.round(def / 3)); const crit = Math.random() < (0.12 + (Number(critBonus) || 0)) ? 2 : 1; const first = spd + Math.random() * 5; return { damage: Math.max(1, Math.round(power * crit)), crit: crit === 2, first: first }; };
-  const myCrit = abilityId === 'glimmer' ? 0.1 : abilityId === 'crystal' ? 0.1 : abilityId === 'prism' ? 0.15 : 0;
+  const myCrit = ids.indexOf('prism') >= 0 ? 0.15 : (ids.indexOf('glimmer') >= 0 || ids.indexOf('crystal') >= 0) ? 0.1 : 0;
   const myStrike = strike(myStats.atk, wildStats.def, myStats.spd, myCrit);
   const wildStrike = strike(wildStats.atk, myStats.def, wildStats.spd, 0);
-  const guard = abilityId === 'fluff guard' ? 2 : abilityId === 'shell' ? 3 : abilityId === 'stone skin' ? 4 : abilityId === 'frost veil' ? 3 : 0;
+  let guard = 0, firstBonus = 0, healPerRound = 0;
+  let alwaysFirst = false;
+  for (const id of ids) {
+    if (id === 'fluff guard') guard = Math.max(guard, 2);
+    if (id === 'shell') guard = Math.max(guard, 3);
+    if (id === 'stone skin') guard = Math.max(guard, 4);
+    if (id === 'frost veil') guard = Math.max(guard, 3);
+    if (id === 'spark') firstBonus = Math.max(firstBonus, 4);
+    if (id === 'puff') firstBonus = Math.max(firstBonus, 3);
+    if (id === 'ember') firstBonus = Math.max(firstBonus, 6);
+    if (id === 'inferno') firstBonus = Math.max(firstBonus, 8);
+    if (id === 'gale') firstBonus = Math.max(firstBonus, 3);
+    if (id === 'shadow strike') firstBonus = Math.max(firstBonus, 6);
+    if (id === 'aurora') healPerRound = Math.max(healPerRound, 4);
+    if (id === 'photosynthesis') healPerRound = Math.max(healPerRound, 3);
+    if (id === 'dash' || id === 'gale' || id === 'splash') alwaysFirst = true;
+  }
   wildStrike.damage = Math.max(1, wildStrike.damage - guard);
-  const firstBonus = abilityId === 'spark' ? 4 : abilityId === 'puff' ? 3 : abilityId === 'ember' ? 6 : abilityId === 'inferno' ? 8 : abilityId === 'gale' ? 3 : 0;
-  const alwaysFirst = abilityId === 'dash' || abilityId === 'gale' || abilityId === 'splash';
   const myFirst = alwaysFirst || myStrike.first >= wildStrike.first;
-  const healPerRound = abilityId === 'aurora' ? 4 : abilityId === 'photosynthesis' ? 3 : 0;
   let turn = 0;
   let firstHit = true;
   while (myHp > 0 && wildHp > 0 && turn < 30) {
@@ -19898,6 +20174,7 @@ function petBattle() {
     pet.xp = (pet.xp || 0) + gain;
     pet.hp = Math.max(1, myHp);
     petNote(pet, 'beat a wild ' + wildSpecies.name);
+    petBondGain(pet, 3);
     log.push('you won! +' + gain + ' xp, +' + (15 + wildLevel * 2) + ' coins.');
     try { trophyNote('pet-win'); } catch (error) { void error }
     const evolved = petEvolve(pet);
@@ -20904,7 +21181,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Collection book', 'collection book'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
