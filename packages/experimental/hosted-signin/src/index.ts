@@ -3787,8 +3787,8 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') })
-      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
-      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/create', auth: 'anonymous',
