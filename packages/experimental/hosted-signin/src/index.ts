@@ -3924,7 +3924,7 @@ the dials panel and the pages below.</p>${sections}
         const theirStats = { atk: Number(theirs['atk'] ?? 10), def: Number(theirs['def'] ?? 6), spd: Number(theirs['spd'] ?? 8), hp: Number(theirs['hp'] ?? 60) };
         let myHp = myStats.hp, theirHp = theirStats.hp;
         const log = [];
-        const hit = function (atk, def) { return Math.max(2, Math.round(atk * (0.7 + Math.random() * 0.6) - def / 2)); };
+        const hit = function (atk: number, def: number) { return Math.max(2, Math.round(atk * (0.7 + Math.random() * 0.6) - def / 2)); };
         let turn = 0;
         while (myHp > 0 && theirHp > 0 && turn < 30) {
           const a = hit(myStats.atk, theirStats.def), b = hit(theirStats.atk, myStats.def);
