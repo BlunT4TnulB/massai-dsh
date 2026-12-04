@@ -23,10 +23,14 @@ public class MassaiAutomationService extends AccessibilityService {
   private static MassaiAutomationService instance = null;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private boolean running = false;
+  private static volatile boolean guardParentOverride = false;
   private static volatile String guardBlocked = null;
   private static volatile String guardAllowed = null;
   private static volatile boolean guardAllowMode = false;
   private static volatile boolean guardBedtimeLock = false;
+  private static volatile boolean guardSchoolLock = false;
+  private static volatile String guardCamPkg = "";
+  private static volatile String guardMicPkg = "";
   private static volatile long guardBedMin = -1;
   private static volatile long guardWakeMin = -1;
   private static volatile int guardScreenLimit = -1;
@@ -48,12 +52,15 @@ public class MassaiAutomationService extends AccessibilityService {
     String packageName = pkg.toString();
     String own = getPackageName();
     if (packageName.equals(own)) return;
+    if (guardCamPkg.indexOf(packageName + "\u0001") >= 0) guardCamPkg = guardCamPkg; // marker read by usage history
+    if (guardMicPkg.indexOf(packageName + "\u0001") >= 0) guardMicPkg = guardMicPkg;
     boolean essential = packageName.startsWith("com.android.") || packageName.equals("com.google.android.permissioncontroller");
     long now = System.currentTimeMillis();
     if (now - guardLastHold < 2000) return;
     long minutesOfDay = (System.currentTimeMillis() / 60000L) % 1440L;
     boolean held = false;
     String reason = "";
+    if (guardSchoolLock && packageName.equals("com.android.settings") && !guardParentOverride) { held = true; reason = "settings are locked during school mode"; }
     if (guardAllowMode && !essential && !allowedApp(packageName)) { held = true; reason = "not on the allowlist"; }
     if (!held && guardBedMin >= 0 && guardWakeMin >= 0) {
       boolean inWindow = guardBedMin <= guardWakeMin ? (minutesOfDay >= guardBedMin && minutesOfDay < guardWakeMin)
@@ -116,7 +123,7 @@ public class MassaiAutomationService extends AccessibilityService {
   }
 
   /** Called by MainActivity whenever the page saves or syncs family rules. */
-  static void setGuard(String blockedApps, String allowedApps, boolean allowMode, long bedMin, long wakeMin, int screenLimit, boolean bedtimeLock) {
+  static void setGuard(String blockedApps, String allowedApps, boolean allowMode, long bedMin, long wakeMin, int screenLimit, boolean bedtimeLock, boolean schoolLock) {
     guardBlocked = blockedApps;
     guardAllowed = allowedApps;
     guardAllowMode = allowMode;
@@ -124,6 +131,40 @@ public class MassaiAutomationService extends AccessibilityService {
     guardWakeMin = wakeMin;
     guardScreenLimit = screenLimit;
     guardBedtimeLock = bedtimeLock;
+    guardSchoolLock = schoolLock;
+  }
+
+  /** One-time parent override, e.g. after the PIN: settings unlock for 60 seconds. */
+  static void parentOverride() { guardParentOverride = true; guardLastHold = System.currentTimeMillis() - 61000; }
+
+  static String usageHistoryJson() {
+    if (instance == null) return "[]";
+    try {
+      android.app.usage.UsageStatsManager manager = (android.app.usage.UsageStatsManager) instance.getSystemService(android.content.Context.USAGE_STATS_SERVICE);
+      if (manager == null) return "[]";
+      long end = System.currentTimeMillis();
+      long start = end - 24L * 60L * 60L * 1000L;
+      List<android.app.usage.UsageStats> stats = manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, start, end);
+      StringBuilder json = new StringBuilder("[");
+      int written = 0;
+      if (stats != null) {
+        java.util.Collections.sort(stats, new java.util.Comparator<android.app.usage.UsageStats>() {
+          public int compare(android.app.usage.UsageStats a, android.app.usage.UsageStats b) {
+            return Long.compare(b.getTotalTimeInForeground(), a.getTotalTimeInForeground());
+          }
+        });
+        for (android.app.usage.UsageStats entry : stats) {
+          long minutes = entry.getTotalTimeInForeground() / 60000L;
+          if (minutes < 1 || entry.getPackageName().startsWith("com.android.")) continue;
+          if (written > 0) json.append(",");
+          json.append("{"pkg":"").append(entry.getPackageName().replace(""", "")).append("","min":").append(minutes).append("}");
+          written += 1;
+          if (written >= 15) break;
+        }
+      }
+      json.append("]");
+      return json.toString();
+    } catch (Throwable error) { return "[]"; }
   }
 
   static String guardSummary() {

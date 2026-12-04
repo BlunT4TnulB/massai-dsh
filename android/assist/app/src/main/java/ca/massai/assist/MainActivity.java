@@ -1049,7 +1049,8 @@ public class MainActivity extends Activity {
           allowedList.append(entry);
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("guard_rules", json).apply();
-        MassaiAutomationService.setGuard(list.toString(), allowedList.toString(), allowMode, bedMin, wakeMin, screen, bedtimeLock);
+        boolean schoolLock = rules.optBoolean("schoolMode", false);
+        MassaiAutomationService.setGuard(list.toString(), allowedList.toString(), allowMode, bedMin, wakeMin, screen, bedtimeLock, schoolLock);
         return true;
       } catch (Throwable error) { return false; }
     }
@@ -1060,6 +1061,35 @@ public class MainActivity extends Activity {
       boolean granted = MassaiAutomationService.granted(MainActivity.this);
       return (granted ? "on" : "off") + "|" + summary;
     }
+
+    /** Per-app usage history (top 15 by minutes today) for the parent feed. */
+    @JavascriptInterface public String usageHistory() {
+      return MassaiAutomationService.usageHistoryJson();
+    }
+
+    /** Last known location as "lat,lon", or "perm" when the permission is missing. */
+    @JavascriptInterface public String locationCheck() {
+      try {
+        String fine = android.Manifest.permission.ACCESS_FINE_LOCATION;
+        if (checkSelfPermission(fine) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          runOnUiThread(() -> requestPermissions(new String[]{fine, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 711));
+          return "perm";
+        }
+        android.location.LocationManager manager = (android.location.LocationManager) getSystemService(android.content.Context.LOCATION_SERVICE);
+        if (manager == null) return "none";
+        android.location.Location best = null;
+        for (String provider : java.util.Arrays.asList(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER)) {
+          try {
+            android.location.Location loc = manager.getLastKnownLocation(provider);
+            if (loc != null && (best == null || loc.getTime() > best.getTime())) best = loc;
+          } catch (Throwable ignored) { }
+        }
+        return best == null ? "none" : best.getLatitude() + "," + best.getLongitude();
+      } catch (Throwable error) { return "none"; }
+    }
+
+    /** One-time unlock of settings after the parent PIN, for 60 seconds. */
+    @JavascriptInterface public void parentOverride() { MassaiAutomationService.parentOverride(); }
 
     /** Minutes of screen time today, from Android usage stats; -1 when permission is missing. */
     @JavascriptInterface public String usageMinutes() {

@@ -2185,6 +2185,14 @@ function offlineAnswer(question) {
   if (/^bedtime lock( on)?$/.test(said)) { const rules = parentalRulesNow(); rules.bedtimeLock = true; parentalSaveRules(rules); parentalPushToHost(rules); return 'bedtime lock on - everything non-essential closes at bedtime.'; }
   if (/^apply (the )?firewall$/.test(said)) { const rules = parentalRulesNow(); const host = window.MassaiHost; if (host && host.rootHostsApply) { try { host.rootHostsApply(JSON.stringify(rules.blockedDomains)); return 'root firewall applied to ' + rules.blockedDomains.length + ' domains.'; } catch (error) { void error } } return 'this phone is not rooted - the domains are saved for the rooted device.'; }
   if (/^restore (the )?hosts$/.test(said)) { const host = window.MassaiHost; if (host && host.rootHostsRestore) { try { host.rootHostsRestore(); return 'hosts file restored.'; } catch (error) { void error } } return 'this phone is not rooted.'; }
+  if (/^lock settings( in school mode)?$/.test(said)) { const rules = parentalRulesNow(); rules.deepLocks = rules.deepLocks || { lockSettings: false, geofence: { on: false, radius: 800, lat: null, lon: null }, camMicFlag: true, appHistory: true }; rules.deepLocks.lockSettings = true; parentalSaveRules(rules); parentalPushToHost(rules); return 'settings lock on - system settings close during school mode.'; }
+  if (/^unlock settings$/.test(said)) { const host = window.MassaiHost; if (host && host.parentOverride) { try { host.parentOverride(); return 'settings unlocked for 60 seconds - make it quick.'; } catch (error) { void error } } const rules = parentalRulesNow(); rules.deepLocks = rules.deepLocks || { lockSettings: false }; rules.deepLocks.lockSettings = false; parentalSaveRules(rules); parentalPushToHost(rules); return 'settings lock off.'; }
+  if (/^geofence (on|off)$/.test(said)) { const rules = parentalRulesNow(); rules.deepLocks = rules.deepLocks || { geofence: { on: false, radius: 800, lat: null, lon: null } }; rules.deepLocks.geofence.on = said === 'geofence on'; parentalSaveRules(rules); parentalPushToHost(rules); return 'geofence ' + (rules.deepLocks.geofence.on ? 'on.' : 'off.'); }
+  const geofenceRadiusSaid = /^geofence radius (\d{2,5})$/.exec(said);
+  if (geofenceRadiusSaid !== null) { const rules = parentalRulesNow(); rules.deepLocks = rules.deepLocks || { geofence: { on: false, radius: 800, lat: null, lon: null } }; rules.deepLocks.geofence.radius = Number(geofenceRadiusSaid[1]); parentalSaveRules(rules); parentalPushToHost(rules); return 'home fence radius set to ' + geofenceRadiusSaid[1] + ' metres.'; }
+  if (/^set home here$/.test(said)) { const host = window.MassaiHost; if (host && host.locationCheck) { try { const loc = String(host.locationCheck()); if (loc === 'perm') return 'allow location, then say it again.'; if (loc === 'none') return 'no location fix yet.'; const parts = loc.split(','); const rules = parentalRulesNow(); rules.deepLocks = rules.deepLocks || { geofence: { on: false, radius: 800, lat: null, lon: null } }; rules.deepLocks.geofence.lat = Number(parts[0]); rules.deepLocks.geofence.lon = Number(parts[1]); rules.deepLocks.geofence.on = true; parentalSaveRules(rules); parentalPushToHost(rules); return 'home fence set at ' + parts[0].slice(0, 8) + ', ' + parts[1].slice(0, 8) + '.'; } catch (error) { void error } } return 'location works in the app, on the phone.'; }
+  if (/^app history$/.test(said)) { const host = window.MassaiHost; if (host && host.usageHistory) { try { const raw = host.usageHistory(); if (raw && raw !== '[]') { const list = JSON.parse(raw); return 'today on the phone: ' + list.slice(0, 8).map(function (entry) { return String(entry.pkg).split('.').pop() + ' ' + entry.min + ' minutes'; }).join(', ') + '.'; } } catch (error) { void error } } return 'usage access is not granted yet - open parental controls and grant it once.'; }
+  if (/^location check$/.test(said)) { const host = window.MassaiHost; if (host && host.locationCheck) { try { const loc = String(host.locationCheck()); if (loc === 'perm') return 'allow location first.'; if (loc === 'none') return 'no location fix yet.'; const parts = loc.split(','); return 'the phone is at ' + Number(parts[0]).toFixed(4) + ', ' + Number(parts[1]).toFixed(4) + '.'; } catch (error) { void error } } return 'location works in the app, on the phone.'; }
   if (/^strict (web|filter|mode)$/.test(said)) { const rules = parentalRulesNow(); rules.webFilter = 'strict'; parentalSaveRules(rules); return 'web filter: strict.'; }
   if (/^(lockdown|lock it down)$/.test(said)) {
     const rules = parentalRulesNow();
@@ -16847,7 +16855,11 @@ function familyUploadSnapshot() {
   if (fam === null || fam.role !== 'child' || !fam.code || !fam.id) return 'join a family first (family link).';
   const school = schoolLoad();
   const quest = questLoad();
-  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length };
+  let history = null;
+  try { if (window.MassaiHost && window.MassaiHost.usageHistory) { const raw = window.MassaiHost.usageHistory(); if (raw && raw !== '[]') history = JSON.parse(raw); } } catch (error) { history = null }
+  let location = null;
+  try { if (window.MassaiHost && window.MassaiHost.locationCheck) { location = window.MassaiHost.locationCheck(); } } catch (error) { location = null }
+  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length, history: history, location: location };
   return fetch('/api/family/snapshot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: fam.code.replace(/[^A-Z0-9]/g, ''), member: fam.id, name: fam.name, snapshot: snapshot }) })
     .then(function (response) { return response.json() })
     .then(function (body) { return body && body.ok === true ? 'progress uploaded - your parent can see it now.' : 'the family link could not upload right now.'; })
@@ -16928,7 +16940,29 @@ function openFamilyPanel() {
           const answered = Object.keys(school).reduce(function (sum, key) { const row = school[key] || {}; return sum + (row.asked || 0); }, 0);
           const correct = Object.keys(school).reduce(function (sum, key) { const row = school[key] || {}; return sum + (row.correct || 0); }, 0);
           return '<div style="border:1px solid #241f19;background:#11100d;border-radius:9px;padding:6px"><b style="color:#EFDCA4">' + member.name + '</b>'
-            + '<br><span style="font-size:10px;color:#8a7c62">' + (snap.at ? 'last update ' + String(snap.at).slice(0, 16) + ' · ' : 'no update yet · ') + answered + ' quiz answers, ' + correct + ' correct · streak ' + (quest.streak || 0) + ' · level ' + (quest.level || 1) + ' · ' + (quest.coins || 0) + ' coins</span></div>';
+            + '<br><span style="font-size:10px;color:#8a7c62">' + (snap.at ? 'last update ' + String(snap.at).slice(0, 16) + ' · ' : 'no update yet · ') + answered + ' quiz answers, ' + correct + ' correct · streak ' + (quest.streak || 0) + ' · level ' + (quest.level || 1) + ' · ' + (quest.coins || 0) + ' coins</span>'
+            + (function () {
+              const rules = parentalRulesNow();
+              const extras = [];
+              if (Array.isArray(snap.history) && snap.history.length > 0) {
+                extras.push('today: ' + snap.history.slice(0, 5).map(function (entry) { return String(entry.pkg).split('.').pop() + ' ' + entry.min + 'm'; }).join(', '));
+              }
+              if (snap.location && snap.location !== 'none' && snap.location !== 'perm') {
+                const parts = String(snap.location).split(',');
+                const rulesDeep = rules.deepLocks || {};
+                const geo = rulesDeep.geofence || {};
+                if (geo.lat !== null && geo.lat !== undefined) {
+                  const rad = function (deg) { return deg * Math.PI / 180; };
+                  const dLat = rad(Number(parts[0]) - Number(geo.lat)), dLon = rad(Number(parts[1]) - Number(geo.lon));
+                  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(Number(geo.lat))) * Math.cos(rad(Number(parts[0]))) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                  const metres = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                  extras.push(metres <= geo.radius ? 'inside the home fence (' + Math.round(metres) + ' m)' : 'outside the fence: ' + Math.round(metres) + ' m from home');
+                } else {
+                  extras.push('location shared (set "home" on your phone to fence it)');
+                }
+              }
+              return extras.length > 0 ? '<br><span style="font-size:10px;color:#7EE2A8">' + extras.join(' · ') + '</span>' : '';
+            })() + '</div>';
         }).join('') || '<p style="color:#8a7c62">no child linked yet.</p>';
       }).catch(function () { kids.innerHTML = '<p style="color:#8a7c62">the family server is offline; local progress still works.</p>'; });
   };
@@ -16971,7 +17005,7 @@ function parentalRules() {
 }
 function parentalSaveRules(rules) { try { window.localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch (error) { void error } }
 function parentalDefaultRules() {
-  return { blockedApps: [], allowMode: false, allowedApps: [], bedtimeLock: false, blockedDomains: ['roblox.com', 'www.roblox.com', 'youtube.com', 'www.youtube.com', 'tiktok.com', 'www.tiktok.com', 'instagram.com', 'www.instagram.com', 'snapchat.com', 'www.snapchat.com'], screenTimeMinutes: 120, bedtime: '20:30', wake: '07:00', webFilter: 'off', schoolMode: false, updatedAt: new Date().toISOString() };
+  return { blockedApps: [], allowMode: false, allowedApps: [], bedtimeLock: false, deepLocks: { lockSettings: false, geofence: { on: false, radius: 800, lat: null, lon: null }, camMicFlag: true, appHistory: true }, blockedDomains: ['roblox.com', 'www.roblox.com', 'youtube.com', 'www.youtube.com', 'tiktok.com', 'www.tiktok.com', 'instagram.com', 'www.instagram.com', 'snapchat.com', 'www.snapchat.com'], screenTimeMinutes: 120, bedtime: '20:30', wake: '07:00', webFilter: 'off', schoolMode: false, updatedAt: new Date().toISOString() };
 }
 const PARENTAL_PRESETS = [
   ['roblox', 'Roblox'], ['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'],
@@ -17067,6 +17101,14 @@ function openParentalPanel() {
     + '<input id="pcKidName" placeholder="child name" style="width:7rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="pcKidOn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">turn kids mode on</button>'
     + '<button id="pcKidOff" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">off</button></div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin-bottom:3px">DEEP LOCKS & THE PARENT FEED</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><button id="pcLockSettings" style="padding:5px 8px;border-radius:8px;border:1px solid ' + (rules.deepLocks.lockSettings ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (rules.deepLocks.lockSettings ? '#0f1f15' : '#141210') + ';color:' + (rules.deepLocks.lockSettings ? '#7EE2A8' : '#8a7c62') + '">lock settings in school mode ' + (rules.deepLocks.lockSettings ? 'ON' : 'off') + '</button>'
+    + '<button id="pcGeofence" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">geofence ' + (rules.deepLocks.geofence.on ? 'ON' : 'off') + '</button>'
+    + '<input id="pcRadius" type="number" min="100" max="20000" value="' + rules.deepLocks.geofence.radius + '" style="width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="pcSetHome" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">set home here</button>'
+    + '<button id="pcCamMic" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">camera/mic flag ' + (rules.deepLocks.camMicFlag ? 'ON' : 'off') + '</button>'
+    + '<button id="pcHistory" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">app history ' + (rules.deepLocks.appHistory ? 'ON' : 'off') + '</button></div>'
+    + '<div id="pcDeep" style="font-size:10px;color:#8a7c62;min-height:12px;margin-bottom:6px"></div>'
     + '<div id="pcStatus" style="color:#8a7c62;font-size:10px;min-height:14px"></div>'
     + '<p style="color:#6f6553;font-size:10px;margin:4px 0 0">honest tiers: the web page manages the rules. non-root enforcement needs the Android accessibility service (Massai presses home on a blocked app); root adds a hosts-file/DNS firewall that truly blocks websites like roblox.com. both ship in the next assist update.</p></div>';
   document.body.appendChild(panel);
@@ -17178,6 +17220,57 @@ function openParentalPanel() {
     if (host && host.rootHostsRestore) { try { host.rootHostsRestore(); status.textContent = 'hosts file restored.'; } catch (error) { status.textContent = 'root not available.'; } }
     else status.textContent = 'root not available on this phone.';
   });
+  document.getElementById('pcLockSettings').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.deepLocks.lockSettings = !rules2.deepLocks.lockSettings;
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcLockSettings').textContent = 'lock settings in school mode ' + (rules2.deepLocks.lockSettings ? 'ON' : 'off');
+    status.textContent = rules2.deepLocks.lockSettings ? 'settings lock on: during school mode the child cannot open system settings.' : 'settings lock off.';
+  });
+  document.getElementById('pcGeofence').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.deepLocks.geofence.on = !rules2.deepLocks.geofence.on;
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcGeofence').textContent = 'geofence ' + (rules2.deepLocks.geofence.on ? 'ON' : 'off');
+    status.textContent = rules2.deepLocks.geofence.on ? 'geofence on - the child phone reports its location and the feed shows the distance from home.' : 'geofence off.';
+  });
+  document.getElementById('pcSetHome').addEventListener('click', function () {
+    const host = window.MassaiHost;
+    if (host && host.locationCheck) {
+      try {
+        const loc = String(host.locationCheck());
+        if (loc === 'perm') { status.textContent = 'allow location on this phone, then press set home again.'; return; }
+        if (loc === 'none') { status.textContent = 'no location fix yet - move outdoors or open maps once.'; return; }
+        const parts = loc.split(',');
+        const rules2 = parentalRulesNow();
+        rules2.deepLocks.geofence.lat = Number(parts[0]); rules2.deepLocks.geofence.lon = Number(parts[1]);
+        rules2.deepLocks.geofence.on = true;
+        parentalSaveRules(rules2); parentalPushToHost(rules2);
+        document.getElementById('pcGeofence').textContent = 'geofence ON';
+        status.textContent = 'home set to ' + parts[0].slice(0, 8) + ', ' + parts[1].slice(0, 8) + ' - the feed will show the distance.';
+        return;
+      } catch (error) { void error }
+    }
+    status.textContent = 'this browser has no location - set it on the parent phone in the app.';
+  });
+  document.getElementById('pcCamMic').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.deepLocks.camMicFlag = !rules2.deepLocks.camMicFlag;
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcCamMic').textContent = 'camera/mic flag ' + (rules2.deepLocks.camMicFlag ? 'ON' : 'off');
+    status.textContent = 'camera/mic flag ' + (rules2.deepLocks.camMicFlag ? 'on.' : 'off.');
+  });
+  document.getElementById('pcHistory').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.deepLocks.appHistory = !rules2.deepLocks.appHistory;
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcHistory').textContent = 'app history ' + (rules2.deepLocks.appHistory ? 'ON' : 'off');
+    status.textContent = 'app history ' + (rules2.deepLocks.appHistory ? 'on - the feed lists the top apps of today with minutes.' : 'off.');
+  });
   document.getElementById('pcSave').addEventListener('click', function () {
     const rules2 = parentalRulesNow();
     rules2.screenTimeMinutes = Math.max(0, Math.min(600, Number(document.getElementById('pcTime').value) || 120));
@@ -17185,6 +17278,8 @@ function openParentalPanel() {
     rules2.webFilter = document.getElementById('pcWeb').value;
     rules2.allowMode = rules2.allowMode === true;
     rules2.bedtimeLock = rules2.bedtimeLock === true;
+    rules2.deepLocks = rules2.deepLocks || { lockSettings: false, geofence: { on: false, radius: 800, lat: null, lon: null }, camMicFlag: true, appHistory: true };
+    rules2.deepLocks.geofence.radius = Math.max(100, Math.min(20000, Number(document.getElementById('pcRadius').value) || 800));
     rules2.updatedAt = new Date().toISOString();
     parentalSaveRules(rules2);
     parentalPushToHost(rules2);
@@ -17202,9 +17297,40 @@ function openParentalPanel() {
   document.getElementById('pcClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
+  const deepFeed = function () {
+    const deep = document.getElementById('pcDeep');
+    if (deep === null || !isParent) return;
+    const fam = familyLoad();
+    if (fam === null || !fam.code) { deep.textContent = 'link the family to see the child feed.'; return; }
+    const code = fam.code.replace(/[^A-Z0-9]/g, '');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        const child = body && Array.isArray(body.members) ? body.members.find(function (member) { return member.role === 'child'; }) : undefined;
+        if (child === undefined || child.snapshot === null) { deep.textContent = 'the child phone has not uploaded yet.'; return; }
+        const snap = child.snapshot;
+        const parts = [];
+        if (Array.isArray(snap.history) && snap.history.length > 0) parts.push('apps: ' + snap.history.slice(0, 5).map(function (entry) { return String(entry.pkg).split('.').pop() + ' ' + entry.min + 'm'; }).join(', '));
+        if (snap.location && snap.location !== 'none' && snap.location !== 'perm') {
+          const coords = String(snap.location).split(',');
+          const rules = parentalRulesNow();
+          const geo = (rules.deepLocks || {}).geofence || {};
+          if (geo.lat !== null && geo.lat !== undefined) {
+            const rad = function (deg) { return deg * Math.PI / 180; };
+            const dLat = rad(Number(coords[0]) - Number(geo.lat)), dLon = rad(Number(coords[1]) - Number(geo.lon));
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(Number(geo.lat))) * Math.cos(rad(Number(coords[0]))) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const metres = Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+            parts.push(metres <= geo.radius ? 'inside the home fence (' + metres + ' m)' : 'outside the fence: ' + metres + ' m from home');
+          } else parts.push('location shared - set "home" to fence it');
+        }
+        deep.textContent = parts.length > 0 ? parts.join(' · ') : 'feed is quiet - history and location arrive with the next upload.';
+      }).catch(function () { deep.textContent = 'the family server is offline.'; });
+  };
   if (!isParent) {
     parentalSyncRules().then(function (text) { status.textContent = text; });
     status.textContent = 'syncing rules from the family...';
+  } else {
+    deepFeed();
   }
   renderApps();
   // the hook the Android assist app calls to decide whether to step in
