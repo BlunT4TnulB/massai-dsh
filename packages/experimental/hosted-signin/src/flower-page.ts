@@ -2121,6 +2121,15 @@ function offlineAnswer(question) {
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
   if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
   if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
+  if (/^(my pets?|pets?|my pet)$/.test(said)) { openPetsPanel(); return openPetsPanel() ? 'pets open.' : 'pets open.'; }
+  if (/^(adopt|hatch) (a |an )?(pet|egg)$/.test(said)) { openPetsPanel(); return 'pets open - press adopt an egg.'; }
+  if (/^feed my pet$/.test(said)) return petAction('feed');
+  if (/^play with my pet$/.test(said)) return petAction('play');
+  if (/^train my pet$/.test(said)) return petAction('train');
+  if (/^wash my pet$/.test(said)) return petAction('wash');
+  if (/^my pet sleeps?$/.test(said)) return petAction('sleep');
+  if (/^heal my pet$/.test(said)) return petAction('heal');
+  if (/^(battle|fight)( with)? my pet$/.test(said)) return petBattle();
   if (/^(my trophies|trophy room|trophies)$/.test(said)) { trophyEvaluate(false); return openTrophyRoom(); }
   if (/^(family link|family mode|family|link my family)$/.test(said)) { openFamilyPanel(); return 'family link open - parent and child phones, one code.'; }
   if (/^(parental controls?|parent controls?|kids mode)$/.test(said)) { openParentalPanel(); return 'parental controls open.'; }
@@ -16962,6 +16971,8 @@ const TROPHIES = [
   { id: 'explore-50', icon: '🔭', name: 'Curator', desc: '50 encyclopedia look-ups', check: function (ctx) { return ctx.trophies.explore >= 50; } },
   { id: 'venn-1', icon: '⭕', name: 'Comparer', desc: 'draw one Venn diagram', check: function (ctx) { return ctx.trophies.venn >= 1; } },
   { id: 'quest-20', icon: '🗡️', name: 'Quest Knight', desc: 'finish 20 quest missions', check: function (ctx) { return ctx.quest.done.length >= 20; } },
+  { id: 'pet-1', icon: '🥚', name: 'Egg Hatcher', desc: 'adopt your first pet', check: function (ctx) { return ctx.trophies.pet >= 1; } },
+  { id: 'pet-wins', icon: '⚔️', name: 'Beast Tamer', desc: 'win 5 pet battles', check: function (ctx) { return ctx.trophies['pet-win'] >= 5; } },
 ];
 function trophyContext() {
   const school = schoolLoad();
@@ -17031,7 +17042,7 @@ function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_
 function kidsSave(state) { try { window.localStorage.setItem(KIDS_KEY, JSON.stringify(state)); } catch (error) { void error } }
 function kidsIsOn() { const state = kidsState(); return state !== null && state.on === true; }
 const KID_GROUPS = [
-  ['Play', [['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Games room', 'games room'], ['Frequency room', 'frequency room'], ['Leaderboards', 'leaderboards']]],
+  ['Play', [['My pets', 'my pets'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Games room', 'games room'], ['Frequency room', 'frequency room'], ['Leaderboards', 'leaderboards']]],
   ['Learn', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Homework help', 'school questions'], ['Math drill', 'mental math drill'], ['Spelling quiz', 'spelling quiz'], ['Word of the day', 'word of the day']]],
   ['Read', [['Encyclopedia', 'encyclopedia'], ['Bible verse', 'read john 3:16'], ['Quran 2:255', 'quran 2:255'], ['Random verse', 'random bible verse'], ['Random quran verse', 'random quran verse']]],
   ['Make', [['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Draw a Venn', 'venn diagram gravity and energy'], ['Money math', 'tip 80 at 18%'], ['Temperature', '20 c to f']]],
@@ -17109,6 +17120,238 @@ function openKidsPin(done) {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   input.focus();
+}
+
+// --- Massai Pets: adopt, care, train, evolve and battle -----------------------------------------
+const PETS_KEY = 'massai_pets';
+const PET_SPECIES = [
+  { id: 'fluff', name: 'Flufflet', emoji: '🐹', base: { hp: 40, atk: 8, def: 6, spd: 9 }, quirk: 'loves play', evolve: 'fuzzon', evolveLevel: 5 },
+  { id: 'fuzzon', name: 'Fuzzon', emoji: '🐹', base: { hp: 60, atk: 14, def: 10, spd: 11 }, quirk: 'loves play and fruit', evolve: 'fuzzking', evolveLevel: 12 },
+  { id: 'fuzzking', name: 'Fuzzking', emoji: '🦁', base: { hp: 90, atk: 22, def: 16, spd: 14 }, quirk: 'royal appetite', evolve: '', evolveLevel: 0 },
+  { id: 'aqua', name: 'Aquapup', emoji: '🐟', base: { hp: 35, atk: 7, def: 7, spd: 12 }, quirk: 'loves swim (wash)', evolve: 'tidalfin', evolveLevel: 5 },
+  { id: 'tidalfin', name: 'Tidalfin', emoji: '🐬', base: { hp: 55, atk: 13, def: 11, spd: 15 }, quirk: 'loves swim and play', evolve: 'leviath', evolveLevel: 12 },
+  { id: 'leviath', name: 'Leviath', emoji: '🐋', base: { hp: 85, atk: 20, def: 18, spd: 13 }, quirk: 'king of the deep', evolve: '', evolveLevel: 0 },
+  { id: 'spark', name: 'Sparkbit', emoji: '🐤', base: { hp: 30, atk: 9, def: 5, spd: 16 }, quirk: 'loves training', evolve: 'voltwing', evolveLevel: 5 },
+  { id: 'voltwing', name: 'Voltwing', emoji: '🦅', base: { hp: 50, atk: 16, def: 9, spd: 20 }, quirk: 'loves training and play', evolve: 'thunder', evolveLevel: 12 },
+  { id: 'thunder', name: 'Thunder', emoji: '🐲', base: { hp: 80, atk: 24, def: 14, spd: 22 }, quirk: 'storms are snacks', evolve: '', evolveLevel: 0 },
+  { id: 'gloom', name: 'Gloomble', emoji: '🐙', base: { hp: 38, atk: 10, def: 8, spd: 7 }, quirk: 'loves sleep', evolve: 'nightshade', evolveLevel: 5 },
+  { id: 'nightshade', name: 'Nightshade', emoji: '🦇', base: { hp: 58, atk: 17, def: 12, spd: 10 }, quirk: 'loves sleep and fruit', evolve: 'umbra', evolveLevel: 12 },
+  { id: 'umbra', name: 'Umbra', emoji: '🦉', base: { hp: 88, atk: 23, def: 17, spd: 12 }, quirk: 'wise and quiet', evolve: '', evolveLevel: 0 },
+  { id: 'pebble', name: 'Pebblit', emoji: '🐢', base: { hp: 50, atk: 6, def: 14, spd: 4 }, quirk: 'loves food', evolve: 'rockhide', evolveLevel: 5 },
+  { id: 'rockhide', name: 'Rockhide', emoji: '🐊', base: { hp: 70, atk: 12, def: 22, spd: 6 }, quirk: 'loves food and wash', evolve: 'titan', evolveLevel: 12 },
+  { id: 'titan', name: 'Titan', emoji: '🐘', base: { hp: 100, atk: 19, def: 28, spd: 8 }, quirk: 'unstoppable', evolve: '', evolveLevel: 0 },
+];
+function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
+function petsLoad() { try { const data = JSON.parse(window.localStorage.getItem(PETS_KEY) || 'null'); return data && typeof data === 'object' ? data : null; } catch (error) { return null } }
+function petsSave(data) { try { window.localStorage.setItem(PETS_KEY, JSON.stringify(data)); } catch (error) { void error } }
+function petNow() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return null;
+  return data.pets[data.active] || data.pets[0];
+}
+function petStats(pet) {
+  const species = petSpecies(pet.species);
+  const level = pet.level || 1;
+  return { hp: species.base.hp + level * 3, atk: species.base.atk + level * 2, def: species.base.def + level * 2, spd: species.base.spd + level };
+}
+function petTick(pet, data) {
+  const now = Date.now();
+  const minutes = Math.min(1440, Math.max(0, Math.floor((now - (pet.lastTick || now)) / 60000)));
+  pet.lastTick = now;
+  if (minutes === 0) return;
+  pet.hunger = Math.max(0, pet.hunger - Math.round(minutes / 4));
+  pet.happy = Math.max(0, pet.happy - Math.round(minutes / 6));
+  pet.energy = Math.max(0, pet.energy - Math.round(minutes / 5));
+  pet.clean = Math.max(0, pet.clean - Math.round(minutes / 10));
+  if (pet.hunger === 0 || pet.happy === 0 || pet.clean === 0) { pet.hp = Math.max(1, pet.hp - Math.round(minutes / 20)); }
+  if (Math.random() < Math.min(0.3, minutes / 120)) {
+    pet.event = ['found a coin', 'is feeling hungry', 'made a friend outside', 'wants to play', 'dreamed about evolving', 'practised a new trick'][Math.floor(Math.random() * 6)];
+  } else pet.event = '';
+  petsSave(data);
+}
+function petAction(kind) {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 'adopt a pet first - say "adopt a pet".';
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  const species = petSpecies(pet.species);
+  const quest = questLoad();
+  const reply = [];
+  if (kind === 'feed') {
+    if (quest.coins < 5) return 'feeding costs 5 coins - finish a quest first.';
+    quest.coins -= 5; questSave(quest);
+    pet.hunger = Math.min(100, pet.hunger + 30);
+    pet.hp = Math.min(petStats(pet).hp, pet.hp + 5);
+    if (species.quirk.indexOf('food') >= 0 || species.quirk.indexOf('fruit') >= 0 || species.quirk.indexOf('appetite') >= 0) { pet.hunger = Math.min(100, pet.hunger + 10); pet.happy = Math.min(100, pet.happy + 5); }
+    reply.push(pet.name + ' ate happily. hunger ' + pet.hunger + '.');
+  }
+  if (kind === 'play') {
+    pet.happy = Math.min(100, pet.happy + 25);
+    pet.energy = Math.max(0, pet.energy - 10);
+    pet.xp = (pet.xp || 0) + 6;
+    if (species.quirk.indexOf('play') >= 0) { pet.happy = Math.min(100, pet.happy + 10); pet.xp += 3; }
+    if (Math.random() < 0.25) { quest.coins += 3; reply.push('you found 3 coins together.'); }
+    reply.push(pet.name + ' played. happy ' + pet.happy + '.');
+  }
+  if (kind === 'sleep') { pet.energy = Math.min(100, pet.energy + 40); pet.hp = Math.min(petStats(pet).hp, pet.hp + 8); reply.push(pet.name + ' slept. energy ' + pet.energy + '.'); }
+  if (kind === 'wash') { pet.clean = Math.min(100, pet.clean + 35); if (species.quirk.indexOf('swim') >= 0 || species.quirk.indexOf('wash') >= 0) { pet.clean = Math.min(100, pet.clean + 10); pet.happy = Math.min(100, pet.happy + 5); } reply.push(pet.name + ' is clean. clean ' + pet.clean + '.'); }
+  if (kind === 'train') {
+    if (pet.energy < 15) return pet.name + ' is too tired to train - let it sleep.';
+    pet.energy = Math.max(0, pet.energy - 15);
+    pet.trained = (pet.trained || 0) + 1;
+    pet.xp = (pet.xp || 0) + 10;
+    if (species.quirk.indexOf('train') >= 0) pet.xp += 4;
+    reply.push(pet.name + ' trained. trained ' + pet.trained + ', xp ' + pet.xp + '.');
+  }
+  if (kind === 'heal') {
+    if (quest.coins < 10) return 'healing costs 10 coins - finish a quest first.';
+    quest.coins -= 10; questSave(quest);
+    pet.hp = petStats(pet).hp;
+    reply.push(pet.name + ' is fully healed.');
+  }
+  questSave(quest);
+  const evolved = petEvolve(pet);
+  if (evolved !== '') reply.push('it evolved into ' + evolved + '!');
+  petsSave(data);
+  return reply.join(' ');
+}
+function petEvolve(pet) {
+  const species = petSpecies(pet.species);
+  if (species.evolve !== '' && pet.level >= species.evolveLevel) {
+    const next = petSpecies(species.evolve);
+    pet.species = next.id;
+    pet.level = pet.level + 1;
+    pet.hp = petStats(pet).hp;
+    say(next.emoji + ' ' + pet.name + ' evolved into ' + next.name + '!');
+    return next.name;
+  }
+  const level = 1 + Math.floor((pet.xp || 0) / 30);
+  if (level > pet.level) { pet.level = level; }
+  return '';
+}
+function openPetsPanel() {
+  const old = document.getElementById('mindPets');
+  if (old !== null) old.remove();
+  const data = petsLoad() || { pets: [], active: 0 };
+  const pet = data.pets.length > 0 ? data.pets[data.active] || data.pets[0] : null;
+  if (pet !== null) petTick(pet, data);
+  const panel = document.createElement('div');
+  panel.id = 'mindPets';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const species = pet ? petSpecies(pet.species) : null;
+  const stats = pet ? petStats(pet) : null;
+  const bar = function (value, color) {
+    const v = Math.max(0, Math.min(100, value));
+    return '<div style="height:7px;border-radius:5px;background:#1c1914;overflow:hidden;margin:2px 0"><div style="width:' + v + '%;height:100%;background:' + color + '"></div></div>';
+  };
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">MASSAI PETS</span>'
+    + '<button id="petClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + (pet === null
+      ? '<div style="text-align:center;padding:20px 0"><div style="font-size:3rem">🥚</div><p style="color:#cfc4ae">no pet yet.</p><button id="petAdopt" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">adopt an egg</button></div>'
+      : '<div style="text-align:center"><div style="font-size:3.2rem">' + species.emoji + '</div>'
+      + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + '</div>'
+      + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + '</div>'
+      + '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:10px;color:#8a7c62"><span>hp ' + pet.hp + '/' + stats.hp + '</span><span>trained ' + (pet.trained || 0) + '</span></div>' + bar(pet.hp / stats.hp * 100, '#7EE2A8') + '</div>'
+      + '<div style="text-align:left;font-size:10px;color:#8a7c62"><div>hunger ' + bar(pet.hunger, '#E7C77C') + 'happy ' + bar(pet.happy, '#ff8a7a') + 'energy ' + bar(pet.energy, '#9CCBFF') + 'clean ' + bar(pet.clean, '#c9b389') + '</div></div>'
+      + (pet.event ? '<div style="color:#7EE2A8;font-size:10px;margin:4px 0">' + pet.name + ' ' + pet.event + '.</div>' : '')
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin-top:8px"><button data-act="feed" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">🍎 feed 5¢</button>'
+      + '<button data-act="play" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#ff8a7a">🎾 play</button>'
+      + '<button data-act="sleep" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#9CCBFF">😴 sleep</button>'
+      + '<button data-act="wash" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#c9b389">🛁 wash</button>'
+      + '<button data-act="train" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">🏋️ train</button>'
+      + '<button data-act="heal" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#7EE2A8">💚 heal 10¢</button></div>'
+      + '<div style="margin-top:8px;display:flex;gap:5px;justify-content:center"><button id="petBattle" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">⚔️ battle a wild beast</button>'
+      + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
+    + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpecies(entry.species); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
+    + '</div>';
+  document.body.appendChild(panel);
+  const rerender = function () { panel.remove(); openPetsPanel(); };
+  const adoptBtn = document.getElementById('petAdopt');
+  if (adoptBtn !== null) adoptBtn.addEventListener('click', function () {
+    const species = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * 5)];
+    const data2 = petsLoad() || { pets: [], active: 0 };
+    if (data2.pets.length >= 6) { say('six pets is plenty for now - care for the ones you have.'); return; }
+    data2.pets.push({ sid: Date.now(), name: species.name, species: species.id, level: 1, xp: 0, hp: species.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), event: 'just hatched!' });
+    data2.active = data2.pets.length - 1;
+    petsSave(data2);
+    try { trophyNote('pet'); } catch (error) { void error }
+    say(species.emoji + ' an egg hatched! meet ' + species.name + '.');
+    rerender();
+  });
+  panel.querySelectorAll('[data-act]').forEach(function (button) {
+    button.addEventListener('click', function () { say(petAction(button.getAttribute('data-act'))); rerender(); });
+  });
+  const battleBtn = document.getElementById('petBattle');
+  if (battleBtn !== null) battleBtn.addEventListener('click', function () { say(petBattle()); rerender(); });
+  const renameBtn = document.getElementById('petRename');
+  if (renameBtn !== null) renameBtn.addEventListener('click', function () {
+    const name = prompt('name your pet:');
+    if (name === null || String(name).trim() === '') return;
+    const data2 = petsLoad();
+    data2.pets[data2.active].name = String(name).trim().slice(0, 16);
+    petsSave(data2);
+    rerender();
+  });
+  panel.querySelectorAll('[data-switch]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const data2 = petsLoad();
+      data2.active = Number(button.getAttribute('data-switch'));
+      petsSave(data2);
+      rerender();
+    });
+  });
+  document.getElementById('petClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return pet === null ? 'massai pets - adopt an egg.' : pet.name + ' the ' + species.name + ' (level ' + pet.level + ').';
+}
+function petBattle() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 'adopt a pet first.';
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  if (pet.hp <= 1) return pet.name + ' needs healing before it can fight.';
+  const wildSpecies = PET_SPECIES[Math.floor(Math.random() * PET_SPECIES.length)];
+  const wildLevel = Math.max(1, pet.level + Math.floor(Math.random() * 3) - 1);
+  const myStats = petStats(pet);
+  const wildStats = { hp: wildSpecies.base.hp + wildLevel * 3, atk: wildSpecies.base.atk + wildLevel * 2, def: wildSpecies.base.def + wildLevel * 2, spd: wildSpecies.base.spd + wildLevel };
+  let myHp = pet.hp, wildHp = wildStats.hp;
+  const log = [];
+  const strike = function (atk, def, spd) { const power = Math.max(2, Math.round(atk * (0.8 + Math.random() * 0.5)) - Math.round(def / 3)); const crit = Math.random() < 0.12 ? 2 : 1; const first = spd + Math.random() * 5; return { damage: Math.max(1, Math.round(power * crit)), crit: crit === 2, first: first }; };
+  const myStrike = strike(myStats.atk, wildStats.def, myStats.spd);
+  const wildStrike = strike(wildStats.atk, myStats.def, wildStats.spd);
+  const myFirst = myStrike.first >= wildStrike.first;
+  let turn = 0;
+  while (myHp > 0 && wildHp > 0 && turn < 30) {
+    if (myFirst) {
+      wildHp -= myStrike.damage;
+      if (wildHp <= 0) break;
+      myHp -= wildStrike.damage;
+    } else {
+      myHp -= wildStrike.damage;
+      if (myHp <= 0) break;
+      wildHp -= myStrike.damage;
+    }
+    turn += 1;
+  }
+  const quest = questLoad();
+  if (wildHp <= 0) {
+    const gain = 20 + wildLevel * 4;
+    quest.coins += 15 + wildLevel * 2;
+    pet.xp = (pet.xp || 0) + gain;
+    pet.hp = Math.max(1, myHp);
+    log.push('you won! +' + gain + ' xp, +' + (15 + wildLevel * 2) + ' coins.');
+    try { trophyNote('pet-win'); } catch (error) { void error }
+    const evolved = petEvolve(pet);
+    if (evolved !== '') log.push(pet.name + ' evolved into ' + evolved + '!');
+  } else {
+    pet.hp = Math.max(1, Math.round(myHp));
+    log.push(pet.name + ' lost to the wild ' + wildSpecies.name + '. heal and train, then fight again.');
+  }
+  questSave(quest);
+  petsSave(data);
+  return wildSpecies.emoji + ' a wild ' + wildSpecies.name + ' (level ' + wildLevel + ') appeared! ' + log.join(' ');
 }
 
 // --- leaderboards: local records and the optional shared board --------------------------------
@@ -18109,7 +18352,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Frequency room', 'frequency room'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
