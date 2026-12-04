@@ -15334,6 +15334,9 @@ function reminderIntent(said) {
   }
   if (/^sync (the )?chores$/.test(text)) { choreSyncNow().then(function (line) { say(line); }); return 'syncing the chart...'; }
   if (/^(the )?family calendar$|^calendar$|^what'?s? on this week$|^what is coming up$/.test(text)) return openFamilyCalendar();
+  if (/^(daily )?workbook$|^today'?s? workbook$|^workbook for grade (\d{1,2})$/.test(text)) { const gradeSaid = /^workbook for grade (\d{1,2})$/.exec(text); const panel = openWorkbookPanel(); if (gradeSaid !== null) { const sel = document.getElementById('wbGrade'); if (sel !== null) { sel.value = String(Math.max(1, Math.min(12, Number(gradeSaid[1])))); document.getElementById('wbMake').click(); } } return gradeSaid === null ? panel : 'workbook for grade ' + gradeSaid[1] + '.'; }
+  if (/^print the workbook$/.test(text)) { openWorkbookPanel(); return 'open the workbook, then press print.'; }
+  if (/^(the )?backup room$|^backup$|^back up my (data|stuff)$|^export my data$|^restore (a )?backup$|^import (a )?backup$/.test(said)) return openBackupRoom();
   const eventSaid = /^add (.+?) (?:on|for) (.+)$/.exec(text);
   if (eventSaid !== null && /\d/.test(eventSaid[2])) return eventAdd(eventSaid[1], eventSaid[2], '');
   if (/^sync (the )?calendar$/.test(text)) { eventSyncNow().then(function (line) { say(line); }); return 'syncing the calendar...'; }
@@ -19011,6 +19014,319 @@ function openFamilyCalendar() {
   return 'family calendar: ' + eventUpcoming().length + ' event(s).';
 }
 
+// --- the daily workbook: a real school day for every grade, offline and printable ----------------
+const WB_KEY = 'massai_workbook';
+const WB_SUBJECTS = ['math', 'reading', 'writing', 'spelling', 'science', 'social'];
+const WB_SPELLING = {
+  k2: ['cat', 'dog', 'sun', 'run', 'big', 'red', 'hat', 'sit', 'top', 'mop', 'bed', 'cup'],
+  '34': ['because', 'friend', 'people', 'enough', 'again', 'beautiful', 'thought', 'through', 'weather', 'animal', 'picture', 'morning'],
+  '56': ['ancient', 'curious', 'harvest', 'climate', 'journey', 'machine', 'perfect', 'shallow', 'whisper', 'balance', 'electric', 'pattern'],
+  '78': ['analysis', 'consequence', 'environment', 'hypothesis', 'inevitable', 'narrative', 'population', 'resource', 'significant', 'structure', 'technology', 'evidence'],
+  '912': ['ambiguous', 'bias', 'catalyst', 'coherent', 'empirical', 'inference', 'paradox', 'precedent', 'rhetoric', 'synthesis', 'validity', 'framework'],
+};
+const WB_WRITING = {
+  k2: ['Write about your favourite animal. What does it look like and what does it do?', 'Tell a short story about a lost toy.', 'Describe your morning in three sentences.', 'Write a letter to a friend inviting them to play.'],
+  '34': ['Write about a time you helped someone. What happened?', 'Describe a place you love using all five senses.', 'Write a short story that begins: "The door creaked open and..."', 'Explain how to make your favourite snack, step by step.'],
+  '56': ['Argue for or against homework on weekends. Give two reasons.', 'Write a diary entry from a person living long ago.', 'Describe a storm coming in - use at least three similes.', 'Explain a science idea you learned this year to a younger child.'],
+  '78': ['Should schools start later in the day? Write a paragraph with evidence.', 'Write a scene where two characters disagree about something small.', 'Explain how one invention changed ordinary life.', 'Write an information page about your town for a visitor.'],
+  '912': ['Write a short persuasive essay: does technology bring people closer or further apart?', 'Describe a complex idea you understand well, for someone who does not.', 'Write the opening of a story set in a place with no electricity.', 'Argue whether history should be taught as facts or as arguments.'],
+};
+const WB_READING = {
+  k2: [
+    { text: 'The red hen found a seed. She gave it water and sun. Soon a small plant grew.', q: ['What did the hen find?', 'What did the plant need to grow?'], a: ['a seed', 'water and sun'] },
+    { text: 'Tom has a blue kite. The wind picked the kite up. It flew over the tall tree.', q: ['What colour is the kite?', 'What picked the kite up?'], a: ['blue', 'the wind'] },
+    { text: 'It was raining. Mia put on her boots and coat. She jumped in every puddle.', q: ['What was the weather like?', 'What did Mia jump in?'], a: ['raining', 'puddles'] },
+  ],
+  '34': [
+    { text: 'Bees live in a hive and work together. Each bee has a job: some gather nectar, some keep the hive cool, and one lays eggs. Without bees, many fruits would not grow.', q: ['Where do bees live?', 'Name one bee job from the text.', 'Why do people need bees?'], a: ['in a hive', 'gathering nectar / keeping the hive cool / the queen lays eggs', 'they help fruits grow (pollination)'] },
+    { text: 'Long ago, people made paper by hand. They soaked plants in water, pressed the pulp flat, and let it dry in the sun. It was slow, but it let ideas travel further than ever before.', q: ['What did people soak to make paper?', 'How did the paper dry?', 'Why did paper matter?'], a: ['plants', 'in the sun', 'ideas could travel further'] },
+    { text: 'A glacier is a river of ice that moves slowly downhill. As it moves, it scrapes the rock and carries stones with it. When the ice melts, it leaves stones and sand behind.', q: ['What is a glacier?', 'What does it scrape as it moves?', 'What does it leave behind when it melts?'], a: ['a river of ice that moves downhill', 'rock', 'stones and sand'] },
+  ],
+  '56': [
+    { text: 'The water cycle moves water around the Earth. The sun heats lakes and seas, water rises as vapour, cools into clouds, and falls as rain or snow. The same water has been reused for millions of years.', q: ['What heats the water to make it rise?', 'What happens after the vapour cools?', 'Why is the water cycle important?'], a: ['the sun', 'it forms clouds and falls as rain or snow', 'it keeps fresh water moving and available'] },
+    { text: 'Roman roads were built in layers: a foundation of large stones, a middle of gravel, and a top of smooth paving. They drained well and lasted for centuries. Some are still used today.', q: ['Name two layers of a Roman road.', 'What was the benefit of the design?', 'How long did the roads last?'], a: ['foundation of large stones / gravel middle / smooth paving top', 'they drained well and lasted', 'centuries - some are still used'] },
+    { text: 'Photosynthesis is how plants make food. Leaves take in sunlight, water and carbon dioxide. Using chlorophyll, they make sugar and release oxygen. This is why forests help the air.', q: ['What three things do leaves take in?', 'What gas do plants release?', 'Why does this matter for people?'], a: ['sunlight, water, carbon dioxide', 'oxygen', 'it produces the oxygen we breathe'] },
+  ],
+  '78': [
+    { text: 'A republic is a government where power comes from the people. Citizens choose representatives who make and enforce laws. A republic needs rules that protect minorities as well as majorities.', q: ['Where does power come from in a republic?', 'What do representatives do?', 'Why must minority rights be protected?'], a: ['the people', 'make and enforce laws', 'so majorities cannot simply overrule everyone else'] },
+    { text: 'Ecosystems are networks of living things and their environment. Producers make food from sunlight; consumers eat it; decomposers break waste down into nutrients. Removing one part can change the whole network.', q: ['What do producers do?', 'What do decomposers do?', 'Why does removing one part matter?'], a: ['make food from sunlight', 'break waste into nutrients', 'the network is connected - the whole system can change'] },
+    { text: 'Trade connects regions: each sells what it produces cheaply and buys what it cannot make well. Specialisation raises output, but it also makes places dependent on each other. A blocked port can stop a factory far inland.', q: ['Why do regions trade?', 'What is a risk of specialisation?', 'Give the example of dependence from the text.'], a: ['to sell what they produce cheaply and buy what they cannot make', 'dependence on each other', 'a blocked port can stop a factory inland'] },
+  ],
+  '912': [
+    { text: 'Science builds models that explain evidence and survive testing. A good hypothesis is falsifiable: there must be an observation that could prove it wrong. When evidence contradicts a model, the model is revised - not the evidence.', q: ['What makes a hypothesis scientific?', 'What happens when evidence contradicts a model?', 'What is one limit of a model, implied here?'], a: ['it is falsifiable', 'the model is revised', 'models are approximations - they can be replaced'] },
+    { text: 'Democracies run on institutions as much as elections. Courts, free press, and civil services monitor power and provide information. When these weaken, even frequent elections may not protect rights.', q: ['Name two institutions mentioned.', 'What do they do?', 'What does the text claim about elections alone?'], a: ['courts, free press, civil services (any two)', 'monitor power and provide information', 'they may not protect rights without strong institutions'] },
+    { text: 'Economic growth measures output, not welfare. It can rise while health or equality falls, and it ignores unpaid work. Which measure to use depends on the question - growth for investment, welfare for policy.', q: ['What does GDP-style growth measure?', 'What does it ignore?', 'What should determine the measure used?'], a: ['output, not welfare', 'health, equality, unpaid work', 'the question being asked'] },
+  ],
+};
+const WB_SCIENCE = {
+  k2: ['Draw and label a plant. What do roots and leaves do?', 'Name three things that come from the sun.', 'How do you keep ice from melting?', 'What do you feel, hear and see in a rainstorm?'],
+  '34': ['Explain how a magnet attracts some metals.', 'Describe what a food chain is, with one example.', 'Why does a coat keep you warm?', 'Draw the water cycle and label it.'],
+  '56': ['Explain how the human heart moves blood.', 'Describe an ecosystem near your home.', 'What is the difference between weather and climate?', 'Design an experiment to test which material insulates best.'],
+  '78': ['Explain photosynthesis and respiration as a pair.', 'Describe one way human activity changes an ecosystem.', 'How do fossils form?', 'Explain why the same star looks different across seasons.'],
+  '912': ['Explain how a mutation can change protein function.', 'Derive the relationship between force, mass and acceleration.', 'Describe a feedback loop in climate systems.', 'What evidence supports continental drift?'],
+};
+const WB_SOCIAL = {
+  k2: ['Who is in your family? Draw them and write one sentence about each.', 'What does a community helper do? Name two.', 'Why do we follow rules at home or school?', 'Draw a map of your room with a key.'],
+  '34': ['Name three landmarks in your country and what makes them special.', 'How did people get water before taps?', 'What is a market and why do people use it?', 'Describe one tradition in your family.'],
+  '56': ['Explain how local government makes a decision, step by step.', 'What was the Silk Road and why did it matter?', 'Compare how two groups responded to the same natural disaster.', 'Why do countries trade?'],
+  '78': ['Summarise one cause and one effect of a revolution you studied.', 'How does the justice system protect rights?', 'What is the difference between a monarchy and a republic?', 'Explain how geography shapes settlement.'],
+  '912': ['Compare two economic systems using three criteria.', 'Explain how one treaty changed power in Europe.', 'Why do historians disagree about the same event?', 'How do elections and media interact in a democracy?'],
+};
+const WB_BANDS = ['k2', '34', '56', '78', '912'];
+function wbBand(grade) { if (grade <= 2) return 'k2'; if (grade <= 4) return '34'; if (grade <= 6) return '56'; if (grade <= 8) return '78'; return '912'; }
+function wbRng(seedText) {
+  let h = 1779033703 ^ String(seedText).length;
+  for (let i = 0; i < String(seedText).length; i += 1) { h = Math.imul(h ^ String(seedText).charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  let a = h >>> 0;
+  return function () {
+    a += 0x6D2B79F5;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function wbWhole(rng, min, max) { return min + Math.floor(rng() * (max - min + 1)); }
+function wbPick(rng, list) { return list[Math.floor(rng() * list.length)]; }
+function wbMathItems(band, grade, rng) {
+  const items = [];
+  const add = function (q, a, work) { items.push({ q: q, a: String(a), work: work || '' }); };
+  for (let i = 0; i < 10; i += 1) {
+    if (band === 'k2') {
+      const a = wbWhole(rng, 1, grade <= 1 ? 10 : 20), b = wbWhole(rng, 1, 10);
+      if (rng() < 0.5) add(a + ' + ' + b + ' = ?', a + b, 'Count on from ' + a + ': ' + (a + 1) + ' … ' + (a + b) + '.');
+      else { const big = Math.max(a, b), small = Math.min(a, b); add(big + ' - ' + small + ' = ?', big - small, 'Start at ' + big + ' and count back ' + small + '.'); }
+    } else if (band === '34') {
+      const a = wbWhole(rng, 12, 99), b = wbWhole(rng, 2, 12), c = wbWhole(rng, 2, 9);
+      const mode = i % 3;
+      if (mode === 0) add(a + ' + ' + b + ' = ?', a + b, 'Line up the ones: add ones, carry if needed.');
+      else if (mode === 1) add(a + ' - ' + b + ' = ?', a - b, 'Borrow from the tens if the ones are too small.');
+      else add(a + ' × ' + c + ' = ?', a * c, 'Split ' + a + ' into tens and ones, multiply each, add.');
+    } else if (band === '56') {
+      const mode = i % 4;
+      if (mode === 0) { const a = wbWhole(rng, 12, 25), b = wbWhole(rng, 3, 9); add(a + ' × ' + b + ' = ?', a * b, 'Break ' + a + ' into tens + ones.'); }
+      else if (mode === 1) { const a = wbWhole(rng, 3, 9), b = wbWhole(rng, 3, 9); add(a + '/' + b + ' of 36 = ?', Math.round(36 * a / b), 'Divide 36 into ' + b + ' equal parts, take ' + a + '.'); }
+      else if (mode === 2) { const n = wbWhole(rng, 20, 90) * 10; const p = wbPick(rng, [10, 20, 25, 50]); add(p + '% of ' + n + ' = ?', n * p / 100, '10% is ' + (n / 10) + '; scale from there.'); }
+      else { const a = wbWhole(rng, 11, 49), b = wbWhole(rng, 11, 49); add(a + ' + ' + b + ' = ?', a + b, 'Add tens first, then ones.'); }
+    } else if (band === '78') {
+      const mode = i % 4;
+      if (mode === 0) { const a = wbWhole(rng, 2, 9), b = wbWhole(rng, 2, 9); add(a + ' × (' + b + ' + 4) = ?', a * (b + 4), 'Use the distributive property.'); }
+      else if (mode === 1) { const a = wbWhole(rng, 2, 9); const rhs = wbWhole(rng, a + 4, 30); add('2x + ' + a + ' = ' + rhs + ', find x.', (rhs - a) / 2, 'Subtract ' + a + ' from both sides, then divide by 2.'); }
+      else if (mode === 2) { const p1 = wbWhole(rng, 1, 10), p2 = wbWhole(rng, 1, 10); add('a line passes through (' + p1 + ', ' + p2 + ') and (' + (p1 + 2) + ', ' + (p2 + 6) + '). slope = ?', (6 / 2), 'rise over run: change in y ÷ change in x.'); }
+      else { const w = wbWhole(rng, 3, 9), h = wbWhole(rng, 3, 9); add('a rectangle is ' + w + ' by ' + h + '. area = ?', w * h, 'Area = length × width.'); }
+    } else {
+      const mode = i % 5;
+      if (mode === 0) { const a = wbWhole(rng, 2, 6), b = wbWhole(rng, 3, 9), c = wbWhole(rng, 1, 12); add(a + 'x + ' + b + ' = ' + c + ', find x (two decimals).', ((c - b) / a).toFixed(2), 'Subtract ' + b + ' from both sides, then divide by ' + a + '.'); }
+      else if (mode === 1) { const a = wbWhole(rng, 1, 4), b = wbWhole(rng, 1, 6), c = wbWhole(rng, 1, 9); add('factorise: x² + ' + (a + b) + 'x + ' + a * b, '(x + ' + a + ')(x + ' + b + ')', 'Find two numbers that multiply to ' + a * b + ' and add to ' + (a + b) + '.'); }
+      else if (mode === 2) { add('simplify: (x³·x⁵) / x²', 'x⁶', 'add exponents when multiplying, subtract when dividing.'); }
+      else if (mode === 3) { const angle = wbWhole(rng, 20, 60); add('a triangle has angles 90°, ' + angle + '°, and x. find x.', 90 - angle, 'Angles in a triangle sum to 180°.'); }
+      else { const a = wbWhole(rng, 1, 5), b = wbWhole(rng, 1, 5); add('solve: ' + a + 'x = ' + b + ' (two decimals)', (b / a).toFixed(2), 'Divide both sides by ' + a + '.'); }
+    }
+  }
+  return items;
+}
+function wbBuildWorkbook(grade, dateStr, subjects) {
+  const band = wbBand(grade);
+  const rng = wbRng(dateStr + '|' + grade + '|' + band);
+  const sections = [];
+  const answers = [];
+  for (const subject of subjects) {
+    let heading = '', items = [];
+    if (subject === 'math') { heading = 'Mathematics - daily practice'; items = wbMathItems(band, grade, rng).map(function (item, index) { return { n: index + 1, q: item.q, a: item.a, work: item.work, kind: 'sum' }; }); }
+    if (subject === 'reading') { const passage = WB_READING[band][Math.floor(rng() * WB_READING[band].length)]; items = [{ kind: 'passage', text: passage.text, questions: passage.q }]; answers.push({ passageTitle: 'reading passage', answers: passage.a }); }
+    if (subject === 'writing') items = [{ kind: 'prompt', text: wbPick(rng, WB_WRITING[band]) }];
+    if (subject === 'spelling') { const words = WB_SPELLING[band].slice(); const chosen = []; while (chosen.length < 6 && words.length > 0) chosen.push(words.splice(Math.floor(rng() * words.length), 1)[0]); items = chosen.map(function (word) { return { kind: 'spell', text: 'use "' + word + '" in a sentence of your own', a: word }; }); answers.push({ words: chosen.join(', ') }); }
+    if (subject === 'science') items = [{ kind: 'prompt', text: wbPick(rng, WB_SCIENCE[band]) }];
+    if (subject === 'social') items = [{ kind: 'prompt', text: wbPick(rng, WB_SOCIAL[band]) }];
+    if (heading === '') heading = subject.charAt(0).toUpperCase() + subject.slice(1) + ' - daily work';
+    sections.push({ subject: subject, heading: heading, items: items });
+  }
+  return { grade: grade, date: dateStr, sections: sections, answers: answers };
+}
+function wbStore(workbook) {
+  try { window.localStorage.setItem(WB_KEY, JSON.stringify({ savedAt: new Date().toISOString(), workbook: workbook })); } catch (error) { void error }
+}
+function wbRestore() {
+  try { const saved = JSON.parse(window.localStorage.getItem(WB_KEY) || 'null'); return saved !== null && saved.workbook !== undefined ? saved.workbook : null; } catch (error) { return null }
+}
+function wbRenderHtml(workbook, showAnswers) {
+  const esc = function (text) { return String(text).replace(/[<>&]/g, ' '); };
+  const head = '<div style="font-family:Georgia,serif;color:#111;background:#fff;padding:22px;max-width:44rem">'
+    + '<div style="display:flex;justify-content:space-between;border-bottom:2px solid #222;padding-bottom:8px"><div><div style="font-size:20px;font-weight:700">Daily Workbook &middot; Massai</div>'
+    + '<div style="font-size:12px">Grade ' + workbook.grade + ' &middot; ' + esc(workbook.date) + '</div></div><div style="font-size:12px;text-align:right">Name: ____________________<br>Date: ____________ &nbsp; Time: ______</div></div>';
+  const body = workbook.sections.map(function (section) {
+    const items = section.items.map(function (item, index) {
+      if (item.kind === 'passage') {
+        return '<div style="margin:10px 0"><div style="background:#f4f1ea;padding:10px;border-left:3px solid #888;font-size:13px;line-height:1.5">' + esc(item.text) + '</div>'
+          + item.questions.map(function (q, qi) { return '<div style="margin:6px 0;font-size:13px">' + (qi + 1) + '. ' + esc(q) + '</div><div style="border-bottom:1px solid #bbb;height:22px"></div>'; }).join('') + '</div>';
+      }
+      if (item.kind === 'prompt') return '<div style="margin:10px 0;font-size:13px"><b>' + esc(section.heading) + ':</b> ' + esc(item.text) + '</div><div style="border:1px solid #ccc;height:120px"></div>';
+      if (item.kind === 'spell') return '<div style="margin:6px 0;font-size:13px">' + (index + 1) + '. ' + esc(item.text) + '</div><div style="border-bottom:1px solid #bbb;height:20px"></div>';
+      return '<div style="display:flex;justify-content:space-between;margin:5px 0;font-size:13px"><span>' + (index + 1) + '. ' + esc(item.q) + '</span><span style="min-width:5rem;border-bottom:1px solid #bbb">&nbsp;</span></div>';
+    }).join('');
+    return '<div style="margin-top:14px"><div style="font-size:14px;font-weight:700;border-bottom:1px solid #999">' + esc(section.heading) + '</div>' + items + '</div>';
+  }).join('');
+  const teacher = '<div style="margin-top:18px;border-top:2px solid #222;padding-top:8px;font-size:11px;color:#333"><b>Teacher page.</b> '
+    + 'Objectives: practise today&rsquo;s ' + workbook.sections.map(function (section) { return section.subject; }).join(', ') + ' skills at grade ' + workbook.grade + ' level. '
+    + 'Materials: pencil, eraser, this page. Time: about ' + (workbook.sections.length * 8) + ' minutes total. '
+    + 'I-can: finish most items independently and explain one answer aloud. '
+    + 'If stuck: do the first item together, then let the child try the next. '
+    + 'Differentiation: fewer items but every section still touched; confident children may explain their reasoning verbally.</div>';
+  const key = showAnswers === true ? '<div style="margin-top:14px;border-top:2px dashed #666;padding-top:8px;font-size:12px"><b>Answer key.</b> '
+    + workbook.sections.map(function (section) {
+      const rows = section.items.filter(function (item) { return item.kind === 'sum' || item.kind === 'spell'; }).map(function (item, index) { return (index + 1) + '. ' + esc(item.a); }).join(' &nbsp; ');
+      return rows === '' ? '' : '<div style="margin:4px 0"><b>' + esc(section.heading) + ':</b> ' + rows + '</div>';
+    }).join('')
+    + workbook.answers.map(function (entry) { return '<div style="margin:4px 0"><b>' + esc(entry.passageTitle || 'reading') + ':</b> ' + esc((entry.answers || []).join(' | ')) + (entry.words ? ' &nbsp;<b>words:</b> ' + esc(entry.words) : '') + '</div>'; }).join('')
+    + '</div>' : '';
+  return head + body + teacher + key + '</div>';
+}
+function openWorkbookPanel() {
+  const old = document.getElementById('mindWorkbook');
+  if (old !== null) { old.remove(); return 'workbook closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindWorkbook';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.92);backdrop-filter:blur(10px);padding:10px';
+  panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.28);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">DAILY WORKBOOK</span>'
+    + '<button id="wbClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><span style="font-size:11px;color:#8a7c62">grade</span>'
+    + '<select id="wbGrade" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + Array.from({ length: 12 }, function (_, i) { return '<option value="' + (i + 1) + '">' + (i + 1) + '</option>'; }).join('') + '</select>'
+    + '<input id="wbDate" type="date" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<span id="wbSubs" style="display:flex;gap:3px;flex-wrap:wrap">' + WB_SUBJECTS.map(function (subject) { return '<label style="font-size:10px;display:flex;align-items:center;gap:2px;border:1px solid #3a332a;border-radius:6px;padding:2px 5px"><input type="checkbox" data-sub="' + subject + '" checked>' + subject + '</label>'; }).join('') + '</span>'
+    + '<button id="wbMake" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">generate</button>'
+    + '<button id="wbKey" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#7EE2A8">answers</button>'
+    + '<button id="wbPrint" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">print</button></div>'
+    + '<div id="wbPaper" style="background:#fff;border-radius:10px;max-height:64vh;overflow:auto"></div>'
+    + '<div id="wbMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('wbMsg');
+  const paper = document.getElementById('wbPaper');
+  let current = wbRestore();
+  let showAnswers = false;
+  const todayStr = function () { return new Date().toISOString().slice(0, 10); };
+  const draw = function () {
+    if (current === null) { paper.innerHTML = '<div style="padding:20px;color:#666;font-family:Georgia,serif">choose a grade and press generate - a full school day, ready to print.</div>'; return }
+    paper.innerHTML = wbRenderHtml(current, showAnswers);
+    msg.textContent = 'grade ' + current.grade + ' · ' + current.date + ' · ' + current.sections.length + ' sections' + (showAnswers ? ' · answers shown' : '');
+  };
+  document.getElementById('wbGrade').value = String(current === null ? 5 : current.grade);
+  document.getElementById('wbDate').value = current === null ? todayStr() : current.date;
+  document.getElementById('wbMake').addEventListener('click', function () {
+    const grade = Math.max(1, Math.min(12, Number(document.getElementById('wbGrade').value)));
+    const date = String(document.getElementById('wbDate').value || todayStr());
+    const subjects = WB_SUBJECTS.filter(function (subject) { const box = panel.querySelector('[data-sub="' + subject + '"]'); return box !== null && box.checked; });
+    current = wbBuildWorkbook(grade, date, subjects.length === 0 ? ['math'] : subjects);
+    wbStore(current);
+    draw();
+  });
+  document.getElementById('wbKey').addEventListener('click', function () { showAnswers = !showAnswers; draw(); });
+  document.getElementById('wbPrint').addEventListener('click', function () { wbPrintPaper(current, showAnswers); });
+  document.getElementById('wbClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  draw();
+  return current === null ? 'daily workbook: pick a grade.' : 'daily workbook for grade ' + current.grade + ' · ' + current.date + '.';
+}
+function wbPrintPaper(workbook, showAnswers) {
+  if (workbook === null) return;
+  const html = '<!doctype html><html><head><meta charset="utf-8"><title>Massai workbook grade ' + workbook.grade + ' ' + workbook.date + '</title>'
+    + '<style>body{margin:0;padding:0}@media print{body{padding:0}} .page{page-break-after:always}</style></head><body>' + wbRenderHtml(workbook, showAnswers === true) + '</body></html>';
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  frame.onload = function () {
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (error) { void error }
+    setTimeout(function () { frame.remove(); }, 2000);
+  };
+  frame.srcdoc = html;
+  say('workbook ready - the print sheet should open.');
+}
+
+// --- backup and restore: every local thing in one file, and back again --------------------------
+function backupCollect() {
+  const data = {};
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key !== null && key.indexOf('massai_') === 0) data[key] = window.localStorage.getItem(key);
+    }
+  } catch (error) { void error }
+  return data;
+}
+function backupPayload() {
+  return { app: 'massai', version: 1, at: new Date().toISOString(), data: backupCollect() };
+}
+function backupDownload() {
+  const payload = JSON.stringify(backupPayload(), null, 1);
+  try {
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'massai-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(function () { link.remove(); URL.revokeObjectURL(url); }, 1500);
+    return 'backup written: massai-backup-' + new Date().toISOString().slice(0, 10) + '.json (' + Object.keys(backupCollect()).length + ' keys).';
+  } catch (error) {
+    return 'the browser would not write a file - open the backup room and copy the text instead.';
+  }
+}
+function backupRestore(text) {
+  let parsed = null;
+  try { parsed = JSON.parse(String(text)); } catch (error) { return 'that is not a backup file (it must be the JSON Massai wrote).' }
+  if (parsed === null || typeof parsed !== 'object' || parsed.app !== 'massai' || typeof parsed.data !== 'object') return 'that file is not a Massai backup.';
+  let n = 0;
+  try {
+    for (const key of Object.keys(parsed.data)) {
+      if (key.indexOf('massai_') !== 0) continue;
+      window.localStorage.setItem(key, String(parsed.data[key]));
+      n += 1;
+    }
+  } catch (error) { return 'the restore failed part-way: ' + String(error).slice(0, 80) }
+  return 'restored ' + n + ' key(s) from ' + String(parsed.at || 'the backup') + ' - reload the page to see everything.';
+}
+function backupShowText() {
+  const payload = JSON.stringify(backupPayload());
+  return payload;
+}
+function openBackupRoom() {
+  const old = document.getElementById('mindBackup');
+  if (old !== null) { old.remove(); return 'backup room closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindBackup';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">BACKUP &amp; RESTORE</span>'
+    + '<button id="bkClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">one file with your notes, pets, reminders, lists, chores, calendar, quest and trophies. keep it for a new phone or for peace of mind.</p>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="bkExport" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download backup</button>'
+    + '<button id="bkText" style="padding:7px 12px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">show as text</button>'
+    + '<label style="padding:7px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);color:#9CCBFF;cursor:pointer">restore from file<input id="bkFile" type="file" accept="application/json,.json" style="display:none"></label></div>'
+    + '<textarea id="bkTextArea" placeholder="or paste a backup here, then press restore" style="margin-top:6px;width:100%;min-height:6rem;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#cfc4ae;font:11px ui-monospace,Menlo,monospace;padding:6px"></textarea>'
+    + '<div style="display:flex;gap:6px;margin-top:4px"><button id="bkPasteRestore" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">restore the pasted text</button><span id="bkCount" style="color:#8a7c62;font-size:10px"></span></div>'
+    + '<div id="bkMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('bkMsg');
+  const area = document.getElementById('bkTextArea');
+  document.getElementById('bkCount').textContent = Object.keys(backupCollect()).length + ' local keys.';
+  document.getElementById('bkExport').addEventListener('click', function () { msg.textContent = backupDownload(); });
+  document.getElementById('bkText').addEventListener('click', function () { area.value = backupShowText(); msg.textContent = 'backup text is in the box - copy it somewhere safe.'; });
+  document.getElementById('bkFile').addEventListener('change', function (event) {
+    const file = event.target.files && event.target.files[0];
+    if (file === undefined) return;
+    const reader = new FileReader();
+    reader.onload = function () { msg.textContent = backupRestore(String(reader.result)); };
+    reader.readAsText(file);
+  });
+  document.getElementById('bkPasteRestore').addEventListener('click', function () { msg.textContent = backupRestore(area.value); });
+  document.getElementById('bkClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'backup room: ' + Object.keys(backupCollect()).length + ' local keys.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -20393,12 +20709,12 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
     ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Check for updates', 'check for updates'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
-    ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
+    ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Backup & restore', 'backup room'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');
