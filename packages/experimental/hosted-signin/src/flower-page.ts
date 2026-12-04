@@ -2141,6 +2141,8 @@ function offlineAnswer(question) {
   if (/^(growth book|pet growth|my pets? story)$/.test(said)) return openPetGrowth();
   if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
+  if (/^(hunting|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
+  if (/^collect (?:my )?(?:hunt|loot)$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : huntCollect(pet); }
   if (/^how old is my pet$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : pet.name + ' is ' + petAgeDays(pet) + ' days old (' + petStage(pet) + ', level ' + pet.level + ').'; }
   if (/^(reward shop|rewards|pet shop)$/.test(said)) return openRewardsShop();
   if (/^(buy|get) (a )?(snack|toy|stone|egg)$/.test(said)) { openRewardsShop(); return 'the shop is open - tap what you want.'; }
@@ -17387,6 +17389,8 @@ const TROPHIES = [
   { id: 'pet-1', icon: '🥚', name: 'Egg Hatcher', desc: 'adopt your first pet', check: function (ctx) { return ctx.trophies.pet >= 1; } },
   { id: 'pet-wins', icon: '⚔️', name: 'Beast Tamer', desc: 'win 5 pet battles', check: function (ctx) { return ctx.trophies['pet-win'] >= 5; } },
   { id: 'elite-champ', icon: '🏆', name: 'Elite Champion', desc: 'clear the whole elite board', check: function (ctx) { return ctx.elite === 5; } },
+  { id: 'hunter', icon: '🎯', name: 'Hunter', desc: 'finish 5 hunts', check: function (ctx) { return ctx.trophies.hunt >= 5; } },
+  { id: 'rare-find', icon: '💎', name: 'Rare Find', desc: 'find a rare wild pet, egg or treasure', check: function (ctx) { return ctx.trophies.rare >= 1; } },
 ];
 function trophyContext() {
   const school = schoolLoad();
@@ -17839,6 +17843,133 @@ function openEliteBoard() {
   return 'the elite board: ' + beaten + ' of ' + ELITE_BOARD.length + ' beaten.';
 }
 
+// --- hunting: expeditions for loot, rare finds and wild pets --------------------------------
+const HUNT_LOCATIONS = [
+  { id: 'yard', name: 'the Backyard', emoji: '🌳', minLevel: 1, minutes: 5, coins: [4, 10], xp: [8, 15] },
+  { id: 'shore', name: 'the Shore', emoji: '🌊', minLevel: 3, minutes: 10, coins: [10, 18], xp: [15, 25] },
+  { id: 'forest', name: 'the Forest', emoji: '🌲', minLevel: 5, minutes: 15, coins: [14, 26], xp: [22, 34] },
+  { id: 'mountains', name: 'the Mountains', emoji: '⛰️', minLevel: 8, minutes: 20, coins: [22, 38], xp: [30, 44] },
+  { id: 'ruins', name: 'the Ruins', emoji: '🏛️', minLevel: 11, minutes: 25, coins: [30, 52], xp: [38, 55] },
+  { id: 'sky', name: 'the Sky', emoji: '☁️', minLevel: 14, minutes: 30, coins: [40, 70], xp: [48, 68] },
+];
+function huntSend(pet, locationId) {
+  const location = HUNT_LOCATIONS.find(function (entry) { return entry.id === locationId; });
+  if (location === undefined) return 'that place is not on the map.';
+  if (pet.level < location.minLevel) return pet.name + ' needs level ' + location.minLevel + ' for ' + location.name + '.';
+  if (pet.hunting !== undefined && pet.hunting !== null && pet.hunting.returnsAt > Date.now()) return pet.name + ' is already out hunting.';
+  if (pet.hp <= 1) return pet.name + ' needs healing before an expedition.';
+  pet.hunting = { location: location.id, returnsAt: Date.now() + location.minutes * 60000 };
+  petNote(pet, 'went hunting in ' + location.name);
+  const data = petsLoad();
+  const mine = data.pets.find(function (entry) { return String(entry.sid) === String(pet.sid); });
+  if (mine !== undefined) mine.hunting = pet.hunting;
+  petsSave(data);
+  say(pet.name + ' is hunting in ' + location.name + ' - back in ' + location.minutes + ' minutes.');
+  return 'sent.';
+}
+function huntCollect(pet) {
+  if (pet.hunting === undefined || pet.hunting === null) return pet.name + ' is not out hunting.';
+  if (pet.hunting.returnsAt > Date.now()) {
+    const left = Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000);
+    return pet.name + ' returns in ' + left + ' minute(s).';
+  }
+  const data = petsLoad();
+  const mine = data.pets.find(function (entry) { return String(entry.sid) === String(pet.sid); }) || pet;
+  const location = HUNT_LOCATIONS.find(function (entry) { return entry.id === mine.hunting.location; }) || HUNT_LOCATIONS[0];
+  const coins = location.coins[0] + Math.floor(Math.random() * (location.coins[1] - location.coins[0] + 1));
+  const xp = location.xp[0] + Math.floor(Math.random() * (location.xp[1] - location.xp[0] + 1));
+  const quest = questLoad();
+  quest.coins += coins;
+  mine.xp = (mine.xp || 0) + xp;
+  mine.energy = Math.max(0, mine.energy - 10);
+  mine.hunger = Math.max(0, mine.hunger - 10);
+  petNote(mine, 'returned from ' + location.name + ' with ' + coins + ' coins');
+  try { trophyNote('hunt'); } catch (error) { void error }
+  mine.hunting = null;
+  const lines = [mine.name + ' came back from ' + location.name + ': +' + coins + ' coins, +' + xp + ' xp.'];
+  if (Math.random() < 0.12) {
+    const rare = Math.floor(Math.random() * 3);
+    if (rare === 0 && data.pets.length < 12) {
+      const wild = PET_SPECIES[Math.floor(Math.random() * PET_SPECIES.length)];
+      data.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 1, xp: 0, hp: wild.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'found in the wild!', variant: true });
+      data.active = data.pets.length - 1;
+      lines.push('a wild ' + wild.name + ' joined the house!');
+    } else if (rare === 1) {
+      const pool = PET_SPECIES.filter(function (entry) { return entry.evolveLevel === 12; });
+      const wild = pool[Math.floor(Math.random() * pool.length)];
+      data.pets.push({ sid: Date.now(), name: wild.name, species: wild.id, level: 5, xp: 0, hp: wild.base.hp + 15, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'hatched from an ancient egg!', variant: true });
+      data.active = data.pets.length - 1;
+      lines.push('an ancient egg hatched: ' + wild.name + ' at level 5!');
+    } else {
+      quest.coins += 40;
+      lines.push('treasure! +40 extra coins.');
+    }
+    try { trophyNote('rare'); } catch (error) { void error }
+  }
+  questSave(quest);
+  const evolved = petEvolve(mine);
+  if (evolved !== '') lines.push(mine.name + ' evolved into ' + evolved + '!');
+  petsSave(data);
+  return lines.join(' ');
+}
+function openHuntPanel() {
+  const old = document.getElementById('mindHunt');
+  if (old !== null) old.remove();
+  const data = petsLoad() || { pets: [], active: 0 };
+  const panel = document.createElement('div');
+  panel.id = 'mindHunt';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const petOpts = data.pets.map(function (pet, i) { const species = petSpeciesOf(pet); return '<option value="' + i + '">' + species.emoji + ' ' + pet.name + ' (lv ' + pet.level + ')</option>'; }).join('');
+  const locs = HUNT_LOCATIONS.map(function (location) {
+    return '<button data-loc="' + location.id + '" style="display:flex;gap:6px;align-items:center;text-align:left;padding:6px;border-radius:9px;border:1px solid #241f19;background:#11100d;color:#EDE7DA;margin-bottom:4px;width:100%">'
+      + '<span style="font-size:1.3rem">' + location.emoji + '</span><span style="flex:1"><b style="color:#EFDCA4">' + location.name + '</b><br><span style="font-size:10px;color:#8a7c62">level ' + location.minLevel + '+ · ' + location.minutes + ' min · ' + location.coins[0] + '-' + location.coins[1] + '¢</span></span>'
+      + '<span style="color:#7EE2A8;font-size:10px">hunt →</span></button>';
+  }).join('');
+  panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">HUNTING</span>'
+    + '<button id="huClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">send a pet out, come back later to collect. rare finds: wild pets, ancient eggs, treasure.</p>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><select id="huPet" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + petOpts + '</select></div>'
+    + locs
+    + '<div id="huActive" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div></div>';
+  document.body.appendChild(panel);
+  const active = document.getElementById('huActive');
+  const render = function () {
+    const data2 = petsLoad() || { pets: [], active: 0 };
+    const hunting = data2.pets.filter(function (pet) { return pet.hunting !== undefined && pet.hunting !== null; });
+    active.innerHTML = hunting.length === 0 ? '<p style="color:#8a7c62">nobody is out hunting.</p>'
+      : hunting.map(function (pet) {
+        const location = HUNT_LOCATIONS.find(function (entry) { return entry.id === pet.hunting.location; }) || HUNT_LOCATIONS[0];
+        const ready = pet.hunting.returnsAt <= Date.now();
+        const left = Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000));
+        return '<div style="display:flex;gap:6px;align-items:center;border:1px solid #241f19;background:#11100d;border-radius:8px;padding:5px"><span style="flex:1;font-size:11px;color:#cfc4ae">' + location.emoji + ' ' + pet.name + ' - ' + (ready ? 'back! collect the loot' : 'returns in ' + left + ' min') + '</span>'
+          + '<button data-collect="' + pet.sid + '" style="padding:5px 8px;border-radius:7px;border:1px solid ' + (ready ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:transparent;color:' + (ready ? '#7EE2A8' : '#8a7c62') + '">' + (ready ? 'collect' : '...') + '</button></div>';
+      }).join('');
+    active.querySelectorAll('[data-collect]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const data3 = petsLoad();
+        const pet = data3.pets.find(function (entry) { return String(entry.sid) === button.getAttribute('data-collect'); });
+        if (pet !== undefined) say(huntCollect(pet));
+        render();
+      });
+    });
+  };
+  panel.querySelectorAll('[data-loc]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const data2 = petsLoad();
+      const pet = data2.pets[Number(document.getElementById('huPet').value)];
+      if (pet === undefined) { say('adopt a pet first.'); return; }
+      say(huntSend(pet, button.getAttribute('data-loc')));
+      render();
+    });
+  });
+  document.getElementById('huClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+  return 'hunting: pick a pet and a place.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -18104,8 +18235,10 @@ function openPetsPanel() {
       + '<button id="petShop" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">🛒 shop</button>'
       + '<button id="petBreed" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">💕 breed</button>'
       + '<button id="petElite" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(247,205,140,.5);background:transparent;color:#E7C77C">🏆 elite board</button>'
+      + '<button id="petHunt" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🌲 hunting</button>'
       + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
     + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpeciesOf(entry); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
+      + (pet.hunting ? '<div style="color:#9CCBFF;font-size:10px;margin:4px 0">' + (HUNT_LOCATIONS.find(function (l) { return l.id === pet.hunting.location; }) || {}).emoji + ' out hunting - ' + (pet.hunting.returnsAt <= Date.now() ? 'back! say "collect my hunt"' : 'returns in ' + Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000)) + ' min') + '</div>' : '')
       + '<div style="margin-top:8px;text-align:left;font-size:10px;color:#8a7c62"><div style="letter-spacing:.12em;color:#7EE2A8;margin-bottom:2px">GROWTH</div>' + ((pet.growth || []).slice(-4).map(function (entry) { return '· ' + String(entry.at).slice(0, 10) + ' ' + entry.event; }).join('<br>') || '· just starting out.') + '</div>'
       + '<div style="margin-top:6px;display:flex;gap:5px;justify-content:center"><button id="petGrowth" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">📖 growth book</button></div>'
     + '</div>';
@@ -18131,6 +18264,8 @@ function openPetsPanel() {
   if (arenaBtn !== null) arenaBtn.addEventListener('click', function () { say(openPetArena()); });
   const growthBtn = document.getElementById('petGrowth');
   if (growthBtn !== null) growthBtn.addEventListener('click', function () { say(openPetGrowth()); });
+  const huntBtn = document.getElementById('petHunt');
+  if (huntBtn !== null) huntBtn.addEventListener('click', function () { say(openHuntPanel()); });
   const eliteBtn = document.getElementById('petElite');
   if (eliteBtn !== null) eliteBtn.addEventListener('click', function () { say(openEliteBoard()); });
   const breedBtn = document.getElementById('petBreed');
