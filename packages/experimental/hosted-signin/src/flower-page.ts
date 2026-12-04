@@ -2139,6 +2139,7 @@ function offlineAnswer(question) {
   if (/^(battle|fight)( with)? my pet$/.test(said)) return petBattle();
   if (/^(battle friends|pet arena|arena)$/.test(said)) return openPetArena();
   if (/^(growth book|pet growth|my pets? story)$/.test(said)) return openPetGrowth();
+  if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^how old is my pet$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : pet.name + ' is ' + petAgeDays(pet) + ' days old (' + petStage(pet) + ', level ' + pet.level + ').'; }
   if (/^(reward shop|rewards|pet shop)$/.test(said)) return openRewardsShop();
   if (/^(buy|get) (a )?(snack|toy|stone|egg)$/.test(said)) { openRewardsShop(); return 'the shop is open - tap what you want.'; }
@@ -17579,7 +17580,7 @@ function openPetArena() {
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">PET ARENA</span>'
     + '<button id="arClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">family pets battle across phones: post a challenge from this device, a friend accepts on theirs, and Massai judges it on the server.</p>'
-    + '<div style="display:flex;gap:6px;margin-bottom:6px"><span style="flex:1;color:#EFDCA4">' + (petSpecies(pet.species) || {}).emoji + ' ' + pet.name + ' (level ' + pet.level + ', atk ' + stats.atk + ', hp ' + stats.hp + ')</span>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><span style="flex:1;color:#EFDCA4">' + (petSpeciesOf(pet) || {}).emoji + ' ' + pet.name + ' (level ' + pet.level + ', atk ' + stats.atk + ', hp ' + stats.hp + ')</span>'
     + '<button id="arChallenge" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">challenge everyone</button>'
     + '<button id="arRefresh" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">refresh</button></div>'
     + '<div id="arList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
@@ -17607,7 +17608,7 @@ function openPetArena() {
         list.querySelectorAll('[data-accept]').forEach(function (button) {
           button.addEventListener('click', function () {
             const id = Number(button.getAttribute('data-accept'));
-            fetch('/api/pets/arena/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: id, accepter: fam.id, name: fam.name, pet: { name: pet.name, species: pet.species, level: pet.level, atk: stats.atk, def: stats.def, spd: stats.spd, hp: stats.hp, emoji: (petSpecies(pet.species) || {}).emoji } }) })
+            fetch('/api/pets/arena/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: id, accepter: fam.id, name: fam.name, pet: { name: pet.name, species: pet.species, level: pet.level, atk: stats.atk, def: stats.def, spd: stats.spd, hp: stats.hp, emoji: (petSpeciesOf(pet) || {}).emoji } }) })
               .then(function (response) { return response.json() })
               .then(function (body) {
                 if (body && body.ok === true) {
@@ -17627,7 +17628,7 @@ function openPetArena() {
       }).catch(function () { list.innerHTML = '<p style="color:#8a7c62">the arena is offline.</p>'; });
   };
   document.getElementById('arChallenge').addEventListener('click', function () {
-    fetch('/api/pets/arena', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, challenger: fam.id, name: fam.name, pet: { name: pet.name, species: pet.species, level: pet.level, atk: stats.atk, def: stats.def, spd: stats.spd, hp: stats.hp, emoji: (petSpecies(pet.species) || {}).emoji } }) })
+    fetch('/api/pets/arena', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, challenger: fam.id, name: fam.name, pet: { name: pet.name, species: pet.species, level: pet.level, atk: stats.atk, def: stats.def, spd: stats.spd, hp: stats.hp, emoji: (petSpeciesOf(pet) || {}).emoji } }) })
       .then(function () { say('challenge posted - everyone in the family can see it.'); render(); })
       .catch(function () { say('the arena is offline.'); });
   });
@@ -17653,7 +17654,7 @@ function openPetGrowth() {
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">every pet keeps a life story: the hatch, evolutions, training milestones, battles won and lost.</p>'
     + (data.pets.length === 0 ? '<p style="color:#8a7c62">adopt a pet and its story starts here.</p>'
       : data.pets.map(function (pet) {
-        const species = petSpecies(pet.species);
+        const species = petSpeciesOf(pet);
         const timeline = (pet.growth || []).slice(-6).map(function (entry) { return String(entry.at).slice(0, 10) + ' ' + entry.event; }).join(' · ');
         return '<div style="border:1px solid #241f19;background:#11100d;border-radius:9px;padding:7px;margin-bottom:5px">'
           + '<span style="font-size:1.6rem">' + species.emoji + '</span> <b style="color:#EFDCA4">' + pet.name + '</b>'
@@ -17665,6 +17666,84 @@ function openPetGrowth() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'growth book: ' + data.pets.length + ' pet story(s).';
+}
+
+// --- breeding: two pets, one egg, a hybrid with inherited traits ---------------------------------
+function openPetBreed() {
+  const old = document.getElementById('mindBreed');
+  if (old !== null) old.remove();
+  const data = petsLoad() || { pets: [], active: 0 };
+  const panel = document.createElement('div');
+  panel.id = 'mindBreed';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const list = data.pets.map(function (pet, i) {
+    const species = petSpeciesOf(pet);
+    const ready = (pet.breedAt || 0) <= Date.now();
+    return '<option value="' + i + '">' + species.emoji + ' ' + pet.name + ' ' + (pet.gender === 'male' ? '♂' : '♀') + ' (lv ' + pet.level + ')' + (ready ? '' : ' - resting') + '</option>';
+  }).join('');
+  panel.innerHTML = '<div style="width:min(30rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">BREEDING</span>'
+    + '<button id="brClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">one male and one female, both level 5+, produce one hybrid egg. the baby inherits stats and a trait from its parents, with a random twist - and both parents rest for a day.</p>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><select id="brA" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + list + '</select>'
+    + '<span style="color:#ff8a7a;padding-top:7px">+</span>'
+    + '<select id="brB" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + list + '</select></div>'
+    + '<button id="brGo" style="width:100%;padding:8px;border-radius:9px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">breed them</button>'
+    + '<div id="brOut" style="color:#8a7c62;font-size:10px;margin-top:5px"></div></div>';
+  document.body.appendChild(panel);
+  const out = document.getElementById('brOut');
+  const rerender = function () { panel.remove(); openPetBreed(); };
+  document.getElementById('brGo').addEventListener('click', function () {
+    const data2 = petsLoad();
+    const a = data2.pets[Number(document.getElementById('brA').value)];
+    const b = data2.pets[Number(document.getElementById('brB').value)];
+    if (a === undefined || b === undefined || a === b) { out.textContent = 'pick two different pets.'; return; }
+    if (a.gender === b.gender) { out.textContent = 'one pet must be male and the other female.'; return; }
+    if (a.level < 5 || b.level < 5) { out.textContent = 'both pets must be level 5 or higher to breed.'; return; }
+    if ((a.breedAt || 0) > Date.now() || (b.breedAt || 0) > Date.now()) { out.textContent = 'one of them is resting - try tomorrow.'; return; }
+    if (data2.pets.length >= 8) { out.textContent = 'eight pets is the house limit for now.'; return; }
+    const sa = petSpeciesOf(a), sb = petSpeciesOf(b);
+    const baby = breedPets(a, b);
+    data2.pets.push(baby);
+    data2.active = data2.pets.length - 1;
+    a.breedAt = Date.now() + 86400000;
+    b.breedAt = Date.now() + 86400000;
+    petNote(a, 'became a parent');
+    petNote(b, 'became a parent');
+    petsSave(data2);
+    say('an egg! ' + sa.emoji + ' and ' + sb.emoji + ' made ' + baby.name + ' - ' + baby.spec.quirk + '.');
+    rerender();
+  });
+  document.getElementById('brClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'breeding: ' + data.pets.length + ' pets at home.';
+}
+function breedPets(a, b) {
+  const sa = petSpeciesOf(a), sb = petSpeciesOf(b);
+  const roll = function (value) { return Math.max(3, Math.round(value * (0.85 + Math.random() * 0.4))); };
+  const base = {
+    hp: Math.round((sa.base.hp + sb.base.hp) / 2 * (0.9 + Math.random() * 0.25)),
+    atk: roll((sa.base.atk + sb.base.atk) / 2 + 2),
+    def: roll((sa.base.def + sb.base.def) / 2 + 2),
+    spd: roll((sa.base.spd + sb.base.spd) / 2 + 2),
+  };
+  const statNames = [['atk', 'a brawler'], ['def', 'a wall'], ['spd', 'a blur'], ['hp', 'a tank']];
+  const best = statNames[Math.floor(Math.random() * statNames.length)];
+  base[best[0]] = Math.round(base[best[0]] * 1.2);
+  const emoji = Math.random() < 0.5 ? sa.emoji : sb.emoji;
+  const quirks = [sa.quirk, sb.quirk, 'loves play and food', 'loves training', 'loves sleep', 'loves wash'];
+  const quirk = quirks[Math.floor(Math.random() * quirks.length)];
+  const name = 'Hybri';
+  const spec = { id: 'hybrid', name: 'Hybrid of ' + sa.name + ' and ' + sb.name, emoji: emoji, base: base, quirk: quirk, evolve: 'hybrid2', evolveLevel: 10 };
+  const spec2 = { id: 'hybrid2', name: 'Grand Hybrid ' + name, emoji: emoji, base: { hp: Math.round(base.hp * 1.3), atk: Math.round(base.atk * 1.3), def: Math.round(base.def * 1.3), spd: Math.round(base.spd * 1.3) }, quirk: quirk, evolve: '', evolveLevel: 0 };
+  spec.evolveSpec = spec2;
+  return {
+    sid: Date.now(), name: name, species: 'hybrid', spec: spec, level: 1, xp: 0,
+    hp: base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0,
+    lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female',
+    growth: [], event: 'a hybrid egg!', trait: 'talent: ' + best[1],
+  };
 }
 
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
@@ -17779,6 +17858,7 @@ const PET_SPECIES = [
   { id: 'aurora', name: 'Aurora', emoji: '🦄', base: { hp: 86, atk: 21, def: 19, spd: 16 }, quirk: 'northern lights in its mane', evolve: '', evolveLevel: 0 },
 ];
 function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
+function petSpeciesOf(pet) { try { return pet.spec || petSpecies(pet.species); } catch (error) { return petSpecies(pet.species); } }
 function petNote(pet, event) {
   try {
     pet.growth = Array.isArray(pet.growth) ? pet.growth : [];
@@ -17789,7 +17869,7 @@ function petNote(pet, event) {
 }
 function petAgeDays(pet) { try { return Math.max(0, Math.floor((Date.now() - (pet.born || Date.now())) / 86400000)); } catch (error) { return 0 } }
 function petStage(pet) {
-  const species = petSpecies(pet.species);
+  const species = petSpeciesOf(pet);
   const chain = species.evolve === '' && /king|th|ra|urn|ferno|itan/.test(species.id) ? 'legend'
     : species.evolveLevel === 12 ? 'grown' : species.evolveLevel === 5 ? 'young' : 'baby';
   if (pet.level >= 20) return 'legend';
@@ -17804,7 +17884,7 @@ function petNow() {
   return data.pets[data.active] || data.pets[0];
 }
 function petStats(pet) {
-  const species = petSpecies(pet.species);
+  const species = petSpeciesOf(pet);
   const level = pet.level || 1;
   return { hp: species.base.hp + level * 3, atk: species.base.atk + level * 2, def: species.base.def + level * 2, spd: species.base.spd + level };
 }
@@ -17828,7 +17908,7 @@ function petAction(kind) {
   if (data === null || data.pets.length === 0) return 'adopt a pet first - say "adopt a pet".';
   const pet = data.pets[data.active] || data.pets[0];
   petTick(pet, data);
-  const species = petSpecies(pet.species);
+  const species = petSpeciesOf(pet);
   const quest = questLoad();
   const reply = [];
   if (kind === 'feed') {
@@ -17871,8 +17951,19 @@ function petAction(kind) {
   return reply.join(' ');
 }
 function petEvolve(pet) {
-  const species = petSpecies(pet.species);
+  const level = 1 + Math.floor((pet.xp || 0) / 30);
+  if (level > pet.level) { pet.level = level; }
+  const species = petSpeciesOf(pet);
   if (species.evolve !== '' && pet.level >= species.evolveLevel) {
+    if (pet.spec && pet.spec.evolveSpec) {
+      const next = pet.spec.evolveSpec;
+      pet.spec = next;
+      pet.level = pet.level + 1;
+      pet.hp = petStats(pet).hp;
+      petNote(pet, 'evolved into ' + next.name);
+      say(next.emoji + ' ' + pet.name + ' evolved into ' + next.name + '!');
+      return next.name;
+    }
     const next = petSpecies(species.evolve);
     pet.species = next.id;
     pet.level = pet.level + 1;
@@ -17881,8 +17972,6 @@ function petEvolve(pet) {
     say(next.emoji + ' ' + pet.name + ' evolved into ' + next.name + '!');
     return next.name;
   }
-  const level = 1 + Math.floor((pet.xp || 0) / 30);
-  if (level > pet.level) { pet.level = level; }
   return '';
 }
 function openPetsPanel() {
@@ -17894,7 +17983,7 @@ function openPetsPanel() {
   const panel = document.createElement('div');
   panel.id = 'mindPets';
   panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
-  const species = pet ? petSpecies(pet.species) : null;
+  const species = pet ? petSpeciesOf(pet) : null;
   const stats = pet ? petStats(pet) : null;
   const bar = function (value, color) {
     const v = Math.max(0, Math.min(100, value));
@@ -17906,8 +17995,8 @@ function openPetsPanel() {
     + (pet === null
       ? '<div style="text-align:center;padding:20px 0"><div style="font-size:3rem">🥚</div><p style="color:#cfc4ae">no pet yet.</p><button id="petAdopt" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">adopt an egg</button></div>'
       : '<div style="text-align:center"><div style="font-size:' + petEmojiSize(pet) + ';transition:font-size .4s">' + species.emoji + '</div>'
-      + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + '</div>'
-      + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + ' · ' + petAgeDays(pet) + ' days old · ' + petStage(pet) + '</div>'
+      + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + (pet.gender === 'male' ? ' ♂' : ' ♀') + '</div>'
+      + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + ' · ' + petAgeDays(pet) + ' days old · ' + petStage(pet) + (pet.trait ? ' · ' + pet.trait : '') + '</div>'
       + '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:10px;color:#8a7c62"><span>hp ' + pet.hp + '/' + stats.hp + '</span><span>trained ' + (pet.trained || 0) + '</span></div>' + bar(pet.hp / stats.hp * 100, '#7EE2A8') + '</div>'
       + '<div style="text-align:left;font-size:10px;color:#8a7c62"><div>hunger ' + bar(pet.hunger, '#E7C77C') + 'happy ' + bar(pet.happy, '#ff8a7a') + 'energy ' + bar(pet.energy, '#9CCBFF') + 'clean ' + bar(pet.clean, '#c9b389') + '</div></div>'
       + (pet.event ? '<div style="color:#7EE2A8;font-size:10px;margin:4px 0">' + pet.name + ' ' + pet.event + '.</div>' : '')
@@ -17920,8 +18009,9 @@ function openPetsPanel() {
       + '<div style="margin-top:8px;display:flex;gap:5px;justify-content:center"><button id="petBattle" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">⚔️ battle a wild beast</button>'
       + '<button id="petArena" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8">📱 battle friends</button>'
       + '<button id="petShop" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">🛒 shop</button>'
+      + '<button id="petBreed" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">💕 breed</button>'
       + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
-    + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpecies(entry.species); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
+    + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpeciesOf(entry); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
       + '<div style="margin-top:8px;text-align:left;font-size:10px;color:#8a7c62"><div style="letter-spacing:.12em;color:#7EE2A8;margin-bottom:2px">GROWTH</div>' + ((pet.growth || []).slice(-4).map(function (entry) { return '· ' + String(entry.at).slice(0, 10) + ' ' + entry.event; }).join('<br>') || '· just starting out.') + '</div>'
       + '<div style="margin-top:6px;display:flex;gap:5px;justify-content:center"><button id="petGrowth" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">📖 growth book</button></div>'
     + '</div>';
@@ -17932,7 +18022,7 @@ function openPetsPanel() {
     const species = PET_SPECIES.filter(function (entry) { return entry.evolve !== ''; })[Math.floor(Math.random() * 5)];
     const data2 = petsLoad() || { pets: [], active: 0 };
     if (data2.pets.length >= 6) { say('six pets is plenty for now - care for the ones you have.'); return; }
-    data2.pets.push({ sid: Date.now(), name: species.name, species: species.id, level: 1, xp: 0, hp: species.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), growth: [], event: 'just hatched!' });
+    data2.pets.push({ sid: Date.now(), name: species.name, species: species.id, level: 1, xp: 0, hp: species.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], event: 'just hatched!' });
         petNote(data2.pets[data2.pets.length - 1], 'hatched from the egg');
     data2.active = data2.pets.length - 1;
     petsSave(data2);
@@ -17947,6 +18037,8 @@ function openPetsPanel() {
   if (arenaBtn !== null) arenaBtn.addEventListener('click', function () { say(openPetArena()); });
   const growthBtn = document.getElementById('petGrowth');
   if (growthBtn !== null) growthBtn.addEventListener('click', function () { say(openPetGrowth()); });
+  const breedBtn = document.getElementById('petBreed');
+  if (breedBtn !== null) breedBtn.addEventListener('click', function () { say(openPetBreed()); });
   const shopBtn = document.getElementById('petShop');
   if (shopBtn !== null) shopBtn.addEventListener('click', function () { say(openRewardsShop()); });
   const battleBtn = document.getElementById('petBattle');
@@ -17979,6 +18071,7 @@ function petBattle() {
   const pet = data.pets[data.active] || data.pets[0];
   petTick(pet, data);
   if (pet.hp <= 1) return pet.name + ' needs healing before it can fight.';
+  const mySpecies = petSpeciesOf(pet);
   const wildSpecies = PET_SPECIES[Math.floor(Math.random() * PET_SPECIES.length)];
   const wildLevel = Math.max(1, pet.level + Math.floor(Math.random() * 3) - 1);
   const myStats = petStats(pet);
