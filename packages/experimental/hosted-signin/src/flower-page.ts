@@ -2115,7 +2115,7 @@ function offlineAnswer(question) {
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
   if (/^(python console|python|run python|python offline)$/.test(said)) { openPythonPanel(); return 'python console open - real python, offline after the first fetch.'; }
   if (/^(frequency gallery|pattern gallery|my patterns|saved patterns)$/.test(said)) return openFrequencyGallery();
-  if (/^(frequency honesty|honest frequencies|which frequencies are real)$/.test(said)) return openFrequencyHonesty();
+  if (/^(frequency honesty|honest frequencies|which frequencies are real|human frequencies|human resonance)$/.test(said)) return openFrequencyHonesty();
   const hzReallySaid = /^what is (\d+(?:\.\d+)?) ?hz really$/.exec(said);
   if (hzReallySaid !== null) { const pair = FREQ_PRESETS.find(function (entry) { return Number(entry[0]) === Number(hzReallySaid[1]); }); return pair !== undefined ? hzReallySaid[1] + ' Hz: ' + pair[2] + '. say "frequency honesty" for the full list.' : 'that frequency is not in the presets - the honest note lives in the frequency room.'; }
   if (/^remix (the )?pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press remix to re-roll the shapes.'; }
@@ -16611,7 +16611,7 @@ function openFrequencyRoom(presetFreq) {
     + '<div style="display:flex;gap:6px;margin-top:5px;align-items:center"><button id="frPlay" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">play tone</button>'
     + '<span id="frNote" style="color:#EFDCA4;font-size:11px">A4 440 Hz · 440.0 Hz</span>'
     + '<span id="frWave" style="margin-left:auto;color:#8a7c62;font-size:10px">sine</span></div>'
-    + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="width:3.3rem;color:#8a7c62">Hz</span><input id="frFreq" type="range" min="20" max="1200" value="432" style="flex:1;accent-color:#E7C77C"><span id="frHz" style="width:3.6rem;text-align:right;color:#E7C77C">432</span></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="width:3.3rem;color:#8a7c62">Hz</span><input id="frFreq" type="range" min="0.1" max="1200" step="0.1" value="432" style="flex:1;accent-color:#E7C77C"><span id="frHz" style="width:3.6rem;text-align:right;color:#E7C77C">432</span></div>'
     + '<div style="display:flex;gap:6px;align-items:center;margin-top:2px"><span style="width:3.3rem;color:#8a7c62">volume</span><input id="frVol" type="range" min="0" max="15" value="4" style="flex:1;accent-color:#E7C77C"><select id="frShape" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>sine</option><option>triangle</option><option>square</option></select><select id="frView" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="flower">flower</option><option value="cymatics">cymatics</option><option value="rings">rings</option><option value="lattice">lattice</option><option value="spiral">spiral</option><option value="kaleido">kaleido</option></select></div>'
     + '<div style="display:flex;gap:5px;margin-top:5px"><input id="frRatio" placeholder="interval ratio, e.g. 3/2" style="flex:1;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="frRatioGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">cents</button>'
@@ -16620,6 +16620,10 @@ function openFrequencyRoom(presetFreq) {
     + '<div id="frOut" style="color:#8a7c62;font-size:10px;margin-top:4px">432 Hz is a tuning choice; A4=440 Hz is the ISO standard. resonance is real physics; health claims need evidence.</div>'
     + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">' + FREQ_PRESETS.map(function (pair) {
       return '<button data-fp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;font-size:10px">' + pair[0] + '<br><span style="font-size:7px;color:' + (pair[2].indexOf('real') >= 0 || pair[2].indexOf('ISO') >= 0 ? '#7EE2A8' : '#8a7c62') + '">' + pair[2] + '</span></button>';
+    }).join('') + '</div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#9CCBFF;margin-top:4px">HUMAN RESONANCE</div>'
+    + '<div style="display:flex;gap:4px;flex-wrap:wrap">' + HUMAN_PRESETS.map(function (pair) {
+      return '<button data-hp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#9CCBFF;font-size:10px">' + pair[0] + '<br><span style="font-size:7px;color:#8a7c62">' + pair[1] + '</span></button>';
     }).join('') + '</div>'
     + '<div style="display:flex;gap:5px;margin-top:5px"><button id="frSavePattern" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">save this pattern</button>'
     + '<button id="frRemix" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">remix</button>'
@@ -16644,7 +16648,7 @@ function openFrequencyRoom(presetFreq) {
   let raf = 0;
   let audio = null, osc = null, gain = null;
   const setFreq = function (value) {
-    frequency = Math.max(20, Math.min(2000, Number(value) || 432));
+    frequency = Math.max(0.1, Math.min(2000, Number(value) || 432));
     freqInput.value = String(Math.min(1200, frequency));
     hz.textContent = frequency.toFixed(0);
     const note = freqToNote(frequency);
@@ -16681,6 +16685,13 @@ function openFrequencyRoom(presetFreq) {
     button.addEventListener('click', function () {
       setFreq(Number(button.getAttribute('data-fp')));
       const pair = FREQ_PRESETS.find(function (entry) { return entry[0] === button.getAttribute('data-fp'); });
+      if (pair !== undefined) out.textContent = 'honest note: ' + pair[2] + '.';
+    });
+  });
+  panel.querySelectorAll('[data-hp]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      setFreq(Number(button.getAttribute('data-hp')));
+      const pair = HUMAN_PRESETS.find(function (entry) { return entry[0] === button.getAttribute('data-hp'); });
       if (pair !== undefined) out.textContent = 'honest note: ' + pair[2] + '.';
     });
   });
@@ -17596,6 +17607,17 @@ const FREQ_PRESETS = [
   ['852', 'solfeggio', 'claimed, not proven'],
   ['963', 'solfeggio', 'claimed, not proven'],
 ];
+const HUMAN_PRESETS = [
+  ['0.1', 'HRV breathing', 'slow-breathing resonance - studied'],
+  ['1.5', 'resting heart', 'about 60-100 beats/min - your body rhythm'],
+  ['2', 'delta', 'deep-sleep EEG band'],
+  ['6', 'theta', 'drowsy/meditative EEG band'],
+  ['10', 'alpha', 'relaxed wakefulness EEG band'],
+  ['18', 'beta', 'active thinking EEG band'],
+  ['40', 'gamma', 'processing/binding EEG band'],
+  ['110', 'voice', 'human speech fundamental'],
+  ['220', 'voice harmonic', 'a common speech harmonic'],
+];
 const FREQ_GALLERY_KEY = 'massai_freq_gallery';
 function freqGalleryLoad() { try { return JSON.parse(window.localStorage.getItem(FREQ_GALLERY_KEY) || 'null') || []; } catch (error) { return [] } }
 function freqGallerySave(list) { try { window.localStorage.setItem(FREQ_GALLERY_KEY, JSON.stringify(list.slice(0, 40))); } catch (error) { void error } }
@@ -18333,6 +18355,8 @@ function openFrequencyHonesty() {
     + '<div style="font-size:10px;color:#cfc4ae">7.83 Hz - the Schumann fundamental, measured in the Earth-ionosphere cavity. 440 Hz - the ISO concert tuning standard. The rest of the physics: resonance, harmonics, standing waves, all real and testable.</div>'
     + '<div style="font-size:10px;letter-spacing:.14em;color:#8a7c62;margin:8px 0 3px">CLAIMED, NOT PROVEN</div>'
     + '<div style="font-size:10px;color:#cfc4ae">The solfeggio set (174-963 Hz) - a 1990s popularisation with an invented ancient origin; no controlled study shows specific healing. 432 Hz - a tuning choice, about -31.8 cents from 440; preference and familiarity are real, health superiority is not. 528 Hz "love frequency" - marketing, not measurement. Enjoy them as music and relaxation cues; never replace medical care with a tone.</div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#9CCBFF;margin:8px 0 3px">HUMAN RESONANCE (measured body rhythms)</div>'
+    + HUMAN_PRESETS.map(function (pair) { return '<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #241f19;padding:3px 0;font-size:10px"><span style="color:#9CCBFF">' + pair[0] + ' Hz · ' + pair[1] + '</span><span style="color:#7EE2A8;text-align:right">' + pair[2] + '</span></div>'; }).join('')
     + '<div style="font-size:10px;letter-spacing:.14em;color:#E7C77C;margin:8px 0 3px">THE FULL LIST</div>' + rows + '</div>';
   document.body.appendChild(panel);
   document.getElementById('fhClose').addEventListener('click', function () { panel.remove(); });
