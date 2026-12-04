@@ -1,5 +1,6 @@
 import { OFFLINE_LIBRARY } from './offline-library.ts'
 import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
+import { QURAN_B64 as QURAN_PACK } from './quran-text.ts'
 import { ENCYCLOPEDIA } from './encyclopedia.ts'
 import { SCHOOL_QA } from './school-qa.ts'
 
@@ -2066,6 +2067,7 @@ const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
 const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA)};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
+const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
 // The school's memory: one line per lesson, kept on this device, fed into the next sealed prompt.
 const MASSAI_LESSONS_KEY = 'massai_lessons';
 function readLessons() {
@@ -2940,6 +2942,89 @@ function offlineAnswer(question) {
       const chapter = book.chapters[chapterIndex];
       const verseIndex = Math.floor(Math.random() * chapter.length);
       bibleRespondWithText('random verse', book.name + ' ' + (chapterIndex + 1) + ':' + (verseIndex + 1) + ' - ' + chapter[verseIndex]);
+    });
+  }
+
+  // The Quran: 114 surahs in Pickthall's translation, decompressed on first use.
+  const quranOverview = 'The Quran: 114 surahs (chapters), 6,236 verses, revealed to the Prophet Muhammad over roughly 23 years and compiled into one book. This offline pack is M.M. Pickthall\'s public-domain English translation (1930). Ask "quran 2:255" (the Throne Verse), "read surah al-fatiha", "quran verses about mercy", "random quran verse", "quran surah list", or "compare quran and bible about moses". The Arabic text is not in this pack - translations are interpretations, and traditional study pairs them with the Arabic and with context (tafsir).';
+  const quranAsync = function (label, work) {
+    flashNote('opening the quran pack...');
+    quranLoad().then(function () { try { work(); } catch (error) { say('the quran lookup failed: ' + String(error).slice(0, 120)); } })
+      .catch(function () { say('i could not open the quran pack in this browser.'); });
+    return label;
+  };
+  if (/^(quran|koran|qur.?an) overview$|^about the (quran|koran)$/.test(said)) return quranOverview;
+  if (/^(quran|koran|qur.?an)$/.test(said)) return quranOverview;
+  if (/^(quran|koran) surah list$|^list the (quran|koran) surahs$/.test(said)) {
+    return quranAsync('opening the quran...', function () {
+      const lines = quranAll().map(function (surah) { return surah.n + '. ' + surah.name + ' (' + surah.english + ') - ' + surah.verses.length + ' verses'; });
+      quranRespondWithText('surah list', lines.slice(0, 30).join('\n') + '\n... and ' + (lines.length - 30) + ' more (114 total).');
+    });
+  }
+  const quranTopicSaid = /^(?:what does (?:the )?(?:quran|koran) say about|(?:quran|koran) verses? (?:about|on)) (.+)$/.exec(said);
+  if (quranTopicSaid !== null) {
+    const topic = quranTopicSaid[1];
+    return quranAsync('opening the quran...', function () {
+      const results = quranSearch(topic, 5);
+      if (results.length === 0) { say('no verse with those words in the translation; try mercy, forgiveness, charity, parents, patience, water, light, justice, or a single word.'); return; }
+      quranRespondWithText('quran verses about ' + topic, results.map(function (item) { return item.surah + ' ' + item.ref + ' - ' + item.text; }).join('\n'));
+    });
+  }
+  const quranReadSaid = /^(?:quran|koran|qur.?an) (\d{1,3})(?:[:.](\d{1,3}))?$/.exec(said) || /^read (?:the )?(?:quran|koran) (\d{1,3})(?:[:.](\d{1,3}))?$/.exec(said);
+  if (quranReadSaid !== null) {
+    const n = Number(quranReadSaid[1]);
+    const v = quranReadSaid[2] === undefined ? undefined : Number(quranReadSaid[2]);
+    return quranAsync('opening the quran...', function () {
+      const surah = quranSurah(n);
+      if (surah === undefined) { say('the quran has 114 surahs.'); return; }
+      if (v !== undefined) {
+        const text = quranVerseText(n, v);
+        if (text === null) { say(surah.name + ' has ' + surah.verses.length + ' verses.'); return; }
+        quranRespondWithText('quran ' + n + ':' + v, surah.name + ' (' + surah.english + ') ' + n + ':' + v + ' - ' + text);
+        return;
+      }
+      const show = surah.verses.slice(0, 12).map(function (verse, i) { return (i + 1) + '. ' + verse; }).join('\n');
+      quranRespondWithText('surah ' + n + ' ' + surah.name, surah.name + ' (' + surah.english + ') - ' + surah.verses.length + ' verses' + (surah.verses.length > 12 ? ', first 12 shown' : '') + '\n\n' + show);
+    });
+  }
+  const surahSaid = /^(?:read |open )?surah (.+)$/.exec(said);
+  if (surahSaid !== null) {
+    const name = surahSaid[1];
+    return quranAsync('opening the quran...', function () {
+      const n = quranSurahByName(name);
+      if (n === null) { say('i do not know that surah name; try al-fatiha, ya sin, al-mulk, the cow, or a number 1-114.'); return; }
+      const surah = quranSurah(n);
+      const show = surah.verses.slice(0, 12).map(function (verse, i) { return (i + 1) + '. ' + verse; }).join('\n');
+      quranRespondWithText('surah ' + surah.name, surah.name + ' (' + surah.english + ') - ' + surah.verses.length + ' verses' + (surah.verses.length > 12 ? ', first 12 shown' : '') + '\n\n' + show);
+    });
+  }
+  if (/^(random quran verse|random verse from the quran)$/.test(said)) {
+    return quranAsync('opening the quran...', function () {
+      const surah = quranAll()[Math.floor(Math.random() * quranAll().length)];
+      const v = 1 + Math.floor(Math.random() * surah.verses.length);
+      quranRespondWithText('random quran verse', surah.name + ' (' + surah.english + ') ' + surah.n + ':' + v + ' - ' + surah.verses[v - 1]);
+    });
+  }
+  const bothSaid = /^(?:compare )?(?:the )?(?:quran|koran) (?:and|vs\.?) (?:the )?bible(?: about| on)?\s*(.+)$/.exec(said);
+  if (bothSaid !== null) {
+    const topic = bothSaid[1].trim();
+    return quranAsync('opening the quran...', function () {
+      const qhits = quranSearch(topic, 3);
+      bibleLoad().then(function () {
+        const bhits = bibleSearchVerses(topic, 3);
+        const lines = ['QURAN AND BIBLE, SIDE BY SIDE: ' + topic.toUpperCase(), ''];
+        lines.push('QURAN (Pickthall, 1930):');
+        if (qhits.length === 0) lines.push('- no matching verse in this translation.');
+        qhits.forEach(function (item) { lines.push('- ' + item.surah + ' ' + item.ref + ': ' + item.text); });
+        lines.push('');
+        lines.push('BIBLE (KJV):');
+        if (bhits.length === 0) lines.push('- no matching verse.');
+        bhits.forEach(function (item) { lines.push('- ' + item.ref + ': ' + item.text); });
+        lines.push('');
+        lines.push('Note: two scriptures, two traditions - read each in its own terms. Translations differ; the Arabic and Hebrew/Greek originals govern.');
+        openCodePanel('quran-bible-' + topic.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', lines.join('\n'));
+        say('quran and bible on ' + topic + ': side by side in the panel.');
+      }).catch(function () { quranRespondWithText('quran about ' + topic, qhits.map(function (item) { return item.surah + ' ' + item.ref + ' - ' + item.text; }).join('\n')); });
     });
   }
 
@@ -15547,6 +15632,73 @@ function bibleRespondWithText(label, text) {
   say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
 }
 
+// --- the Quran: Pickthall's public-domain translation, whole text offline ----------------------
+let QURAN_TEXT = null;
+let QURAN_LOADING = null;
+function quranLoad() {
+  if (QURAN_TEXT !== null) return Promise.resolve(QURAN_TEXT);
+  if (QURAN_LOADING !== null) return QURAN_LOADING;
+  QURAN_LOADING = new Promise(function (resolve, reject) {
+    try {
+      const binary = atob(QURAN_B64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      if (typeof DecompressionStream !== 'function') { reject(new Error('this browser cannot decompress the quran pack')); return; }
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      new Response(stream).text().then(function (text) {
+        QURAN_TEXT = JSON.parse(text);
+        resolve(QURAN_TEXT);
+      }).catch(reject);
+    } catch (error) { reject(error) }
+  });
+  return QURAN_LOADING;
+}
+function quranAll() { return QURAN_TEXT ? QURAN_TEXT.surahs : []; }
+function quranSurah(n) { return quranAll().find(function (surah) { return surah.n === n; }); }
+function quranVerseText(n, v) {
+  const surah = quranSurah(n);
+  if (surah === undefined || v < 1 || v > surah.verses.length) return null;
+  return surah.verses[v - 1];
+}
+function quranSearch(phrase, limit) {
+  const words = String(phrase).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (word) { return word.length > 2; });
+  if (words.length === 0) return [];
+  const results = [];
+  for (const surah of quranAll()) {
+    for (let v = 0; v < surah.verses.length; v += 1) {
+      const verse = String(surah.verses[v]).toLowerCase();
+      if (words.every(function (word) { return verse.indexOf(word) >= 0; })) {
+        results.push({ ref: surah.n + ':' + (v + 1), surah: surah.name + ' (' + surah.english + ')', text: surah.verses[v] });
+        if (results.length >= limit) return results;
+      }
+    }
+  }
+  return results;
+}
+const QURAN_SURAH_ALIASES = {
+  fatiha: 1, fatihah: 1, 'the opening': 1, opening: 1, baqara: 2, baqarah: 2, 'the cow': 2,
+  'ya sin': 36, yasin: 36, yaseen: 36, kahf: 18, 'the cave': 18, maryam: 19, mary: 19,
+  mulk: 67, 'the sovereignty': 67, rahman: 55, 'the beneficent': 55, ikhlas: 112, 'the sincerity': 112,
+  falaq: 113, 'the daybreak': 113, nas: 114, 'the mankind': 114, anfal: 8, tawbah: 9, 'the repentance': 9,
+  hud: 11, yusuf: 12, joseph: 12, ibrahim: 14, abraham: 14, luqman: 31, sajdah: 32, ahzab: 33, qaf: 50, najm: 53, waaqiah: 56, hadid: 57, jumuah: 62, muzzammil: 73, quraysh: 106, kawthar: 108, kafirun: 109, masad: 111,
+  'ayat al-kursi': 2, 'the throne verse': 2, 'throne verse': 2,
+};
+function quranSurahByName(text) {
+  const lower = String(text).toLowerCase().trim().replace(/^(the|surah|chapter|al)\s+/g, '').replace(/^al-/, '');
+  const num = /^(\d{1,3})$/.exec(lower);
+  if (num !== null) { const n = Number(num[1]); return n >= 1 && n <= 114 ? n : null; }
+  if (QURAN_SURAH_ALIASES[lower] !== undefined) return QURAN_SURAH_ALIASES[lower];
+  for (const surah of quranAll()) {
+    const names = [surah.name, surah.english].map(function (name) { return String(name).toLowerCase().replace(/^al-/, '').replace(/[^a-z0-9 ]/g, ' ').trim(); });
+    if (names.some(function (name) { return name === lower || name === lower.replace(/[^a-z0-9 ]/g, ' ').trim() || name.indexOf(lower) === 0; })) return surah.n;
+  }
+  return null;
+}
+function quranRespondWithText(label, text) {
+  openCodePanel('quran-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', text + '\n\nM.M. Pickthall translation (1930), public domain.');
+  say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
+}
+
 // --- macros panel: the automation steps, visible and editable beyond the voice ------------------
 function openMacrosPanel() {
   const existing = document.getElementById('mindMacros');
@@ -17193,8 +17345,8 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Frequency room', 'frequency room'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
-    ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
-    ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
+    ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
+    ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
     ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
