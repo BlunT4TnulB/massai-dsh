@@ -2115,6 +2115,9 @@ function offlineAnswer(question) {
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
   if (/^(python console|python|run python|python offline)$/.test(said)) { openPythonPanel(); return 'python console open - real python, offline after the first fetch.'; }
   if (/^(frequency gallery|pattern gallery|my patterns|saved patterns)$/.test(said)) return openFrequencyGallery();
+  if (/^(frequency honesty|honest frequencies|which frequencies are real)$/.test(said)) return openFrequencyHonesty();
+  const hzReallySaid = /^what is (\d+(?:\.\d+)?) ?hz really$/.exec(said);
+  if (hzReallySaid !== null) { const pair = FREQ_PRESETS.find(function (entry) { return Number(entry[0]) === Number(hzReallySaid[1]); }); return pair !== undefined ? hzReallySaid[1] + ' Hz: ' + pair[2] + '. say "frequency honesty" for the full list.' : 'that frequency is not in the presets - the honest note lives in the frequency room.'; }
   if (/^remix (the )?pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press remix to re-roll the shapes.'; }
   if (/^(auto ?log|auto capture)( patterns)? (on|off)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press auto-log to ' + (/on$/.test(said) ? 'turn it on.' : 'turn it off.'); }
   if (/^(pattern )?slideshow$/.test(said)) return openFrequencyGallery();
@@ -16616,12 +16619,13 @@ function openFrequencyRoom(presetFreq) {
     + '<button id="frNoteGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">Hz</button></div>'
     + '<div id="frOut" style="color:#8a7c62;font-size:10px;margin-top:4px">432 Hz is a tuning choice; A4=440 Hz is the ISO standard. resonance is real physics; health claims need evidence.</div>'
     + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">' + FREQ_PRESETS.map(function (pair) {
-      return '<button data-fp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;font-size:10px">' + pair[0] + '</button>';
+      return '<button data-fp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;font-size:10px">' + pair[0] + '<br><span style="font-size:7px;color:' + (pair[2].indexOf('real') >= 0 || pair[2].indexOf('ISO') >= 0 ? '#7EE2A8' : '#8a7c62') + '">' + pair[2] + '</span></button>';
     }).join('') + '</div>'
     + '<div style="display:flex;gap:5px;margin-top:5px"><button id="frSavePattern" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">save this pattern</button>'
     + '<button id="frRemix" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">remix</button>'
     + '<button id="frAutoLog" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">auto-log on</button>'
-    + '<button id="frOpenGallery" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">gallery</button></div>'
+    + '<button id="frOpenGallery" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">gallery</button>'
+    + '<button id="frHonest" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">honest notes</button></div>'
     + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">keep the volume low, especially with headphones; stop if it is uncomfortable. not a medical treatment.</p></div>';
   document.body.appendChild(panel);
   const canvas = document.getElementById('frCanvas');
@@ -16674,7 +16678,11 @@ function openFrequencyRoom(presetFreq) {
   vol.addEventListener('input', function () { if (gain !== null && audio !== null) gain.gain.setTargetAtTime(Number(vol.value) / 100, audio.currentTime, 0.05); });
   shape.addEventListener('change', function () { if (osc !== null) osc.type = shape.value; });
   panel.querySelectorAll('[data-fp]').forEach(function (button) {
-    button.addEventListener('click', function () { setFreq(Number(button.getAttribute('data-fp'))); });
+    button.addEventListener('click', function () {
+      setFreq(Number(button.getAttribute('data-fp')));
+      const pair = FREQ_PRESETS.find(function (entry) { return entry[0] === button.getAttribute('data-fp'); });
+      if (pair !== undefined) out.textContent = 'honest note: ' + pair[2] + '.';
+    });
   });
   document.getElementById('frSavePattern').addEventListener('click', function () {
     const image = canvas.toDataURL('image/png');
@@ -16682,6 +16690,7 @@ function openFrequencyRoom(presetFreq) {
     out.textContent = 'pattern saved (' + frequency.toFixed(0) + ' Hz, ' + view.value + ') - ' + count + ' in the gallery.';
   });
   document.getElementById('frOpenGallery').addEventListener('click', function () { openFrequencyGallery(); });
+  document.getElementById('frHonest').addEventListener('click', function () { openFrequencyHonesty(); });
   document.getElementById('frRatioGo').addEventListener('click', function () {
     const m = /^\s*(\d+(?:\.\d+)?)\s*[\/:]\s*(\d+(?:\.\d+)?)\s*$/.exec(document.getElementById('frRatio').value);
     if (m === null) { out.textContent = 'write a ratio like 3/2 or 5/4.'; return; }
@@ -17570,9 +17579,22 @@ function openTrophyRoom() {
 }
 
 const FREQ_PRESETS = [
-  ['7.83', 'Schumann'], ['40', 'deep calm'], ['100', 'hum'], ['128', 'octave'], ['174', 'tone'],
-  ['256', 'middle C'], ['285', 'tone'], ['396', 'solfeggio'], ['417', 'solfeggio'], ['432', 'natural tuning'],
-  ['440', 'A4 standard'], ['528', 'love tone'], ['639', 'solfeggio'], ['741', 'solfeggio'], ['852', 'solfeggio'], ['963', 'solfeggio'],
+  ['7.83', 'Schumann', 'real Earth-ionosphere physics'],
+  ['40', 'deep calm', 'sound, not a healing claim'],
+  ['100', 'hum', 'sound, not a healing claim'],
+  ['128', 'octave', 'a musical note, nothing more'],
+  ['174', 'solfeggio', 'claimed, not proven'],
+  ['256', 'middle C', 'a musical note, nothing more'],
+  ['285', 'solfeggio', 'claimed, not proven'],
+  ['396', 'solfeggio', 'claimed, not proven'],
+  ['417', 'solfeggio', 'claimed, not proven'],
+  ['432', 'natural tuning', 'tuning choice; no proven health edge'],
+  ['440', 'A4 standard', 'ISO concert standard'],
+  ['528', 'love tone', 'claimed, not proven'],
+  ['639', 'solfeggio', 'claimed, not proven'],
+  ['741', 'solfeggio', 'claimed, not proven'],
+  ['852', 'solfeggio', 'claimed, not proven'],
+  ['963', 'solfeggio', 'claimed, not proven'],
 ];
 const FREQ_GALLERY_KEY = 'massai_freq_gallery';
 function freqGalleryLoad() { try { return JSON.parse(window.localStorage.getItem(FREQ_GALLERY_KEY) || 'null') || []; } catch (error) { return [] } }
@@ -17598,7 +17620,7 @@ function openFrequencyGallery() {
     + '<div id="fgStage" style="display:none;text-align:center;margin-bottom:6px"><img id="fgImg" src="" style="width:100%;border-radius:10px;display:block"><div id="fgCap" style="font-size:10px;color:#E7C77C;margin-top:3px"></div></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">tap a frequency to hear it and draw it; save patterns from the frequency room and they appear here.</p>'
     + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + FREQ_PRESETS.map(function (pair) {
-      return '<button data-pf="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">' + pair[0] + ' Hz<br><span style="font-size:8px;color:#8a7c62">' + pair[1] + '</span></button>';
+      return '<button data-pf="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">' + pair[0] + ' Hz<br><span style="font-size:8px;color:' + (pair[2].indexOf('real') >= 0 || pair[2].indexOf('ISO') >= 0 ? '#7EE2A8' : '#8a7c62') + '">' + pair[2] + '</span></button>';
     }).join('') + '</div>'
     + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">' + (list.length === 0 ? '<p style="color:#8a7c62;grid-column:1/-1">no saved patterns yet - open the frequency room and press "save this pattern".</p>'
       : list.map(function (entry) {
@@ -18288,6 +18310,35 @@ function openPetGarden() {
   if (data.pets.length === 0) out.textContent = 'the garden is empty - adopt an egg first.';
   raf = requestAnimationFrame(draw);
   return 'the garden: ' + data.pets.length + ' pets roaming.';
+}
+
+// --- the honesty panel: what each frequency actually is ------------------------------------------
+function openFrequencyHonesty() {
+  const old = document.getElementById('mindFreqHonest');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindFreqHonest';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const rows = FREQ_PRESETS.map(function (pair) {
+    const real = pair[2].indexOf('real') >= 0 || pair[2].indexOf('ISO') >= 0;
+    return '<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #241f19;padding:3px 0;font-size:10px">'
+      + '<span style="color:#E7C77C">' + pair[0] + ' Hz · ' + pair[1] + '</span>'
+      + '<span style="color:' + (real ? '#7EE2A8' : '#8a7c62') + ';text-align:right">' + pair[2] + '</span></div>';
+  }).join('');
+  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:92vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">FREQUENCY HONESTY</span>'
+    + '<button id="fhClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">every tone is honest here. green = established fact; grey = a claim people enjoy but no study proves. you can love a tone without pretending it is medicine.</p>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin:6px 0 3px">ESTABLISHED</div>'
+    + '<div style="font-size:10px;color:#cfc4ae">7.83 Hz - the Schumann fundamental, measured in the Earth-ionosphere cavity. 440 Hz - the ISO concert tuning standard. The rest of the physics: resonance, harmonics, standing waves, all real and testable.</div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#8a7c62;margin:8px 0 3px">CLAIMED, NOT PROVEN</div>'
+    + '<div style="font-size:10px;color:#cfc4ae">The solfeggio set (174-963 Hz) - a 1990s popularisation with an invented ancient origin; no controlled study shows specific healing. 432 Hz - a tuning choice, about -31.8 cents from 440; preference and familiarity are real, health superiority is not. 528 Hz "love frequency" - marketing, not measurement. Enjoy them as music and relaxation cues; never replace medical care with a tone.</div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#E7C77C;margin:8px 0 3px">THE FULL LIST</div>' + rows + '</div>';
+  document.body.appendChild(panel);
+  document.getElementById('fhClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'frequency honesty: green is fact, grey is claim.';
 }
 
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
