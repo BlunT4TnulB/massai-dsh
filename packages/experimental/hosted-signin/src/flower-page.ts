@@ -2111,6 +2111,43 @@ function offlineAnswer(question) {
   if (looked !== null) return encyclopediaLookup(looked[1]);
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
   if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
+  if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
+  if (/^(family link|family mode|family|link my family)$/.test(said)) { openFamilyPanel(); return 'family link open - parent and child phones, one code.'; }
+  if (/^upload my progress$/.test(said)) { familyUploadSnapshot().then(function (text) { say(text); }); return 'uploading your progress...'; }
+  if (/^how is my (kid|child|son|daughter) doing$/.test(said)) {
+    const fam = familyLoad();
+    if (fam === null || fam.role !== 'parent') { openFamilyPanel(); return 'link the family first - the panel is open.'; }
+    const code = fam.code.replace(/[^A-Z0-9]/g, '');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (!body || body.ok !== true || !Array.isArray(body.members)) { say('no child data yet.'); return; }
+        const child = body.members.find(function (member) { return member.role === 'child'; });
+        if (child === undefined || child.snapshot === null) { say('the child device has not uploaded progress yet.'); return; }
+        const snap = child.snapshot; const school = snap.school || {}; const quest = snap.quest || {};
+        const answered = Object.keys(school).reduce(function (sum, key) { return sum + ((school[key] || {}).asked || 0); }, 0);
+        const correct = Object.keys(school).reduce(function (sum, key) { return sum + ((school[key] || {}).correct || 0); }, 0);
+        say(child.name + ': ' + answered + ' quiz answers, ' + correct + ' correct, ' + (quest.streak || 0) + '-day streak, level ' + (quest.level || 1) + ', ' + (quest.coins || 0) + ' coins, updated ' + String(snap.at || '').slice(0, 16) + '. say "send my kid a mission" to push one.');
+      }).catch(function () { say('the family server is offline.'); });
+    return 'checking the child progress...';
+  }
+  const sendMissionSaid = /^send my (kid|child|son|daughter) (?:a )?mission[:]?\s*(.+)$/.exec(said);
+  if (sendMissionSaid !== null) {
+    const fam = familyLoad();
+    if (fam === null || fam.role !== 'parent') { openFamilyPanel(); return 'link the family first - the panel is open.'; }
+    const code = fam.code.replace(/[^A-Z0-9]/g, '');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        const child = body && Array.isArray(body.members) ? body.members.find(function (member) { return member.role === 'child'; }) : undefined;
+        if (child === undefined) { say('no child linked yet.'); return; }
+        fetch('/api/family/missions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, child: child.id, text: sendMissionSaid[2].trim(), topic: sendMissionSaid[2].trim().slice(0, 40) }) })
+          .then(function () { say('mission sent to ' + child.name + '.'); })
+          .catch(function () { say('the family server is offline.'); });
+      }).catch(function () { say('the family server is offline.'); });
+    return 'sending the mission...';
+  }
+
   const hsGrade = /^homeschool (?:planner )?for grade (\d{1,2})$/.exec(said);
   if (hsGrade !== null) { openHomeschoolPlanner(Number(hsGrade[1])); return 'homeschool planner open for grade ' + hsGrade[1] + '.'; }
   if (/^(homeschool )?portfolio$/.test(said)) { openHomeschoolPlanner(); return 'portfolio builder open - press portfolio.'; }
@@ -14793,6 +14830,7 @@ function quizAnswer(said) {
   if (quiz.index >= quiz.total) {
     const total = quiz.total, correct = quiz.correct;
     window.__massaiQuiz = null;
+    try { questNoteQuizDone(topicName); } catch (error) { void error }
     return verdict + ' quiz done: ' + correct + ' of ' + total + '. say "my report card" to see the record.';
   }
   return verdict + ' ' + quizAsk();
@@ -16343,6 +16381,224 @@ function openFrequencyRoom(presetFreq) {
   return 'frequency room open - a tone, the flower, cymatics and the numbers.';
 }
 
+// --- the homeschool pathway: quests, xp, coins, and the parent-child family link -----------------
+const QUEST_KEY = 'massai_quest';
+function questLoad() { try { const data = JSON.parse(window.localStorage.getItem(QUEST_KEY) || 'null'); return data && typeof data === 'object' ? data : { xp: 0, coins: 0, level: 1, streak: 0, last: '', badges: [], done: [] }; } catch (error) { return { xp: 0, coins: 0, level: 1, streak: 0, last: '', badges: [], done: [] } } }
+function questSave(state) { try { window.localStorage.setItem(QUEST_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function questAward(xp, label) {
+  const state = questLoad();
+  const today = new Date().toISOString().slice(0, 10);
+  if (state.last !== today) {
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    state.streak = state.last === yesterday.toISOString().slice(0, 10) ? (state.streak || 0) + 1 : 1;
+    state.last = today;
+  }
+  state.xp += xp;
+  state.coins += Math.max(5, Math.round(xp / 2));
+  state.level = Math.floor(state.xp / 100) + 1;
+  const badgeChecks = [
+    ['first quest', state.done.length >= 1], ['7-day streak', state.streak >= 7], ['level 5', state.level >= 5],
+    ['100 xp', state.xp >= 100], ['20 quests', state.done.length >= 20], ['coin bag', state.coins >= 250],
+  ];
+  for (const badge of badgeChecks) { if (badge[1] && state.badges.indexOf(badge[0]) < 0) state.badges.push(badge[0]); }
+  state.done.push({ date: today, label: label, xp: xp });
+  questSave(state);
+  return state;
+}
+function questWeakTopics() {
+  const school = schoolLoad();
+  const rows = Object.keys(TEACH).map(function (key) {
+    const row = school[key] || { taught: 0, correct: 0, asked: 0 };
+    return { key: key, title: TEACH[key].title, ratio: row.asked > 0 ? row.correct / row.asked : -1, asked: row.asked };
+  });
+  const weak = rows.filter(function (row) { return row.asked > 0 && row.ratio < 0.8; }).sort(function (a, b) { return a.ratio - b.ratio; });
+  const newOnes = rows.filter(function (row) { return row.asked === 0; }).slice(0, 6);
+  return weak.slice(0, 2).concat(newOnes).slice(0, 3);
+}
+const QUEST_SKINS = ['Pizza Fractions', 'Space Numbers', 'Word Detective', 'Science Sleuth', 'History Detective', 'Number Ninja', 'Brain Builder', 'Map Explorer'];
+function questMissions() {
+  const weak = questWeakTopics();
+  const list = [];
+  const kinds = [['quiz', 'quiz me on '], ['teach', 'teach me '], ['drill', 'math drill'], ['word', 'spelling quiz']];
+  for (let i = 0; i < 3; i += 1) {
+    const topic = weak[i % weak.length] || { key: 'fractions', title: 'fractions' };
+    const kind = kinds[i % kinds.length];
+    list.push({ topic: topic.key, title: topic.title, label: QUEST_SKINS[Math.floor(Math.random() * QUEST_SKINS.length)], action: kind[1] + topic.title, kind: kind[0] });
+  }
+  return list;
+}
+function questNoteQuizDone(topicKey) {
+  if (typeof questAward !== 'function') return;
+  try {
+    const found = TEACH[topicKey] ? TEACH[topicKey].title : String(topicKey);
+    questAward(15, 'quiz: ' + found);
+    say('+15 xp for the ' + found + ' quiz. check "my quest" for coins and badges.');
+  } catch (error) { void error }
+}
+function openQuestPanel() {
+  const old = document.getElementById('mindQuest');
+  if (old !== null) old.remove();
+  const state = questLoad();
+  const missions = questMissions();
+  const panel = document.createElement('div');
+  panel.id = 'mindQuest';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">MY QUEST</span>'
+    + '<span style="color:#EFDCA4;font-size:11px">level ' + state.level + ' · ' + state.xp + ' xp · ' + state.coins + ' coins · ' + state.streak + '-day streak</span>'
+    + '<button id="qClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="height:8px;border-radius:6px;background:#1c1914;overflow:hidden;margin-bottom:6px"><div id="qXp" style="height:100%;width:' + Math.min(100, (state.xp % 100)) + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">ten minutes a day. weak topics become the missions - sneaky, short and worth coins.</p>'
+    + '<div id="qList" style="display:flex;flex-direction:column;gap:5px">' + missions.map(function (mission, i) {
+      return '<div style="display:flex;gap:6px;align-items:center;border:1px solid #241f19;background:#11100d;border-radius:9px;padding:6px"><span style="width:1.6rem;height:1.6rem;border-radius:50%;background:#1c1914;color:#E7C77C;display:flex;align-items:center;justify-content:center;font-size:10px">' + (i + 1) + '</span>'
+        + '<span style="flex:1"><b style="color:#EFDCA4">' + mission.label + '</b><br><span style="font-size:10px;color:#8a7c62">' + mission.title + '</span></span>'
+        + '<button data-do="' + i + '" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">go</button>'
+        + '<button data-done="' + i + '" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62">done ✓</button></div>';
+    }).join('') + '</div>'
+    + '<div style="margin-top:8px;font-size:10px;color:#8a7c62">badges: ' + (state.badges.length === 0 ? 'none yet' : state.badges.join(' · ')) + '</div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:4px 0 0">coins are encouragement for now; a reward store is coming. parents can add missions from the family link.</p></div>';
+  document.body.appendChild(panel);
+  panel.querySelectorAll('[data-do]').forEach(function (button) {
+    button.addEventListener('click', function () { const mission = missions[Number(button.getAttribute('data-do'))]; say('do it: ' + mission.action + '.'); obey(mission.action); });
+  });
+  panel.querySelectorAll('[data-done]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const mission = missions[Number(button.getAttribute('data-done'))];
+      const state2 = questAward(mission.kind === 'drill' ? 25 : 20, mission.label + ' (' + mission.title + ')');
+      say('+20 xp. level ' + state2.level + ', ' + state2.coins + ' coins.');
+      button.textContent = 'saved ✓'; button.disabled = true;
+      document.querySelector('#mindQuest span').textContent = 'level ' + state2.level + ' · ' + state2.xp + ' xp · ' + state2.coins + ' coins · ' + state2.streak + '-day streak';
+    });
+  });
+  document.getElementById('qClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'your quest: three short missions, ten minutes a day.';
+}
+const FAMILY_KEY = 'massai_family';
+function familyLoad() { try { return JSON.parse(window.localStorage.getItem(FAMILY_KEY) || 'null'); } catch (error) { return null } }
+function familySave(state) { try { window.localStorage.setItem(FAMILY_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function familyUploadSnapshot() {
+  const fam = familyLoad();
+  if (fam === null || fam.role !== 'child' || !fam.code || !fam.id) return 'join a family first (family link).';
+  const school = schoolLoad();
+  const quest = questLoad();
+  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length };
+  return fetch('/api/family/snapshot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: fam.code.replace(/[^A-Z0-9]/g, ''), member: fam.id, name: fam.name, snapshot: snapshot }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) { return body && body.ok === true ? 'progress uploaded - your parent can see it now.' : 'the family link could not upload right now.'; })
+    .catch(function () { return 'offline - your progress stays on this device; it will upload next time.'; });
+}
+function openFamilyPanel() {
+  const old = document.getElementById('mindFamily');
+  if (old !== null) old.remove();
+  const fam = familyLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindFamily';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">FAMILY LINK</span>'
+    + '<button id="faClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">a parent phone and a child phone, linked by a code. the child uploads progress; the parent reads it, sends missions, and asks Massai how the kid is doing.</p>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><select id="faRole" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="parent">I am the parent</option><option value="child">I am the child</option></select>'
+    + '<input id="faName" placeholder="name" style="flex:1;min-width:7rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="faCode" placeholder="family code" style="width:7rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="faCreate" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">create a family</button>'
+    + '<button id="faJoin" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">join with code</button>'
+    + '<button id="faUpload" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">upload progress</button>'
+    + '<button id="faRefresh" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">refresh</button></div>'
+    + '<div id="faStatus" style="color:#8a7c62;font-size:10px;margin-bottom:6px">' + (fam ? 'linked as ' + fam.role + ' "' + fam.name + '" code ' + fam.code : 'not linked yet') + '</div>'
+    + '<div id="faKids" style="display:flex;flex-direction:column;gap:5px"></div>'
+    + '<div id="faMissions" style="display:flex;flex-direction:column;gap:5px"></div></div>';
+  document.body.appendChild(panel);
+  const status = document.getElementById('faStatus');
+  const kids = document.getElementById('faKids');
+  const missionsBox = document.getElementById('faMissions');
+  const famNow = function () { return familyLoad(); };
+  const renderLink = function () {
+    const fam2 = famNow();
+    status.textContent = fam2 ? 'linked as ' + fam2.role + ' "' + fam2.name + '" - code ' + fam2.code : 'not linked yet';
+    if (fam2) document.getElementById('faRole').value = fam2.role;
+  };
+  document.getElementById('faCreate').addEventListener('click', function () {
+    const name = document.getElementById('faName').value.trim() || 'parent';
+    fetch('/api/family/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name }) })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body && body.ok === true) {
+          familySave({ role: 'parent', code: body.code, id: body.parentId, name: name });
+          status.textContent = 'family created. code: ' + body.code + ' - tell the child device to join with it.';
+          say('family created. code ' + body.code + '.');
+        } else status.textContent = 'the family server is not reachable right now.';
+      }).catch(function () { status.textContent = 'offline - create the family when the line is back.'; });
+  });
+  document.getElementById('faJoin').addEventListener('click', function () {
+    const code = document.getElementById('faCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const name = document.getElementById('faName').value.trim() || 'child';
+    if (code.length !== 8) { status.textContent = 'the code has 8 characters, like AB3C-4D5E.'; return; }
+    fetch('/api/family/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, name: name }) })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (body && body.ok === true) {
+          familySave({ role: 'child', code: body.code, id: body.childId, name: name });
+          status.textContent = 'joined family ' + body.code + ' as ' + name + '.';
+          say('joined the family.');
+        } else status.textContent = body && body.error ? body.error : 'could not join.';
+      }).catch(function () { status.textContent = 'offline - join when the line is back.'; });
+  });
+  document.getElementById('faUpload').addEventListener('click', function () {
+    familyUploadSnapshot().then(function (text) { status.textContent = text; });
+  });
+  const refreshKids = function () {
+    const fam2 = famNow();
+    if (fam2 === null) { kids.innerHTML = '<p style="color:#8a7c62">create or join a family first.</p>'; missionsBox.innerHTML = ''; return; }
+    const code = fam2.code.replace(/[^A-Z0-9]/g, '');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (!body || body.ok !== true || !Array.isArray(body.members)) { kids.innerHTML = '<p style="color:#8a7c62">no family data yet.</p>'; return; }
+        kids.innerHTML = body.members.filter(function (member) { return member.role === 'child'; }).map(function (member) {
+          const snap = member.snapshot || {};
+          const school = snap.school || {};
+          const quest = snap.quest || {};
+          const answered = Object.keys(school).reduce(function (sum, key) { const row = school[key] || {}; return sum + (row.asked || 0); }, 0);
+          const correct = Object.keys(school).reduce(function (sum, key) { const row = school[key] || {}; return sum + (row.correct || 0); }, 0);
+          return '<div style="border:1px solid #241f19;background:#11100d;border-radius:9px;padding:6px"><b style="color:#EFDCA4">' + member.name + '</b>'
+            + '<br><span style="font-size:10px;color:#8a7c62">' + (snap.at ? 'last update ' + String(snap.at).slice(0, 16) + ' · ' : 'no update yet · ') + answered + ' quiz answers, ' + correct + ' correct · streak ' + (quest.streak || 0) + ' · level ' + (quest.level || 1) + ' · ' + (quest.coins || 0) + ' coins</span></div>';
+        }).join('') || '<p style="color:#8a7c62">no child linked yet.</p>';
+      }).catch(function () { kids.innerHTML = '<p style="color:#8a7c62">the family server is offline; local progress still works.</p>'; });
+  };
+  const refreshMissions = function () {
+    const fam2 = famNow();
+    if (fam2 === null) { missionsBox.innerHTML = ''; return; }
+    const code = fam2.code.replace(/[^A-Z0-9]/g, '');
+    const query = fam2.role === 'child' ? '&child=' + encodeURIComponent(fam2.id) : '';
+    fetch('/api/family/missions?code=' + code + query, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        if (!body || body.ok !== true) { missionsBox.innerHTML = '<p style="color:#8a7c62">no missions yet - a parent can send them from their phone.</p>'; return; }
+        missionsBox.innerHTML = '<div style="font-size:10px;letter-spacing:.14em;color:#7EE2A8;margin:6px 0 3px">MISSIONS</div>' + (body.missions.length === 0 ? '<p style="color:#8a7c62">no missions yet.</p>'
+          : body.missions.map(function (mission) {
+            return '<div style="display:flex;gap:6px;align-items:center;border:1px solid #241f19;background:#11100d;border-radius:8px;padding:5px"><span style="flex:1;font-size:11px;color:#cfc4ae">' + mission.text + (mission.topic ? ' <span style="color:#7EE2A8">(' + mission.topic + ')</span>' : '') + '</span>'
+              + (mission.done ? '<span style="color:#7EE2A8;font-size:10px">done</span>' : (fam2.role === 'child' ? '<button data-ack="' + mission.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#7EE2A8">done</button>' : '<span style="color:#8a7c62;font-size:10px">sent</span>')) + '</div>';
+          }).join(''));
+        missionsBox.querySelectorAll('[data-ack]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            fetch('/api/family/missions?ack=1', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: Number(button.getAttribute('data-ack')) }) })
+              .then(function () { button.textContent = 'saved ✓'; button.disabled = true; });
+          });
+        });
+      }).catch(function () { missionsBox.innerHTML = ''; });
+  };
+  document.getElementById('faRefresh').addEventListener('click', function () { refreshKids(); refreshMissions(); });
+  document.getElementById('faClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  renderLink();
+  refreshKids(); refreshMissions();
+  return 'family link open.';
+}
+
 // --- leaderboards: local records and the optional shared board --------------------------------
 const LEADERBOARD_GAMES = [
   { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
@@ -17347,7 +17603,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Family link', 'family link'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],

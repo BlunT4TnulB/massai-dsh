@@ -3768,6 +3768,115 @@ the dials panel and the pages below.</p>${sections}
     },
   })
 
+  // Family link: parent-child snapshots and missions for the homeschool pathway.
+  const familyCode = function () {
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 8; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
+    return out.slice(0, 4) + '-' + out.slice(4);
+  };
+  const familyTables = function () {
+    return runSql('CREATE TABLE IF NOT EXISTS massai_family (code text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())')
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_member (id text PRIMARY KEY, code text NOT NULL, role text NOT NULL, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_snapshot (code text NOT NULL, member text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') });
+  };
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/create', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      try {
+        await familyTables();
+        const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+        const name = String(body['name'] ?? 'parent').replace(/[^A-Za-z0-9 ._-]/g, '').trim().slice(0, 24) || 'parent';
+        const code = familyCode();
+        await runSql('INSERT INTO massai_family (code) VALUES ($1) ON CONFLICT DO NOTHING', [code]);
+        const id = 'p-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+        await runSql('INSERT INTO massai_family_member (id, code, role, name) VALUES ($1, $2, $3, $4)', [id, code, 'parent', name]);
+        respond(res, 200, { ok: true, code, parentId: id }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'could not create the family' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/join', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      try {
+        await familyTables();
+        const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+        const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        const name = String(body['name'] ?? 'child').replace(/[^A-Za-z0-9 ._-]/g, '').trim().slice(0, 24) || 'child';
+        const rows = await runSql('SELECT code FROM massai_family WHERE code = $1', [code]);
+        if (rows.length === 0) { respond(res, 404, { ok: false, error: 'no family with that code' }); return }
+        const id = 'c-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+        await runSql('INSERT INTO massai_family_member (id, code, role, name) VALUES ($1, $2, $3, $4)', [id, code, 'child', name]);
+        respond(res, 200, { ok: true, code, childId: id, name }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'could not join' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/snapshot', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? '');
+          const name = String(body['name'] ?? 'child').slice(0, 24);
+          const payload = JSON.stringify(body['snapshot'] ?? {});
+          if (code.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
+          await runSql('INSERT INTO massai_family_snapshot (code, member, payload, at) VALUES ($1, $2, $3, now())', [code, member, payload]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const members = await runSql('SELECT id, role, name FROM massai_family_member WHERE code = $1 ORDER BY created_at', [code]);
+        const out = [];
+        for (const member of members) {
+          const snap = await runSql('SELECT payload, at::text AS at FROM massai_family_snapshot WHERE code = $1 AND member = $2 ORDER BY at DESC LIMIT 1', [code, member['id']]);
+          out.push({ id: member['id'], role: member['role'], name: member['name'], snapshot: snap.length > 0 ? JSON.parse(String(snap[0]['payload'] ?? '{}')) : null, at: snap.length > 0 ? String(snap[0]['at']) : null });
+        }
+        respond(res, 200, { ok: true, code, members: out }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'snapshot failed' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/missions', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        if (req.method === 'POST' && url.searchParams.get('ack') !== null) {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          await runSql('UPDATE massai_family_mission SET done = true WHERE id = $1', [Number(body['id'] ?? 0)]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const child = String(body['child'] ?? '');
+          const text = String(body['text'] ?? '').slice(0, 200);
+          const topic = String(body['topic'] ?? '').slice(0, 60);
+          if (code.length !== 8 || child === '' || text === '') { respond(res, 400, { ok: false, error: 'code, child and text are required' }); return }
+          await runSql('INSERT INTO massai_family_mission (code, child, text, topic) VALUES ($1, $2, $3, $4)', [code, child, text, topic]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        const child = String(url.searchParams.get('child') ?? '');
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const where = child === '' ? 'code = $1' : 'code = $1 AND child = $2';
+        const params = child === '' ? [code] : [code, child];
+        const rows = await runSql('SELECT id, child, text, topic, done, created_at::text AS at FROM massai_family_mission WHERE ' + where + ' ORDER BY created_at DESC LIMIT 40', params);
+        respond(res, 200, { ok: true, missions: rows }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'missions failed' }) }
+    },
+  })
+
   ctx.webServer.register({
     kind: 'exact', path: '/stocks', auth: 'anonymous',
     handler: async (req, res) => {
