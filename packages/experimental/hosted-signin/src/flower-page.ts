@@ -2101,6 +2101,10 @@ function offlineAnswer(question) {
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
+  if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
+  const toneSaid = /^(?:play|generate|make) (\d+(?:\.\d+)?) ?hz(?: tone)?$/.exec(said);
+  if (toneSaid !== null) { openFrequencyRoom(Number(toneSaid[1])); return 'frequency room open at ' + toneSaid[1] + ' Hz - press play.'; }
+  if (/^(?:what is|explain) (?:the )?432 ?hz$/.test(said)) return '432 Hz is a tuning choice: A4 tuned to 432 instead of the ISO standard 440 Hz. The difference is about -31.8 cents. It is not scientifically shown to be healthier or more cosmic - preference and culture are real, but the health claims are not established. Ask "frequency" for the physics.';
   const looked = /^(?:encyclopedia|look up|lookup) (.+)$/.exec(said);
   if (looked !== null) return encyclopediaLookup(looked[1]);
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
@@ -16010,6 +16014,183 @@ function openHomeschoolPlanner(presetGrade) {
   return 'homeschool planner open.';
 }
 
+// --- the frequency room: tones, cymatics, the flower and the numbers ----------------------------
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function noteToFreq(note) {
+  const m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(String(note).trim());
+  if (m === null) return null;
+  let semitone = NOTE_NAMES.indexOf(m[1].toUpperCase() + (m[2] === '#' ? '#' : ''));
+  if (m[2] === 'b') semitone = (semitone + 11) % 12;
+  const octave = Number(m[3]);
+  const midi = (octave + 1) * 12 + semitone;
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+function freqToNote(freq) {
+  if (!Number.isFinite(freq) || freq <= 0) return null;
+  const exact = 69 + 12 * Math.log2(freq / 440);
+  const midi = Math.round(exact);
+  const cents = Math.round((exact - midi) * 100);
+  const name = NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+  return { name: name, cents: cents };
+}
+function openFrequencyRoom(presetFreq) {
+  const old = document.getElementById('mindFrequency');
+  if (old !== null) { old.remove(); }
+  const panel = document.createElement('div');
+  panel.id = 'mindFrequency';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:8px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:96vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.20em;color:#c9b389">FREQUENCY ROOM</span>'
+    + '<button id="frClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<canvas id="frCanvas" width="360" height="240" style="width:100%;height:auto;display:block;border-radius:10px;background:#05060a"></canvas>'
+    + '<div style="display:flex;gap:6px;margin-top:5px;align-items:center"><button id="frPlay" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">play tone</button>'
+    + '<span id="frNote" style="color:#EFDCA4;font-size:11px">A4 440 Hz · 440.0 Hz</span>'
+    + '<span id="frWave" style="margin-left:auto;color:#8a7c62;font-size:10px">sine</span></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="width:3.3rem;color:#8a7c62">Hz</span><input id="frFreq" type="range" min="20" max="1200" value="432" style="flex:1;accent-color:#E7C77C"><span id="frHz" style="width:3.6rem;text-align:right;color:#E7C77C">432</span></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:2px"><span style="width:3.3rem;color:#8a7c62">volume</span><input id="frVol" type="range" min="0" max="15" value="4" style="flex:1;accent-color:#E7C77C"><select id="frShape" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>sine</option><option>triangle</option><option>square</option></select><select id="frView" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="flower">flower</option><option value="cymatics">cymatics</option></select></div>'
+    + '<div style="display:flex;gap:5px;margin-top:5px"><input id="frRatio" placeholder="interval ratio, e.g. 3/2" style="flex:1;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="frRatioGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">cents</button>'
+    + '<input id="frNoteIn" placeholder="note, e.g. A4" style="width:6.5rem;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="frNoteGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">Hz</button></div>'
+    + '<div id="frOut" style="color:#8a7c62;font-size:10px;margin-top:4px">432 Hz is a tuning choice; A4=440 Hz is the ISO standard. resonance is real physics; health claims need evidence.</div>'
+    + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">keep the volume low, especially with headphones; stop if it is uncomfortable. not a medical treatment.</p></div>';
+  document.body.appendChild(panel);
+  const canvas = document.getElementById('frCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = 360, H = 240;
+  const freqInput = document.getElementById('frFreq');
+  const hz = document.getElementById('frHz');
+  const noteEl = document.getElementById('frNote');
+  const out = document.getElementById('frOut');
+  const playBtn = document.getElementById('frPlay');
+  const vol = document.getElementById('frVol');
+  const shape = document.getElementById('frShape');
+  const view = document.getElementById('frView');
+  let frequency = presetFreq || 432;
+  let phase = 0;
+  let raf = 0;
+  let audio = null, osc = null, gain = null;
+  const setFreq = function (value) {
+    frequency = Math.max(20, Math.min(2000, Number(value) || 432));
+    freqInput.value = String(Math.min(1200, frequency));
+    hz.textContent = frequency.toFixed(0);
+    const note = freqToNote(frequency);
+    noteEl.textContent = note === null ? '' : (note.cents >= 0 ? '+' : '') + note.cents + ' cents · ' + frequency.toFixed(1) + ' Hz';
+    if (note !== null) noteEl.textContent = note.name + ' ' + (note.cents >= 0 ? '+' : '') + note.cents + 'c · ' + frequency.toFixed(1) + ' Hz';
+    if (osc !== null) osc.frequency.setTargetAtTime(frequency, audio.currentTime, 0.02);
+    out.textContent = 'wavelength in air ≈ ' + (343 / frequency).toFixed(3) + ' m · period ' + (1000 / frequency).toFixed(2) + ' ms.';
+  };
+  const stopTone = function () {
+    if (osc !== null) { try { osc.stop(); } catch (error) { void error } osc.disconnect(); osc = null; }
+    if (audio !== null) { try { audio.close(); } catch (error) { void error } audio = null; }
+    playBtn.textContent = 'play tone';
+  };
+  playBtn.addEventListener('click', function () {
+    if (osc !== null) { stopTone(); return; }
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) { out.textContent = 'audio is not available in this browser.'; return; }
+      audio = new AudioCtor();
+      osc = audio.createOscillator();
+      gain = audio.createGain();
+      osc.type = shape.value;
+      osc.frequency.value = frequency;
+      gain.gain.value = Number(vol.value) / 100;
+      osc.connect(gain); gain.connect(audio.destination); osc.start();
+      playBtn.textContent = 'stop tone';
+      out.textContent = 'playing ' + frequency.toFixed(1) + ' Hz at low volume.';
+    } catch (error) { out.textContent = 'could not start the tone: ' + String(error).slice(0, 60); }
+  });
+  freqInput.addEventListener('input', function () { setFreq(freqInput.value); });
+  vol.addEventListener('input', function () { if (gain !== null && audio !== null) gain.gain.setTargetAtTime(Number(vol.value) / 100, audio.currentTime, 0.05); });
+  shape.addEventListener('change', function () { if (osc !== null) osc.type = shape.value; });
+  document.getElementById('frRatioGo').addEventListener('click', function () {
+    const m = /^\s*(\d+(?:\.\d+)?)\s*[\/:]\s*(\d+(?:\.\d+)?)\s*$/.exec(document.getElementById('frRatio').value);
+    if (m === null) { out.textContent = 'write a ratio like 3/2 or 5/4.'; return; }
+    const cents = 1200 * Math.log2(Number(m[1]) / Number(m[2]));
+    out.textContent = m[1] + ':' + m[2] + ' = ' + cents.toFixed(1) + ' cents' + (Math.abs(cents - 700) < 2 ? ' (a pure fifth)' : Math.abs(cents - 1200) < 2 ? ' (an octave)' : '');
+  });
+  document.getElementById('frNoteGo').addEventListener('click', function () {
+    const value = noteToFreq(document.getElementById('frNoteIn').value);
+    if (value === null) { out.textContent = 'write a note like A4, C#5 or Bb3.'; return; }
+    setFreq(value); out.textContent = 'that note is ' + value.toFixed(2) + ' Hz - the tone slider is set.';
+  });
+  const drawFlower = function () {
+    const cx = W / 2, cy = H / 2, r = 22 + (frequency % 7) * 0.7;
+    const points = [{ x: 0, y: 0 }];
+    for (let ring = 1; ring <= 2; ring += 1) {
+      for (let k = 0; k < 6 * ring; k += 1) {
+        const angle = (k / (6 * ring)) * Math.PI * 2 + phase * 0.2;
+        points.push({ x: Math.cos(angle) * ring * r * Math.sqrt(3) / 2 * 2, y: Math.sin(angle) * ring * r * Math.sqrt(3) / 2 * 2 });
+      }
+    }
+    const centers = [{ x: cx, y: cy }];
+    for (let ring = 1; ring <= 2; ring += 1) {
+      const count = 6 * ring;
+      for (let k = 0; k < count; k += 1) {
+        const angle = (k / count) * Math.PI * 2 + (ring === 2 ? Math.PI / 12 : 0) + phase * 0.12;
+        const dist = ring * r * Math.sqrt(3);
+        centers.push({ x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist });
+      }
+    }
+    ctx.clearRect(0, 0, W, H);
+    const intensity = 0.35 + 0.25 * Math.sin(phase * 0.9);
+    for (const center of centers) {
+      ctx.beginPath(); ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(231,199,124,' + (0.10 + 0.22 * intensity) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    for (let i = 0; i < centers.length; i += 1) {
+      for (let j = i + 1; j < centers.length; j += 1) {
+        const a = centers[i], b = centers[j];
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d > r * 2 + 0.01 || d < 0.1) continue;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const h = Math.sqrt(Math.max(0, r * r - (d / 2) * (d / 2)));
+        const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+        for (const sign of [1, -1]) {
+          ctx.beginPath(); ctx.arc(mid.x + sign * -uy * h, mid.y + sign * ux * h, 1.3, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(126,226,168,' + (0.4 + 0.4 * intensity) + ')'; ctx.fill();
+        }
+      }
+    }
+    ctx.fillStyle = 'rgba(231,199,124,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('flower of life · 19 circles · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  const drawCymatics = function () {
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    const petals = 3 + Math.round((frequency % 60) / 6);
+    ctx.strokeStyle = 'rgba(126,226,168,.55)'; ctx.lineWidth = 1.2;
+    for (let ring = 0; ring < 6; ring += 1) {
+      const radius = 22 + ring * 16;
+      ctx.beginPath();
+      for (let step = 0; step <= 180; step += 1) {
+        const angle = (step / 180) * Math.PI * 2;
+        const wobble = Math.cos(petals * angle + phase * 0.7 + ring * 0.6) * (6 + ring * 1.5);
+        const r = radius + wobble;
+        const x = cx + Math.cos(angle) * r, y = cy + Math.sin(angle) * r;
+        if (step === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(231,199,124,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('nodal pattern · ' + petals + ' lobes · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  const frame = function () {
+    phase += 0.018 + (frequency / 1200) * 0.03;
+    if (view.value === 'cymatics') drawCymatics(); else drawFlower();
+    raf = requestAnimationFrame(frame);
+  };
+  document.getElementById('frClose').addEventListener('click', function () { stopTone(); cancelAnimationFrame(raf); panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) { stopTone(); cancelAnimationFrame(raf); panel.remove(); } });
+  closeOnEscape(panel);
+  setFreq(frequency);
+  if (presetFreq) setFreq(presetFreq);
+  raf = requestAnimationFrame(frame);
+  say('frequency room. low volume, please.');
+  return 'frequency room open - a tone, the flower, cymatics and the numbers.';
+}
+
 // --- leaderboards: local records and the optional shared board --------------------------------
 const LEADERBOARD_GAMES = [
   { id: 'tetris', label: 'Tetris' }, { id: 'snake', label: 'Snake' }, { id: 'breakout', label: 'Breakout' },
@@ -17010,7 +17191,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Start', [['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
-    ['Toolbox', [['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
+    ['Toolbox', [['Frequency room', 'frequency room'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
