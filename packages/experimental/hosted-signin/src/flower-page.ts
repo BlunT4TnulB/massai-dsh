@@ -2120,6 +2120,11 @@ function offlineAnswer(question) {
   if (looked !== null) return encyclopediaLookup(looked[1]);
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
   if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
+  if (/^(evaluate my (kid|child|son|daughter)|evaluate the child)$/.test(said)) { const result = hsEvaluate(); openCodePanel('evaluation.txt', result.report); return 'evaluation ready: ' + result.gaps.length + ' gaps, ' + result.strong.length + ' strengths - in the panel.'; }
+  if (/^(adjust (the )?(homeschool )?plan|personalise the plan)$/.test(said)) { openHomeschoolPlanner(); return 'planner open - press adjust plan to fold the evaluation into the year.'; }
+  if (/^report card$/.test(said)) { openCodePanel('report-card.txt', hsReportCard()); return 'report card ready in the panel.'; }
+  if (/^(weekly )?timetable$/.test(said)) { openCodePanel('timetable.txt', hsTimetable()); return 'timetable ready in the panel.'; }
+  if (/^(book list|reading list|read-aloud schedule)$/.test(said)) { const grade = (homeschoolLoad() || {}).grade || 5; openCodePanel('book-list.txt', hsBookListText(homeschoolBand(grade))); return 'book list and read-aloud schedule ready in the panel.'; }
   if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
   if (/^(my pets?|pets?|my pet)$/.test(said)) { openPetsPanel(); return openPetsPanel() ? 'pets open.' : 'pets open.'; }
   if (/^(adopt|hatch) (a |an )?(pet|egg)$/.test(said)) { openPetsPanel(); return 'pets open - press adopt an egg.'; }
@@ -16205,6 +16210,143 @@ function homeschoolPlanText(opts) {
   lines.push('Generated ' + new Date().toLocaleDateString() + ' by Massai - offline.');
   return lines.join('\n');
 }
+// --- adaptive school: profiles, evaluation, book lists, regions, report cards, timetables --------
+const HS_PROFILES_KEY = 'massai_homeschool_profiles';
+function hsProfilesLoad() { try { return JSON.parse(window.localStorage.getItem(HS_PROFILES_KEY) || 'null') || { active: 0, list: [] }; } catch (error) { return { active: 0, list: [] } } }
+function hsProfilesSave(profiles) { try { window.localStorage.setItem(HS_PROFILES_KEY, JSON.stringify(profiles)); } catch (error) { void error } }
+function hsProfilesSync() {
+  const profiles = hsProfilesLoad();
+  const current = homeschoolLoad();
+  if (current === null) return profiles;
+  if (profiles.list.length === 0) {
+    profiles.list.push({ id: 'c' + Date.now(), name: current.child, grade: current.grade, data: current });
+    profiles.active = 0;
+  } else {
+    const data = profiles.list[profiles.active].data || {};
+    profiles.list[profiles.active].data = Object.assign(data, current);
+    profiles.list[profiles.active].name = current.child;
+    profiles.list[profiles.active].grade = current.grade;
+  }
+  hsProfilesSave(profiles);
+  return profiles;
+}
+function hsAddProfile(name, grade) {
+  const profiles = hsProfilesSync();
+  profiles.list.push({ id: 'c' + Date.now(), name: name, grade: grade, data: { child: name, grade: grade, plan: '', log: [] } });
+  profiles.active = profiles.list.length - 1;
+  hsProfilesSave(profiles);
+  homeschoolSave(profiles.list[profiles.active].data);
+  return profiles;
+}
+function hsSwitchProfile(index) {
+  const profiles = hsProfilesSync();
+  if (index < 0 || index >= profiles.list.length) return profiles;
+  profiles.active = index;
+  hsProfilesSave(profiles);
+  homeschoolSave(profiles.list[index].data);
+  return profiles;
+}
+const HS_BOOKS = {
+  'K-2': [{ t: 'Aesop\'s Fables', ra: true }, { t: 'Grimm\'s Fairy Tales', ra: true }, { t: 'Hans Christian Andersen\'s Fairy Tales', ra: true }, { t: 'Mother Goose rhymes', ra: true }, { t: 'The Tale of Peter Rabbit - Beatrix Potter', ra: true }, { t: 'Just So Stories - Rudyard Kipling', ra: true }, { t: 'Winnie-the-Pooh - A.A. Milne', ra: true }],
+  '3-5': [{ t: 'Alice\'s Adventures in Wonderland - Lewis Carroll', ra: true }, { t: 'The Jungle Book - Rudyard Kipling', ra: true }, { t: 'Treasure Island - Robert Louis Stevenson', ra: false }, { t: 'The Secret Garden - Frances Hodgson Burnett', ra: true }, { t: 'Black Beauty - Anna Sewell', ra: true }, { t: 'The Wind in the Willows - Kenneth Grahame', ra: true }, { t: 'Peter Pan - J.M. Barrie', ra: false }],
+  '6-8': [{ t: 'The Call of the Wild - Jack London', ra: false }, { t: 'Anne of Green Gables - L.M. Montgomery', ra: false }, { t: 'The Adventures of Tom Sawyer - Mark Twain', ra: false }, { t: '20,000 Leagues Under the Sea - Jules Verne', ra: false }, { t: 'The Time Machine - H.G. Wells', ra: false }, { t: 'The Adventures of Sherlock Holmes - Arthur Conan Doyle', ra: false }, { t: 'Little Women - Louisa May Alcott', ra: false }],
+  '9-12': [{ t: 'Pride and Prejudice - Jane Austen', ra: false }, { t: 'Frankenstein - Mary Shelley', ra: false }, { t: 'Great Expectations - Charles Dickens', ra: false }, { t: 'The Strange Case of Dr Jekyll and Mr Hyde - Robert Louis Stevenson', ra: false }, { t: 'Animal Farm - George Orwell', ra: false }, { t: 'Hamlet - William Shakespeare', ra: false }, { t: 'The Odyssey - Homer (public-domain translations)', ra: false }],
+};
+function hsBookListText(band) {
+  const books = HS_BOOKS[band] || HS_BOOKS['3-5'];
+  const lines = ['BOOK LIST - ' + band, 'All titles public domain (free, offline copies exist).', ''];
+  books.forEach(function (book, i) { lines.push((i + 1) + '. ' + book.t + (book.ra ? ' - read-aloud pick' : '')); });
+  lines.push('');
+  lines.push('READ-ALOUD SCHEDULE (15 min/day works wonders):');
+  ['Monday: fairy tale or fable', 'Tuesday: chapter of the family novel', 'Wednesday: poem or ballad', 'Thursday: the chapter book continues', 'Friday: child reads aloud to you', 'Weekend: free choice + tell the story back'].forEach(function (line) { lines.push('- ' + line); });
+  return lines.join('\n');
+}
+const HS_REGIONS = {
+  alberta: 'ALBERTA HOMESCHOOLING: notify a school board or accredited provider each year; keep a program plan; typically at least one evaluation (progress report) by a certified teacher or parent per year is required by many boards - follow your board\'s policy and keep dated samples.',
+  bc: 'BRITISH COLUMBIA: register with a school or a distance/online school; children must be enrolled in an educational program; keep records and samples; reporting follows your enrolled school\'s requirements.',
+  ontario: 'ONTARIO: no registration - write a letter of intent to the school board yearly; keep a portfolio; no required testing, but dated work samples protect you in any review.',
+  quebec: 'QUEBEC: notify the minister; the school board may evaluate the child\'s progress; French instruction rules apply - check the ministry guidance for your region.',
+  canada: 'CANADA (general): homeschooling is legal in every province with different rules - notify, keep records and samples, and check your province\'s specific requirements.',
+  us: 'UNITED STATES (general): rules vary by state - some require notice, hours, subjects or assessments; keep attendance, a portfolio and test scores where required; check your state\'s home school association.',
+  uk: 'UNITED KINGDOM: education is compulsory but school is not; no registration in England/Wales (de-register from school if enrolled); Scotland and Northern Ireland differ - keep evidence of a suitable education.',
+  au: 'AUSTRALIA: registration with the state/territory authority each year; keep a learning plan and records; requirements differ by state.',
+};
+function hsRegionText(region) { return HS_REGIONS[region] || HS_REGIONS.canada; }
+function hsEvaluate() {
+  const school = schoolLoad();
+  const rows = Object.keys(TEACH).map(function (key) {
+    const row = school[key] || { asked: 0, correct: 0, taught: 0 };
+    return { key: key, title: TEACH[key].title, asked: row.asked, correct: row.correct, ratio: row.asked > 0 ? row.correct / row.asked : null };
+  });
+  const gaps = rows.filter(function (row) { return row.asked >= 2 && row.ratio < 0.8; });
+  const strong = rows.filter(function (row) { return row.asked >= 3 && row.ratio >= 0.9; });
+  const fresh = rows.filter(function (row) { return row.asked === 0; });
+  const lines = ['STRENGTHS AND GAPS - ' + (((homeschoolLoad() || {}).child) || 'the learner'), 'Date: ' + new Date().toDateString(), ''];
+  lines.push('STRENGTHS (quiz 90%+):');
+  if (strong.length === 0) lines.push('- keep quizzing to find them.');
+  strong.slice(0, 6).forEach(function (row) { lines.push('- ' + row.title + ' (' + row.correct + '/' + row.asked + ')'); });
+  lines.push('');
+  lines.push('GAPS TO WORK ON (below 80%):');
+  if (gaps.length === 0) lines.push('- none recorded - start more quizzes.');
+  gaps.slice(0, 8).forEach(function (row) { lines.push('- ' + row.title + ' (' + row.correct + '/' + row.asked + ')'); });
+  lines.push('');
+  lines.push('NOT STARTED YET (next on the ladder):');
+  fresh.slice(0, 8).forEach(function (row) { lines.push('- ' + row.title); });
+  lines.push('');
+  lines.push('ACTION: teach the gaps first (teach me <topic>), quiz them daily, and move each to 80%+ before adding new topics. Strong topics become weekly extension projects.');
+  return { gaps: gaps, strong: strong, fresh: fresh, report: lines.join('\n') };
+}
+function hsFocusAddendum() {
+  const evalResult = hsEvaluate();
+  const lines = ['', '9. PERSONALISED FOCUS (auto-adjusted from the records)', 'Daily focus (10 min each, until 80%+):'];
+  const gaps = evalResult.gaps.slice(0, 4);
+  if (gaps.length === 0) lines.push('- pick the next ladder topic from "not started yet".');
+  gaps.forEach(function (row) { lines.push('- ' + row.title + ': "teach me ' + row.title + '" then "quiz me on ' + row.title + '".'); });
+  lines.push('');
+  lines.push('Weekly extension (feed the strengths):');
+  const strong = evalResult.strong.slice(0, 3);
+  if (strong.length === 0) lines.push('- discover strengths with two quizzes a week.');
+  strong.forEach(function (row) { lines.push('- ' + row.title + ': make a project or teach it back. '); });
+  lines.push('');
+  lines.push('Re-run "evaluate my child" every Friday and adjust.');
+  return lines.join('\n');
+}
+function hsReportCard() {
+  const school = schoolLoad();
+  const subjects = ['math', 'science', 'language', 'social studies'];
+  const lines = ['TERM REPORT CARD - ' + (((homeschoolLoad() || {}).child) || 'the learner'), 'Date: ' + new Date().toDateString(), ''];
+  const gradeFor = function (subject) {
+    const rows = Object.keys(TEACH).filter(function (key) { return TEACH[key].subject === subject; });
+    let asked = 0, correct = 0;
+    rows.forEach(function (key) { const row = school[key] || {}; asked += row.asked || 0; correct += row.correct || 0; });
+    if (asked === 0) return 'not assessed yet';
+    const pct = Math.round(correct / asked * 100);
+    return pct + '% (' + correct + '/' + asked + ') ' + (pct >= 90 ? '- excellent' : pct >= 80 ? '- strong' : pct >= 70 ? '- growing' : '- keep practising');
+  };
+  subjects.forEach(function (subject) { lines.push(subject.toUpperCase() + ': ' + gradeFor(subject)); });
+  const quest = questLoad();
+  lines.push('');
+  lines.push('HABITS: ' + (quest.streak || 0) + '-day quest streak, level ' + (quest.level || 1) + ', ' + (quest.coins || 0) + ' coins, ' + (quest.done ? quest.done.length : 0) + ' missions finished.');
+  lines.push('');
+  lines.push('TEACHER NOTES: short lessons, daily quizzes on gaps, celebrate the streak, and end each week with the learner teaching one idea back.');
+  lines.push('Next step: "evaluate my child" for the personalised focus.');
+  return lines.join('\n');
+}
+function hsTimetable() {
+  const profile = homeschoolLoad() || { days: 4, style: 'traditional' };
+  const days = Math.max(3, Math.min(5, profile.days || 4));
+  const lines = ['WEEKLY TIMETABLE - ' + (profile.child || 'the learner'), 'Days: ' + days + '. Style: ' + profile.style + '.', ''];
+  const blocks = ['09:00 maths', '09:30 reading (read-aloud with parent)', '10:00 writing / grammar', '10:30 snack + movement', '11:00 science or history', '11:30 hands-on project', '12:00 lunch', '13:00 art / music / outside', '13:30 quiet reading', '14:00 quiz or flashcards', '14:30 free project / finish-up'];
+  for (let d = 1; d <= days; d += 1) {
+    lines.push('Day ' + d + ':');
+    const rotate = d - 1;
+    blocks.forEach(function (block, i) { lines.push('  ' + ((i + rotate) % blocks.length + 1) + '. ' + block); });
+    lines.push('');
+  }
+  lines.push('Friday afternoon: portfolio pick + "evaluate my child".');
+  return lines.join('\n');
+}
+
 function openHomeschoolPlanner(presetGrade) {
   const old = document.getElementById('mindHomeschool');
   if (old !== null) old.remove();
@@ -16221,15 +16363,32 @@ function openHomeschoolPlanner(presetGrade) {
     + '<input id="hsWeeks" type="number" min="12" max="52" value="36" placeholder="weeks" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<input id="hsDays" type="number" min="3" max="5" value="4" placeholder="days/week" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<select id="hsStyle" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>traditional</option><option>classical</option><option>Charlotte Mason</option><option>unit study</option><option>unschooling</option><option>eclectic</option></select></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:5px"><label style="color:#8a7c62;font-size:11px">child</label><select id="hsProfiles" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></select>'
+    + '<input id="hsAddName" placeholder="new child name" style="width:7.5rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="hsAddGrade" type="number" min="1" max="12" value="1" placeholder="grade" style="width:4rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="hsAddChild" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">add</button>'
+    + '<label style="color:#8a7c62;font-size:11px;margin-left:auto">region</label><select id="hsRegion" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="alberta">Alberta</option><option value="bc">BC</option><option value="ontario">Ontario</option><option value="quebec">Quebec</option><option value="canada">Canada (other)</option><option value="us">USA (general)</option><option value="uk">UK</option><option value="au">Australia</option></select></div>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="hsMake" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA;cursor:pointer">make the plan</button>'
     + '<button id="hsSave" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">save</button>'
     + '<button id="hsPortfolio" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.35);background:transparent;color:#7EE2A8;cursor:pointer">portfolio</button>'
-    + '<button id="hsLog" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">log a day</button></div>'
+    + '<button id="hsLog" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">log a day</button>'
+    + '<button id="hsEval" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#E7C77C;cursor:pointer">evaluate</button>'
+    + '<button id="hsAdjust" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">adjust plan</button>'
+    + '<button id="hsReport" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">report card</button>'
+    + '<button id="hsTimetable" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">timetable</button>'
+    + '<button id="hsBooks" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">book list</button></div>'
     + '<div id="hsStatus" style="color:#8a7c62;font-size:10px;margin-bottom:4px">' + (saved ? 'saved plan: ' + saved.child + ', grade ' + saved.grade + ', ' + saved.weeks + ' weeks' : 'no saved plan yet') + '</div>'
     + '<pre id="hsOut" style="white-space:pre-wrap;background:#11100d;border:1px solid #2a2620;border-radius:9px;padding:8px;color:#cfc4ae;font:10px/1.45 ui-monospace,Menlo,monospace;max-height:38vh;overflow:auto"></pre></div>';
   document.body.appendChild(panel);
   const status = document.getElementById('hsStatus');
   const out = document.getElementById('hsOut');
+  if (saved) {
+    if (saved.child) document.getElementById('hsChild').value = saved.child;
+    if (saved.grade) document.getElementById('hsGrade').value = saved.grade;
+    if (saved.weeks) document.getElementById('hsWeeks').value = saved.weeks;
+    if (saved.days) document.getElementById('hsDays').value = saved.days;
+    if (saved.style) document.getElementById('hsStyle').value = saved.style;
+  }
   const readForm = function () {
     return {
       child: document.getElementById('hsChild').value.trim() || 'the learner',
@@ -16243,16 +16402,40 @@ function openHomeschoolPlanner(presetGrade) {
   let current = null;
   const make = function () {
     current = readForm();
-    const text = homeschoolPlanText(current);
+    let text = homeschoolPlanText(current);
+    text += '\n\nREGION NOTES\n' + hsRegionText(document.getElementById('hsRegion').value);
+    text += '\n\n' + hsBookListText(homeschoolBand(current.grade));
     out.textContent = text;
     status.textContent = 'plan ready - save it, copy it, or print it from the panel.';
     return text;
   };
+  const profilesPopulate = function () {
+    const profiles = hsProfilesSync();
+    const select = document.getElementById('hsProfiles');
+    if (profiles.list.length === 0) { select.innerHTML = '<option value="">this child</option>'; return; }
+    select.innerHTML = profiles.list.map(function (entry, i) { return '<option value="' + i + '"' + (i === profiles.active ? ' selected' : '') + '>' + entry.name + ' (grade ' + entry.grade + ')</option>'; }).join('');
+  };
+  profilesPopulate();
+  document.getElementById('hsProfiles').addEventListener('change', function () {
+    const index = Number(document.getElementById('hsProfiles').value);
+    hsSwitchProfile(index);
+    panel.remove();
+    openHomeschoolPlanner();
+  });
+  document.getElementById('hsAddChild').addEventListener('click', function () {
+    const name = document.getElementById('hsAddName').value.trim() || 'new learner';
+    const grade = Number(document.getElementById('hsAddGrade').value) || 1;
+    hsAddProfile(name, grade);
+    panel.remove();
+    openHomeschoolPlanner();
+    say(name + ' added (grade ' + grade + ').');
+  });
   document.getElementById('hsMake').addEventListener('click', make);
   document.getElementById('hsSave').addEventListener('click', function () {
     if (current === null) make();
     const state = { child: current.child, grade: current.grade, start: current.start, weeks: current.weeks, days: current.days, style: current.style, plan: out.textContent, savedAt: new Date().toISOString(), log: (homeschoolLoad() && homeschoolLoad().log) || [] };
     homeschoolSave(state);
+    hsProfilesSync();
     status.textContent = 'saved plan for ' + current.child + ' (grade ' + current.grade + ').';
     say('homeschool plan saved.');
   });
@@ -16281,8 +16464,36 @@ function openHomeschoolPlanner(presetGrade) {
     if (!Array.isArray(state.log)) state.log = [];
     state.log.push({ date: new Date().toISOString().slice(0, 10), minutes: 180, subjects: 'reading, maths, science', notes: 'logged from the planner' });
     homeschoolSave(state);
+    hsProfilesSync();
     status.textContent = 'logged today: 180 minutes, default subjects. Edit in localStorage or ask for a detailed log next.';
     say('homeschool day logged.');
+  });
+  document.getElementById('hsEval').addEventListener('click', function () {
+    const result = hsEvaluate();
+    openCodePanel('evaluation-' + new Date().toISOString().slice(0, 10) + '.txt', result.report);
+    status.textContent = 'evaluation ready - ' + result.gaps.length + ' gap(s), ' + result.strong.length + ' strength(s).';
+  });
+  document.getElementById('hsAdjust').addEventListener('click', function () {
+    current = readForm();
+    let text = homeschoolPlanText(current);
+    text += '\n\nREGION NOTES\n' + hsRegionText(document.getElementById('hsRegion').value);
+    text += '\n\n' + hsBookListText(homeschoolBand(current.grade));
+    text += '\n' + hsFocusAddendum();
+    out.textContent = text;
+    status.textContent = 'plan adjusted to the records - save it to keep it.';
+  });
+  document.getElementById('hsReport').addEventListener('click', function () {
+    openCodePanel('report-card-' + new Date().toISOString().slice(0, 10) + '.txt', hsReportCard());
+    status.textContent = 'report card ready.';
+  });
+  document.getElementById('hsTimetable').addEventListener('click', function () {
+    openCodePanel('timetable.txt', hsTimetable());
+    status.textContent = 'timetable ready.';
+  });
+  document.getElementById('hsBooks').addEventListener('click', function () {
+    const grade = Number(document.getElementById('hsGrade').value) || 5;
+    openCodePanel('book-list-' + homeschoolBand(grade).toLowerCase() + '.txt', hsBookListText(homeschoolBand(grade)));
+    status.textContent = 'book list and read-aloud schedule ready.';
   });
   document.getElementById('hsClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
