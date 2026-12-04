@@ -13802,7 +13802,7 @@ const CODE_REFS = [
   { title: 'CSS flex row that wraps', keys: ['css', 'flex', 'layout', 'row', 'responsive'], code: ".row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }\n.row > * { flex: 1 1 12rem; min-width: 0; }\n@media (max-width: 40rem) { .row > * { flex-basis: 100%; } }" },
   { title: 'CSS grid cards that work on a phone', keys: ['css', 'grid', 'cards', 'gallery', 'responsive'], code: ".cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }\n.card { padding: 1rem; border-radius: 12px; border: 1px solid #2a2620; }" },
   { title: 'accessible form field', keys: ['accessibility', 'a11y', 'label', 'form', 'screen reader'], code: "<label for=\"email\">Email</label>\n<input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"email\" required aria-describedby=\"email-help\">\n<p id=\"email-help\">We only use this to send the receipt.</p>" },
-  { title: 'regex: match and extract safely', keys: ['regex', 'regexp', 'pattern', 'match', 'extract'], code: "const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(text);\nif (match !== null) {\n  const [, year, month, day] = match;\n  console.log(year, month, day);\n}" },
+  { title: 'regex: match and extract safely', keys: ['regex', 'regexp', 'pattern', 'match', 'extract'], code: "const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);\nif (match !== null) {\n  const [, year, month, day] = match;\n  console.log(year, month, day);\n}" },
   { title: 'dates without a library', keys: ['date', 'time', 'days', 'calendar', 'format'], code: "const now = new Date();\nconst day = new Date(now.getFullYear(), now.getMonth(), now.getDate());\nconst target = new Date(2026, 11, 25);\nconst daysLeft = Math.round((target - day) / 86400000);\nconst label = target.toISOString().slice(0, 10);" },
   { title: 'JSON read, validate, pretty print', keys: ['json', 'parse', 'stringify', 'validate'], code: "function parseJson(text) {\n  try { return { ok: true, value: JSON.parse(text) }; }\n  catch (error) { return { ok: false, error: error.message }; }\n}\nconst pretty = JSON.stringify(value, null, 2);" },
   { title: 'Python: read and write a file safely', keys: ['python', 'file', 'read', 'write', 'utf-8'], code: "from pathlib import Path\n\ndef load(path: Path) -> str:\n    return path.read_text(encoding='utf-8')\n\ndef save(path: Path, text: str) -> None:\n    path.write_text(text, encoding='utf-8')" },
@@ -15313,6 +15313,15 @@ function reminderIntent(said) {
   if (shopAddSaid !== null) return shopAdd(shopAddSaid[1], '');
   if (/^sync (the )?shopping list$/.test(text)) { shopSyncNow().then(function (line) { say(line); }); return 'syncing the list...'; }
   if (/^(the )?recipe box$|^my recipes$|^recipes$/.test(text)) return openRecipeBox();
+  if (/^(the )?meal plan$|^meal planner$|^what'?s? (for |on the )?(dinner|menu)/.test(text)) return openMealPlanner();
+  const mealPlanSaid = /^plan (.+?) for (monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/.exec(text);
+  if (mealPlanSaid !== null) {
+    const want = mealPlanSaid[1].trim();
+    const recipe = recipeLoad().find(function (entry) { return entry.title.toLowerCase().indexOf(want) >= 0; });
+    if (recipe === undefined) return 'no recipe matches "' + want + '" - add it in the recipe box first.';
+    return mealPlanFor(mealPlanSaid[2], recipe.id);
+  }
+  if (/^add the week'?s? ingredients to the shopping list$|^shop for the week$/.test(text)) return mealAddWeekToList();
   if (/^(add|save) (a )?recipe$/.test(text)) return openRecipeBox();
   if (/^what are my reminders$|^my reminders$|^list my reminders$|^any reminders$|^reminders$|^what reminders do i have$|^do i have any reminders$/.test(text)) return remindersText();
   const remindIn = /^remind me (?:to |about )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|min|mins|hour|hours|hr|hrs|day|days)$/.exec(text);
@@ -15453,7 +15462,7 @@ function commandList() {
     ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'],
     ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
-    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'notes room'], ['Room', 'chat log'],
+    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'meal plan'], ['Room', 'notes room'], ['Room', 'chat log'],
     ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
     ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
     ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
@@ -18665,6 +18674,79 @@ function openRecipeBox() {
   return 'recipe box: ' + recipeLoad().length + ' kept.';
 }
 
+// --- the meal plan: a week of recipes, and one tap to shop for it --------------------------------
+const MEALS_KEY = 'massai_meals';
+const MEAL_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+function mealLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(MEALS_KEY) || '{}'); return saved !== null && typeof saved === 'object' ? saved : {}; } catch (error) { return {} }
+}
+function mealSave(plan) { try { window.localStorage.setItem(MEALS_KEY, JSON.stringify(plan)); } catch (error) { void error } }
+function mealPlanFor(day, recipeId) {
+  const plan = mealLoad();
+  if (recipeId === undefined) return plan[day];
+  plan[day] = String(recipeId);
+  mealSave(plan);
+  const recipe = recipeLoad().find(function (entry) { return String(entry.id) === String(recipeId); });
+  return recipe === undefined ? 'planned.' : 'planned ' + recipe.title + ' for ' + day + '.';
+}
+function mealAddWeekToList() {
+  const plan = mealLoad();
+  const recipes = recipeLoad();
+  let added = 0;
+  for (const day of MEAL_DAYS) {
+    const recipe = recipes.find(function (entry) { return String(entry.id) === String(plan[day]); });
+    if (recipe === undefined) continue;
+    const lines = String(recipe.body).split('\n').map(function (line) { return line.trim(); }).filter(function (line) { return line !== ''; });
+    for (const line of lines) {
+      if (/^(step|mix|bake|stir|heat|serve|preheat|combine|add|whisk|fold|cook|fry|boil|pour|place|cut|chop|season|garnish|let|rest|cool|enjoy|then|now)\b/i.test(line)) break;
+      if (/^\d+[.)]\\s/.test(line)) continue;
+      if (shopAdd(line, '').indexOf('added') === 0) added += 1;
+    }
+  }
+  return added === 0 ? 'nothing planned, or nothing new to add.' : 'added ' + added + ' ingredient lines from the week to the shopping list.';
+}
+function openMealPlanner() {
+  const old = document.getElementById('mindMeals');
+  if (old !== null) { old.remove(); return 'meal plan closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindMeals';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">MEAL PLAN</span>'
+    + '<button id="mealClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">pair each day with a recipe from the box, then shop for the whole week in one tap.</p>'
+    + '<div id="mealRows" style="margin:4px 0"></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><button id="mealToList" style="flex:1;padding:7px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF">add the week to the shopping list</button>'
+    + '<button id="mealClear" style="padding:7px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">clear</button></div>'
+    + '<div id="mealMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('mealMsg');
+  const render = function () {
+    const plan = mealLoad();
+    const recipes = recipeLoad();
+    const options = '<option value="">-- nothing --</option>' + recipes.map(function (recipe) { return '<option value="' + recipe.id + '">' + String(recipe.title).replace(/[<>&]/g, '') + '</option>'; }).join('');
+    document.getElementById('mealRows').innerHTML = MEAL_DAYS.map(function (day) {
+      return '<div style="display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid #241f19"><span style="width:5.5rem;color:#cfc4ae;font-size:11px">' + day + '</span>'
+        + '<select data-day="' + day + '" style="flex:1;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:11px">' + options + '</select></div>';
+    }).join('');
+    panel.querySelectorAll('[data-day]').forEach(function (select) {
+      select.value = String(plan[select.getAttribute('data-day')] || '');
+      select.addEventListener('change', function () {
+        if (select.value === '') { const plan2 = mealLoad(); delete plan2[select.getAttribute('data-day')]; mealSave(plan2); return; }
+        mealPlanFor(select.getAttribute('data-day'), select.value);
+      });
+    });
+  };
+  document.getElementById('mealToList').addEventListener('click', function () { msg.textContent = mealAddWeekToList(); });
+  document.getElementById('mealClear').addEventListener('click', function () { mealSave({}); render(); msg.textContent = 'meal plan cleared.'; });
+  document.getElementById('mealClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+  const planned = MEAL_DAYS.filter(function (day) { return mealLoad()[day] !== undefined; }).length;
+  return 'meal plan: ' + planned + ' day(s) planned, ' + recipeLoad().length + ' recipe(s) in the box.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -20040,7 +20122,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
