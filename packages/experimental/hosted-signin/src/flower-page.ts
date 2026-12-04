@@ -2102,6 +2102,15 @@ function offlineAnswer(question) {
   }
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
+  if (kidsIsOn()) {
+    if (/^exit kids mode$/.test(said)) { openKidsPin(function () { kidsSet(false); say('kids mode off.'); }); return 'parent pin, please.'; }
+    const adultSaid = /market|stock|ticker|scanner|good buys|code review|improve this code|local models?|root|macro|automation|spotify|music player|cocktail|bar drink|drink recipe|crypto|wallet|gamble|bet on|apk|cash app|bank/.test(said);
+    if (adultSaid) return 'that part is for grown-ups. try quests, school, games, scripture or the encyclopedia.';
+  }
+  if (/^kids mode$/.test(said)) { if (kidsIsOn()) return 'kids mode is on. say "exit kids mode" and use the parent pin.'; return 'say "kids mode on, pin 1234, name Sam".'; }
+  const kidsOnSaid = /^kids mode (?:on|enable)[:,]?\s*(?:[, ]*pin ?(\d{4}))?(?:[, ]*(?:for|name) ?(.+))?$/.exec(said);
+  if (kidsOnSaid !== null) { kidsSet(true, kidsOnSaid[1] || (kidsState() || {}).pin || '', kidsOnSaid[2] || (kidsState() || {}).name || 'friend'); return 'kids mode on - big buttons, safe menus, and a parent pin to exit.'; }
+  if (/^kids mode off$/.test(said)) { kidsSet(false); return 'kids mode off.'; }
   if (/^encyclopedia$/.test(said)) { openEncyclopediaPanel(''); return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline - search, or say "look up gravity".'; }
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
   const toneSaid = /^(?:play|generate|make) (\d+(?:\.\d+)?) ?hz(?: tone)?$/.exec(said);
@@ -16769,6 +16778,10 @@ function openParentalPanel() {
     + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><input id="pcDomain" placeholder="roblox.com" style="flex:1;min-width:9rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="pcRootApply" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">apply via root</button>'
     + '<button id="pcRootRestore" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">restore hosts</button></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><label style="color:#8a7c62;font-size:11px">kids mode</label><input id="pcKidPin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit pin" style="width:6.5rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;letter-spacing:.2em">'
+    + '<input id="pcKidName" placeholder="child name" style="width:7rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="pcKidOn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">turn kids mode on</button>'
+    + '<button id="pcKidOff" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">off</button></div>'
     + '<div id="pcStatus" style="color:#8a7c62;font-size:10px;min-height:14px"></div>'
     + '<p style="color:#6f6553;font-size:10px;margin:4px 0 0">honest tiers: the web page manages the rules. non-root enforcement needs the Android accessibility service (Massai presses home on a blocked app); root adds a hosts-file/DNS firewall that truly blocks websites like roblox.com. both ship in the next assist update.</p></div>';
   document.body.appendChild(panel);
@@ -16893,6 +16906,14 @@ function openParentalPanel() {
     status.textContent = 'saving...';
     parentalUploadRules().then(function (text) { status.textContent = text; });
   });
+  document.getElementById('pcKidOn').addEventListener('click', function () {
+    const pin = document.getElementById('pcKidPin').value.trim();
+    if (pin === '' || !/^\d{4}$/.test(pin)) { status.textContent = 'set a 4-digit parent pin first.'; return; }
+    const name = document.getElementById('pcKidName').value.trim() || 'friend';
+    kidsSet(true, pin, name);
+    status.textContent = 'kids mode on for ' + name + ' - the pin only the parent knows.' + (kidsIsOn() ? '' : '');
+  });
+  document.getElementById('pcKidOff').addEventListener('click', function () { kidsSet(false); status.textContent = 'kids mode off.'; });
   document.getElementById('pcClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
@@ -17002,6 +17023,92 @@ function openTrophyRoom() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'trophy room: ' + count + ' of ' + TROPHIES.length + ' earned.';
+}
+
+// --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
+const KIDS_KEY = 'massai_kids';
+function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
+function kidsSave(state) { try { window.localStorage.setItem(KIDS_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function kidsIsOn() { const state = kidsState(); return state !== null && state.on === true; }
+const KID_GROUPS = [
+  ['Play', [['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Games room', 'games room'], ['Frequency room', 'frequency room'], ['Leaderboards', 'leaderboards']]],
+  ['Learn', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Homework help', 'school questions'], ['Math drill', 'mental math drill'], ['Spelling quiz', 'spelling quiz'], ['Word of the day', 'word of the day']]],
+  ['Read', [['Encyclopedia', 'encyclopedia'], ['Bible verse', 'read john 3:16'], ['Quran 2:255', 'quran 2:255'], ['Random verse', 'random bible verse'], ['Random quran verse', 'random quran verse']]],
+  ['Make', [['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Draw a Venn', 'venn diagram gravity and energy'], ['Money math', 'tip 80 at 18%'], ['Temperature', '20 c to f']]],
+  ['Ask', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Help', 'help'], ['Run a self test', 'run a self test']]],
+];
+function renderKidMenu(list) {
+  const menu = document.getElementById('mindMenu');
+  const groups = menu.querySelector('.mm-groups');
+  groups.innerHTML = '';
+  menu.classList.remove('kids');
+  list.forEach(function (group) {
+    const box = document.createElement('section');
+    box.className = 'mm-group';
+    const title = document.createElement('h3');
+    title.textContent = group[0];
+    box.appendChild(title);
+    group[1].forEach(function (item) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item[0];
+      button.setAttribute('data-phrase', item[1]);
+      button.addEventListener('click', function () {
+        menu.hidden = true;
+        const bar = document.getElementById('mindBar');
+        if (bar) bar.classList.remove('open');
+        try { obey(item[1]) } catch (error) { void error }
+      });
+      box.appendChild(button);
+    });
+    groups.appendChild(box);
+  });
+  if (kidsIsOn()) menu.classList.add('kids');
+}
+function kidsSet(on, pin, name) {
+  const state = kidsState() || {};
+  state.on = on === true;
+  if (pin !== undefined && pin !== null && pin !== '') state.pin = String(pin).padStart(4, '0');
+  if (name !== undefined && name !== null && name !== '') state.name = String(name).slice(0, 20);
+  kidsSave(state);
+  renderKidMenu(kidsIsOn() ? KID_GROUPS : (window.__massaiGroups || KID_GROUPS));
+  const banner = document.getElementById('kidBanner');
+  if (banner !== null) banner.remove();
+  if (kidsIsOn()) {
+    const greet = document.createElement('div');
+    greet.id = 'kidBanner';
+    greet.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:80;background:#101a12;border:1px solid rgba(126,226,168,.45);color:#7EE2A8;border-radius:12px;padding:6px 12px;font:12px system-ui;display:flex;gap:10px;align-items:center';
+    greet.innerHTML = '<span>🐣 kid mode · ' + (state.name || 'hi') + '</span><button id="kidExit" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA;cursor:pointer">parent exit</button>';
+    document.body.appendChild(greet);
+    document.getElementById('kidExit').addEventListener('click', function () { openKidsPin(function () { kidsSet(false); say('kids mode off.'); }); });
+  }
+  return kidsIsOn();
+}
+function openKidsPin(done) {
+  const old = document.getElementById('mindKidsPin');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindKidsPin';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.94)';
+  panel.innerHTML = '<div style="width:min(20rem,92vw);border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="letter-spacing:.2em;color:#c9b389;margin-bottom:6px">PARENT PIN</div>'
+    + '<input id="kidPin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit pin" style="width:100%;padding:8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;letter-spacing:.3em">'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><button id="kidPinOk" style="flex:1;padding:8px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">ok</button>'
+    + '<button id="kidPinClose" style="padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">back</button></div>'
+    + '<p id="kidPinMsg" style="color:#8a7c62;font-size:10px;margin:6px 0 0"></p></div>';
+  document.body.appendChild(panel);
+  const input = document.getElementById('kidPin');
+  document.getElementById('kidPinOk').addEventListener('click', function () {
+    const state = kidsState() || {};
+    if (state.pin === undefined || state.pin === null) { panel.remove(); if (done) done(); return; }
+    if (input.value.trim() === String(state.pin)) { panel.remove(); if (done) done(); }
+    else { document.getElementById('kidPinMsg').textContent = 'that is not the pin.'; input.value = ''; }
+  });
+  document.getElementById('kidPinClose').addEventListener('click', function () { panel.remove(); });
+  input.addEventListener('keydown', function (event) { if (event.key === 'Enter') document.getElementById('kidPinOk').click(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  input.focus();
 }
 
 // --- leaderboards: local records and the optional shared board --------------------------------
@@ -17993,6 +18100,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 .mm-groups{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;width:min(26rem,94vw);max-height:70vh;overflow:auto;padding:.2rem}
 .mm-group{border:1px solid rgba(247,205,140,.16);border-radius:12px;padding:.45rem;background:rgba(18,16,13,.9)}
 .mm-group h3{font:10px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a2927a;margin:.1rem .2rem .35rem}
+#mindMenu.kids .mm-group button{font-size:13px;padding:.55rem .4rem;font-weight:600}
 .mm-group button{display:block;width:100%;text-align:left;padding:.4rem .35rem;border:0;border-radius:7px;
   background:transparent;color:#EDE7DA;font:12px system-ui,sans-serif;cursor:pointer}
 .mm-group button:hover{background:rgba(247,205,140,.10)}
@@ -18038,11 +18146,13 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     });
     groups.appendChild(box);
   });
+  window.__massaiGroups = GROUPS;
   document.getElementById('mindMenuBtn').addEventListener('click', function () {
     menu.hidden = !menu.hidden;
     if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');
   });
   menu.addEventListener('click', function (event) { if (event.target === menu) close() });
+  try { if (kidsIsOn()) kidsSet(true); } catch (error) { void error }
   // The voice modes live in settings (the dials panel) and by asking; the chat bar stays
   // a single quiet input, with no switches competing with it.
   window.voiceModeState = function () {
