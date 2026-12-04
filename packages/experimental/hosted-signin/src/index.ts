@@ -67,7 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '2.93'
+const ASSIST_VERSION = '2.94'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3790,7 +3790,8 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
-      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chores (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chores (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_events (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/create', auth: 'anonymous',
@@ -3876,6 +3877,32 @@ the dials panel and the pages below.</p>${sections}
         const first = rows[0] as Record<string, unknown> | undefined;
         respond(res, 200, { ok: true, rules: first !== undefined ? JSON.parse(String(first['payload'] ?? '{}')) : {}, at: first !== undefined ? String(first['at']) : null }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'rules failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/events', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? '').slice(0, 60);
+          const name = String(body['name'] ?? 'device').slice(0, 24);
+          const payload = JSON.stringify(body['items'] ?? []);
+          if (code.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
+          await runSql('DELETE FROM massai_family_events WHERE code = $1 AND member = $2', [code, member]);
+          await runSql('INSERT INTO massai_family_events (code, member, name, payload) VALUES ($1, $2, $3, $4)', [code, member, name, payload]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_family_events WHERE code = $1 ORDER BY at DESC', [code]);
+        respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], items: JSON.parse(String(row['payload'] || '[]')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'events failed' }) }
     },
   })
 
@@ -4624,7 +4651,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 2.93 adds the update check</b>: the mind compares itself with the server, says whether you are current and offers the newer download - notes, pets, lists and chores stay because they live on the device. Check the version in Settings → Apps → Massai; if it says 2.92 or lower you are holding the old build.</p>
+<p class="note"><b>Version 2.94 adds the family calendar</b>: one shared list of what is coming - appointments, birthdays, school things - that syncs between the family phones. Check the version in Settings → Apps → Massai; if it says 2.93 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

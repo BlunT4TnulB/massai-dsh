@@ -15333,6 +15333,10 @@ function reminderIntent(said) {
     return choreClaim(item.id);
   }
   if (/^sync (the )?chores$/.test(text)) { choreSyncNow().then(function (line) { say(line); }); return 'syncing the chart...'; }
+  if (/^(the )?family calendar$|^calendar$|^what'?s? on this week$|^what is coming up$/.test(text)) return openFamilyCalendar();
+  const eventSaid = /^add (.+?) (?:on|for) (.+)$/.exec(text);
+  if (eventSaid !== null && /\d/.test(eventSaid[2])) return eventAdd(eventSaid[1], eventSaid[2], '');
+  if (/^sync (the )?calendar$/.test(text)) { eventSyncNow().then(function (line) { say(line); }); return 'syncing the calendar...'; }
   if (/^(check for )?updates?$|^am i up to date$|^update (the )?app$/.test(text)) return openUpdatePanel();
   if (/^(add|save) (a )?recipe$/.test(text)) return openRecipeBox();
   if (/^what are my reminders$|^my reminders$|^list my reminders$|^any reminders$|^reminders$|^what reminders do i have$|^do i have any reminders$/.test(text)) return remindersText();
@@ -15474,7 +15478,7 @@ function commandList() {
     ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'],
     ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
-    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'meal plan'], ['Room', 'chore chart'], ['Room', 'notes room'], ['Room', 'chat log'],
+    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'meal plan'], ['Room', 'chore chart'], ['Room', 'family calendar'], ['Room', 'notes room'], ['Room', 'chat log'],
     ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
     ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
     ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
@@ -18913,6 +18917,100 @@ function openUpdatePanel() {
   return 'update check: this page is ' + APP_PAGE_VERSION + '.';
 }
 
+// --- the family calendar: one shared list of what is coming -------------------------------------
+const EVENTS_KEY = 'massai_events';
+function eventLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(EVENTS_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return [] }
+}
+function eventSave(items) { try { window.localStorage.setItem(EVENTS_KEY, JSON.stringify(items.slice(-200))); } catch (error) { void error } }
+function eventAdd(title, when, by) {
+  const line = String(title).trim();
+  if (line === '') return 'nothing to add.';
+  const at = String(when || '').trim();
+  const items = eventLoad();
+  items.push({ id: Date.now(), title: line, when: at, by: by || '', at: new Date().toISOString() });
+  eventSave(items);
+  return 'added: ' + line + (at === '' ? '' : ' on ' + at) + '.';
+}
+function eventRemove(id) { eventSave(eventLoad().filter(function (entry) { return String(entry.id) !== String(id); })); }
+function eventUpcoming() {
+  return eventLoad().slice().sort(function (a, b) { return String(a.when).localeCompare(String(b.when)); });
+}
+function eventSyncNow() {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) return Promise.resolve('link the family first - the calendar syncs through it.');
+  const code = fam.code.replace(/[^A-Z0-9]/g, '');
+  const local = eventLoad();
+  return fetch('/api/family/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: fam.id, name: fam.name, items: local }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (!body || body.ok !== true) return 'the calendar server is not reachable.';
+      return fetch('/api/family/events?code=' + code, { headers: { accept: 'application/json' } })
+        .then(function (response) { return response.json() })
+        .then(function (listBody) {
+          if (!listBody || listBody.ok !== true) return 'pushed, but could not pull.';
+          const merged = local.slice();
+          let added = 0;
+          for (const device of listBody.devices) {
+            if (device.member === fam.id) continue;
+            for (const item of device.items) {
+              const mergeId = 'sync-' + String(device.member) + '-' + String(item.id);
+              if (merged.some(function (existing) { return String(existing.id) === mergeId; })) continue;
+              merged.push({ id: mergeId, title: item.title, when: item.when, by: device.name, at: item.at });
+              added += 1;
+            }
+          }
+          eventSave(merged);
+          return 'calendar synced: ' + added + ' new from the other phone(s).';
+        });
+    })
+    .catch(function () { return 'the calendar server is offline.'; });
+}
+function openFamilyCalendar() {
+  const old = document.getElementById('mindCalendar');
+  if (old !== null) { old.remove(); return 'calendar closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindCalendar';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">FAMILY CALENDAR</span>'
+    + '<span style="display:flex;gap:5px"><button id="calSync" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">⇄ sync</button>'
+    + '<button id="calClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">what is coming: appointments, birthdays, school things. the family phones share it when you sync.</p>'
+    + '<div id="calItems" style="margin:4px 0"></div>'
+    + '<div style="display:flex;gap:6px"><input id="calTitle" placeholder="what, e.g. dentist" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="calWhen" type="date" style="width:8.2rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="calAdd" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">add</button></div>'
+    + '<div id="calMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('calMsg');
+  const render = function () {
+    const items = eventUpcoming();
+    const list = document.getElementById('calItems');
+    list.innerHTML = items.length === 0 ? '<p style="color:#8a7c62">nothing planned yet.</p>'
+      : items.map(function (item) {
+        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="width:5.6rem;color:#7EE2A8;font-size:10px">' + String(item.when || '—') + '</span>'
+          + '<span style="flex:1;font-size:12px;color:#EDE7DA">' + String(item.title).replace(/[<>&]/g, '') + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span>'
+          + '<button data-drop="' + item.id + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">✕</button></div>';
+      }).join('');
+    list.querySelectorAll('[data-drop]').forEach(function (button) {
+      button.addEventListener('click', function () { eventRemove(button.getAttribute('data-drop')); render(); });
+    });
+  };
+  document.getElementById('calAdd').addEventListener('click', function () {
+    msg.textContent = eventAdd(document.getElementById('calTitle').value, document.getElementById('calWhen').value, '');
+    document.getElementById('calTitle').value = '';
+    render();
+  });
+  document.getElementById('calTitle').addEventListener('keydown', function (event) { if (event.key === 'Enter') { document.getElementById('calAdd').click(); event.stopPropagation(); } });
+  document.getElementById('calSync').addEventListener('click', function () { msg.textContent = 'syncing...'; eventSyncNow().then(function (text) { msg.textContent = text; render(); }); });
+  document.getElementById('calClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+  return 'family calendar: ' + eventUpcoming().length + ' event(s).';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -20288,7 +20386,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],
