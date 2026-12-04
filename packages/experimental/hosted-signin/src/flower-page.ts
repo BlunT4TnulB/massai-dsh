@@ -15308,6 +15308,12 @@ function reminderIntent(said) {
   const text = String(said).trim();
   if (text === '') return null;
   if (/^reminders? room$|^open reminders$|^reminders panel$/.test(text)) return openRemindersPanel();
+  if (/^(the )?shopping list$|^groceries$|^what do (i|we) need (from the store|at the store)$|^open shopping list$/.test(text)) return openShoppingList();
+  const shopAddSaid = /^add (.+?) to the shopping list$/.exec(text);
+  if (shopAddSaid !== null) return shopAdd(shopAddSaid[1], '');
+  if (/^sync (the )?shopping list$/.test(text)) { shopSyncNow().then(function (line) { say(line); }); return 'syncing the list...'; }
+  if (/^(the )?recipe box$|^my recipes$|^recipes$/.test(text)) return openRecipeBox();
+  if (/^(add|save) (a )?recipe$/.test(text)) return openRecipeBox();
   if (/^what are my reminders$|^my reminders$|^list my reminders$|^any reminders$|^reminders$|^what reminders do i have$|^do i have any reminders$/.test(text)) return remindersText();
   const remindIn = /^remind me (?:to |about )?(.+?)\s+in\s+(\d{1,3})\s*(minute|minutes|min|mins|hour|hours|hr|hrs|day|days)$/.exec(text);
   if (remindIn !== null) {
@@ -15447,7 +15453,7 @@ function commandList() {
     ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'],
     ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
-    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'notes room'], ['Room', 'chat log'],
+    ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'notes room'], ['Room', 'chat log'],
     ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
     ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
     ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
@@ -18490,6 +18496,175 @@ function openNotesUnlockPrompt() {
   closeOnEscape(panel);
 }
 
+// --- the shopping list and the recipe box: household things that sync across the family ---------
+const SHOP_KEY = 'massai_shopping';
+const RECIPES_KEY = 'massai_recipes';
+function shopLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(SHOP_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return [] }
+}
+function shopSave(items) { try { window.localStorage.setItem(SHOP_KEY, JSON.stringify(items.slice(-200))); } catch (error) { void error } }
+function shopAdd(text, by) {
+  const items = shopLoad();
+  const line = String(text).trim();
+  if (line === '') return 'nothing to add.';
+  if (items.some(function (item) { return item.text.toLowerCase() === line.toLowerCase() && item.done !== true; })) return 'already on the list: ' + line + '.';
+  items.push({ id: Date.now(), text: line, done: false, by: by || '', at: new Date().toISOString() });
+  shopSave(items);
+  return 'added to the shopping list: ' + line + '.';
+}
+function shopToggle(id) {
+  const items = shopLoad();
+  const item = items.find(function (entry) { return String(entry.id) === String(id); });
+  if (item === undefined) return;
+  item.done = item.done !== true;
+  shopSave(items);
+}
+function shopClearDone() {
+  shopSave(shopLoad().filter(function (item) { return item.done !== true; }));
+}
+function shopSyncNow() {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) return Promise.resolve('link the family first - the list syncs through it.');
+  const code = fam.code.replace(/[^A-Z0-9]/g, '');
+  const local = shopLoad();
+  return fetch('/api/family/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: fam.id, name: fam.name, items: local }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (!body || body.ok !== true) return 'the list server is not reachable.';
+      return fetch('/api/family/list?code=' + code, { headers: { accept: 'application/json' } })
+        .then(function (response) { return response.json() })
+        .then(function (listBody) {
+          if (!listBody || listBody.ok !== true) return 'pushed, but could not pull.';
+          const merged = local.slice();
+          let added = 0;
+          for (const device of listBody.devices) {
+            if (device.member === fam.id) continue;
+            for (const item of device.items) {
+              const mergeId = 'sync-' + String(device.member) + '-' + String(item.id);
+              if (merged.some(function (existing) { return String(existing.id) === mergeId; })) continue;
+              merged.push({ id: mergeId, text: item.text, done: item.done === true, by: device.name, at: item.at });
+              added += 1;
+            }
+          }
+          shopSave(merged);
+          return 'list synced: ' + added + ' new from the other phone(s).';
+        });
+    })
+    .catch(function () { return 'the list server is offline.'; });
+}
+function openShoppingList() {
+  const old = document.getElementById('mindShopping');
+  if (old !== null) { old.remove(); return 'shopping list closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindShopping';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">SHOPPING LIST</span>'
+    + '<span style="display:flex;gap:5px"><button id="shopSync" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">⇄ sync</button>'
+    + '<button id="shopClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">add what the house needs; tick it off in the store; sync shares it with the family phones.</p>'
+    + '<div id="shopItems" style="margin:4px 0"></div>'
+    + '<div style="display:flex;gap:6px;margin-top:4px"><input id="shopInput" placeholder="add something, e.g. milk" maxlength="120" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="shopAdd" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">add</button></div>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:6px"><button id="shopClear" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">clear ticked</button><button id="shopRecipes" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#9CCBFF">recipe box</button></div>'
+    + '<div id="shopMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('shopMsg');
+  const render = function () {
+    const items = shopLoad();
+    const list = document.getElementById('shopItems');
+    list.innerHTML = items.length === 0 ? '<p style="color:#8a7c62">the list is empty. say "add milk to the shopping list".</p>'
+      : items.slice().reverse().map(function (item) {
+        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><button data-tick="' + item.id + '" style="width:22px;height:22px;border-radius:6px;border:1px solid ' + (item.done ? 'rgba(126,226,168,.6)' : '#3a332a') + ';background:' + (item.done ? 'rgba(126,226,168,.15)' : '#141210') + ';color:#7EE2A8;cursor:pointer">' + (item.done ? '✓' : '') + '</button>'
+          + '<span style="flex:1;font-size:12px;color:' + (item.done ? '#6f6553' : '#EDE7DA') + ';text-decoration:' + (item.done ? 'line-through' : 'none') + '">' + String(item.text).replace(/[<>&]/g, '') + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span></div>';
+      }).join('');
+    list.querySelectorAll('[data-tick]').forEach(function (button) {
+      button.addEventListener('click', function () { shopToggle(button.getAttribute('data-tick')); render(); });
+    });
+  };
+  document.getElementById('shopAdd').addEventListener('click', function () {
+    msg.textContent = shopAdd(document.getElementById('shopInput').value, '');
+    document.getElementById('shopInput').value = '';
+    render();
+  });
+  document.getElementById('shopInput').addEventListener('keydown', function (event) { if (event.key === 'Enter') { document.getElementById('shopAdd').click(); event.stopPropagation(); } });
+  document.getElementById('shopClear').addEventListener('click', function () { shopClearDone(); render(); });
+  document.getElementById('shopSync').addEventListener('click', function () { msg.textContent = 'syncing...'; shopSyncNow().then(function (text) { msg.textContent = text; render(); }); });
+  document.getElementById('shopRecipes').addEventListener('click', function () { panel.remove(); openRecipeBox(); });
+  document.getElementById('shopClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+  return 'shopping list: ' + shopLoad().filter(function (item) { return item.done !== true; }).length + ' to get.';
+}
+function recipeLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(RECIPES_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return [] }
+}
+function recipeSave(recipes) { try { window.localStorage.setItem(RECIPES_KEY, JSON.stringify(recipes.slice(-100))); } catch (error) { void error } }
+function openRecipeBox() {
+  const old = document.getElementById('mindRecipes');
+  if (old !== null) { old.remove(); return 'recipe box closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindRecipes';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
+  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">RECIPE BOX</span>'
+    + '<button id="recClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="recList" style="margin:4px 0"></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:6px 0 3px">add a recipe: a name, then the ingredients one per line, then the steps.</p>'
+    + '<input id="recTitle" placeholder="recipe name, e.g. banana bread" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:4px">'
+    + '<textarea id="recBody" placeholder="ingredients, then steps" style="width:100%;min-height:5rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px system-ui"></textarea>'
+    + '<div style="display:flex;gap:6px;margin-top:4px"><button id="recAdd" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">save recipe</button><button id="recToList" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF">add ingredients to list</button></div>'
+    + '<div id="recMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('recMsg');
+  const render = function () {
+    const recipes = recipeLoad();
+    const list = document.getElementById('recList');
+    list.innerHTML = recipes.length === 0 ? '<p style="color:#8a7c62">no recipes kept yet.</p>' : recipes.slice().reverse().map(function (recipe) {
+      return '<div style="border:1px solid #241f19;background:#11100d;border-radius:9px;padding:6px;margin-bottom:4px"><b style="color:#EFDCA4">' + String(recipe.title).replace(/[<>&]/g, '') + '</b><pre style="white-space:pre-wrap;color:#cfc4ae;font:11px ui-monospace,Menlo,monospace;margin:4px 0 0">' + String(recipe.body).replace(/[<>&]/g, '') + '</pre></div>';
+    }).join('');
+  };
+  document.getElementById('recAdd').addEventListener('click', function () {
+    const title = document.getElementById('recTitle').value.trim();
+    const body = document.getElementById('recBody').value.trim();
+    if (title === '' || body === '') { msg.textContent = 'a recipe needs a name and something in it.'; return; }
+    const recipes = recipeLoad();
+    recipes.push({ id: Date.now(), title: title, body: body });
+    recipeSave(recipes);
+    msg.textContent = 'saved: ' + title + '.';
+    document.getElementById('recTitle').value = '';
+    document.getElementById('recBody').value = '';
+    render();
+  });
+  document.getElementById('recToList').addEventListener('click', function () {
+    const title = document.getElementById('recTitle').value.trim();
+    const body = document.getElementById('recBody').value.trim();
+    if (title === '') { const first = recipeLoad().slice(-1)[0]; if (first === undefined) { msg.textContent = 'no recipe selected.'; return } addIngredients(first.body); msg.textContent = 'ingredients from ' + first.title + ' added.'; return }
+    addIngredients(body);
+    msg.textContent = 'ingredients added to the shopping list.';
+  });
+  const addIngredients = function (body) {
+    const raw = String(body).split('\n');
+    const lines = [];
+    for (const line of raw) {
+      const trimmed = line.trim();
+      if (trimmed === '') { if (lines.length > 0) break; continue; }
+      if (lines.length > 0 && /^(step|mix|bake|stir|heat|serve|preheat|combine|add|whisk|fold|cook|fry|boil|pour|place|cut|chop|season|garnish|let|rest|cool|enjoy|then|now)\b/i.test(trimmed)) break;
+      if (/^\d+[.)]\s/.test(trimmed) || /^step\b/i.test(trimmed)) continue;
+      lines.push(trimmed);
+    }
+    let added = 0;
+    for (const line of lines) { if (shopAdd(line, '').indexOf('added') === 0) added += 1; }
+    return added;
+  };
+  document.getElementById('recClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  render();
+  return 'recipe box: ' + recipeLoad().length + ' kept.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -19865,7 +20040,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 <script>
 (function () {
   var GROUPS = [
-    ['Start', [['My pets', 'my pets'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
+    ['Start', [['My pets', 'my pets'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Games room', 'games room'], ['Encyclopedia', 'encyclopedia'], ['Leaderboards', 'leaderboards'], ['Ask Massai', 'ask'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Chat log', 'chat log'], ['Everything Massai can do', 'everything you can do'], ['Get a local brain', 'download a local model'], ['What can Massai do', 'what can you do']]],
     ['Workshop', [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Improve this code', 'improve this code'], ['Code reference', 'code reference fetch'], ['Fix an error', 'fix this error'], ['Prompt builder (offline)', 'prompt builder'], ['Online builder', 'online builder'], ['Rebuild a link', 'look at https://'], ['Better from a screenshot', 'better from a screenshot'], ['The school of builds', 'what have you learned'], ['What we built', 'what have you built'], ['Check my repos', 'check my repos'], ['Projects', 'projects'], ['Last project', 'last project'], ['My shelf', 'shelf']]],
     ['Mind', [['The mind', 'the mind'], ['Matrix rain', 'matrix on'], ['Kaleidoscope', 'kaleidoscope on'], ['Lite mode', 'lite mode'], ['Themes', 'themes']]],
     ['Toolbox', [['Python (offline)', 'python console'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Convert units', 'convert 5 miles to km'], ['Temperature', '20 c to f'], ['Money math', 'tip 80 at 18%'], ['Dates', 'days until 2026-12-25'], ['Timer', 'set a timer for 10 minutes'], ['Coin and dice', 'flip a coin'], ['First aid', 'first aid']]],

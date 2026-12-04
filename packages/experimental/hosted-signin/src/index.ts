@@ -3788,6 +3788,7 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
   };
   ctx.webServer.register({
     kind: 'exact', path: '/api/family/create', auth: 'anonymous',
@@ -3873,6 +3874,32 @@ the dials panel and the pages below.</p>${sections}
         const first = rows[0] as Record<string, unknown> | undefined;
         respond(res, 200, { ok: true, rules: first !== undefined ? JSON.parse(String(first['payload'] ?? '{}')) : {}, at: first !== undefined ? String(first['at']) : null }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'rules failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/list', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? '').slice(0, 60);
+          const name = String(body['name'] ?? 'device').slice(0, 24);
+          const payload = JSON.stringify(body['items'] ?? []);
+          if (code.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
+          await runSql('DELETE FROM massai_family_list WHERE code = $1 AND member = $2', [code, member]);
+          await runSql('INSERT INTO massai_family_list (code, member, name, payload) VALUES ($1, $2, $3, $4)', [code, member, name, payload]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_family_list WHERE code = $1 ORDER BY at DESC', [code]);
+        respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], items: JSON.parse(String(row['payload'] || '[]')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'list failed' }) }
     },
   })
 
