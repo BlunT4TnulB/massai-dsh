@@ -1038,8 +1038,18 @@ public class MainActivity extends Activity {
           try { wakeMin = Long.parseLong(wakeParts[0].trim()) * 60 + Long.parseLong(wakeParts[1].trim()); } catch (Throwable ignored) { }
         }
         int screen = rules.optInt("screenTimeMinutes", -1);
+        boolean allowMode = rules.optBoolean("allowMode", false);
+        boolean bedtimeLock = rules.optBoolean("bedtimeLock", false);
+        StringBuilder allowedList = new StringBuilder();
+        org.json.JSONArray allowed = rules.optJSONArray("allowedApps");
+        if (allowed != null) for (int i = 0; i < allowed.length(); i += 1) {
+          String entry = String.valueOf(allowed.opt(i)).trim().toLowerCase(java.util.Locale.ROOT);
+          if (entry.length() == 0) continue;
+          if (allowedList.length() > 0) allowedList.append("\u0001");
+          allowedList.append(entry);
+        }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("guard_rules", json).apply();
-        MassaiAutomationService.setGuard(list.toString(), bedMin, wakeMin, screen);
+        MassaiAutomationService.setGuard(list.toString(), allowedList.toString(), allowMode, bedMin, wakeMin, screen, bedtimeLock);
         return true;
       } catch (Throwable error) { return false; }
     }
@@ -1060,6 +1070,40 @@ public class MainActivity extends Activity {
         if (manager != null) { List<android.app.usage.UsageStats> probe = manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, System.currentTimeMillis() - 60000L, System.currentTimeMillis()); has = probe != null; }
       } catch (Throwable ignored) { }
       return (has ? String.valueOf(minutes) : "-1");
+    }
+
+    /** Root firewall: point the blocked domains at 127.0.0.1 in the hosts file, between markers. */
+    @JavascriptInterface public boolean rootHostsApply(String jsonDomains) {
+      try {
+        java.util.List<String> domains = new java.util.ArrayList<String>();
+        if (jsonDomains != null) {
+          org.json.JSONArray array = new org.json.JSONArray(jsonDomains);
+          for (int i = 0; i < array.length(); i += 1) {
+            String domain = String.valueOf(array.opt(i)).trim().toLowerCase(java.util.Locale.ROOT);
+            if (domain.length() > 0 && !domains.contains(domain)) domains.add(domain);
+          }
+        }
+        StringBuilder script = new StringBuilder();
+        script.append("mount -o rw,remount /system 2>/dev/null;");
+        script.append("sed -i '/# MASS AI BEGIN/,/# MASS AI END/d' /system/etc/hosts 2>/dev/null;");
+        script.append("echo '# MASS AI BEGIN' >> /system/etc/hosts;");
+        for (String domain : domains) script.append("echo '127.0.0.1 ").append(domain).append("' >> /system/etc/hosts;");
+        script.append("echo '# MASS AI END' >> /system/etc/hosts;");
+        script.append("mount -o ro,remount /system 2>/dev/null;");
+        Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", script.toString()});
+        process.waitFor();
+        return true;
+      } catch (Throwable error) { return false; }
+    }
+
+    /** Remove the Massai section of the hosts file, restoring the original. */
+    @JavascriptInterface public boolean rootHostsRestore() {
+      try {
+        String script = "mount -o rw,remount /system 2>/dev/null; sed -i '/# MASS AI BEGIN/,/# MASS AI END/d' /system/etc/hosts 2>/dev/null; mount -o ro,remount /system 2>/dev/null;";
+        Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", script});
+        process.waitFor();
+        return true;
+      } catch (Throwable error) { return false; }
     }
 
     /** Open the usage-access screen, once, so the screen-time cap can count minutes. */

@@ -24,6 +24,9 @@ public class MassaiAutomationService extends AccessibilityService {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private boolean running = false;
   private static volatile String guardBlocked = null;
+  private static volatile String guardAllowed = null;
+  private static volatile boolean guardAllowMode = false;
+  private static volatile boolean guardBedtimeLock = false;
   private static volatile long guardBedMin = -1;
   private static volatile long guardWakeMin = -1;
   private static volatile int guardScreenLimit = -1;
@@ -51,10 +54,11 @@ public class MassaiAutomationService extends AccessibilityService {
     long minutesOfDay = (System.currentTimeMillis() / 60000L) % 1440L;
     boolean held = false;
     String reason = "";
-    if (guardBedMin >= 0 && guardWakeMin >= 0) {
+    if (guardAllowMode && !essential && !allowedApp(packageName)) { held = true; reason = "not on the allowlist"; }
+    if (!held && guardBedMin >= 0 && guardWakeMin >= 0) {
       boolean inWindow = guardBedMin <= guardWakeMin ? (minutesOfDay >= guardBedMin && minutesOfDay < guardWakeMin)
           : (minutesOfDay >= guardBedMin || minutesOfDay < guardWakeMin);
-      if (inWindow && !essential && blockedApp(packageName)) { held = true; reason = "bedtime"; }
+      if (inWindow && !essential && (guardBedtimeLock || blockedApp(packageName))) { held = true; reason = guardBedtimeLock ? "bedtime - good night" : "bedtime"; }
     }
     if (!held && blockedApp(packageName)) { held = true; reason = "held back by the family rules"; }
     if (!held && guardScreenLimit >= 0 && !essential && usageMinutes() > guardScreenLimit) { held = true; reason = "screen time is up for today"; }
@@ -63,6 +67,15 @@ public class MassaiAutomationService extends AccessibilityService {
       performGlobalAction(GLOBAL_ACTION_HOME);
       android.widget.Toast.makeText(this, "Massai: " + reason + " (" + packageName + ")", android.widget.Toast.LENGTH_SHORT).show();
     }
+  }
+
+  private boolean allowedApp(String packageName) {
+    String allowed = guardAllowed;
+    if (allowed == null || allowed.length() == 0) return false;
+    String lower = packageName.toLowerCase(java.util.Locale.ROOT);
+    String[] entries = allowed.toLowerCase(java.util.Locale.ROOT).split("\u0001");
+    for (String entry : entries) { if (entry.length() > 0 && lower.contains(entry)) return true; }
+    return false;
   }
 
   private boolean blockedApp(String packageName) {
@@ -103,11 +116,14 @@ public class MassaiAutomationService extends AccessibilityService {
   }
 
   /** Called by MainActivity whenever the page saves or syncs family rules. */
-  static void setGuard(String blockedApps, long bedMin, long wakeMin, int screenLimit) {
+  static void setGuard(String blockedApps, String allowedApps, boolean allowMode, long bedMin, long wakeMin, int screenLimit, boolean bedtimeLock) {
     guardBlocked = blockedApps;
+    guardAllowed = allowedApps;
+    guardAllowMode = allowMode;
     guardBedMin = bedMin;
     guardWakeMin = wakeMin;
     guardScreenLimit = screenLimit;
+    guardBedtimeLock = bedtimeLock;
   }
 
   static String guardSummary() {

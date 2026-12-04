@@ -2112,6 +2112,7 @@ function offlineAnswer(question) {
   if (/^(school questions?|homework help|homework|school q&a|school qa|ask a school question)$/.test(said)) { openSchoolQa(''); return 'school Q&A: grade 1-12, offline.'; }
   if (/^(homeschool planner|homeschool|homeschooling|home school)$/.test(said)) { openHomeschoolPlanner(); return 'homeschool planner open - make a plan, save it, log days, build a portfolio.'; }
   if (/^(my quest|quests|quest|daily missions)$/.test(said)) { openQuestPanel(); return 'your quest: three short missions, ten minutes a day.'; }
+  if (/^(my trophies|trophy room|trophies)$/.test(said)) { trophyEvaluate(false); return openTrophyRoom(); }
   if (/^(family link|family mode|family|link my family)$/.test(said)) { openFamilyPanel(); return 'family link open - parent and child phones, one code.'; }
   if (/^(parental controls?|parent controls?|kids mode)$/.test(said)) { openParentalPanel(); return 'parental controls open.'; }
   const blockAppSaid = /^block (?:the )?(.+)$/.exec(said);
@@ -2151,6 +2152,14 @@ function offlineAnswer(question) {
     return 'screen time set to ' + rules.screenTimeMinutes + ' minutes a day.';
   }
   if (/^(school mode|study mode)$/.test(said)) { const rules = parentalRulesNow(); rules.schoolMode = !rules.schoolMode; parentalSaveRules(rules); return 'school mode ' + (rules.schoolMode ? 'on.' : 'off.'); }
+  if (/^(age 6|strict preset|age 6-9)$/.test(said)) { const rules = parentalRulesNow(); rules.blockedApps = ['roblox', 'tiktok', 'instagram', 'snapchat', 'discord', 'games', 'youtube', 'netflix', 'browser']; rules.bedtimeLock = true; rules.screenTimeMinutes = 60; rules.bedtime = '19:30'; rules.webFilter = 'strict'; parentalSaveRules(rules); parentalPushToHost(rules); return 'strict preset for ages 6-9 applied: 60 minutes, 19:30 bedtime, social and games blocked.'; }
+  if (/^(age 10|balanced preset|age 10-12)$/.test(said)) { const rules = parentalRulesNow(); rules.blockedApps = ['roblox', 'tiktok', 'snapchat', 'discord']; rules.bedtimeLock = true; rules.screenTimeMinutes = 120; rules.bedtime = '20:30'; rules.webFilter = 'safe'; parentalSaveRules(rules); parentalPushToHost(rules); return 'balanced preset for ages 10-12 applied: 120 minutes, 20:30 bedtime.'; }
+  if (/^(age 13|guided preset|age 13\+)$/.test(said)) { const rules = parentalRulesNow(); rules.blockedApps = ['roblox']; rules.bedtimeLock = false; rules.screenTimeMinutes = 180; rules.bedtime = '21:30'; rules.webFilter = 'safe'; parentalSaveRules(rules); parentalPushToHost(rules); return 'guided preset for 13+ applied: 180 minutes, 21:30 bedtime, Roblox held back.'; }
+  if (/^allowlist mode( on)?$/.test(said)) { const rules = parentalRulesNow(); rules.allowMode = true; if (rules.allowedApps.length === 0) rules.allowedApps = ['massai', 'school', 'calculator', 'camera', 'phone', 'messages', 'maps']; parentalSaveRules(rules); parentalPushToHost(rules); return 'allowlist mode on - only the allowed apps open.'; }
+  if (/^allowlist mode off$/.test(said)) { const rules = parentalRulesNow(); rules.allowMode = false; parentalSaveRules(rules); parentalPushToHost(rules); return 'allowlist mode off.'; }
+  if (/^bedtime lock( on)?$/.test(said)) { const rules = parentalRulesNow(); rules.bedtimeLock = true; parentalSaveRules(rules); parentalPushToHost(rules); return 'bedtime lock on - everything non-essential closes at bedtime.'; }
+  if (/^apply (the )?firewall$/.test(said)) { const rules = parentalRulesNow(); const host = window.MassaiHost; if (host && host.rootHostsApply) { try { host.rootHostsApply(JSON.stringify(rules.blockedDomains)); return 'root firewall applied to ' + rules.blockedDomains.length + ' domains.'; } catch (error) { void error } } return 'this phone is not rooted - the domains are saved for the rooted device.'; }
+  if (/^restore (the )?hosts$/.test(said)) { const host = window.MassaiHost; if (host && host.rootHostsRestore) { try { host.rootHostsRestore(); return 'hosts file restored.'; } catch (error) { void error } } return 'this phone is not rooted.'; }
   if (/^strict (web|filter|mode)$/.test(said)) { const rules = parentalRulesNow(); rules.webFilter = 'strict'; parentalSaveRules(rules); return 'web filter: strict.'; }
   if (/^(lockdown|lock it down)$/.test(said)) {
     const rules = parentalRulesNow();
@@ -14887,6 +14896,7 @@ function quizAnswer(said) {
     const total = quiz.total, correct = quiz.correct;
     window.__massaiQuiz = null;
     try { questNoteQuizDone(topicName); } catch (error) { void error }
+    try { trophyEvaluate(true); } catch (error) { void error }
     return verdict + ' quiz done: ' + correct + ' of ' + total + '. say "my report card" to see the record.';
   }
   return verdict + ' ' + quizAsk();
@@ -15490,6 +15500,7 @@ function openGenericVenn(topics) {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   say('the Venn diagram of ' + title + ' is open.');
+  try { trophyNote('venn'); } catch (error) { void error }
   return 'drawn: ' + title + ' - ' + pairAB.length + ' shared terms, ' + only.map(function (list) { return list.length; }).join('/') + ' unique.';
 }
 
@@ -15722,6 +15733,7 @@ function bibleReadRef(ref) {
   return { label: bibleVerseOne(ref) ? ref.book + ' ' + ref.chapter + ':' + ref.verse : '', text: ref.verse !== undefined ? bibleReferenceText(ref) : '' };
 }
 function bibleRespondWithText(label, text) {
+  try { trophyNote('scripture'); } catch (error) { void error }
   openCodePanel('bible-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', text + '\n\nKing James Version (1611), public domain.');
   say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
 }
@@ -15789,6 +15801,7 @@ function quranSurahByName(text) {
   return null;
 }
 function quranRespondWithText(label, text) {
+  try { trophyNote('scripture'); } catch (error) { void error }
   openCodePanel('quran-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt', text + '\n\nM.M. Pickthall translation (1930), public domain.');
   say(text.length > 420 ? label + ': it is in the panel - ' + text.slice(0, 360) + '...' : label + ': ' + text);
 }
@@ -15938,6 +15951,7 @@ function encyclopediaLookup(text) {
   if (scored.length === 0) { openEncyclopediaPanel(text); return 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.'; }
   const best = scored[0].entry;
   openEncyclopediaPanel(text);
+  try { trophyNote('explore'); } catch (error) { void error }
   const more = scored.slice(1, 4).map(function (row) { return row.entry.title; });
   return best.title + ' (' + best.category + '): ' + best.body + (more.length > 0 ? 'Â· also see: ' + more.join(', ') + '.' : '');
 }
@@ -16663,7 +16677,7 @@ function parentalRules() {
 }
 function parentalSaveRules(rules) { try { window.localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch (error) { void error } }
 function parentalDefaultRules() {
-  return { blockedApps: [], screenTimeMinutes: 120, bedtime: '20:30', wake: '07:00', webFilter: 'off', schoolMode: false, updatedAt: new Date().toISOString() };
+  return { blockedApps: [], allowMode: false, allowedApps: [], bedtimeLock: false, blockedDomains: ['roblox.com', 'www.roblox.com', 'youtube.com', 'www.youtube.com', 'tiktok.com', 'www.tiktok.com', 'instagram.com', 'www.instagram.com', 'snapchat.com', 'www.snapchat.com'], screenTimeMinutes: 120, bedtime: '20:30', wake: '07:00', webFilter: 'off', schoolMode: false, updatedAt: new Date().toISOString() };
 }
 const PARENTAL_PRESETS = [
   ['roblox', 'Roblox'], ['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'],
@@ -16746,6 +16760,15 @@ function openParentalPanel() {
     + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="pcSchool" style="padding:6px 10px;border-radius:8px;border:1px solid ' + (rules.schoolMode ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (rules.schoolMode ? '#0f1f15' : '#141210') + ';color:' + (rules.schoolMode ? '#7EE2A8' : '#8a7c62') + '">school mode ' + (rules.schoolMode ? 'ON' : 'off') + '</button>'
     + '<button id="pcLockdown" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">lockdown (block social + games)</button>'
     + '<button id="pcSave" style="margin-left:auto;padding:6px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:transparent;color:#EDE7DA">save & push</button></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="pcAge6" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">age 6-9 · strict</button>'
+    + '<button id="pcAge10" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">age 10-12 · balanced</button>'
+    + '<button id="pcAge13" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">age 13+ · guided</button>'
+    + '<button id="pcAllow" style="padding:5px 8px;border-radius:8px;border:1px solid ' + (rules.allowMode ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (rules.allowMode ? '#0f1f15' : '#141210') + ';color:' + (rules.allowMode ? '#7EE2A8' : '#8a7c62') + '">allowlist ' + (rules.allowMode ? 'ON' : 'off') + '</button>'
+    + '<button id="pcBedLock" style="padding:5px 8px;border-radius:8px;border:1px solid ' + (rules.bedtimeLock ? 'rgba(255,138,122,.5)' : '#3a332a') + ';background:' + (rules.bedtimeLock ? '#2a1210' : '#141210') + ';color:' + (rules.bedtimeLock ? '#ff8a7a' : '#8a7c62') + '">bedtime lock ' + (rules.bedtimeLock ? 'ON' : 'off') + '</button></div>'
+    + '<div style="font-size:10px;letter-spacing:.14em;color:#ff8a7a;margin-bottom:3px">ROOT FIREWALL (blocks the websites themselves)</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><input id="pcDomain" placeholder="roblox.com" style="flex:1;min-width:9rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<button id="pcRootApply" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">apply via root</button>'
+    + '<button id="pcRootRestore" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">restore hosts</button></div>'
     + '<div id="pcStatus" style="color:#8a7c62;font-size:10px;min-height:14px"></div>'
     + '<p style="color:#6f6553;font-size:10px;margin:4px 0 0">honest tiers: the web page manages the rules. non-root enforcement needs the Android accessibility service (Massai presses home on a blocked app); root adds a hosts-file/DNS firewall that truly blocks websites like roblox.com. both ship in the next assist update.</p></div>';
   document.body.appendChild(panel);
@@ -16802,11 +16825,68 @@ function openParentalPanel() {
     document.getElementById('pcSchool').textContent = 'school mode ON';
     status.textContent = 'lockdown: social and games blocked, school mode on.';
   });
+  const applyPreset = function (age) {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    if (age === 'strict') {
+      rules2.blockedApps = ['roblox', 'tiktok', 'instagram', 'snapchat', 'discord', 'games', 'youtube', 'netflix', 'browser'];
+      rules2.allowMode = false; rules2.bedtimeLock = true; rules2.screenTimeMinutes = 60; rules2.bedtime = '19:30'; rules2.webFilter = 'strict'; rules2.schoolMode = false;
+    } else if (age === 'balanced') {
+      rules2.blockedApps = ['roblox', 'tiktok', 'snapchat', 'discord'];
+      rules2.allowMode = false; rules2.bedtimeLock = true; rules2.screenTimeMinutes = 120; rules2.bedtime = '20:30'; rules2.webFilter = 'safe'; rules2.schoolMode = false;
+    } else {
+      rules2.blockedApps = ['roblox'];
+      rules2.allowMode = false; rules2.bedtimeLock = false; rules2.screenTimeMinutes = 180; rules2.bedtime = '21:30'; rules2.webFilter = 'safe'; rules2.schoolMode = false;
+    }
+    parentalSaveRules(rules2); renderApps(); parentalPushToHost(rules2);
+    document.getElementById('pcTime').value = rules2.screenTimeMinutes;
+    document.getElementById('pcBed').value = rules2.bedtime;
+    document.getElementById('pcWeb').value = rules2.webFilter;
+    document.getElementById('pcAllow').textContent = 'allowlist ' + (rules2.allowMode ? 'ON' : 'off');
+    document.getElementById('pcBedLock').textContent = 'bedtime lock ' + (rules2.bedtimeLock ? 'ON' : 'off');
+    status.textContent = age + ' preset applied.';
+  };
+  document.getElementById('pcAge6').addEventListener('click', function () { applyPreset('strict'); });
+  document.getElementById('pcAge10').addEventListener('click', function () { applyPreset('balanced'); });
+  document.getElementById('pcAge13').addEventListener('click', function () { applyPreset('guided'); });
+  document.getElementById('pcAllow').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.allowMode = !rules2.allowMode;
+    if (rules2.allowMode && rules2.allowedApps.length === 0) rules2.allowedApps = ['massai', 'school', 'calculator', 'camera', 'phone', 'messages', 'maps'];
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcAllow').textContent = 'allowlist ' + (rules2.allowMode ? 'ON' : 'off');
+    status.textContent = rules2.allowMode ? 'allowlist on - only the allowed apps open on the child phone.' : 'allowlist off.';
+  });
+  document.getElementById('pcBedLock').addEventListener('click', function () {
+    if (!isParent) { status.textContent = 'only the parent phone can change the rules.'; return; }
+    const rules2 = parentalRulesNow();
+    rules2.bedtimeLock = !rules2.bedtimeLock;
+    parentalSaveRules(rules2); parentalPushToHost(rules2);
+    document.getElementById('pcBedLock').textContent = 'bedtime lock ' + (rules2.bedtimeLock ? 'ON' : 'off');
+    status.textContent = rules2.bedtimeLock ? 'bedtime lock on - everything non-essential closes at bedtime.' : 'bedtime lock off.';
+  });
+  document.getElementById('pcRootApply').addEventListener('click', function () {
+    const domain = document.getElementById('pcDomain').value.trim().toLowerCase();
+    const rules2 = parentalRulesNow();
+    if (domain !== '' && rules2.blockedDomains.indexOf(domain) < 0) rules2.blockedDomains.push(domain);
+    parentalSaveRules(rules2);
+    const host = window.MassaiHost;
+    if (host && host.rootHostsApply) { try { host.rootHostsApply(JSON.stringify(rules2.blockedDomains)); status.textContent = 'root firewall applied to ' + rules2.blockedDomains.length + ' domains.'; } catch (error) { status.textContent = 'root not available - apply on the rooted phone.'; } }
+    else status.textContent = 'root not available on this phone - saved ' + rules2.blockedDomains.length + ' domains for the rooted device.';
+  });
+  document.getElementById('pcRootRestore').addEventListener('click', function () {
+    const host = window.MassaiHost;
+    if (host && host.rootHostsRestore) { try { host.rootHostsRestore(); status.textContent = 'hosts file restored.'; } catch (error) { status.textContent = 'root not available.'; } }
+    else status.textContent = 'root not available on this phone.';
+  });
   document.getElementById('pcSave').addEventListener('click', function () {
     const rules2 = parentalRulesNow();
     rules2.screenTimeMinutes = Math.max(0, Math.min(600, Number(document.getElementById('pcTime').value) || 120));
     rules2.bedtime = document.getElementById('pcBed').value || '20:30';
     rules2.webFilter = document.getElementById('pcWeb').value;
+    rules2.allowMode = rules2.allowMode === true;
+    rules2.bedtimeLock = rules2.bedtimeLock === true;
     rules2.updatedAt = new Date().toISOString();
     parentalSaveRules(rules2);
     parentalPushToHost(rules2);
@@ -16824,6 +16904,104 @@ function openParentalPanel() {
   // the hook the Android assist app calls to decide whether to step in
   window.MassaiGuard = { rules: parentalRules, blocked: parentalIsBlocked, bedtime: parentalIsBedtime };
   return 'parental controls open.';
+}
+
+// --- the trophy room: collectible, earned from real learning -----------------------------------
+const TROPHY_KEY = 'massai_trophies';
+function trophyLoad() { try { return JSON.parse(window.localStorage.getItem(TROPHY_KEY) || 'null') || {}; } catch (error) { return {} } }
+function trophySave(data) { try { window.localStorage.setItem(TROPHY_KEY, JSON.stringify(data)); } catch (error) { void error } }
+function trophyNote(kind) {
+  const data = trophyLoad();
+  data[kind] = (data[kind] || 0) + 1;
+  trophySave(data);
+}
+const TROPHIES = [
+  { id: 'first-quest', icon: '🏁', name: 'First Quest', desc: 'finish your first quest mission', check: function (ctx) { return ctx.quest.done.length >= 1; } },
+  { id: 'streak-3', icon: '🔥', name: 'Three Days Hot', desc: '3-day quest streak', check: function (ctx) { return ctx.quest.streak >= 3; } },
+  { id: 'streak-7', icon: '🌋', name: 'Week of Fire', desc: '7-day quest streak', check: function (ctx) { return ctx.quest.streak >= 7; } },
+  { id: 'xp-100', icon: '⚡', name: 'Centurion', desc: '100 xp', check: function (ctx) { return ctx.quest.xp >= 100; } },
+  { id: 'xp-500', icon: '💥', name: 'Five Hundred', desc: '500 xp', check: function (ctx) { return ctx.quest.xp >= 500; } },
+  { id: 'xp-2000', icon: '👑', name: 'Crown of Study', desc: '2,000 xp', check: function (ctx) { return ctx.quest.xp >= 2000; } },
+  { id: 'level-5', icon: '🎖️', name: 'Level Five', desc: 'reach level 5', check: function (ctx) { return ctx.quest.level >= 5; } },
+  { id: 'level-10', icon: '🏅', name: 'Level Ten', desc: 'reach level 10', check: function (ctx) { return ctx.quest.level >= 10; } },
+  { id: 'coins-100', icon: '🪙', name: 'Coin Pouch', desc: 'hold 100 coins', check: function (ctx) { return ctx.quest.coins >= 100; } },
+  { id: 'answers-100', icon: '📝', name: 'Hundred Answers', desc: 'answer 100 quiz questions', check: function (ctx) { return ctx.asked >= 100; } },
+  { id: 'master-fractions', icon: '🍕', name: 'Fractions Master', desc: '80%+ on the fractions quiz', check: function (ctx) { return ctx.topic('fractions'); } },
+  { id: 'master-algebra', icon: '🧮', name: 'Algebra Master', desc: '80%+ on the algebra quiz', check: function (ctx) { return ctx.topic('algebra-basics'); } },
+  { id: 'master-cells', icon: '🔬', name: 'Cell Explorer', desc: '80%+ on the cells quiz', check: function (ctx) { return ctx.topic('cells'); } },
+  { id: 'master-grammar', icon: '✏️', name: 'Grammar Guard', desc: '80%+ on the grammar quiz', check: function (ctx) { return ctx.topic('grammar'); } },
+  { id: 'master-history', icon: '🏛️', name: 'History Keeper', desc: '80%+ on the world history quiz', check: function (ctx) { return ctx.topic('world-history'); } },
+  { id: 'master-trig', icon: '📐', name: 'Triangle Tamer', desc: '80%+ on the trigonometry quiz', check: function (ctx) { return ctx.topic('trigonometry'); } },
+  { id: 'scholar', icon: '🎓', name: 'Scholar', desc: 'teach 10 school topics', check: function (ctx) { return ctx.taught >= 10; } },
+  { id: 'spelling-champ', icon: '🔤', name: 'Spelling Champ', desc: '5 correct in the spelling quiz', check: function (ctx) { return (ctx.school['spelling'] || {}).correct >= 5; } },
+  { id: 'mathlete', icon: '🏃', name: 'Mathlete', desc: '5 correct in the maths drill', check: function (ctx) { return (ctx.school['drill'] || {}).correct >= 5; } },
+  { id: 'scripture-5', icon: '📖', name: 'Scripture Reader', desc: 'open scripture 5 times', check: function (ctx) { return ctx.trophies.scripture >= 5; } },
+  { id: 'scripture-25', icon: '🕮', name: 'Deep Reader', desc: 'open scripture 25 times', check: function (ctx) { return ctx.trophies.scripture >= 25; } },
+  { id: 'explore-10', icon: '🗺️', name: 'Explorer', desc: '10 encyclopedia look-ups', check: function (ctx) { return ctx.trophies.explore >= 10; } },
+  { id: 'explore-50', icon: '🔭', name: 'Curator', desc: '50 encyclopedia look-ups', check: function (ctx) { return ctx.trophies.explore >= 50; } },
+  { id: 'venn-1', icon: '⭕', name: 'Comparer', desc: 'draw one Venn diagram', check: function (ctx) { return ctx.trophies.venn >= 1; } },
+  { id: 'quest-20', icon: '🗡️', name: 'Quest Knight', desc: 'finish 20 quest missions', check: function (ctx) { return ctx.quest.done.length >= 20; } },
+];
+function trophyContext() {
+  const school = schoolLoad();
+  let asked = 0, taught = 0;
+  for (const key of Object.keys(school)) {
+    if (key === 'meta' || key === 'cards') continue;
+    const row = school[key] || {};
+    asked += row.asked || 0;
+    if (row.taught) taught += 1;
+  }
+  return {
+    quest: questLoad(), school: school, trophies: trophyLoad(), asked: asked, taught: taught,
+    topic: function (key) { const row = school[key] || {}; return row.asked >= 3 && row.correct / row.asked >= 0.8; },
+  };
+}
+function trophyEvaluate(celebrate) {
+  const ctx = trophyContext();
+  const earned = trophyLoad();
+  const fresh = [];
+  for (const trophy of TROPHIES) {
+    let ok = false;
+    try { ok = trophy.check(ctx); } catch (error) { ok = false; }
+    if (ok && earned[trophy.id] === undefined) {
+      earned[trophy.id] = new Date().toISOString().slice(0, 10);
+      fresh.push(trophy);
+      try { questAward(10, 'trophy: ' + trophy.name); } catch (error) { void error }
+    }
+  }
+  trophySave(earned);
+  if (celebrate && fresh.length > 0) say('trophy! ' + fresh.map(function (trophy) { return trophy.icon + ' ' + trophy.name; }).join(', ') + '. open "my trophies".');
+  return fresh;
+}
+function openTrophyRoom() {
+  const old = document.getElementById('mindTrophies');
+  if (old !== null) old.remove();
+  const earned = trophyLoad();
+  const ctx = trophyContext();
+  const panel = document.createElement('div');
+  panel.id = 'mindTrophies';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const shelf = TROPHIES.map(function (trophy) {
+    const has = earned[trophy.id] !== undefined;
+    let progress = 0;
+    try { if (!has) { const value = trophy.progress ? trophy.progress(ctx) : 0; progress = Math.max(0, Math.min(100, value)); } } catch (error) { void error }
+    return '<div style="border:1px solid ' + (has ? 'rgba(231,199,124,.5)' : '#241f19') + ';background:' + (has ? '#171308' : '#11100d') + ';border-radius:10px;padding:7px;text-align:center">'
+      + '<div style="font-size:1.5rem">' + (has ? trophy.icon : '🔒') + '</div>'
+      + '<div style="font-size:10px;color:' + (has ? '#E7C77C' : '#8a7c62') + ';font-weight:600">' + trophy.name + '</div>'
+      + '<div style="font-size:9px;color:#6f6553">' + (has ? 'earned ' + earned[trophy.id] : trophy.desc) + '</div></div>';
+  }).join('');
+  const count = Object.keys(earned).filter(function (id) { return TROPHIES.some(function (trophy) { return trophy.id === id; }); }).length;
+  panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">TROPHY ROOM</span>'
+    + '<span style="color:#EFDCA4;font-size:11px">' + count + ' / ' + TROPHIES.length + ' earned</span>'
+    + '<button id="trClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">trophies are earned from real learning - quizzes, quests, streaks, scripture, the encyclopedia, Venns. locked ones show what to do next. each new trophy pays +10 coins.</p>'
+    + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">' + shelf + '</div></div>';
+  document.body.appendChild(panel);
+  document.getElementById('trClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'trophy room: ' + count + ' of ' + TROPHIES.length + ' earned.';
 }
 
 // --- leaderboards: local records and the optional shared board --------------------------------
@@ -17830,7 +18008,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
