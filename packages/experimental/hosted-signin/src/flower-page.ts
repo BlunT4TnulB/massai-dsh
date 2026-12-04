@@ -2115,6 +2115,9 @@ function offlineAnswer(question) {
   if (/^(frequency room|resonance room|tone generator|frequencies)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - play a tone, see the flower and cymatics.'; }
   if (/^(python console|python|run python|python offline)$/.test(said)) { openPythonPanel(); return 'python console open - real python, offline after the first fetch.'; }
   if (/^(frequency gallery|pattern gallery|my patterns|saved patterns)$/.test(said)) return openFrequencyGallery();
+  if (/^remix (the )?pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press remix to re-roll the shapes.'; }
+  if (/^(auto ?log|auto capture)( patterns)? (on|off)$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press auto-log to ' + (/on$/.test(said) ? 'turn it on.' : 'turn it off.'); }
+  if (/^(pattern )?slideshow$/.test(said)) return openFrequencyGallery();
   if (/^save (this|the) pattern$/.test(said)) { openFrequencyRoom(); return 'frequency room open - press save this pattern.'; }
   const toneSaid = /^(?:play|generate|make) (\d+(?:\.\d+)?) ?hz(?: tone)?$/.exec(said);
   if (toneSaid !== null) { openFrequencyRoom(Number(toneSaid[1])); return 'frequency room open at ' + toneSaid[1] + ' Hz - press play.'; }
@@ -16606,7 +16609,7 @@ function openFrequencyRoom(presetFreq) {
     + '<span id="frNote" style="color:#EFDCA4;font-size:11px">A4 440 Hz · 440.0 Hz</span>'
     + '<span id="frWave" style="margin-left:auto;color:#8a7c62;font-size:10px">sine</span></div>'
     + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="width:3.3rem;color:#8a7c62">Hz</span><input id="frFreq" type="range" min="20" max="1200" value="432" style="flex:1;accent-color:#E7C77C"><span id="frHz" style="width:3.6rem;text-align:right;color:#E7C77C">432</span></div>'
-    + '<div style="display:flex;gap:6px;align-items:center;margin-top:2px"><span style="width:3.3rem;color:#8a7c62">volume</span><input id="frVol" type="range" min="0" max="15" value="4" style="flex:1;accent-color:#E7C77C"><select id="frShape" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>sine</option><option>triangle</option><option>square</option></select><select id="frView" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="flower">flower</option><option value="cymatics">cymatics</option></select></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:2px"><span style="width:3.3rem;color:#8a7c62">volume</span><input id="frVol" type="range" min="0" max="15" value="4" style="flex:1;accent-color:#E7C77C"><select id="frShape" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option>sine</option><option>triangle</option><option>square</option></select><select id="frView" style="padding:4px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="flower">flower</option><option value="cymatics">cymatics</option><option value="rings">rings</option><option value="lattice">lattice</option><option value="spiral">spiral</option><option value="kaleido">kaleido</option></select></div>'
     + '<div style="display:flex;gap:5px;margin-top:5px"><input id="frRatio" placeholder="interval ratio, e.g. 3/2" style="flex:1;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="frRatioGo" style="padding:5px 8px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">cents</button>'
     + '<input id="frNoteIn" placeholder="note, e.g. A4" style="width:6.5rem;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
@@ -16616,6 +16619,8 @@ function openFrequencyRoom(presetFreq) {
       return '<button data-fp="' + pair[0] + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;font-size:10px">' + pair[0] + '</button>';
     }).join('') + '</div>'
     + '<div style="display:flex;gap:5px;margin-top:5px"><button id="frSavePattern" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8">save this pattern</button>'
+    + '<button id="frRemix" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">remix</button>'
+    + '<button id="frAutoLog" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#8a7c62">auto-log on</button>'
     + '<button id="frOpenGallery" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">gallery</button></div>'
     + '<p style="color:#6f6553;font:10px system-ui;margin:5px 0 0">keep the volume low, especially with headphones; stop if it is uncomfortable. not a medical treatment.</p></div>';
   document.body.appendChild(panel);
@@ -16749,11 +16754,118 @@ function openFrequencyRoom(presetFreq) {
     ctx.fillStyle = 'rgba(231,199,124,.7)'; ctx.font = '10px system-ui';
     ctx.fillText('nodal pattern · ' + petals + ' lobes · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
   };
+  let modeParams = { petals: 5, rings: 6, speed: 1, kaleido: 8 };
+  const drawRings = function () {
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    for (let ring = 0; ring < modeParams.rings; ring += 1) {
+      const base = 14 + ring * 16;
+      ctx.beginPath();
+      for (let step = 0; step <= 200; step += 1) {
+        const angle = (step / 200) * Math.PI * 2;
+        const wobble = Math.cos(modeParams.petals * angle + phase * 0.8 + ring * 0.8) * (5 + ring);
+        const r = base + wobble;
+        const x = cx + Math.cos(angle) * r, y = cy + Math.sin(angle) * r;
+        if (step === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(126,226,168,' + (0.25 + 0.2 * Math.sin(phase * 0.5 + ring)) + ')';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(231,199,124,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('rings · ' + modeParams.petals + ' lobes · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  const drawLattice = function () {
+    ctx.clearRect(0, 0, W, H);
+    const cell = 22;
+    const k = frequency / 120;
+    for (let gx = 0; gx <= W / cell; gx += 1) {
+      for (let gy = 0; gy <= H / cell; gy += 1) {
+        const wave = Math.cos(gx * k * 0.7 + phase * modeParams.speed) * Math.cos(gy * k * 0.5 + phase * 0.6);
+        const radius = 1.5 + Math.abs(wave) * 5;
+        const x = gx * cell + wave * 6, y = gy * cell + Math.sin(gx + phase) * 2;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(231,199,124,' + (0.15 + Math.abs(wave) * 0.55) + ')';
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = 'rgba(126,226,168,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('lattice · interference · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  const drawSpiral = function () {
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    ctx.beginPath();
+    for (let t = 0; t <= 240; t += 1) {
+      const angle = t * 0.16 + phase * 0.5;
+      const wobble = Math.cos(modeParams.petals * t * 0.12 + phase * modeParams.speed) * 8;
+      const r = 2 + t * 0.85 + wobble;
+      const x = cx + Math.cos(angle) * r, y = cy + Math.sin(angle) * r;
+      if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(231,199,124,.75)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(126,226,168,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('spiral · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  const drawKaleido = function () {
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    const mirrors = modeParams.kaleido;
+    for (let mirror = 0; mirror < mirrors; mirror += 1) {
+      const baseAngle = (mirror / mirrors) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(baseAngle);
+      ctx.beginPath();
+      for (let t = 0; t <= 90; t += 1) {
+        const angle = (t / 90) * Math.PI * 2 / mirrors;
+        const wobble = Math.cos(modeParams.petals * angle * mirrors + phase) * 7;
+        const r = 12 + t * 1.1 + wobble;
+        const x = Math.cos(angle) * r, y = Math.sin(angle) * r;
+        if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(156,203,255,' + (0.2 + 0.3 * Math.sin(phase + mirror)) + ')';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = 'rgba(231,199,124,.7)'; ctx.font = '10px system-ui';
+    ctx.fillText('kaleido · ' + mirrors + ' mirrors · ' + frequency.toFixed(0) + ' Hz', 8, H - 8);
+  };
+  let autoLog = true;
+  let lastLog = 0;
+  let lastLogKey = '';
   const frame = function () {
-    phase += 0.018 + (frequency / 1200) * 0.03;
-    if (view.value === 'cymatics') drawCymatics(); else drawFlower();
+    phase += (0.018 + (frequency / 1200) * 0.03) * modeParams.speed;
+    if (view.value === 'cymatics') drawCymatics();
+    else if (view.value === 'rings') drawRings();
+    else if (view.value === 'lattice') drawLattice();
+    else if (view.value === 'spiral') drawSpiral();
+    else if (view.value === 'kaleido') drawKaleido();
+    else drawFlower();
+    if (autoLog && osc !== null && performance.now() - lastLog > 4200) {
+      const key = frequency.toFixed(0) + '|' + view.value;
+      if (key !== lastLogKey) {
+        lastLog = performance.now();
+        lastLogKey = key;
+        freqGalleryAdd(frequency, view.value, canvas.toDataURL('image/png'));
+        out.textContent = 'pattern auto-logged to the gallery (' + key + ').';
+      }
+    }
     raf = requestAnimationFrame(frame);
   };
+  document.getElementById('frRemix').addEventListener('click', function () {
+    modeParams.petals = 2 + Math.floor(Math.random() * 12);
+    modeParams.rings = 4 + Math.floor(Math.random() * 8);
+    modeParams.speed = 0.6 + Math.random() * 1.6;
+    modeParams.kaleido = [6, 8, 10, 12][Math.floor(Math.random() * 4)];
+    out.textContent = 'remixed: ' + modeParams.petals + ' lobes, ' + modeParams.rings + ' rings.';
+  });
+  document.getElementById('frAutoLog').addEventListener('click', function () {
+    autoLog = !autoLog;
+    document.getElementById('frAutoLog').textContent = 'auto-log ' + (autoLog ? 'on' : 'off');
+    out.textContent = autoLog ? 'patterns will be saved as they play.' : 'auto-log off - use save this pattern.';
+  });
   document.getElementById('frClose').addEventListener('click', function () { stopTone(); cancelAnimationFrame(raf); panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) { stopTone(); cancelAnimationFrame(raf); panel.remove(); } });
   closeOnEscape(panel);
@@ -17481,7 +17593,9 @@ function openFrequencyGallery() {
   panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">FREQUENCY GALLERY</span>'
     + '<span style="color:#8a7c62;font-size:10px">' + list.length + ' saved patterns</span>'
+    + '<button id="fgShow" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#E7C77C;cursor:pointer">▶ slideshow</button>'
     + '<button id="fgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="fgStage" style="display:none;text-align:center;margin-bottom:6px"><img id="fgImg" src="" style="width:100%;border-radius:10px;display:block"><div id="fgCap" style="font-size:10px;color:#E7C77C;margin-top:3px"></div></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">tap a frequency to hear it and draw it; save patterns from the frequency room and they appear here.</p>'
     + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + FREQ_PRESETS.map(function (pair) {
       return '<button data-pf="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">' + pair[0] + ' Hz<br><span style="font-size:8px;color:#8a7c62">' + pair[1] + '</span></button>';
@@ -17508,7 +17622,25 @@ function openFrequencyGallery() {
       panel.remove(); openFrequencyGallery();
     });
   });
-  document.getElementById('fgClose').addEventListener('click', function () { panel.remove(); });
+  let showTimer = null;
+  let showIndex = 0;
+  const stage = document.getElementById('fgStage');
+  document.getElementById('fgShow').addEventListener('click', function () {
+    const entries = freqGalleryLoad();
+    if (entries.length === 0) return;
+    if (showTimer !== null) { clearInterval(showTimer); showTimer = null; document.getElementById('fgShow').textContent = '▶ slideshow'; stage.style.display = 'none'; return; }
+    stage.style.display = 'block';
+    document.getElementById('fgShow').textContent = '■ stop';
+    const step = function () {
+      const entry = entries[showIndex % entries.length];
+      document.getElementById('fgImg').src = entry.image;
+      document.getElementById('fgCap').textContent = entry.freq + ' Hz · ' + entry.mode;
+      showIndex += 1;
+    };
+    step();
+    showTimer = setInterval(step, 2500);
+  });
+  document.getElementById('fgClose').addEventListener('click', function () { if (showTimer !== null) clearInterval(showTimer); panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'frequency gallery: ' + list.length + ' saved patterns.';
