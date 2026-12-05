@@ -2175,6 +2175,7 @@ function offlineAnswer(question) {
   if (abilityChoice !== null) { const option = PET_ABILITY_OPTIONS.find(function (entry) { return entry.id === abilityChoice[1].trim() || entry.name.toLowerCase() === abilityChoice[1].trim(); }); const data = petsLoad(); if (option === undefined || data === null || data.pets.length === 0) return 'choose guard, focus, vigour or ferocity.'; const pet = data.pets[data.active] || data.pets[0]; if ((pet.level || 1) < 12) return pet.name + ' learns that ability at level 12.'; pet.secondChoice = option.id; petNote(pet, 'learned the ' + option.name + ' ability'); petsSave(data); return pet.name + ' learned ' + option.name + ': ' + option.desc + '.'; }
   if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
   if (/^dungeon$|^the dungeon$|^enter the dungeon$|^dungeon crawl$/.test(said)) return openDungeonPanel();
+  if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
   if (/^(my )?bond$|^loyalty$|^how bonded are we$/.test(said)) { const pet = petNow(); return pet === null ? 'no pet yet.' : pet.name + ': bond ' + Number(pet.bond || 0) + ' (' + petBondTitle(pet) + ', level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ', an elder (+5% stats)' : '') + (petIsMastered(pet) ? ', mastered (+5% atk/def)' : '') + '.'; }
@@ -19696,6 +19697,87 @@ const GYMS = [
 ];
 function gymLoad() { try { return JSON.parse(window.localStorage.getItem('massai_gyms') || 'null') || {}; } catch (error) { return {} } }
 function gymSave(state) { try { window.localStorage.setItem('massai_gyms', JSON.stringify(state)); } catch (error) { void error } }
+const GYM_REMATCH_KEY = 'massai_gym_rematch';
+function gymRematchLoad() { try { const saved = JSON.parse(window.localStorage.getItem(GYM_REMATCH_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : {}; } catch (error) { return {} } }
+function gymRematchSave(state) { try { window.localStorage.setItem(GYM_REMATCH_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function gymRematchesTotal() { const state = gymRematchLoad(); let total = 0; for (const key in state) { if (Object.prototype.hasOwnProperty.call(state, key)) total += Number(state[key] || 0); } return total; }
+function gymMaxPetLevel() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 1;
+  let best = 1;
+  for (const pet of data.pets) best = Math.max(best, Number(pet.level || 1));
+  return best;
+}
+function gymPrestigeSum() {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 0;
+  let sum = 0;
+  for (const pet of data.pets) sum += Number(pet.prestige || 0);
+  return sum;
+}
+function gymRematchFoe(gym) {
+  const level = Math.max(1, Math.round(gym.pet.level + Math.floor(gymMaxPetLevel() / 3) + gymPrestigeSum() * 3));
+  const ratio = 1 + (level - gym.pet.level) * 0.09;
+  return { name: gym.pet.name, emoji: gym.pet.emoji, level: level, atk: Math.round(gym.pet.atk * ratio), def: Math.round(gym.pet.def * ratio), spd: Math.round(gym.pet.spd * ratio), hp: Math.round(gym.pet.hp * ratio) };
+}
+function gymRematchBattle(gym) {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return 'adopt a pet first.';
+  const allBadges = GYMS.every(function (entry) { const state = gymLoad(); return state[entry.id] !== undefined; });
+  if (!allBadges) return 'the rematch ladder opens after all eight badges.';
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  if (pet.hp <= 1) return pet.name + ' needs healing before a rematch.';
+  const stats = petStats(pet);
+  const foe = gymRematchFoe(gym);
+  const abilities = petAbilities(pet);
+  let guard = 0, bonus = 0, heal = 0;
+  for (const ability of abilities) {
+    if (ability[0] === 'fluff guard' || ability[0] === 'guard') guard = Math.max(guard, 2);
+    if (ability[0] === 'shell') guard = Math.max(guard, 3);
+    if (ability[0] === 'stone skin') guard = Math.max(guard, 4);
+    if (ability[0] === 'spark') bonus = Math.max(bonus, 4);
+    if (ability[0] === 'ember') bonus = Math.max(bonus, 6);
+    if (ability[0] === 'inferno') bonus = Math.max(bonus, 8);
+    if (ability[0] === 'aurora') heal = Math.max(heal, 4);
+  }
+  if (pet.secondChoice === 'guard') guard = Math.max(guard, 2);
+  if (pet.secondChoice === 'vigour') heal = Math.max(heal, 3);
+  if (pet.secondChoice === 'ferocity') bonus = Math.max(bonus, 5);
+  let myHp = pet.hp, foeHp = foe.hp, turn = 0, first = true;
+  while (myHp > 0 && foeHp > 0 && turn < 40) {
+    const myHit = Math.max(2, Math.round(stats.atk * (0.85 + Math.random() * 0.4)) - Math.round(foe.def / 3) + (first ? bonus : 0));
+    const foeHit = Math.max(2, Math.round(foe.atk * (0.85 + Math.random() * 0.4)) - Math.round(stats.def / 3) - guard);
+    const iFirst = stats.spd >= foe.spd || first;
+    first = false;
+    if (iFirst) { foeHp -= myHit; if (foeHp <= 0) break; myHp -= foeHit; }
+    else { myHp -= foeHit; if (myHp <= 0) break; foeHp -= myHit; }
+    if (heal > 0) myHp = Math.min(stats.hp, myHp + heal);
+    turn += 1;
+  }
+  const rematches = gymRematchLoad();
+  const count = Number(rematches[gym.id] || 0);
+  pet.hp = Math.max(1, myHp);
+  if (foeHp <= 0) {
+    const quest = questLoad();
+    const coins = gym.reward * 2 + count * 15;
+    quest.coins = (quest.coins || 0) + coins;
+    questSave(quest);
+    pet.xp = (pet.xp || 0) + 40 + foe.level * 4;
+    petBondGain(pet, 5);
+    rematches[gym.id] = count + 1;
+    gymRematchSave(rematches);
+    let bonusText = '';
+    if ((count + 1) % 3 === 0) { pet.xp = (pet.xp || 0) + 100; bonusText = ' a rare candy too (+100 xp)!'; petNote(pet, 'earned a rare candy in a prestige rematch'); }
+    petNote(pet, 'won ' + gym.name + ' rematch ' + (count + 1) + ' (leader level ' + foe.level + ')');
+    petsSave(data);
+    const evolved = petEvolve(pet);
+    return 'rematch won: ' + gym.leader + ' at level ' + foe.level + ' falls! +' + coins + ' coins, +' + (40 + foe.level * 4) + ' xp' + bonusText + (evolved !== '' ? ' and ' + pet.name + ' evolved into ' + evolved : '') + '.';
+  }
+  petNote(pet, 'lost a ' + gym.name + ' rematch');
+  petsSave(data);
+  return pet.name + ' lost the rematch - ' + gym.leader + ' is level ' + foe.level + ' now. heal and come back.';
+}
 function gymBattle(gym) {
   const data = petsLoad();
   if (data === null || data.pets.length === 0) return 'adopt a pet first.';
@@ -19789,12 +19871,30 @@ function openGymCircuit() {
         + (done ? '<span style="color:#7EE2A8;font-size:10px">badge ✓</span>' : '<button data-gym="' + gym.id + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">fight</button>')
         + '</div>';
     }).join('')
-    + '<div style="color:#8a7c62;font-size:10px;margin-top:4px">training: say "spar with my pet" for a friendly bout against a scaled copy of your own beast - it earns xp but no coins.</div></div>';
+    + '<div style="color:#8a7c62;font-size:10px;margin-top:4px">training: say "spar with my pet" for a friendly bout against a scaled copy of your own beast - it earns xp but no coins.</div>'
+    + (beaten === GYMS.length ? '<div style="margin-top:8px;border-top:1px solid #241f19;padding-top:6px"><div style="color:#C9A0FF;font-size:11px;margin-bottom:3px">prestige rematches · ' + gymRematchesTotal() + ' won</div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">leaders grow with your beasts: their level adds your best pet\'s level and your ascensions. every third clear pays a rare candy.</div>'
+      + GYMS.map(function (gym) {
+        const rematches = gymRematchLoad();
+        const count = Number(rematches[gym.id] || 0);
+        const foe = gymRematchFoe(gym);
+        return '<div style="display:flex;gap:6px;align-items:center;border:1px solid rgba(201,160,255,.25);background:#100e14;border-radius:9px;padding:5px;margin-bottom:3px">'
+          + '<span>' + gym.emoji + '</span><span style="flex:1;font-size:10px;color:#cfc4ae">' + gym.leader + ' · level ' + foe.level + (count > 0 ? ' · won ' + count + '×' : '') + '</span>'
+          + '<button data-gymrematch="' + gym.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">rematch</button></div>';
+      }).join('') + '</div>' : '')
+    + '</div>';
   document.body.appendChild(panel);
   panel.querySelectorAll('[data-gym]').forEach(function (button) {
     button.addEventListener('click', function () {
       const gym = GYMS.find(function (entry) { return entry.id === button.getAttribute('data-gym'); });
       say(gymBattle(gym));
+      panel.remove(); openGymCircuit();
+    });
+  });
+  panel.querySelectorAll('[data-gymrematch]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const gym = GYMS.find(function (entry) { return entry.id === button.getAttribute('data-gymrematch'); });
+      say(gymRematchBattle(gym));
       panel.remove(); openGymCircuit();
     });
   });
