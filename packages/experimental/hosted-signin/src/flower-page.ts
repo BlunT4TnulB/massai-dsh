@@ -20652,6 +20652,14 @@ function craftBridgeTabHtml() {
     + '<p style="color:#ff8a7a;font-size:10px;margin:4px 0 0">multiplayer rule: commands need operator/cheat permission on that world. Only use the bridge on a world that is yours to change, and never on a public server without permission.</p>'
     + '<div id="csAutoStatus" style="color:#8a7c62;font-size:10px;margin-top:6px"></div>';
 }
+const CRAFT_HISTORY_KEY = 'massai_craftside_history';
+function craftHistoryLoad() { try { const saved = JSON.parse(window.localStorage.getItem(CRAFT_HISTORY_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
+function craftHistorySave(list) { try { window.localStorage.setItem(CRAFT_HISTORY_KEY, JSON.stringify(list.slice(-10))); } catch (error) { void error } }
+function craftHistoryAdd(entry) {
+  const list = craftHistoryLoad().filter(function (item) { return !(item.kind === entry.kind && item.w === entry.w && item.h === entry.h && item.d === entry.d && item.block === entry.block); });
+  list.push(entry);
+  craftHistorySave(list);
+}
 const CRAFT_PREVIEWS = {
   house: ['+---------+', '| ####### |', '| #.....# |', '| #..D..# |', '| ####### |', 'footprint 7 x 4, walls + roof fill, door mid-front'],
   tower: ['+---+', '| # |', '| # |', '| # |', '| # |', '| # |', '+---+', 'footprint 3 x 3, 12 tall, ladder inside'],
@@ -20742,7 +20750,7 @@ function craftSend(text, mode) {
         const steps = [{ action: 'wait', ms: 1400 }];
         if (mode === 'full') steps.push({ action: 'click', text: 'chat' }, { action: 'wait', ms: 700 });
         steps.push({ action: 'type', text: text }, { action: 'wait', ms: 500 });
-        if (mode === 'full') steps.push({ action: 'click', text: 'send' }, { action: 'wait', ms: 300 }, { action: 'back' });
+        if (mode === 'full') steps.push({ action: 'click', text: 'send' }, { action: 'wait', ms: 350 }, { action: 'click', text: 'Send' }, { action: 'wait', ms: 250 }, { action: 'click', text: 'chat' }, { action: 'back' });
         setTimeout(function () { try { host.automate(JSON.stringify(steps)); } catch (error) { void error } }, 1800);
         return mode === 'full' ? 'opening Minecraft and trying to paste + send automatically.' : 'copied and opening Minecraft - tap the chat box, then press send.';
       }
@@ -20781,6 +20789,7 @@ function openCraftside(tab) {
     + '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #241f19"><span style="letter-spacing:.22em;color:#c9b389;font-size:11px">CRAFTSIDE · MINECRAFT WORKSHOP</span>'
     + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
     + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
+    + '<div id="csTip" style="display:flex;gap:6px;align-items:center;padding:6px 12px;background:#14110d;border-bottom:1px solid #241f19;font-size:10px;color:#8a7c62"><span style="flex:1">start here: make a command, press copy, open Minecraft, paste in chat.</span><button id="csTipClose" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#0d0c0a;color:#8a7c62">got it</button></div>'
     + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
     + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
     + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
@@ -20852,15 +20861,50 @@ function openCraftside(tab) {
       + '<label style="color:#8a7c62;font-size:10px">d<input id="csD" type="number" min="2" max="16" value="6" style="width:3.2rem;margin-left:3px;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></label>'
       + '<button id="csBuild" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">build</button></div>'
       + '<div id="csOut" style="margin-top:8px"></div>'
-      + '<button id="csDownload" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download as .mcfunction</button>');
+      + '<button id="csDownload" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download as .mcfunction</button>'
+      + '<div style="margin-top:8px;color:#8a7c62;font-size:10px">recent builds</div><div id="csHistory" style="margin-top:3px"></div>');
     document.getElementById('csDownload').addEventListener('click', function () {
       const cmds = craftStructure(document.getElementById('csStruct').value, document.getElementById('csBlock').value);
       if (cmds.length === 0) { flash('build one first.'); return; }
       flash(craftDownload('massai-' + document.getElementById('csStruct').value + '.mcfunction', '# Massai Craftside build: ' + document.getElementById('csStruct').value + '\n' + cmds.join('\n') + '\n'));
     });
+    const drawHistory = function () {
+      const box = document.getElementById('csHistory');
+      if (box === null) return;
+      const list = craftHistoryLoad();
+      box.innerHTML = list.length === 0 ? '<span style="color:#6f6553;font-size:10px">build once and it appears here.</span>'
+        : list.slice().reverse().map(function (item, back) {
+          const label = item.kind + ' ' + item.w + 'x' + item.h + 'x' + item.d + ' ' + item.block;
+          const payload = encodeURIComponent(JSON.stringify(item));
+          return '<div style="display:flex;gap:4px;margin-bottom:3px;align-items:center"><span style="flex:1;color:#cfc4ae;font-size:10px">' + label + '</span>'
+            + '<button data-history="' + payload + '" style="padding:3px 7px;border-radius:6px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;font-size:10px">again</button>'
+            + '<button data-historycopy="' + payload + '" style="padding:3px 7px;border-radius:6px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;font-size:10px">copy</button></div>';
+        }).join('');
+      box.querySelectorAll('[data-history]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          try {
+            const item = JSON.parse(decodeURIComponent(button.getAttribute('data-history')));
+            document.getElementById('csStruct').value = item.kind;
+            document.getElementById('csBlock').value = item.block;
+            document.getElementById('csW').value = item.w;
+            document.getElementById('csH').value = item.h;
+            document.getElementById('csD').value = item.d;
+            document.getElementById('csBuild').click();
+          } catch (error) { void error }
+        });
+      });
+      box.querySelectorAll('[data-historycopy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          try { const item = JSON.parse(decodeURIComponent(button.getAttribute('data-historycopy'))); craftCopy(item.commands.join('\n')); flash('copied the whole build.'); } catch (error) { void error }
+        });
+      });
+    };
+    drawHistory();
     document.getElementById('csBuild').addEventListener('click', function () {
       const sizes = { w: document.getElementById('csW').value, h: document.getElementById('csH').value, d: document.getElementById('csD').value };
       const cmds = craftStructure(document.getElementById('csStruct').value, document.getElementById('csBlock').value, sizes.w, sizes.h, sizes.d);
+      craftHistoryAdd({ kind: document.getElementById('csStruct').value, block: document.getElementById('csBlock').value, w: Number(sizes.w), h: Number(sizes.h), d: Number(sizes.d), commands: cmds });
+      drawHistory();
       const preview = CRAFT_PREVIEWS[document.getElementById('csStruct').value] || [];
       document.getElementById('csOut').innerHTML = '<div style="color:#8a7c62;font-size:10px;margin-bottom:3px">' + document.getElementById('csStruct').value + ' ' + sizes.w + ' x ' + sizes.h + ' x ' + sizes.d + ' · stand clear</div>'
         + '<pre style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:7px;color:#9CCBFF;font:10px ui-monospace,Menlo,monospace;margin:0 0 6px;white-space:pre">' + preview.join('\n') + '</pre>'
@@ -21001,6 +21045,15 @@ function openCraftside(tab) {
   const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
   panel.querySelectorAll('[data-tab]').forEach(function (button) {
     button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
+  });
+  try {
+    if (window.localStorage.getItem('massai_craftside_tip') === 'done') { const tip = document.getElementById('csTip'); if (tip !== null) tip.remove(); }
+  } catch (error) { void error }
+  const tipClose = document.getElementById('csTipClose');
+  if (tipClose !== null) tipClose.addEventListener('click', function () {
+    try { window.localStorage.setItem('massai_craftside_tip', 'done'); } catch (error) { void error }
+    const tip = document.getElementById('csTip');
+    if (tip !== null) tip.remove();
   });
   document.getElementById('csEdition').addEventListener('click', function () {
     const next = craftLoad().edition === 'java' ? 'bedrock' : 'java';
