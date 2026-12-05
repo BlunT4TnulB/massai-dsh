@@ -19554,10 +19554,15 @@ function dungeonLootSave(loot) { try { window.localStorage.setItem(DUNGEON_LOOT_
 function dungeonRollLoot(floor) {
   const loot = dungeonLootLoad();
   const drops = [];
-  if (floor >= 2 && Math.random() < 0.45) { loot.shards += 1; drops.push('egg shard'); }
-  if (floor >= 3 && Math.random() < 0.3) { loot.charms += 1; drops.push('gene charm'); }
-  if (floor >= 4 && Math.random() < 0.2) { loot.keys += 1; drops.push('deep key'); }
-  if (floor >= DUNGEON_MAX) { loot.charms += 1; loot.shards += 1; drops.push('boss charm', 'boss shard'); if (Math.random() < 0.5) { loot.keys += 1; drops.push('boss key'); } }
+  const deep = Math.max(0, floor - 5);
+  const shardChance = Math.min(0.85, 0.45 + deep * 0.05);
+  const charmChance = Math.min(0.75, 0.3 + deep * 0.05);
+  const keyChance = Math.min(0.6, 0.2 + deep * 0.05);
+  if (floor >= 2 && Math.random() < shardChance) { loot.shards += 1; drops.push('egg shard'); }
+  if (floor >= 3 && Math.random() < charmChance) { loot.charms += 1; drops.push('gene charm'); }
+  if (floor >= 4 && Math.random() < keyChance) { loot.keys += 1; drops.push('deep key'); }
+  if (floor % 5 === 0) { loot.charms += 1; loot.shards += 1; drops.push('boss charm', 'boss shard'); if (Math.random() < 0.5) { loot.keys += 1; drops.push('boss key'); } }
+  if (deep > 0) { loot.coins = (loot.coins || 0) + deep * 5; }
   dungeonLootSave(loot);
   return drops;
 }
@@ -19565,10 +19570,19 @@ function dungeonLoad() { try { const saved = JSON.parse(window.localStorage.getI
 function dungeonSave(state) { try { window.localStorage.setItem(DUNGEON_KEY, JSON.stringify(state)); } catch (error) { void error } }
 function dungeonFoeFor(floor) {
   const order = ['caveling', 'caveling', 'tunnelmaw', 'voidmaw', 'nyxshade'];
-  const id = order[Math.min(order.length - 1, Math.max(0, floor - 1))];
+  const endless = ['tunnelmaw', 'voidmaw', 'nyxshade', 'voidling'];
+  const id = floor <= order.length ? order[Math.max(0, floor - 1)] : endless[floor % endless.length];
   const species = PET_SPECIES.find(function (entry) { return entry.id === id; }) || PET_SPECIES[0];
   const level = 4 + floor * 3;
-  return { species: species, level: level, boss: floor >= DUNGEON_MAX };
+  const boss = floor % 5 === 0;
+  const depth = Math.max(0, floor - 5);
+  const modifier = floor % 3 === 1 ? 'greedy' : floor % 3 === 2 ? 'shadow' : 'cursed';
+  return { species: species, level: level, boss: boss, depth: depth, modifier: modifier };
+}
+function dungeonModifierLabel(modifier) {
+  if (modifier === 'greedy') return 'greedy: +50% coins from this floor';
+  if (modifier === 'shadow') return 'shadow: the foe strikes first and hits 15% harder';
+  return 'cursed: no feeding or healing mid-run';
 }
 function dungeonFight(floor) {
   const data = petsLoad();
@@ -19578,11 +19592,14 @@ function dungeonFight(floor) {
   const species = petSpeciesOf(pet);
   const foe = dungeonFoeFor(floor);
   const myStats = petStats(pet);
-  const foeStats = { hp: Math.round(foe.species.base.hp * 1.4) + foe.level * 5, atk: Math.round(foe.species.base.atk * 1.3) + foe.level * 2, def: Math.round(foe.species.base.def * 1.2) + foe.level, spd: foe.species.base.spd + foe.level };
+  const depthMul = 1 + foe.depth * 0.06 + (foe.boss ? 0.2 : 0);
+  const foeStats = { hp: Math.round((Math.round(foe.species.base.hp * 1.4) + foe.level * 5) * depthMul), atk: Math.round((Math.round(foe.species.base.atk * 1.3) + foe.level * 2) * depthMul), def: Math.round((Math.round(foe.species.base.def * 1.2) + foe.level) * depthMul), spd: foe.species.base.spd + foe.level };
   let myHp = Math.max(1, pet.hp);
   let foeHp = foeStats.hp;
   const myStrike = Math.max(2, Math.round(myStats.atk * 1.4) - Math.round(foeStats.def / 3));
-  const foeStrike = Math.max(1, Math.round(foeStats.atk * 1.1) - Math.round(myStats.def / 4));
+  let foeStrike = Math.max(1, Math.round(foeStats.atk * 1.1) - Math.round(myStats.def / 4));
+  if (foe.modifier === 'shadow') foeStrike = Math.round(foeStrike * 1.15);
+  if (foe.modifier === 'shadow') myHp = Math.max(1, myHp - foeStrike);
   let turn = 0;
   while (myHp > 0 && foeHp > 0 && turn < 40) {
     foeHp -= myStrike + Math.round(Math.random() * 4);
@@ -19594,7 +19611,7 @@ function dungeonFight(floor) {
   pet.hp = Math.max(1, myHp);
   if (won) {
     const quest = questLoad();
-    const coins = 20 + floor * 12;
+    const coins = Math.round((20 + floor * 12) * (foe.modifier === 'greedy' ? 1.5 : 1));
     quest.coins = (quest.coins || 0) + coins;
     questSave(quest);
     pet.xp = (pet.xp || 0) + 25 + floor * 10;
@@ -19604,14 +19621,14 @@ function dungeonFight(floor) {
     state.best = Math.max(state.best, floor);
     state.runs = (state.runs || 0) + 1;
     state.coins = (state.coins || 0) + coins;
-    if (floor >= DUNGEON_MAX) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat the dungeon boss and found a rare candy'); }
+    if (foe.boss) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat a dungeon boss and found a rare candy'); }
     const drops = dungeonRollLoot(floor);
     dungeonSave(state);
     petsSave(data);
-    return { ok: true, text: pet.name + ' cleared floor ' + floor + ' (' + foe.species.name + ' level ' + foe.level + ')!' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (floor >= DUNGEON_MAX ? ' the deep is quiet now - you cleared all five floors.' : ''), drops: drops, pet: pet, species: species };
+    return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
   }
   petsSave(data);
-  return { ok: false, text: pet.name + ' was beaten on floor ' + floor + '. heal up and try again.', pet: pet, species: species };
+  return { ok: false, text: pet.name + ' was beaten on floor ' + floor + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
 }
 function openDungeonPanel() {
   const old = document.getElementById('mindDungeon');
@@ -19624,18 +19641,18 @@ function openDungeonPanel() {
     const loot = dungeonLootLoad();
     const data = petsLoad();
     const pet = data === null ? null : (data.pets[data.active] || data.pets[0]);
-    const cleared = state.best >= DUNGEON_MAX;
-    const floor = Math.min(DUNGEON_MAX, Math.max(1, state.best + 1));
+    const floor = Math.max(1, state.best + 1);
     const foe = dungeonFoeFor(floor);
     panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:16px;border:1px solid rgba(160,120,255,.35);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#C9A0FF;font-size:10px">THE DEEP DUNGEON</span><button id="dgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
-      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">five floors under the dark: the deeper you go the harder they hit. clears, loot and keys are remembered.</p>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + ' / ' + DUNGEON_MAX + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">endless floors under the dark: every fifth floor is a boss, every floor makes them harder, and the loot gets better with depth. deepest floor and loot are remembered.</p>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span>' + (state.best >= 5 ? '<span style="color:#C9A0FF">endless mode</span>' : '') + '</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:8px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
-      + '<div style="color:#9CCBFF">floor ' + floor + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + '</div>'
+      + '<div style="color:#9CCBFF">floor ' + floor + (foe.boss ? ' · BOSS' : '') + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + (foe.depth > 0 ? ' · depth +' + foe.depth : '') + '</div>'
+      + '<div style="color:#c9b389;font-size:10px">' + dungeonModifierLabel(foe.modifier) + '</div>'
       + '<div style="color:#8a7c62;font-size:10px">your lead: ' + (pet === null ? 'none - adopt a pet' : pet.name + ' level ' + (pet.level || 1) + ' (hp ' + pet.hp + '/' + petStats(pet).hp + ')') + '</div></div>'
-      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">' + (cleared ? 'all five floors cleared' : 'fight floor ' + floor + (foe.boss ? ' (boss)' : '')) + '</button>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">fight floor ' + floor + (foe.boss ? ' (boss)' : '') + '</button>'
       + '<button id="dgHeal" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">feed + heal</button></div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button id="dgCharm" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">use gene charm</button>'
       + '<button id="dgShard" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">forge egg (4 shards)</button>'
@@ -19643,6 +19660,7 @@ function openDungeonPanel() {
       + '<div id="dgLog" style="margin-top:8px;color:#cfc4ae;font-size:11px;min-height:1.2em">' + (result === undefined ? '' : result.text) + '</div></div>';
     document.getElementById('dgClose').addEventListener('click', function () { panel.remove(); });
     document.getElementById('dgHeal').addEventListener('click', function () {
+      if (foe.modifier === 'cursed') { document.getElementById('dgLog').textContent = 'cursed floor: no feeding or healing until you leave it.'; return; }
       const data2 = petsLoad();
       if (data2 === null || data2.pets.length === 0) { document.getElementById('dgLog').textContent = 'adopt a pet first.'; return; }
       const target = data2.pets[data2.active] || data2.pets[0];
@@ -19685,12 +19703,11 @@ function openDungeonPanel() {
       const lootNow = dungeonLootLoad();
       const stateNow = dungeonLoad();
       if (lootNow.keys < 1) { document.getElementById('dgLog').textContent = 'no deep keys yet - they drop from floor 4 and the boss.'; return; }
-      if (stateNow.best >= DUNGEON_MAX) { document.getElementById('dgLog').textContent = 'all five floors are already cleared.'; return; }
       stateNow.best += 1;
       dungeonSave(stateNow);
       lootNow.keys -= 1;
       dungeonLootSave(lootNow);
-      document.getElementById('dgLog').textContent = 'the deep key skips you to floor ' + Math.min(DUNGEON_MAX, stateNow.best + 1) + '.';
+      document.getElementById('dgLog').textContent = 'the deep key skips you to floor ' + (stateNow.best + 1) + '.';
     });
     document.getElementById('dgFight').addEventListener('click', function () {
       const result2 = dungeonFight(floor);
@@ -19705,7 +19722,7 @@ function openDungeonPanel() {
   };
   document.body.appendChild(panel);
   render();
-  return 'the deep dungeon: deepest floor ' + state.best + ', runs ' + (state.runs || 0) + '. fight floor ' + Math.max(1, state.best) + '.';
+  return 'the deep dungeon: deepest floor ' + state.best + ', runs ' + (state.runs || 0) + '. fight floor ' + (state.best + 1) + '.';
 }
 
 // --- loyalty, branches and the gym circuit: reasons to keep the old beast ----------------------
