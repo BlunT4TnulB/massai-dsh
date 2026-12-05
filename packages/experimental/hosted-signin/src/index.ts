@@ -4652,7 +4652,7 @@ look edible.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 3.7 grows Craftside</b>: a searchable 120-item catalog, copy &amp; open Minecraft (and a try-paste that types into the chat on Android with accessibility), .mcfunction download for builds, and a redstone school with five step-by-step machines. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 3.6 or lower you are holding the old build.</p>
-<p class="note">A download that still shows <b>26.0 MB</b> is a cached older file, not this one. The button
+<p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
