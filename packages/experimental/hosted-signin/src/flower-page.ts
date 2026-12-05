@@ -2,6 +2,7 @@ import { OFFLINE_LIBRARY } from './offline-library.ts'
 import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
 import { QURAN_B64 as QURAN_PACK } from './quran-text.ts'
 import { ENCYCLOPEDIA } from './encyclopedia.ts'
+import { BRAIN_ENTRIES } from './brain.ts'
 import { SCHOOL_QA } from './school-qa.ts'
 
 /**
@@ -2064,7 +2065,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
-const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA)};
+const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA.concat(BRAIN_ENTRIES))};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
@@ -16092,7 +16093,7 @@ function openEncyclopediaPanel(initialQuery) {
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">ENCYCLOPEDIA</span>'
     + '<span id="encCount" style="color:#8a7c62;font-size:10px"></span>'
     + '<button id="encClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
-    + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="encSearch" placeholder="search 125 topics" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="encSearch" placeholder="search ' + ENCYCLOPEDIA.length + ' topics" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<select id="encCat" style="max-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></select></div>'
     + '<div id="encList" style="display:flex;flex-direction:column;gap:4px"></div>'
     + '<div id="encArticle" style="display:none"></div></div>';
