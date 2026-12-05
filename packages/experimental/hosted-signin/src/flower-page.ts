@@ -8326,6 +8326,7 @@ function say(text) {
   }
   cancelAnimationFrame(speakFrame);
   clearTimeout(speakTail);
+  try { if (window.__massaiChatAppend !== undefined && window.__massaiChatAppend !== null) window.__massaiChatAppend('massai', text); } catch (error) { void error }
   speaking = true;
   speakText = text;
   speakShown = 0;
@@ -15354,7 +15355,9 @@ function reminderIntent(said) {
     setTimeout(function () { location.reload(); }, 400);
     return 'performance mode toggled - the page is reloading.';
   }
-  if (/^(menu|home|start|modes|kodi|main menu)$/.test(text)) return openKodiHome();
+  if (/^(chat|chat window|the chat|home)$/.test(text)) return openChatWindow();
+  if (/^(towns?|daycare|training hall|the town)$/.test(text)) return openTownPanel();
+  if (/^(menu|start|modes|kodi|main menu)$/.test(text)) return openKodiHome();
   if (/^old (menu|list)$|^every path$/.test(text)) { const menu = document.getElementById('mindMenu'); const bar = document.getElementById('mindBar'); if (menu !== null) { menu.hidden = false; if (bar !== null) bar.classList.add('open'); } return 'the long list.'; }
   const modeSaid = /^(?:open )?(chat|ask|beasts|pets|school|games|visualiser|visualizer|scripture|lore|family|tools|workshop|media|music|settings) (?:screen|tab|mode view)$/.exec(text);
   if (modeSaid !== null) { const map = { chat: 'chat', ask: 'chat', beasts: 'beasts', pets: 'beasts', school: 'school', games: 'games', visualiser: 'visual', visualizer: 'visual', scripture: 'scripture', lore: 'scripture', family: 'family', tools: 'tools', workshop: 'tools', media: 'media', music: 'media', settings: 'settings' }; openKodiMode(map[modeSaid[1]]); return map[modeSaid[1]] + ' mode.'; }
@@ -20082,6 +20085,176 @@ function openKodiMode(modeId) {
   return mode.name + ': ' + mode.items.length + ' paths.';
 }
 
+// --- chat-first massai: the window that is home, with every door inside it --------------------
+const TOWNS = [
+  { id: 'meadow', name: 'Meadowbrook', emoji: '🌼', desc: 'a gentle town of grass and bees - trains attack', bonus: 'atk', bonusName: 'attack' },
+  { id: 'ember', name: 'Emberhollow', emoji: '🔥', desc: 'forges and hot springs - trains defence', bonus: 'def', bonusName: 'defence' },
+  { id: 'tide', name: 'Tidewatch', emoji: '⚓', desc: 'docks and sea wind - trains speed', bonus: 'spd', bonusName: 'speed' },
+];
+function townLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_town') || 'null'); if (saved !== null && saved.current !== undefined) return saved; } catch (error) { void error }
+  return { current: 'meadow', daycare: [] };
+}
+function townSave(state) { try { window.localStorage.setItem('massai_town', JSON.stringify(state)); } catch (error) { void error } }
+function townCurrent() { return TOWNS.find(function (town) { return town.id === townLoad().current; }) || TOWNS[0]; }
+function daycareTick() {
+  const state = townLoad();
+  if (!Array.isArray(state.daycare) || state.daycare.length === 0) return 0;
+  const data = petsLoad();
+  if (data === null) return 0;
+  let gained = 0;
+  const now = Date.now();
+  for (const entry of state.daycare) {
+    const pet = data.pets.find(function (candidate) { return String(candidate.sid) === String(entry.sid); });
+    if (pet === undefined) continue;
+    const hours = Math.max(0, (now - Number(entry.at || now)) / 3600000);
+    if (hours < 0.25) continue;
+    const xp = Math.floor(hours * 12);
+    if (xp <= 0) continue;
+    pet.xp = (pet.xp || 0) + xp;
+    petNote(pet, 'grew at the daycare (+' + xp + ' xp)');
+    gained += xp;
+    entry.at = now;
+  }
+  petsSave(data);
+  townSave(state);
+  return gained;
+}
+function openChatWindow() {
+  const old = document.getElementById('mindChat');
+  if (old !== null) { old.remove(); return 'chat closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindChat';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:77;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.18),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  panel.innerHTML = '<div style="width:min(40rem,97vw);height:min(46rem,94vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #241f19;background:rgba(20,17,14,.6)"><span style="letter-spacing:.30em;font-size:11px;color:#c9b389">MASSAI</span>'
+    + '<span style="color:#8a7c62;font-size:10px;flex:1;margin-left:10px" id="chatStatus"></span>'
+    + '<button id="chatModes" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#E7C77C;margin-right:4px;cursor:pointer">☰ modes</button>'
+    + '<button id="chatClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="chatChips" style="display:flex;gap:4px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid #1b1712"></div>'
+    + '<div id="chatLog" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px"></div>'
+    + '<form id="chatForm" style="display:flex;gap:6px;padding:8px 10px;border-top:1px solid #241f19;background:rgba(16,14,12,.7)">'
+    + '<input id="chatInput" autocomplete="off" placeholder="say anything to Massai..." style="flex:1;padding:9px 11px;border-radius:10px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;outline:none">'
+    + '<button type="submit" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">send</button></form></div>';
+  document.body.appendChild(panel);
+  const log = document.getElementById('chatLog');
+  const input = document.getElementById('chatInput');
+  const status = document.getElementById('chatStatus');
+  const chips = document.getElementById('chatChips');
+  window.__massaiChatLog = log;
+  window.__massaiChatAppend = function (role, text) {
+    try {
+      const line = document.createElement('div');
+      const mine = role === 'you';
+      line.style.cssText = 'max-width:88%;align-self:' + (mine ? 'flex-end' : 'flex-start') + ';padding:8px 11px;border-radius:12px;border:1px solid ' + (mine ? 'rgba(231,199,124,.35)' : 'rgba(156,203,255,.22)') + ';background:' + (mine ? '#1a1611' : '#11100d') + ';color:' + (mine ? '#EFDCA4' : '#DCD3C2') + ';white-space:pre-wrap;font-size:12.5px;line-height:1.45';
+      line.textContent = String(text);
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+    } catch (error) { void error }
+  };
+  status.textContent = (function () { try { return kodiStatusLine(); } catch (error) { return ''; } })();
+  chips.innerHTML = MASS_MODES.map(function (mode) { return '<button data-chip="' + mode.id + '" style="padding:4px 8px;border-radius:999px;border:1px solid #2c2620;background:#14110e;color:#c9b389;font-size:10px;cursor:pointer">' + mode.emoji + ' ' + mode.name + '</button>'; }).join('');
+  chips.querySelectorAll('[data-chip]').forEach(function (button) {
+    button.addEventListener('click', function () { openKodiMode(button.getAttribute('data-chip')); });
+  });
+  window.__massaiChatAppend('massai', 'hello. this is the whole of Massai from one window - type or say anything, tap a mode above, or ask "what can you do".');
+  const send = function (text) {
+    const line = String(text || '').trim();
+    if (line === '') return;
+    window.__massaiChatAppend('you', line);
+    input.value = '';
+    try { obey(line); } catch (error) { window.__massaiChatAppend('massai', 'that one broke: ' + String(error).slice(0, 120)); }
+    setTimeout(function () { try { status.textContent = kodiStatusLine(); } catch (error) { void error } }, 400);
+  };
+  document.getElementById('chatForm').addEventListener('submit', function (event) { event.preventDefault(); send(input.value); });
+  input.addEventListener('keydown', function (event) { event.stopPropagation() });
+  document.getElementById('chatModes').addEventListener('click', function () { openKodiHome(); });
+  document.getElementById('chatClose').addEventListener('click', function () { window.__massaiChatAppend = null; window.__massaiChatLog = null; panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) { window.__massaiChatAppend = null; window.__massaiChatLog = null; panel.remove(); } });
+  closeOnEscape(panel);
+  return 'the chat window.';
+}
+function openTownPanel() {
+  const old = document.getElementById('mindTown');
+  if (old !== null) { old.remove(); return 'town closed.'; }
+  const state = townLoad();
+  const data = petsLoad();
+  const gained = daycareTick();
+  const current = townCurrent();
+  const panel = document.createElement('div');
+  panel.id = 'mindTown';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:77;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:10px';
+  const daycareRows = (state.daycare || []).map(function (entry) {
+    const pet = data === null ? undefined : data.pets.find(function (candidate) { return String(candidate.sid) === String(entry.sid); });
+    if (pet === undefined) return '';
+    const species = petSpeciesOf(pet);
+    return '<div style="display:flex;gap:6px;align-items:center;border-bottom:1px solid #241f19;padding:4px 0"><span style="flex:1;font-size:11px">' + species.emoji + ' ' + pet.name + ' <span style="color:#8a7c62">lv ' + pet.level + ' · growing</span></span><button data-pickup="' + pet.sid + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">take home</button></div>';
+  }).join('');
+  panel.innerHTML = '<div style="width:min(34rem,96vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="letter-spacing:.22em;color:#c9b389">TOWNS</span>'
+    + '<button id="townClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">three towns, three training styles, one daycare that grows the beasts you are not carrying' + (gained > 0 ? ' - they gained ' + gained + ' xp while away!' : '') + '.</p>'
+    + TOWNS.map(function (town) {
+      const active = town.id === current.id;
+      return '<div style="border:1px solid ' + (active ? 'rgba(126,226,168,.45)' : '#241f19') + ';background:' + (active ? '#0c1810' : '#11100d') + ';border-radius:9px;padding:7px;margin-bottom:5px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#EFDCA4">' + town.emoji + ' ' + town.name + '</b>' + (active ? '<span style="color:#7EE2A8;font-size:10px">you are here</span>' : '<button data-travel="' + town.id + '" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">travel</button>') + '</div><div style="color:#8a7c62;font-size:10px;margin-top:2px">' + town.desc + '</div></div>';
+    }).join('')
+    + '<div style="margin-top:6px;font-size:11px;letter-spacing:.14em;color:#9CCBFF">TRAINING HALL · ' + current.name + '</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:2px 0 4px">15 coins for a focused session: +40 xp and a permanent +1% ' + current.bonusName + ' (up to +20%).</p>'
+    + '<button id="townTrain" style="width:100%;padding:8px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">train the active pet here (15¢)</button>'
+    + '<div style="margin-top:8px;font-size:11px;letter-spacing:.14em;color:#E7C77C">DAYCARE</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:2px 0 4px">leave pets here and they gain xp while you are away. take them home any time.</p>'
+    + (daycareRows === '' ? '<p style="color:#8a7c62;font-size:10px">nobody is staying here yet.</p>' : daycareRows)
+    + '<button id="townDeposit" style="width:100%;margin-top:5px;padding:8px;border-radius:9px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C">leave the active pet at daycare</button>'
+    + '<div id="townMsg" style="color:#8a7c62;font-size:10px;margin-top:5px"></div></div>';
+  document.body.appendChild(panel);
+  const msg = document.getElementById('townMsg');
+  panel.querySelectorAll('[data-travel]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const state2 = townLoad(); state2.current = String(button.getAttribute('data-travel')); townSave(state2);
+      panel.remove(); openTownPanel();
+    });
+  });
+  panel.querySelectorAll('[data-pickup]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const state2 = townLoad();
+      state2.daycare = (state2.daycare || []).filter(function (entry) { return String(entry.sid) !== String(button.getAttribute('data-pickup')); });
+      townSave(state2);
+      panel.remove(); openTownPanel();
+    });
+  });
+  document.getElementById('townTrain').addEventListener('click', function () {
+    const petData = petsLoad();
+    if (petData === null || petData.pets.length === 0) { msg.textContent = 'adopt a pet first.'; return; }
+    const pet = petData.pets[petData.active] || petData.pets[0];
+    const quest = questLoad();
+    if ((quest.coins || 0) < 15) { msg.textContent = 'that session costs 15 coins.'; return; }
+    quest.coins -= 15; questSave(quest);
+    pet.focus = pet.focus || {};
+    pet.focus[current.bonus] = Math.min(20, Number(pet.focus[current.bonus] || 0) + 1);
+    pet.xp = (pet.xp || 0) + 40;
+    petBondGain(pet, 1);
+    petNote(pet, 'trained at ' + current.name + ' (+1% ' + current.bonusName + ')');
+    petsSave(petData);
+    msg.textContent = pet.name + ' trained at the ' + current.name + ' hall: +40 xp, +1% ' + current.bonusName + ' (now +' + pet.focus[current.bonus] + '%).';
+  });
+  document.getElementById('townDeposit').addEventListener('click', function () {
+    const petData = petsLoad();
+    const state2 = townLoad();
+    if (petData === null || petData.pets.length === 0) { msg.textContent = 'adopt a pet first.'; return; }
+    if ((state2.daycare || []).length >= 3) { msg.textContent = 'the daycare has room for three.'; return; }
+    const pet = petData.pets[petData.active] || petData.pets[0];
+    if ((state2.daycare || []).some(function (entry) { return String(entry.sid) === String(pet.sid); })) { msg.textContent = 'that one is already staying here.'; return; }
+    state2.daycare = state2.daycare || [];
+    state2.daycare.push({ sid: pet.sid, at: Date.now() });
+    townSave(state2);
+    panel.remove(); openTownPanel();
+  });
+  document.getElementById('townClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'towns: ' + current.name + '.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -20375,6 +20548,10 @@ function petStats(pet) {
   const bondBonus = 1 + petBondLevel(pet) * 0.02;
   if (bondBonus > 1) { stats.hp = Math.round(stats.hp * bondBonus); stats.atk = Math.round(stats.atk * bondBonus); stats.def = Math.round(stats.def * bondBonus); stats.spd = Math.round(stats.spd * bondBonus); }
   if (petIsElder(pet)) { stats.hp = Math.round(stats.hp * 1.05); stats.atk = Math.round(stats.atk * 1.05); stats.def = Math.round(stats.def * 1.05); stats.spd = Math.round(stats.spd * 1.05); }
+  const focus = pet.focus || {};
+  if (Number(focus.atk || 0) > 0) stats.atk = Math.round(stats.atk * (1 + Math.min(0.2, Number(focus.atk) * 0.01)));
+  if (Number(focus.def || 0) > 0) stats.def = Math.round(stats.def * (1 + Math.min(0.2, Number(focus.def) * 0.01)));
+  if (Number(focus.spd || 0) > 0) stats.spd = Math.round(stats.spd * (1 + Math.min(0.2, Number(focus.spd) * 0.01)));
   const patience = Math.min(0.15, Number(pet.heldLevels || 0) * 0.01);
   if (patience > 0) { stats.hp = Math.round(stats.hp * (1 + patience)); stats.atk = Math.round(stats.atk * (1 + patience)); stats.def = Math.round(stats.def * (1 + patience)); stats.spd = Math.round(stats.spd * (1 + patience)); }
   if (petIsMastered(pet)) { stats.atk = Math.round(stats.atk * 1.05); stats.def = Math.round(stats.def * 1.05); }
@@ -21781,6 +21958,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   });
   window.__massaiGroups = GROUPS;
   document.getElementById('mindMenuBtn').addEventListener('click', function () {
+    if (typeof openChatWindow === 'function') { openChatWindow(); return; }
     if (typeof openKodiHome === 'function') { openKodiHome(); return; }
     menu.hidden = !menu.hidden;
     if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');

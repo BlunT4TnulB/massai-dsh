@@ -67,7 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '3.1'
+const ASSIST_VERSION = '3.2'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4651,7 +4651,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 3.1 is the mode-first home</b>: the old wall of links is replaced by ten big mode cards - Ask, Beasts, School, Games, Visualiser, Scripture &amp; Lore, Family &amp; Home, Tools, Music &amp; Library, Massai settings - each opening its own screen; settings live inside each mode, and the long list is still one tap away. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 3.0 or lower you are holding the old build.</p>
+<p class="note"><b>Version 3.2 makes the chat the home</b>: the menu opens a real chat window - your words and Massai\u2019s answers as bubbles, with ten mode chips and a modes button to reach everything; plus three towns with a training hall (focused stat training) and a daycare that grows the beasts you leave behind. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 3.1 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>25.9 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
