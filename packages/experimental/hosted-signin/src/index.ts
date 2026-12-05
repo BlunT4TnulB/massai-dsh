@@ -67,7 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '3.6'
+const ASSIST_VERSION = '3.7'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4651,7 +4651,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 3.6 opens Craftside</b>: the Minecraft workshop for young builders - edition-locked give/summon/effect/fill/time/weather commands with a copy button, one-tap builds (house, tower, pyramid, wall, bridge, fountain), 3x3 crafting grids and safety warnings. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 3.5 or lower you are holding the old build.</p>
+<p class="note"><b>Version 3.7 grows Craftside</b>: a searchable 120-item catalog, copy &amp; open Minecraft (and a try-paste that types into the chat on Android with accessibility), .mcfunction download for builds, and a redstone school with five step-by-step machines. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 3.6 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
