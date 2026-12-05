@@ -2174,6 +2174,8 @@ function offlineAnswer(question) {
   const abilityChoice = /^(?:learn|choose) ability (.+)$/.exec(said);
   if (abilityChoice !== null) { const option = PET_ABILITY_OPTIONS.find(function (entry) { return entry.id === abilityChoice[1].trim() || entry.name.toLowerCase() === abilityChoice[1].trim(); }); const data = petsLoad(); if (option === undefined || data === null || data.pets.length === 0) return 'choose guard, focus, vigour or ferocity.'; const pet = data.pets[data.active] || data.pets[0]; if ((pet.level || 1) < 12) return pet.name + ' learns that ability at level 12.'; pet.secondChoice = option.id; petNote(pet, 'learned the ' + option.name + ' ability'); petsSave(data); return pet.name + ' learned ' + option.name + ': ' + option.desc + '.'; }
   if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
+  if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
+  if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
   if (/^(my )?bond$|^loyalty$|^how bonded are we$/.test(said)) { const pet = petNow(); return pet === null ? 'no pet yet.' : pet.name + ': bond ' + Number(pet.bond || 0) + ' (' + petBondTitle(pet) + ', level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ', an elder (+5% stats)' : '') + (petIsMastered(pet) ? ', mastered (+5% atk/def)' : '') + '.'; }
   if (/^hold (the )?evolution$|^stay as (it is|you are)$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; pet.hold = true; pet.holdFrom = Number(pet.level || 1); petsSave(data); return pet.name + ' will stay as it is - say "evolve now" when ready.'; }
   if (/^evolve now$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; if (pet.hold === true && pet.holdFrom !== undefined) { pet.heldLevels = Number(pet.heldLevels || 0) + Math.max(0, Number(pet.level || 1) - Number(pet.holdFrom)); } pet.hold = false; const evolved = petEvolve(pet); petsSave(data); return evolved === '' ? 'not ready to evolve yet.' : pet.name + ' evolved into ' + evolved + '!'; }
@@ -19544,6 +19546,18 @@ function petIsMastered(pet) {
   const species = petSpeciesOf(pet);
   return species.evolve === '' && petStage(pet) !== 'baby' && petIsElder(pet);
 }
+function petPrestige(pet) { return Number(pet.prestige || 0); }
+function petCanAscend(pet) { return (pet.level || 1) >= 30; }
+function petAscend(pet) {
+  if (!petCanAscend(pet)) return pet.name + ' reaches level 30 first (it is level ' + (pet.level || 1) + ').';
+  pet.prestige = petPrestige(pet) + 1;
+  pet.level = 1;
+  pet.xp = 0;
+  pet.hp = petStats(pet).hp;
+  petBondGain(pet, 10);
+  petNote(pet, 'ascended to prestige ' + pet.prestige);
+  return pet.name + ' ascended! prestige ' + pet.prestige + ' - back to level 1, but every stat keeps +' + (pet.prestige * 5) + '%.';
+}
 function petAbilities(pet) {
   const list = [petAbility(pet)];
   const second = PET_SECOND_ABILITIES[pet.species];
@@ -19794,6 +19808,12 @@ const WILDS_TILES = [
   { id: 'cave', emoji: '🪨', name: 'cave mouth', table: ['gloom', 'wispurn', 'gloom', 'geodel', 'wispurn', 'rockhide'] },
   { id: 'ruin', emoji: '🏛️', name: 'old stones', table: ['mewtwin', 'glimmer', 'gloom', 'nyxshade', 'dittoling', 'voltmouse'] },
   { id: 'tree', emoji: '🌳', name: 'great trees', table: ['flitwing', 'cheekster', 'voltmouse', 'mimkin'] },
+  { id: 'desert', emoji: '🏜️', name: 'the dunes', table: ['kickpaw', 'splish', 'dittoling', 'flitwing'] },
+  { id: 'snow', emoji: '❄️', name: 'the snowfields', table: ['frostling', 'glacierfang', 'glaciel', 'aurora'] },
+  { id: 'volcano', emoji: '🌋', name: 'the volcano', table: ['lavaling', 'lavadrake', 'emberling', 'cinderkit'] },
+  { id: 'jungle', emoji: '🌴', name: 'the deep jungle', table: ['junglelet', 'vineprowler', 'sprig', 'mimwave'] },
+  { id: 'sky', emoji: '☁️', name: 'the high sky', table: ['skyling', 'stormcrest', 'vaelora', 'flitwing'] },
+  { id: 'dungeon', emoji: '🕳️', name: 'the deep dungeon', table: ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'] },
 ];
 const WILDS_MAP = [
   'GGGTGGGGGWW',
@@ -19806,12 +19826,19 @@ const WILDS_MAP = [
   'GGGGFFGGGGG',
   'GGWWWGGGGGG',
   'GGFFGGGGGGG',
+  'DDDSSSVVVJJJ',
+  'DDSSSVVVVJJJ',
+  'SSSVVVKKKJJJ',
+  'UUUUKKKKKUUU',
 ];
-const TILE_OF = { G: 'grass', T: 'tall', W: 'water', C: 'cave', R: 'ruin', F: 'tree' };
+const TILE_OF = { G: 'grass', T: 'tall', W: 'water', C: 'cave', R: 'ruin', F: 'tree', D: 'desert', S: 'snow', V: 'volcano', J: 'jungle', K: 'sky', U: 'dungeon' };
 const WILDS_GATES = {
   water: { need: 'swim', names: ['aqua', 'tidalfin', 'leviath', 'shellpup', 'tidortle', 'frostpip', 'glaciel', 'aurora', 'splish', 'tidalmaw', 'mimwave', 'tidalmaw'], label: 'a swimmer' },
-  cave: { need: 'dig', names: ['pebble', 'rockhide', 'titan', 'pebblit', 'geodel', 'prismane', 'titan'], label: 'a digger' },
-  tree: { need: 'wing', names: ['flitwing', 'voltwing', 'thunder', 'tempest', 'cheekster', 'voltmouse', 'vaelora', 'moth'], label: 'a flyer' },
+  cave: { need: 'dig', names: ['pebble', 'rockhide', 'titan', 'pebblit', 'geodel', 'prismane', 'caveling', 'tunnelmaw'], label: 'a digger' },
+  tree: { need: 'wing', names: ['flitwing', 'voltwing', 'thunder', 'tempest', 'cheekster', 'voltmouse', 'vaelora', 'skyling', 'stormcrest'], label: 'a flyer' },
+  dungeon: { need: 'dig', names: ['pebble', 'rockhide', 'titan', 'pebblit', 'geodel', 'prismane', 'caveling', 'tunnelmaw', 'voidling', 'voidmaw'], label: 'a digger' },
+  volcano: { need: 'fire', names: ['cinderkit', 'blazetail', 'inferno', 'emberling', 'emberdrake', 'lavaling', 'lavadrake', 'pyrandril'], label: 'a fire-heart' },
+  sky: { need: 'wing', names: ['flitwing', 'voltwing', 'thunder', 'tempest', 'cheekster', 'voltmouse', 'vaelora', 'skyling', 'stormcrest'], label: 'a flyer' },
 };
 function wildsTravelAllowed(pet, tileId) {
   const gate = WILDS_GATES[tileId];
@@ -20005,6 +20032,21 @@ function openWilds() {
       petsSave(data);
     }
     draw();
+    const treasure = Math.random();
+    if (treasure < 0.05) {
+      const quest = questLoad();
+      if (treasure < 0.015) {
+        const petData = petsLoad();
+        const leadPet = petData === null ? null : (petData.pets[petData.active] || petData.pets[0]);
+        if (leadPet !== null) { leadPet.xp = (leadPet.xp || 0) + 80; petNote(leadPet, 'found a rare candy in the ' + tile.name); petsSave(petData); msg.textContent = '🍬 a rare candy! ' + leadPet.name + ' gains 80 xp.'; }
+      } else if (treasure < 0.035) {
+        quest.coins = (quest.coins || 0) + 25 + Math.floor(Math.random() * 50); questSave(quest); msg.textContent = '💰 hidden treasure: +' + (25) + '-' + (75) + ' coins found in the ' + tile.name + '.';
+      } else {
+        quest.coins = (quest.coins || 0) + 10; questSave(quest); msg.textContent = '🪙 a few coins glint in the ' + tile.name + '.';
+      }
+      draw();
+      return;
+    }
     const chance = tile.id === 'tall' ? 0.3 : tile.id === 'grass' ? 0.16 : 0.26;
     if (Math.random() < chance) {
       const found = wildsEncounter(state2);
@@ -20437,6 +20479,18 @@ const PET_SPECIES = [
   { id: 'tidalmaw', name: 'Tidalmaw', emoji: '🐋', base: { hp: 120, atk: 32, def: 26, spd: 18 }, quirk: 'the flop became a tide', evolve: '', evolveLevel: 0 },
   { id: 'vaelora', name: 'Vaelora', emoji: '🪽', base: { hp: 118, atk: 34, def: 26, spd: 30 }, quirk: 'a legendary of the high sky', evolve: '', evolveLevel: 0 },
   { id: 'pyrandril', name: 'Pyrandril', emoji: '🔥', base: { hp: 126, atk: 36, def: 28, spd: 22 }, quirk: 'a legendary of the deep fire', evolve: '', evolveLevel: 0 },
+  { id: 'caveling', name: 'Caveling', emoji: '🦇', base: { hp: 34, atk: 10, def: 8, spd: 12 }, quirk: 'loves the dark and echo', evolve: 'tunnelmaw', evolveLevel: 8 },
+  { id: 'tunnelmaw', name: 'Tunnelmaw', emoji: '🕳️', base: { hp: 74, atk: 24, def: 20, spd: 14 }, quirk: 'digs faster than it walks', evolve: '', evolveLevel: 0 },
+  { id: 'lavaling', name: 'Lavaling', emoji: '🌋', base: { hp: 40, atk: 14, def: 10, spd: 10 }, quirk: 'warm to the touch', evolve: 'lavadrake', evolveLevel: 9 },
+  { id: 'lavadrake', name: 'Lavadrake', emoji: '🐲', base: { hp: 82, atk: 28, def: 20, spd: 14 }, quirk: 'a walking forge', evolve: '', evolveLevel: 0 },
+  { id: 'frostling', name: 'Frostling', emoji: '❄️', base: { hp: 38, atk: 11, def: 12, spd: 11 }, quirk: 'leaves frost footprints', evolve: 'glacierfang', evolveLevel: 8 },
+  { id: 'glacierfang', name: 'Glacierfang', emoji: '🐻‍❄️', base: { hp: 86, atk: 22, def: 26, spd: 12 }, quirk: 'the cold does not bite it', evolve: '', evolveLevel: 0 },
+  { id: 'junglelet', name: 'Junglelet', emoji: '🌴', base: { hp: 36, atk: 12, def: 8, spd: 15 }, quirk: 'swings through the canopy', evolve: 'vineprowler', evolveLevel: 8 },
+  { id: 'vineprowler', name: 'Vineprowler', emoji: '🐆', base: { hp: 70, atk: 25, def: 15, spd: 22 }, quirk: 'the jungle answers to it', evolve: '', evolveLevel: 0 },
+  { id: 'skyling', name: 'Skyling', emoji: '☁️', base: { hp: 34, atk: 12, def: 7, spd: 18 }, quirk: 'rides the thermals', evolve: 'stormcrest', evolveLevel: 9 },
+  { id: 'stormcrest', name: 'Stormcrest', emoji: '🌩️', base: { hp: 76, atk: 28, def: 16, spd: 26 }, quirk: 'a storm with wings', evolve: '', evolveLevel: 0 },
+  { id: 'voidling', name: 'Voidling', emoji: '🌑', base: { hp: 40, atk: 15, def: 10, spd: 13 }, quirk: 'a whisper from the far beyond', evolve: 'voidmaw', evolveLevel: 10 },
+  { id: 'voidmaw', name: 'Voidmaw', emoji: '🕳️', base: { hp: 92, atk: 32, def: 22, spd: 18 }, quirk: 'the far beyond looks back', evolve: '', evolveLevel: 0 },
 ];
 function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
 function petSpeciesOf(pet) { try { return pet.spec || petSpecies(pet.species); } catch (error) { return petSpecies(pet.species); } }
@@ -20481,6 +20535,18 @@ const PET_ABILITIES = {
   tidalmaw: ['tidal crush', 'always strikes first with +8'],
   vaelora: ['sky sovereign', 'always strikes first, +10 first hit, heals 5 per round'],
   pyrandril: ['worldfire', 'first hit +12, +20% defence'],
+  caveling: ['echo', 'always strikes first in the dark'],
+  tunnelmaw: ['burrow', 'takes 3 less damage and digs in'],
+  lavaling: ['warmth', 'first hit deals +3'],
+  lavadrake: ['forge', 'first hit +7 and +10% defence'],
+  frostling: ['chill', 'slows the foe on the first hit'],
+  glacierfang: ['permafrost', 'takes 4 less damage and heals 2 per round'],
+  junglelet: ['swing', 'always strikes first'],
+  vineprowler: ['prowl', '+12% critical chance'],
+  skyling: ['thermal', 'always strikes first'],
+  stormcrest: ['thunderclap', 'first hit +8 and always strikes first'],
+  voidling: ['whisper', 'the foe hesitates: -10% foe attack'],
+  voidmaw: ['beyond', 'first hit +10 and heals 3 per round'],
 };
 const PET_SECOND_ABILITIES = {
   fuzzon: ['cuddle', 'heals 5 hp after a won battle'],
@@ -20594,6 +20660,8 @@ function petStats(pet) {
   const patience = Math.min(0.15, Number(pet.heldLevels || 0) * 0.01);
   if (patience > 0) { stats.hp = Math.round(stats.hp * (1 + patience)); stats.atk = Math.round(stats.atk * (1 + patience)); stats.def = Math.round(stats.def * (1 + patience)); stats.spd = Math.round(stats.spd * (1 + patience)); }
   if (petIsMastered(pet)) { stats.atk = Math.round(stats.atk * 1.05); stats.def = Math.round(stats.def * 1.05); }
+  const prestige = petPrestige(pet);
+  if (prestige > 0) { const boost = 1 + prestige * 0.05; stats.hp = Math.round(stats.hp * boost); stats.atk = Math.round(stats.atk * boost); stats.def = Math.round(stats.def * boost); stats.spd = Math.round(stats.spd * boost); }
   return stats;
 }
 function petTick(pet, data) {
@@ -20719,6 +20787,7 @@ function openPetsPanel() {
       + '<div style="color:#EFDCA4;font-weight:700">' + pet.name + ' the ' + species.name + (pet.gender === 'male' ? ' ♂' : ' ♀') + (pet.variant ? ' ⭐' : '') + '</div>'
       + '<div style="font-size:10px;color:#8a7c62">level ' + pet.level + ' · xp ' + (pet.xp || 0) + ' · ' + species.quirk + ' · ' + petAgeDays(pet) + ' days old · ' + petStage(pet) + (pet.trait ? ' · ' + pet.trait : '') + '</div>'
       + '<div style="font-size:10px;color:#9CCBFF;margin-top:2px">abilities: ' + petAbilities(pet).map(function (entry) { return entry[0]; }).join(' + ') + ' - ' + petAbilities(pet)[0][1] + '</div>'
+      + (petPrestige(pet) > 0 ? '<div style="font-size:10px;color:#C9A0FF">ascended ×' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats)</div>' : '')
       + '<div style="font-size:10px;color:#E7C77C">bond ' + Number(pet.bond || 0) + ' · ' + petBondTitle(pet) + ' (level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ' · elder (+5%)' : '') + (petIsMastered(pet) ? ' · mastered (+5% atk/def)' : '') + (Number(pet.heldLevels || 0) > 0 ? ' · patience +' + Number(pet.heldLevels) + '%' : '') + '</div>'
       + ((pet.level >= 12 && pet.secondChoice === undefined ? '<div style="font-size:10px;color:#7EE2A8;margin-top:2px">choose a learned ability:</div><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:2px">' + PET_ABILITY_OPTIONS.map(function (option) { return '<button data-ability="' + option.id + '" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">' + option.name + '</button>'; }).join('') + '</div>' : (pet.secondChoice !== undefined ? '<div style="font-size:10px;color:#7EE2A8">learned ability: ' + pet.secondChoice + '</div>' : '')))
       + ((function () {
@@ -20746,7 +20815,8 @@ function openPetsPanel() {
       + '<button id="petGyms" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">🏟️ gym circuit</button>'
       + '<button id="petSpar" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.45);background:transparent;color:#9CCBFF">🥊 spar</button>'
       + '<button id="petRival" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(255,138,122,.45);background:transparent;color:#ff8a7a">👤 rival</button>'
-      + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button></div>')
+      + '<button id="petRename" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#141210;color:#8a7c62">rename</button>'
+      + (petCanAscend(pet) ? '<button id="petAscend" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">✨ ascend</button>' : '') + '</div>')
     + (data.pets.length > 1 ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + data.pets.map(function (entry, i) { const spec = petSpeciesOf(entry); return '<button data-switch="' + i + '" style="padding:4px 8px;border-radius:8px;border:1px solid ' + (i === data.active ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:#141210;color:#EDE7DA;font-size:11px">' + spec.emoji + ' ' + entry.name + '</button>'; }).join('') + '</div>' : '')
       + (pet !== null && pet.hunting ? '<div style="color:#9CCBFF;font-size:10px;margin:4px 0">' + (HUNT_LOCATIONS.find(function (l) { return l.id === pet.hunting.location; }) || {}).emoji + ' out hunting - ' + (pet.hunting.returnsAt <= Date.now() ? 'back! say "collect my hunt"' : 'returns in ' + Math.max(0, Math.ceil((pet.hunting.returnsAt - Date.now()) / 60000)) + ' min') + '</div>' : '')
       + (pet === null ? '' : '<div style="margin-top:8px;text-align:left;font-size:10px;color:#8a7c62"><div style="letter-spacing:.12em;color:#7EE2A8;margin-bottom:2px">GROWTH</div>' + ((pet.growth || []).slice(-4).map(function (entry) { return '· ' + String(entry.at).slice(0, 10) + ' ' + entry.event; }).join('<br>') || '· just starting out.') + '</div>')
@@ -20790,6 +20860,8 @@ function openPetsPanel() {
   if (growthBtn !== null) growthBtn.addEventListener('click', function () { say(openPetGrowth()); });
   const gymsBtn = document.getElementById('petGyms');
   if (gymsBtn !== null) gymsBtn.addEventListener('click', function () { say(openGymCircuit()); });
+  const ascendBtn = document.getElementById('petAscend');
+  if (ascendBtn !== null) ascendBtn.addEventListener('click', function () { const data3 = petsLoad(); const target = data3.pets[data3.active] || data3.pets[0]; say(petAscend(target)); petsSave(data3); openPetsPanel(); });
   const rivalBtn = document.getElementById('petRival');
   if (rivalBtn !== null) rivalBtn.addEventListener('click', function () { say(openRivalPanel()); });
   const sparBtn = document.getElementById('petSpar');
