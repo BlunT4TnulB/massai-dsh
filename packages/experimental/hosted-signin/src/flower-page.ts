@@ -20550,10 +20550,13 @@ function craftValidate(command) {
   const fill = text.match(/^\/fill\s+(.+)$/);
   if (fill !== null) {
     const parts = fill[1].trim().split(/\s+/);
-    if (parts.length < 5) notes.push('/fill needs from, to and a block');
+    if (parts.length < 7) notes.push('/fill needs from, to and a block');
     else {
-      const axis = function (value) { const n = Number(String(value).replace('~', '') || 0); return Number.isFinite(n) ? n : 0; };
-      const volume = Math.abs(axis(parts[3]) - axis(0)) + 1;
+      const coord = function (value) { return Number(String(value).replace(/~/g, '') || 0); };
+      const dx = Math.abs(coord(parts[3]) - coord(parts[0])) + 1;
+      const dy = Math.abs(coord(parts[4]) - coord(parts[1])) + 1;
+      const dz = Math.abs(coord(parts[5]) - coord(parts[2])) + 1;
+      const volume = dx * dy * dz;
       if (volume > 32768) notes.push('that fill is over 32768 blocks - the game may refuse or lag');
       else if (volume > 4096) notes.push('big fill - it will take a moment and could lag a phone');
     }
@@ -20646,6 +20649,7 @@ function craftBridgeTabHtml() {
     + '<button data-java="bot" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy massai_bot.js</button>'
     + '<button data-java="howto" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy how-to</button></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">RCON: set enable-rcon=true and rcon.password in server.properties, run the script on the PC. Mineflayer: npm install mineflayer on the PC, run the bot; it joins the LAN world and types your commands. No root needed for either.</p>'
+    + '<p style="color:#ff8a7a;font-size:10px;margin:4px 0 0">multiplayer rule: commands need operator/cheat permission on that world. Only use the bridge on a world that is yours to change, and never on a public server without permission.</p>'
     + '<div id="csAutoStatus" style="color:#8a7c62;font-size:10px;margin-top:6px"></div>';
 }
 const CRAFT_PREVIEWS = {
@@ -20699,21 +20703,32 @@ function craftCommandsFor(kind, value, size) {
   if (kind === 'gamerule') return ['/gamerule keepInventory true'];
   return [];
 }
-function craftStructure(kind, block) {
+function craftStructure(kind, block, width, height, depth) {
   const b = craftPrefix(block);
+  const w = Math.max(2, Math.min(16, Number(width) || 6));
+  const h = Math.max(2, Math.min(16, Number(height) || 4));
+  const d = Math.max(2, Math.min(16, Number(depth) || 6));
+  const half = function (value) { return Math.max(1, Math.floor(value / 2)); };
   if (kind === 'house') {
     return [
-      '/fill ~ ~ ~ ~6 ~3 ~6 ' + b + ' hollow',
-      '/fill ~ ~1 ~ ~6 ~1 ~ air',
-      '/setblock ~3 ~1 ~ door',
-      '/setblock ~ ~4 ~ torch',
+      '/fill ~ ~ ~ ~' + (w - 1) + ' ~' + (h - 1) + ' ~' + (d - 1) + ' ' + b + ' hollow',
+      '/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~' + (d - 1) + ' air',
+      '/setblock ~' + half(w) + ' ~1 ~ door',
+      '/setblock ~' + half(w) + ' ~' + h + ' ~ torch',
     ];
   }
-  if (kind === 'tower') return ['/fill ~ ~ ~ ~2 ~12 ~2 ' + b, '/fill ~ ~1 ~ ~2 ~1 ~ air', '/setblock ~1 ~1 ~ ladder', '/setblock ~1 ~12 ~ glowstone'];
-  if (kind === 'pyramid') return ['/fill ~ ~ ~ ~8 ~ ~8 ' + b, '/fill ~1 ~1 ~1 ~7 ~1 ~7 ' + b, '/fill ~2 ~2 ~2 ~6 ~2 ~6 ' + b, '/fill ~3 ~3 ~3 ~5 ~3 ~5 ' + b, '/setblock ~4 ~4 ~4 ' + craftPrefix('gold_block')];
-  if (kind === 'wall') return ['/fill ~ ~ ~ ~10 ~3 ~ ' + b, '/setblock ~5 ~1 ~ gate'];
-  if (kind === 'bridge') return ['/fill ~ ~ ~ ~12 ~ ~ ' + b, '/fill ~ ~-1 ~1 ~12 ~-1 ~1 ' + b];
-  if (kind === 'fountain') return ['/fill ~-2 ~ ~-2 ~2 ~ ~2 ' + b, '/fill ~-1 ~1 ~-1 ~1 ~1 ~1 water', '/setblock ~ ~2 ~ ' + craftPrefix('glowstone')];
+  if (kind === 'tower') return ['/fill ~ ~ ~ ~' + (w - 1) + ' ~' + (h - 1) + ' ~' + (d - 1) + ' ' + b, '/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~' + (d - 1) + ' air', '/setblock ~1 ~1 ~ ladder', '/setblock ~1 ~' + (h - 1) + ' ~ glowstone'];
+  if (kind === 'pyramid') {
+    const base = Math.max(4, w);
+    const steps = Math.max(2, Math.floor(base / 2));
+    const cmds = [];
+    for (let step = 0; step < steps; step += 1) cmds.push('/fill ~' + step + ' ~' + step + ' ~' + step + ' ~' + (base - 1 - step) + ' ~' + step + ' ~' + (base - 1 - step) + ' ' + b);
+    cmds.push('/setblock ~' + (base - 1 - steps) + ' ~' + steps + ' ~' + (base - 1 - steps) + ' ' + craftPrefix('gold_block'));
+    return cmds;
+  }
+  if (kind === 'wall') return ['/fill ~ ~ ~ ~' + (w - 1) + ' ~' + (h - 1) + ' ~ ' + b, '/setblock ~' + half(w) + ' ~1 ~ gate'];
+  if (kind === 'bridge') return ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (d - 1) + ' ' + b, '/fill ~ ~-1 ~1 ~' + (w - 1) + ' ~-1 ~1 ' + b];
+  if (kind === 'fountain') return ['/fill ~-' + half(w) + ' ~ ~-' + half(d) + ' ~' + half(w) + ' ~ ~' + half(d) + ' ' + b, '/fill ~-' + half(half(w)) + ' ~1 ~-' + half(half(d)) + ' ~' + half(half(w)) + ' ~1 ~' + half(half(d)) + ' water', '/setblock ~ ~2 ~ ' + craftPrefix('glowstone')];
   return [];
 }
 function craftSend(text, mode) {
@@ -20832,6 +20847,9 @@ function openCraftside(tab) {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">stand where you want it, then copy the commands. start small: these place relative to you.</p>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="csStruct" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['house','tower','pyramid','wall','bridge','fountain'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
       + '<select id="csBlock" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_BLOCKS.map(function (block) { return '<option>' + block + '</option>'; }).join('') + '</select>'
+      + '<label style="color:#8a7c62;font-size:10px">w<input id="csW" type="number" min="2" max="16" value="6" style="width:3.2rem;margin-left:3px;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></label>'
+      + '<label style="color:#8a7c62;font-size:10px">h<input id="csH" type="number" min="2" max="16" value="4" style="width:3.2rem;margin-left:3px;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></label>'
+      + '<label style="color:#8a7c62;font-size:10px">d<input id="csD" type="number" min="2" max="16" value="6" style="width:3.2rem;margin-left:3px;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></label>'
       + '<button id="csBuild" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">build</button></div>'
       + '<div id="csOut" style="margin-top:8px"></div>'
       + '<button id="csDownload" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download as .mcfunction</button>');
@@ -20841,9 +20859,11 @@ function openCraftside(tab) {
       flash(craftDownload('massai-' + document.getElementById('csStruct').value + '.mcfunction', '# Massai Craftside build: ' + document.getElementById('csStruct').value + '\n' + cmds.join('\n') + '\n'));
     });
     document.getElementById('csBuild').addEventListener('click', function () {
-      const cmds = craftStructure(document.getElementById('csStruct').value, document.getElementById('csBlock').value);
+      const sizes = { w: document.getElementById('csW').value, h: document.getElementById('csH').value, d: document.getElementById('csD').value };
+      const cmds = craftStructure(document.getElementById('csStruct').value, document.getElementById('csBlock').value, sizes.w, sizes.h, sizes.d);
       const preview = CRAFT_PREVIEWS[document.getElementById('csStruct').value] || [];
-      document.getElementById('csOut').innerHTML = '<pre style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:7px;color:#9CCBFF;font:10px ui-monospace,Menlo,monospace;margin:0 0 6px;white-space:pre">' + preview.join('\n') + '</pre>'
+      document.getElementById('csOut').innerHTML = '<div style="color:#8a7c62;font-size:10px;margin-bottom:3px">' + document.getElementById('csStruct').value + ' ' + sizes.w + ' x ' + sizes.h + ' x ' + sizes.d + ' · stand clear</div>'
+        + '<pre style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:7px;color:#9CCBFF;font:10px ui-monospace,Menlo,monospace;margin:0 0 6px;white-space:pre">' + preview.join('\n') + '</pre>'
         + cmds.map(function (cmd) {
         return '<div style="display:flex;gap:5px;margin-bottom:4px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;word-break:break-all;color:#9CCBFF">' + cmd + '</code><button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button><button data-fav="' + cmd.replace(/"/g, '&quot;') + '" style="padding:5px 7px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">★</button></div>';
       }).join('');
@@ -20923,12 +20943,12 @@ function openCraftside(tab) {
       flash(craftDownloadBytes('massai_bridge.mcpack', craftBedrockPack(), 'application/octet-stream'));
     });
     document.getElementById('csDatapackDownload').addEventListener('click', function () {
-      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value);
+      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value, 6, 4, 6);
       flash(craftDownloadBytes('massai-build-datapack.zip', craftJavaPack(cmds), 'application/zip'));
     });
     const out = document.getElementById('csBridgeOut');
     document.getElementById('csBridgeCmd').addEventListener('click', function () {
-      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value);
+      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value, 6, 4, 6);
       if (cmds.length === 0) { flash('nothing to send.'); return; }
       out.setAttribute('data-build', cmds.join('\n'));
       out.innerHTML = cmds.map(function (line) {
