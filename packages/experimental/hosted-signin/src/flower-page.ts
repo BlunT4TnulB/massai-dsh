@@ -2178,6 +2178,7 @@ function offlineAnswer(question) {
   if (abilityChoice !== null) { const option = PET_ABILITY_OPTIONS.find(function (entry) { return entry.id === abilityChoice[1].trim() || entry.name.toLowerCase() === abilityChoice[1].trim(); }); const data = petsLoad(); if (option === undefined || data === null || data.pets.length === 0) return 'choose guard, focus, vigour or ferocity.'; const pet = data.pets[data.active] || data.pets[0]; if ((pet.level || 1) < 12) return pet.name + ' learns that ability at level 12.'; pet.secondChoice = option.id; petNote(pet, 'learned the ' + option.name + ' ability'); petsSave(data); return pet.name + ' learned ' + option.name + ': ' + option.desc + '.'; }
   if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
   if (/^dungeon$|^the dungeon$|^enter the dungeon$|^dungeon crawl$/.test(said)) return openDungeonPanel();
+  if (/^pet (showcase|cards?|trading cards?)$|^showcase$|^my pet cards$/.test(said)) return openPetShowcase();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
@@ -21768,6 +21769,130 @@ function petStage(pet) {
   return chain;
 }
 function petEmojiSize(pet) { return (2.6 + Math.min(1.2, (pet.level || 1) * 0.08)).toFixed(2) + 'rem'; }
+// --- pet showcase: shareable cards for every beast, and the best of the house ------------------
+function petShowcaseRows() {
+  const data = petsLoad();
+  if (data === null || !Array.isArray(data.pets)) return [];
+  return data.pets.map(function (pet, index) {
+    const species = petSpeciesOf(pet);
+    const stats = petStats(pet);
+    const rarity = pet.rarity || 'common';
+    const mutation = pet.mutation || '';
+    const mutationInfo = PET_MUTATIONS.find(function (entry) { return entry.id === mutation; }) || null;
+    return {
+      index: index,
+      pet: pet,
+      species: species,
+      stats: stats,
+      rarity: rarity,
+      variant: pet.variant === true,
+      mutation: mutationInfo !== null ? mutationInfo.name : '',
+      mutationInfo: mutationInfo,
+      genes: pet.genes || {},
+      level: Number(pet.level || 1),
+      prestige: Number(pet.prestige || 0),
+      bond: petBondTitle(pet),
+      bondLevel: petBondLevel(pet),
+      mastered: petIsMastered(pet),
+      events: Array.isArray(pet.growth) ? pet.growth.length : 0,
+      stage: petStage(pet),
+      active: index === Number(data.active || 0)
+    };
+  });
+}
+function petShowcaseBest(rows) {
+  if (rows.length === 0) return null;
+  const best = rows.slice().sort(function (a, b) { return (b.level + b.prestige * 30) - (a.level + a.prestige * 30); })[0];
+  const bond = rows.slice().sort(function (a, b) { return b.bondLevel - a.bondLevel || b.level - a.level; })[0];
+  const rareOrder = ['mythic', 'legendary', 'rare', 'uncommon', 'common'];
+  const rarity = rows.slice().sort(function (a, b) { return rareOrder.indexOf(a.rarity) - rareOrder.indexOf(b.rarity); })[0];
+  return { best: best, bond: bond, rarity: rarity };
+}
+function petCardText(row) {
+  const pet = row.pet;
+  return '🐾 ' + pet.name + ' the ' + row.species.name + ' · level ' + row.level + (row.prestige > 0 ? ' · prestige ' + row.prestige : '') + ' · ' + row.rarity + (row.variant ? ' · variant' : '') + (row.mutation !== '' ? ' · ' + row.mutation : '') + ' · genes ' + (row.genes.size || '?') + '/' + (row.genes.temper || '?') + '/' + (row.genes.spark || '?') + ' · ' + row.bond + ' (bond ' + row.bondLevel + '/5) · ' + (row.mastered ? 'mastered' : row.stage) + ' · ' + row.stats.hp + ' hp, ' + row.stats.atk + ' atk, ' + row.stats.def + ' def, ' + row.stats.spd + ' spd. Massai pets.';
+}
+function petCardDownload(row) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 380;
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return 'this browser cannot draw the card.';
+    const gradient = ctx.createLinearGradient(0, 0, 640, 380);
+    gradient.addColorStop(0, '#0b0a09');
+    gradient.addColorStop(1, '#1d1626');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 640, 380);
+    ctx.strokeStyle = 'rgba(247,205,140,.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, 620, 360);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#EFDCA4';
+    ctx.font = 'bold 30px system-ui';
+    ctx.fillText(row.pet.name, 34, 70);
+    ctx.fillStyle = '#8a7c62';
+    ctx.font = '18px system-ui';
+    ctx.fillText(row.species.name + ' · ' + row.rarity + (row.variant ? ' · variant' : '') + (row.mutation !== '' ? ' · ' + row.mutation : ''), 34, 104);
+    ctx.fillStyle = '#E7C77C';
+    ctx.font = '17px system-ui';
+    ctx.fillText('level ' + row.level + (row.prestige > 0 ? ' · prestige ' + row.prestige + ' (+' + row.prestige * 5 + '%)' : ''), 34, 144);
+    ctx.fillStyle = '#cfc4ae';
+    ctx.fillText('hp ' + row.stats.hp + ' · atk ' + row.stats.atk + ' · def ' + row.stats.def + ' · spd ' + row.stats.spd, 34, 178);
+    ctx.fillText('genes: ' + (row.genes.size || '?') + ' / ' + (row.genes.temper || '?') + ' / ' + (row.genes.spark || '?'), 34, 212);
+    ctx.fillText('bond: ' + row.bond + ' (' + row.bondLevel + '/5) · ' + (row.mastered ? 'mastered' : row.stage) + ' · ' + row.events + ' journal events', 34, 246);
+    ctx.font = '120px system-ui';
+    ctx.fillText(row.species.emoji || '🐾', 430, 250);
+    ctx.fillStyle = '#7EE2A8';
+    ctx.font = '16px system-ui';
+    ctx.fillText('Massai · offline pet card · ' + new Date().toISOString().slice(0, 10), 34, 348);
+    const link = document.createElement('a');
+    link.download = 'massai-card-' + String(row.pet.name).replace(/[^a-z0-9-]/gi, '-').toLowerCase() + '.png';
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(function () { link.remove(); }, 1500);
+    return 'card saved as a picture - share it with whoever you like.';
+  } catch (error) { return 'the card could not be drawn here - copy the text card instead.'; }
+}
+function openPetShowcase() {
+  const old = document.getElementById('mindShowcase');
+  if (old !== null) { old.remove(); return 'showcase closed.'; }
+  const rows = petShowcaseRows();
+  const best = petShowcaseBest(rows);
+  const panel = document.createElement('div');
+  panel.id = 'mindShowcase';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
+  const header = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">PET SHOWCASE</span><button id="scClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>';
+  if (rows.length === 0) {
+    panel.innerHTML = '<div style="width:min(30rem,95vw);border-radius:14px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:12px;color:#EDE7DA;font:12px system-ui">' + header + '<p style="color:#8a7c62">adopt a pet first - say "adopt".</p></div>';
+  } else {
+    const bestLine = best !== null ? '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">best in house: <b style="color:#EFDCA4">' + best.best.pet.name + '</b> (level ' + best.best.level + (best.best.prestige > 0 ? ', prestige ' + best.best.prestige : '') + ') · most bonded: <b style="color:#E7C77C">' + best.bond.pet.name + '</b> (' + best.bond.bond + ') · rarest: <b style="color:#C9A0FF">' + best.rarity.pet.name + '</b> (' + best.rarity.rarity + ')</p>' : '';
+    panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">' + header + bestLine
+      + rows.map(function (row) {
+        const pet = row.pet;
+        return '<div style="border:1px solid ' + (row.active ? 'rgba(126,226,168,.5)' : '#241f19') + ';background:' + (row.active ? '#0c1810' : '#11100d') + ';border-radius:11px;padding:7px;margin-bottom:5px">'
+          + '<div style="display:flex;gap:7px;align-items:center"><span style="font-size:1.6rem">' + (row.species.emoji || '🐾') + '</span><span style="flex:1"><b style="color:#EFDCA4">' + pet.name + '</b> <span style="color:#8a7c62;font-size:10px">' + row.species.name + ' · ' + row.rarity + (row.variant ? ' · variant' : '') + (row.mutation !== '' ? ' · ' + row.mutation : '') + '</span><br><span style="color:#c9b389;font-size:10px">level ' + row.level + ' · prestige ' + row.prestige + ' · ' + row.bond + ' · genes ' + (row.genes.size || '?') + '/' + (row.genes.temper || '?') + '/' + (row.genes.spark || '?') + ' · ' + row.events + ' journal events</span></span>'
+          + (row.active ? '<span style="color:#7EE2A8;font-size:10px">lead</span>' : '') + '</div>'
+          + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><button data-card="' + row.index + '" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy card</button>'
+          + '<button data-cardimg="' + row.index + '" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">save picture</button></div></div>';
+      }).join('') + '</div>';
+  }
+  document.body.appendChild(panel);
+  const flash = function (text) { say(text); };
+  panel.querySelectorAll('[data-card]').forEach(function (button) {
+    button.addEventListener('click', function () { const row = rows[Number(button.getAttribute('data-card'))]; if (row === undefined) return; const text = petCardText(row); try { navigator.clipboard.writeText(text); } catch (error) { void error } flash('card copied: ' + text.slice(0, 90) + '...'); });
+  });
+  panel.querySelectorAll('[data-cardimg]').forEach(function (button) {
+    button.addEventListener('click', function () { const row = rows[Number(button.getAttribute('data-cardimg'))]; if (row === undefined) return; flash(petCardDownload(row)); });
+  });
+  const closeBtn = document.getElementById('scClose');
+  if (closeBtn !== null) closeBtn.addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'pet showcase: ' + rows.length + ' card' + (rows.length === 1 ? '' : 's') + ' ready to copy or save.';
+}
+
 function petsLoad() { try { const data = JSON.parse(window.localStorage.getItem(PETS_KEY) || 'null'); return data && typeof data === 'object' ? data : null; } catch (error) { return null } }
 function petsSave(data) { try { window.localStorage.setItem(PETS_KEY, JSON.stringify(data)); } catch (error) { void error } }
 function petNow() {
