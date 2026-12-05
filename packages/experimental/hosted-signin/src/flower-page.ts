@@ -20368,6 +20368,121 @@ const CRAFT_REDSTONE = [
   { name: 'TNT cannon', parts: 'dispensers, TNT, redstone, water bucket, buttons', steps: ['Build the barrel with solid blocks.', 'Add a water source at the barrel to protect it.', 'Place dispensers behind the TNT with a button trigger.', 'Load TNT and press the button from a safe distance.', 'Only fire in a clear area away from builds.'] },
   { name: 'Item sorter', parts: 'hoppers, redstone comparators, repeaters, chests', steps: ['Place a row of chests with hoppers feeding into them.', 'Ring each hopper with named items so it locks.', 'Add a comparator reading the hopper contents.', 'Repeater feeds a second hopper into the chest.', 'Label the chests so you know where things go.'] },
 ];
+// --- a tiny store-only ZIP writer so Craftside can hand over real .mcpack / datapack files -----
+const CRAFT_CRC_TABLE = (function () {
+  const table = new Uint32Array(256);
+  for (let index = 0; index < 256; index += 1) {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) value = (value & 1) === 1 ? (0xEDB88320 ^ (value >>> 1)) : (value >>> 1);
+    table[index] = value >>> 0;
+  }
+  return table;
+})();
+function craftCrc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (let index = 0; index < bytes.length; index += 1) crc = CRAFT_CRC_TABLE[(crc ^ bytes[index]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function craftZip(files) {
+  const encoder = new TextEncoder();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  const push = function (bytes) { chunks.push(bytes); offset += bytes.length; };
+  const u16 = function (value) { return [value & 0xFF, (value >>> 8) & 0xFF]; };
+  const u32 = function (value) { return [value & 0xFF, (value >>> 8) & 0xFF, (value >>> 16) & 0xFF, (value >>> 24) & 0xFF]; };
+  for (const file of files) {
+    const nameBytes = encoder.encode(file.path);
+    const dataBytes = typeof file.text === 'string' ? encoder.encode(file.text) : file.bytes;
+    const crc = craftCrc32(dataBytes);
+    const localOffset = offset;
+    push(new Uint8Array([0x50, 0x4B, 0x03, 0x04].concat(u16(20), u16(0), u16(0), u16(0), u16(0), u32(crc), u32(dataBytes.length), u32(dataBytes.length), u16(nameBytes.length), u16(0))));
+    push(nameBytes);
+    push(dataBytes);
+    central.push({ nameBytes: nameBytes, crc: crc, size: dataBytes.length, offset: localOffset });
+  }
+  const centralStart = offset;
+  for (const entry of central) {
+    push(new Uint8Array([0x50, 0x4B, 0x01, 0x02].concat(u16(20), u16(20), u16(0), u16(0), u16(0), u16(0), u32(entry.crc), u32(entry.size), u32(entry.size), u16(entry.nameBytes.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(entry.offset))));
+    push(entry.nameBytes);
+  }
+  push(new Uint8Array([0x50, 0x4B, 0x05, 0x06].concat(u16(0), u16(0), u16(central.length), u16(central.length), u32(offset - centralStart), u32(centralStart), u16(0))));
+  const total = new Uint8Array(offset);
+  let at = 0;
+  for (const chunk of chunks) { total.set(chunk, at); at += chunk.length; }
+  return total;
+}
+function craftDownloadBytes(name, bytes, type) {
+  try {
+    const blob = new Blob([bytes], { type: type || 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(function () { link.remove(); URL.revokeObjectURL(url); }, 1500);
+    return 'downloaded ' + name + ' (' + Math.round(bytes.length / 1024) + ' KB).';
+  } catch (error) { return 'this browser would not download the file - use the copy buttons instead.'; }
+}
+function craftBedrockPack() {
+  return craftZip([
+    { path: 'manifest.json', text: CRAFT_BP_MANIFEST },
+    { path: 'scripts/main.js', text: CRAFT_BP_SCRIPT },
+    { path: 'README.txt', text: CRAFT_BP_INSTRUCTIONS },
+  ]);
+}
+function craftJavaPack(commands) {
+  return craftZip([
+    { path: 'pack.mcmeta', text: CRAFT_DP_META },
+    { path: 'data/massai/functions/build.mcfunction', text: (commands || []).join('\n') + '\n' },
+    { path: 'README.txt', text: 'Massai Craftside build. Put this folder in world/datapacks, then run /function massai:build' },
+  ]);
+}
+function craftValidate(command) {
+  const text = String(command || '').trim();
+  const edition = craftLoad().edition;
+  const notes = [];
+  if (!text.startsWith('/')) notes.push('commands start with a slash');
+  if (text.length > 256) notes.push('this is longer than Minecraft chat allows - split it');
+  const fill = text.match(/^\/fill\s+(.+)$/);
+  if (fill !== null) {
+    const parts = fill[1].trim().split(/\s+/);
+    if (parts.length < 5) notes.push('/fill needs from, to and a block');
+    else {
+      const axis = function (value) { const n = Number(String(value).replace('~', '') || 0); return Number.isFinite(n) ? n : 0; };
+      const volume = Math.abs(axis(parts[3]) - axis(0)) + 1;
+      if (volume > 32768) notes.push('that fill is over 32768 blocks - the game may refuse or lag');
+      else if (volume > 4096) notes.push('big fill - it will take a moment and could lag a phone');
+    }
+  }
+  if (/\/(kill|clear)\s+@a\b/i.test(text)) notes.push('this hits every player - be sure');
+  if (/\/fill\s+.*\btnt\b/i.test(text)) notes.push('TNT fill - only in an empty area');
+  if (edition === 'java' && /\bspawn_egg_/.test(text)) notes.push('Java uses spawn eggs differently - use /summon');
+  return notes;
+}
+function craftItemIcon(item) {
+  const name = String(item);
+  if (/diamond|emerald|amethyst|lapis|quartz/.test(name)) return '💎';
+  if (/gold/.test(name)) return '🟡';
+  if (/iron|netherite|anvil/.test(name)) return '⚙️';
+  if (/coal|charcoal/.test(name)) return '⚫';
+  if (/sword|axe|trident/.test(name)) return '🗡️';
+  if (/pickaxe|shovel|shears/.test(name)) return '⛏️';
+  if (/bow|arrow|crossbow/.test(name)) return '🏹';
+  if (/helmet|chestplate|leggings|boots|shield/.test(name)) return '🛡️';
+  if (/apple|bread|cake|cookie|pie|carrot|potato|melon|berry|beef|chicken|pork|honey/.test(name)) return '🍎';
+  if (/log|planks|leaves|sapling/.test(name)) return '🪵';
+  if (/wool|carpet/.test(name)) return '🧶';
+  if (/water|lava|bucket|milk/.test(name)) return '🪣';
+  if (/tnt|gunpowder/.test(name)) return '💥';
+  if (/torch|lantern|campfire|glowstone/.test(name)) return '🔥';
+  if (/bed|chest|barrel|furnace|table|shelf|beacon/.test(name)) return '🧰';
+  if (/spawn_egg/.test(name)) return '🥚';
+  if (/compass|clock|map|spyglass/.test(name)) return '🧭';
+  return '🧱';
+}
+
 // --- the world bridge: the legitimate ways Massai can reach a live world ------------------------
 const CRAFT_BP_MANIFEST = JSON.stringify({
   format_version: 2,
@@ -20413,14 +20528,16 @@ function craftBridgeTabHtml() {
     + '<div style="font-size:11px;color:#7EE2A8;margin:8px 0 4px">2 · Bedrock: the Massai Bridge pack</div>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-pack="manifest" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy manifest.json</button>'
     + '<button data-pack="script" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy scripts/main.js</button>'
-    + '<button data-pack="instructions" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy instructions</button></div>'
+    + '<button data-pack="instructions" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy instructions</button>'
+    + '<button id="csPackDownload" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.7);background:transparent;color:#7EE2A8">download massai_bridge.mcpack</button></div>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px"><select id="csBridgeStruct" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['house','tower','pyramid','wall','bridge','fountain'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
     + '<select id="csBridgeBlock" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_BLOCKS.map(function (block) { return '<option>' + block + '</option>'; }).join('') + '</select>'
     + '<button id="csBridgeCmd" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">make scriptevent lines</button></div>'
     + '<div id="csBridgeOut" style="margin-top:6px"></div>'
     + '<div style="font-size:11px;color:#ff8a7a;margin:8px 0 4px">3 · Java: datapack</div>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-pack="datapackmeta" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy pack.mcmeta</button>'
-    + '<button data-pack="datapackfn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy build.mcfunction</button></div>'
+    + '<button data-pack="datapackfn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy build.mcfunction</button>'
+    + '<button id="csDatapackDownload" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.7);background:transparent;color:#ff8a7a">download datapack zip</button></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">Java datapack: put pack.mcmeta and data/massai/functions/build.mcfunction in a folder, drop it in world/datapacks, then run /function massai:build once. For a live server, the same folder works, or use RCON (server.properties: enable-rcon) from a small script.</p>';
 }
 function craftLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside') || 'null'); return saved !== null && saved.edition !== undefined ? saved : { edition: 'bedrock' }; } catch (error) { return { edition: 'bedrock' } } }
@@ -20535,14 +20652,14 @@ function openCraftside(tab) {
   };
   const tabGive = function () {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">pick an item and a count - never type a command again.</p>'
-      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="csItemSearch" placeholder="search items..." style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><select id="csItem" style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_ITEMS.map(function (item) { return '<option>' + item + '</option>'; }).join('') + '</select>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="csItemSearch" placeholder="search items..." style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><select id="csItem" style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_ITEMS.map(function (item) { return '<option value="' + item + '">' + craftItemIcon(item) + ' ' + item + '</option>'; }).join('') + '</select>'
       + '<input id="csCount" type="number" min="1" max="64" value="1" style="width:4rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<button id="csGive" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">make</button></div>'
       + '<div id="csOut" style="margin-top:8px"></div>');
     document.getElementById('csItemSearch').addEventListener('input', function () {
       const filter = String(this.value || '').trim().toLowerCase();
       const select = document.getElementById('csItem');
-      select.innerHTML = CRAFT_ITEMS.filter(function (item) { return filter === '' || item.indexOf(filter) >= 0; }).map(function (item) { return '<option>' + item + '</option>'; }).join('');
+      select.innerHTML = CRAFT_ITEMS.filter(function (item) { return filter === '' || item.indexOf(filter) >= 0; }).map(function (item) { return '<option value="' + item + '">' + craftItemIcon(item) + ' ' + item + '</option>'; }).join('');
     });
     document.getElementById('csGive').addEventListener('click', function () {
       const item = document.getElementById('csItem').value;
@@ -20626,6 +20743,13 @@ function openCraftside(tab) {
         flash('copied ' + what + ' - paste it into the file the instructions name.');
       });
     });
+    document.getElementById('csPackDownload').addEventListener('click', function () {
+      flash(craftDownloadBytes('massai_bridge.mcpack', craftBedrockPack(), 'application/octet-stream'));
+    });
+    document.getElementById('csDatapackDownload').addEventListener('click', function () {
+      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value);
+      flash(craftDownloadBytes('massai-build-datapack.zip', craftJavaPack(cmds), 'application/zip'));
+    });
     const out = document.getElementById('csBridgeOut');
     document.getElementById('csBridgeCmd').addEventListener('click', function () {
       const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value);
@@ -20635,7 +20759,8 @@ function openCraftside(tab) {
         const withoutSlash = line.replace(/^\//, '');
         const scriptLine = '/scriptevent massai:cmd ' + withoutSlash;
         return '<div style="display:flex;gap:5px;margin-bottom:4px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;word-break:break-all;color:#9CCBFF">' + scriptLine + '</code><button data-cmd="' + scriptLine.replace(/"/g, '&quot;') + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button></div>';
-      }).join('') + '<button data-cmd="' + cmds.join('\n').replace(/"/g, '&quot;') + '" style="margin-top:4px;padding:5px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy base commands</button>';
+      }).join('') + '<button data-cmd="' + cmds.join('\n').replace(/"/g, '&quot;') + '" style="margin-top:4px;padding:5px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy base commands</button>'
+        + (function () { const notes = []; for (const cmd of cmds) { for (const note of craftValidate(cmd)) notes.push(note); } return notes.length === 0 ? '<div style="color:#7EE2A8;font-size:10px;margin-top:4px">syntax check: looks good.</div>' : '<div style="color:#ff8a7a;font-size:10px;margin-top:4px">check: ' + notes.join(' · ') + '</div>'; })();
       wireCopy();
       flash('paste one scriptevent line at a time - the pack runs each command.');
     });
