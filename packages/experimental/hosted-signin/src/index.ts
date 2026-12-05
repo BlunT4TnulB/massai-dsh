@@ -4571,7 +4571,7 @@ ${apps.length === 0 ? '<p>No apps linked yet.</p>' : apps.map(app => `<div class
   ctx.webServer.register({
     kind: 'exact', path: '/api/app/version', auth: 'anonymous',
     handler: (_req, res) => {
-      const payload = JSON.stringify({ ok: true, version: ASSIST_VERSION, apk: '/install.apk?v=' + ASSIST_VERSION, page: '/install' });
+      const payload = JSON.stringify({ ok: true, version: ASSIST_VERSION, apk: '/install.apk?v=' + ASSIST_CACHE_KEY, page: '/install' });
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': String(Buffer.byteLength(payload)), 'cache-control': 'no-store' });
       res.end(_req.method === 'HEAD' ? undefined : payload);
     },
