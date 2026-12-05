@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '4.9'
+const ASSIST_VERSION = '5.0'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '4.9'
+const ASSIST_CACHE_KEY = '5.0'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4653,7 +4653,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 4.9 opens the endless dungeon</b>: the deep no longer stops at five floors - every floor is harder than the last, every fifth floor is a boss with a rare candy, depth makes loot better, and floor modifiers change the run (greedy pays more, shadow hits first, cursed blocks healing). Deepest floor is remembered forever. Say "the dungeon". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 4.8 or lower you are holding the old build.</p>
+<p class="note"><b>Version 5.0 adds the depth ladder</b>: every personal-best floor goes on the dungeon depth ladder (top eight, with pet name and date), milestone titles arrive at floors 15, 25 and 50 (Deep Diver, Abyss Walker, Void Champion) with coin bonuses, and the panel shows your titles and the next milestone. Say "the dungeon". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 4.9 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

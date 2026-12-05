@@ -19549,6 +19549,21 @@ const DUNGEON_KEY = 'massai_dungeon';
 const DUNGEON_FOES = ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'];
 const DUNGEON_MAX = 5;
 const DUNGEON_LOOT_KEY = 'massai_dungeon_loot';
+const DUNGEON_RECORDS_KEY = 'massai_dungeon_records';
+const DUNGEON_TITLES = [[15, 'Deep Diver', 100], [25, 'Abyss Walker', 250], [50, 'Void Champion', 500]];
+function dungeonRecordsLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_RECORDS_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
+function dungeonRecordsSave(list) { try { window.localStorage.setItem(DUNGEON_RECORDS_KEY, JSON.stringify(list.slice(0, 8))); } catch (error) { void error } }
+function dungeonRecordAdd(name, floor) {
+  const list = dungeonRecordsLoad();
+  list.push({ name: String(name), floor: Number(floor), at: new Date().toISOString().slice(0, 10) });
+  list.sort(function (a, b) { return Number(b.floor) - Number(a.floor); });
+  dungeonRecordsSave(list);
+}
+function dungeonTitleFor(floor) {
+  let title = '';
+  for (const pair of DUNGEON_TITLES) { if (floor >= pair[0]) title = pair[1]; }
+  return title;
+}
 function dungeonLootLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_LOOT_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? { charms: Number(saved.charms || 0), shards: Number(saved.shards || 0), keys: Number(saved.keys || 0) } : { charms: 0, shards: 0, keys: 0 }; } catch (error) { return { charms: 0, shards: 0, keys: 0 } } }
 function dungeonLootSave(loot) { try { window.localStorage.setItem(DUNGEON_LOOT_KEY, JSON.stringify({ charms: loot.charms, shards: loot.shards, keys: loot.keys })); } catch (error) { void error } }
 function dungeonRollLoot(floor) {
@@ -19618,14 +19633,23 @@ function dungeonFight(floor) {
     petBondGain(pet, 4);
     petNote(pet, 'cleared dungeon floor ' + floor + ' against ' + foe.species.name);
     const state = dungeonLoad();
+    const previousBest = state.best;
     state.best = Math.max(state.best, floor);
     state.runs = (state.runs || 0) + 1;
     state.coins = (state.coins || 0) + coins;
+    if (floor > previousBest) dungeonRecordAdd(pet.name, floor);
+    const title = dungeonTitleFor(floor);
+    const earnedTitles = state.titles || [];
+    let newTitle = '';
+    if (title !== '' && earnedTitles.indexOf(title) < 0) { earnedTitles.push(title); state.titles = earnedTitles; newTitle = title; }
     if (foe.boss) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat a dungeon boss and found a rare candy'); }
     const drops = dungeonRollLoot(floor);
+    let titleBonus = 0;
+    for (const pair of DUNGEON_TITLES) { if (newTitle === pair[1]) titleBonus = pair[2]; }
+    if (titleBonus > 0) { const q2 = questLoad(); q2.coins = (q2.coins || 0) + titleBonus; questSave(q2); }
     dungeonSave(state);
     petsSave(data);
-    return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
+    return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (newTitle !== '' ? ' NEW TITLE: ' + newTitle + ' (+' + titleBonus + ' coins)!' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
   }
   petsSave(data);
   return { ok: false, text: pet.name + ' was beaten on floor ' + floor + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
@@ -19647,7 +19671,9 @@ function openDungeonPanel() {
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#C9A0FF;font-size:10px">THE DEEP DUNGEON</span><button id="dgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
       + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">endless floors under the dark: every fifth floor is a boss, every floor makes them harder, and the loot gets better with depth. deepest floor and loot are remembered.</p>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span>' + (state.best >= 5 ? '<span style="color:#C9A0FF">endless mode</span>' : '') + '</div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:8px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:4px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
+      + (function () { const records = dungeonRecordsLoad(); const titles = state.titles || []; const nextMilestone = DUNGEON_TITLES.filter(function (pair) { return state.best < pair[0]; })[0]; return '<div style="color:#c9b389;font-size:10px;margin-bottom:6px">' + (titles.length > 0 ? 'titles: ' + titles.join(' · ') : 'titles: none yet') + (nextMilestone ? ' · next title at floor ' + nextMilestone[0] + ' (' + nextMilestone[1] + ')' : '') + '</div>'
+        + '<div style="border:1px solid #241f19;border-radius:9px;padding:5px;margin-bottom:6px;background:#0e0d0b"><div style="color:#8a7c62;font-size:10px;margin-bottom:3px">depth ladder</div>' + (records.length === 0 ? '<span style="color:#6f6553;font-size:10px">clear a floor and your name goes up.</span>' : records.map(function (record, index) { return '<div style="display:flex;justify-content:space-between;font-size:10px;color:#cfc4ae"><span>' + (index + 1) + '. ' + record.name + '</span><span>floor ' + record.floor + ' · ' + record.at + '</span></div>'; }).join('')) + '</div>'; })()
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
       + '<div style="color:#9CCBFF">floor ' + floor + (foe.boss ? ' · BOSS' : '') + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + (foe.depth > 0 ? ' · depth +' + foe.depth : '') + '</div>'
       + '<div style="color:#c9b389;font-size:10px">' + dungeonModifierLabel(foe.modifier) + '</div>'
