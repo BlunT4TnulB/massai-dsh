@@ -15377,6 +15377,7 @@ function reminderIntent(said) {
   if (/^(chat|chat window|the chat|home)$/.test(text)) return openChatWindow();
   if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
   if (/^minecraft redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
+  if (/^minecraft quiz$|^craftside quiz$/.test(text)) return openCraftside('quiz');
   if (/^give me (a )?minecraft command$|^minecraft give$/.test(text)) return openCraftside('give');
   if (/^(build me a (house|tower|pyramid|wall|bridge|fountain) in )?minecraft builds?$|^build something in minecraft$|^build me a house in minecraft$/.test(text)) return openCraftside('build');
   if (/^minecraft (crafting )?(recipes|crafting)$|^how do i craft/.test(text)) return openCraftside('craft');
@@ -20368,6 +20369,92 @@ const CRAFT_REDSTONE = [
   { name: 'TNT cannon', parts: 'dispensers, TNT, redstone, water bucket, buttons', steps: ['Build the barrel with solid blocks.', 'Add a water source at the barrel to protect it.', 'Place dispensers behind the TNT with a button trigger.', 'Load TNT and press the button from a safe distance.', 'Only fire in a clear area away from builds.'] },
   { name: 'Item sorter', parts: 'hoppers, redstone comparators, repeaters, chests', steps: ['Place a row of chests with hoppers feeding into them.', 'Ring each hopper with named items so it locks.', 'Add a comparator reading the hopper contents.', 'Repeater feeds a second hopper into the chest.', 'Label the chests so you know where things go.'] },
 ];
+const CRAFT_PACK_ICON_B64 = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAkElEQVR42u2Xyw2AMAxDfQUkpmI8luoAzMMRFig0sRrFhxx8rPxiqflgW5cnUygA74P7On8VBjAyZkEw29gLAsa8HXtXDAQ85l/GFhAXAGs8AqEAWPMehAlgVvXWFBBZvSUFRFZvSQHR1Y9SKIAC0AVI+YbpjUiiFacPI4lxnL6QSKxkEkupxFouc5jUbRilF/IIjpYZdtC1AAAAAElFTkSuQmCC';
+const CRAFT_RCON_PY = [
+  '# Massai RCON helper - run on the PC that can reach the Minecraft Java server.',
+  '# 1) In server.properties set: enable-rcon=true, rcon.port=25575, rcon.password=choose-something',
+  '# 2) Then: python3 massai_rcon.py',
+  'import socket, struct, sys',
+  '',
+  'HOST, PORT, PASSWORD = "127.0.0.1", 25575, "choose-something"',
+  '',
+  'def packet(req_id, kind, body):',
+  '    data = struct.pack("<ii", req_id, kind) + body.encode("utf8") + b"\\x00\\x00"',
+  '    return struct.pack("<i", len(data)) + data',
+  '',
+  'def read_packet(sock):',
+  '    length = struct.unpack("<i", sock.recv(4))[0]',
+  '    data = b""',
+  '    while len(data) < length: data += sock.recv(length - len(data))',
+  '    return data[8:-2].decode("utf8", "replace")',
+  '',
+  'def send(command):',
+  '    with socket.create_connection((HOST, PORT), timeout=10) as sock:',
+  '        sock.sendall(packet(1, 3, PASSWORD))',
+  '        read_packet(sock)  # auth reply',
+  '        sock.sendall(packet(2, 2, command))',
+  '        print(read_packet(sock))',
+  '',
+  'COMMANDS = [',
+  '    "say Massai is here",',
+  '    "time set day",',
+  '    # paste Massai build commands here, one per line:',
+  '    # "/fill ~ ~ ~ ~6 ~3 ~6 oak_planks hollow",',
+  ']',
+  '',
+  'for command in COMMANDS:',
+  '    send(command.lstrip("/"))',
+].join('\n');
+const CRAFT_MINEfLAYER_JS = [
+  '// Massai Mineflayer helper - joins a LAN or online Java world as a bot and runs commands.',
+  '// On the PC:  npm init -y  &&  npm install mineflayer  &&  node massai_bot.js',
+  'const mineflayer = require("mineflayer");',
+  '',
+  'const bot = mineflayer.createBot({',
+  '  host: "localhost",   // LAN world address, or your server',
+  '  port: 25565,',
+  '  username: "MassaiHelper",',
+  '  auth: "offline",     // LAN worlds use offline mode',
+  '});',
+  '',
+  'const COMMANDS = [',
+  '  "time set day",',
+  '  // paste Massai build commands here, one per list entry:',
+  '  // "fill ~ ~ ~ ~6 ~3 ~6 oak_planks hollow",',
+  '];',
+  '',
+  'bot.once("spawn", async () => {',
+  '  for (const command of COMMANDS) {',
+  '    bot.chat("/" + command.replace(/^\\//, ""));',
+  '    await new Promise((resolve) => setTimeout(resolve, 700));',
+  '  }',
+  '  console.log("done - leaving in 3s");',
+  '  setTimeout(() => bot.quit(), 3000);',
+  '});',
+  '',
+  'bot.on("error", (error) => console.error("bot error:", error.message));',
+].join('\n');
+const CRAFT_QUIZ = [
+  { q: 'What does /weather clear do?', options: ['Stops the rain', 'Makes it night', 'Gives you a bucket', 'Spawns a cow'], answer: 0 },
+  { q: 'Which command gives you 1 diamond?', options: ['/give @p diamond 1', '/get diamond', '/diamond 1', '/player give diamond'], answer: 0 },
+  { q: 'What is /fill used for?', options: ['Filling a box with blocks', 'Filling your hunger', 'Refilling a bucket', 'Filling your inventory'], answer: 0 },
+  { q: 'How do you make a crafting table?', options: ['4 planks in a square', '2 sticks and a plank', '3 stone in a row', '1 log'], answer: 0 },
+  { q: 'Which mob is friends with a wolf?', options: ['Sheep', 'Creeper', 'Skeleton', 'Enderman'], answer: 0 },
+  { q: 'What does /time set night do?', options: ['Sets it to night', 'Stops all time', 'Spawns monsters for 1 minute', 'Makes it rain'], answer: 0 },
+  { q: 'What does /effect give @p speed 30 1 do?', options: ['Gives speed for 30 seconds', 'Runs 30 blocks', 'Gives 30 speed potions', 'Teleports 30 blocks'], answer: 0 },
+  { q: 'Which block makes redstone dust travel further?', options: ['A repeater', 'A torch', 'A lever', 'A button'], answer: 0 },
+];
+function craftQuizState() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside_quiz') || 'null'); return saved !== null && typeof saved.score === 'number' ? saved : { score: 0, best: 0, at: 0 }; } catch (error) { return { score: 0, best: 0, at: 0 } } }
+function craftQuizSave(state) { try { window.localStorage.setItem('massai_craftside_quiz', JSON.stringify(state)); } catch (error) { void error } }
+function craftPackIconBytes() {
+  try {
+    const raw = atob(CRAFT_PACK_ICON_B64);
+    const bytes = new Uint8Array(raw.length);
+    for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+    return bytes;
+  } catch (error) { return new Uint8Array(0); }
+}
+
 // --- a tiny store-only ZIP writer so Craftside can hand over real .mcpack / datapack files -----
 const CRAFT_CRC_TABLE = (function () {
   const table = new Uint32Array(256);
@@ -20426,11 +20513,14 @@ function craftDownloadBytes(name, bytes, type) {
   } catch (error) { return 'this browser would not download the file - use the copy buttons instead.'; }
 }
 function craftBedrockPack() {
-  return craftZip([
+  const files = [
     { path: 'manifest.json', text: CRAFT_BP_MANIFEST },
     { path: 'scripts/main.js', text: CRAFT_BP_SCRIPT },
     { path: 'README.txt', text: CRAFT_BP_INSTRUCTIONS },
-  ]);
+  ];
+  const icon = craftPackIconBytes();
+  if (icon.length > 0) files.push({ path: 'pack_icon.png', bytes: icon });
+  return craftZip(files);
 }
 function craftJavaPack(commands) {
   return craftZip([
@@ -20538,7 +20628,13 @@ function craftBridgeTabHtml() {
     + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-pack="datapackmeta" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy pack.mcmeta</button>'
     + '<button data-pack="datapackfn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy build.mcfunction</button>'
     + '<button id="csDatapackDownload" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.7);background:transparent;color:#ff8a7a">download datapack zip</button></div>'
-    + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">Java datapack: put pack.mcmeta and data/massai/functions/build.mcfunction in a folder, drop it in world/datapacks, then run /function massai:build once. For a live server, the same folder works, or use RCON (server.properties: enable-rcon) from a small script.</p>';
+    + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">Java datapack: put pack.mcmeta and data/massai/functions/build.mcfunction in a folder, drop it in world/datapacks, then run /function massai:build once.</p>'
+    + '<div style="font-size:11px;color:#9CCBFF;margin:8px 0 4px">Java servers: RCON or a Mineflayer bot</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-java="rcon" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy massai_rcon.py</button>'
+    + '<button data-java="bot" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy massai_bot.js</button>'
+    + '<button data-java="howto" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy how-to</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">RCON: set enable-rcon=true and rcon.password in server.properties, run the script on the PC. Mineflayer: npm install mineflayer on the PC, run the bot; it joins the LAN world and types your commands. No root needed for either.</p>'
+    + '<div id="csAutoStatus" style="color:#8a7c62;font-size:10px;margin-top:6px"></div>';
 }
 function craftLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside') || 'null'); return saved !== null && saved.edition !== undefined ? saved : { edition: 'bedrock' }; } catch (error) { return { edition: 'bedrock' } } }
 function craftSave(state) { try { window.localStorage.setItem('massai_craftside', JSON.stringify(state)); } catch (error) { void error } }
@@ -20624,7 +20720,7 @@ function openCraftside(tab) {
     + '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #241f19"><span style="letter-spacing:.22em;color:#c9b389;font-size:11px">CRAFTSIDE · MINECRAFT WORKSHOP</span>'
     + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
     + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
-    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('bridge','world bridge') + tabBtn('more','more') + '</div>'
+    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
     + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
     + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
   document.body.appendChild(panel);
@@ -20743,6 +20839,23 @@ function openCraftside(tab) {
         flash('copied ' + what + ' - paste it into the file the instructions name.');
       });
     });
+    body.querySelectorAll('[data-java]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const what = button.getAttribute('data-java');
+        const text = what === 'rcon' ? CRAFT_RCON_PY : what === 'bot' ? CRAFT_MINEfLAYER_JS : 'RCON: python3 massai_rcon.py with enable-rcon=true in server.properties. Mineflayer: npm install mineflayer then node massai_bot.js - it joins the LAN world and types the commands. Nothing needs root.';
+        craftCopy(text);
+        flash('copied the ' + (what === 'howto' ? 'how-to' : what === 'rcon' ? 'RCON script' : 'bot script') + '.');
+      });
+    });
+    const autoStatus = document.getElementById('csAutoStatus');
+    try {
+      const host = window.MassaiHost;
+      if (host !== undefined && host !== null && host.automationGranted !== undefined) {
+        autoStatus.textContent = 'device auto-type: ' + (host.automationGranted() === true ? 'accessibility granted - paste & send will try to type for you.' : 'accessibility not granted - copy & open Minecraft still works.');
+      } else {
+        autoStatus.textContent = 'device auto-type: this is the browser; install the Massai app for the paste & send magic.';
+      }
+    } catch (error) { void error }
     document.getElementById('csPackDownload').addEventListener('click', function () {
       flash(craftDownloadBytes('massai_bridge.mcpack', craftBedrockPack(), 'application/octet-stream'));
     });
@@ -20765,7 +20878,44 @@ function openCraftside(tab) {
       flash('paste one scriptevent line at a time - the pack runs each command.');
     });
   };
-  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, bridge: tabBridge, more: tabMore };
+  const tabQuiz = function () {
+    const state = craftQuizState();
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">Minecraft quiz - every right answer is a coin, a perfect round is a bonus.</p>'
+      + '<div style="display:flex;justify-content:space-between;font-size:11px;color:#E7C77C;margin-bottom:6px"><span id="csQuizScore">score ' + state.score + ' · best ' + state.best + '</span></div>'
+      + '<div id="csQuizBody"></div>');
+    let index = 0;
+    let score = 0;
+    const draw = function () {
+      const quizBody = document.getElementById('csQuizBody');
+      if (index >= CRAFT_QUIZ.length) {
+        const best = Math.max(craftQuizState().best, score);
+        craftQuizSave({ score: 0, best: best, at: Date.now() });
+        if (score === CRAFT_QUIZ.length) { const quest = questLoad(); quest.coins = (quest.coins || 0) + 10; questSave(quest); }
+        quizBody.innerHTML = '<div style="color:#7EE2A8;font-size:12px;margin:6px 0">finished: ' + score + ' / ' + CRAFT_QUIZ.length + (score === CRAFT_QUIZ.length ? ' - perfect round, +10 coins!' : ' - try again for the bonus.') + '</div>'
+          + '<button id="csQuizAgain" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">play again</button>';
+        document.getElementById('csQuizAgain').addEventListener('click', function () { index = 0; score = 0; draw(); });
+        document.getElementById('csQuizScore').textContent = 'score ' + score + ' · best ' + best;
+        return;
+      }
+      const question = CRAFT_QUIZ[index];
+      quizBody.innerHTML = '<div style="font-size:12px;color:#EFDCA4;margin:4px 0">' + (index + 1) + '. ' + question.q + '</div>'
+        + question.options.map(function (option, optionIndex) {
+          return '<button data-answer="' + optionIndex + '" style="display:block;width:100%;text-align:left;margin:3px 0;padding:8px;border-radius:8px;border:1px solid #241f19;background:#11100d;color:#EDE7DA">' + option + '</button>';
+        }).join('');
+      quizBody.querySelectorAll('[data-answer]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const picked = Number(button.getAttribute('data-answer'));
+          if (picked === question.answer) { score += 1; const quest = questLoad(); quest.coins = (quest.coins || 0) + 2; questSave(quest); flash('right! +2 coins'); }
+          else { flash('not quite - the answer was: ' + question.options[question.answer]); }
+          index += 1;
+          draw();
+        });
+      });
+      document.getElementById('csQuizScore').textContent = 'score ' + score + ' · best ' + craftQuizState().best;
+    };
+    draw();
+  };
+  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
   panel.querySelectorAll('[data-tab]').forEach(function (button) {
     button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
   });
