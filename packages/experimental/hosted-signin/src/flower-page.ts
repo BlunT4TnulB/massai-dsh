@@ -19535,13 +19535,28 @@ function openPetCollection() {
 // --- the deep dungeon: floors, scaling foes and a boss at the bottom -----------------------------
 const DUNGEON_KEY = 'massai_dungeon';
 const DUNGEON_FOES = ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'];
+const DUNGEON_MAX = 5;
+const DUNGEON_LOOT_KEY = 'massai_dungeon_loot';
+function dungeonLootLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_LOOT_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? { charms: Number(saved.charms || 0), shards: Number(saved.shards || 0), keys: Number(saved.keys || 0) } : { charms: 0, shards: 0, keys: 0 }; } catch (error) { return { charms: 0, shards: 0, keys: 0 } } }
+function dungeonLootSave(loot) { try { window.localStorage.setItem(DUNGEON_LOOT_KEY, JSON.stringify({ charms: loot.charms, shards: loot.shards, keys: loot.keys })); } catch (error) { void error } }
+function dungeonRollLoot(floor) {
+  const loot = dungeonLootLoad();
+  const drops = [];
+  if (floor >= 2 && Math.random() < 0.45) { loot.shards += 1; drops.push('egg shard'); }
+  if (floor >= 3 && Math.random() < 0.3) { loot.charms += 1; drops.push('gene charm'); }
+  if (floor >= 4 && Math.random() < 0.2) { loot.keys += 1; drops.push('deep key'); }
+  if (floor >= DUNGEON_MAX) { loot.charms += 1; loot.shards += 1; drops.push('boss charm', 'boss shard'); if (Math.random() < 0.5) { loot.keys += 1; drops.push('boss key'); } }
+  dungeonLootSave(loot);
+  return drops;
+}
 function dungeonLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : { best: 0, runs: 0, coins: 0 }; } catch (error) { return { best: 0, runs: 0, coins: 0 } } }
 function dungeonSave(state) { try { window.localStorage.setItem(DUNGEON_KEY, JSON.stringify(state)); } catch (error) { void error } }
 function dungeonFoeFor(floor) {
-  const index = Math.min(DUNGEON_FOES.length - 1, Math.floor((floor - 1) / 2));
-  const species = PET_SPECIES.find(function (entry) { return entry.id === DUNGEON_FOES[index]; }) || PET_SPECIES[0];
+  const order = ['caveling', 'caveling', 'tunnelmaw', 'voidmaw', 'nyxshade'];
+  const id = order[Math.min(order.length - 1, Math.max(0, floor - 1))];
+  const species = PET_SPECIES.find(function (entry) { return entry.id === id; }) || PET_SPECIES[0];
   const level = 4 + floor * 3;
-  return { species: species, level: level };
+  return { species: species, level: level, boss: floor >= DUNGEON_MAX };
 }
 function dungeonFight(floor) {
   const data = petsLoad();
@@ -19577,11 +19592,14 @@ function dungeonFight(floor) {
     state.best = Math.max(state.best, floor);
     state.runs = (state.runs || 0) + 1;
     state.coins = (state.coins || 0) + coins;
-    if (floor >= 3) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat the dungeon boss and found a rare candy'); }
+    if (floor >= DUNGEON_MAX) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat the dungeon boss and found a rare candy'); }
+    const drops = dungeonRollLoot(floor);
     dungeonSave(state);
+    petsSave(data);
+    return { ok: true, text: pet.name + ' cleared floor ' + floor + ' (' + foe.species.name + ' level ' + foe.level + ')!' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (floor >= DUNGEON_MAX ? ' the deep is quiet now - you cleared all five floors.' : ''), drops: drops, pet: pet, species: species };
   }
   petsSave(data);
-  return { ok: won, text: won ? pet.name + ' cleared floor ' + floor + ' (' + foe.species.name + ' level ' + foe.level + ')! +coins.' : pet.name + ' was beaten on floor ' + floor + '. heal up and try again.', pet: pet, species: species };
+  return { ok: false, text: pet.name + ' was beaten on floor ' + floor + '. heal up and try again.', pet: pet, species: species };
 }
 function openDungeonPanel() {
   const old = document.getElementById('mindDungeon');
@@ -19591,19 +19609,25 @@ function openDungeonPanel() {
   panel.id = 'mindDungeon';
   panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
   const render = function (result) {
+    const loot = dungeonLootLoad();
     const data = petsLoad();
     const pet = data === null ? null : (data.pets[data.active] || data.pets[0]);
-    const floor = Math.max(1, state.best + (result !== undefined && result.ok ? 1 : 0));
+    const cleared = state.best >= DUNGEON_MAX;
+    const floor = Math.min(DUNGEON_MAX, Math.max(1, state.best + 1));
     const foe = dungeonFoeFor(floor);
     panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:16px;border:1px solid rgba(160,120,255,.35);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#C9A0FF;font-size:10px">THE DEEP DUNGEON</span><button id="dgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
-      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">three floors under the dark: the deeper you go the harder they hit. clears are remembered.</p>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:8px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">five floors under the dark: the deeper you go the harder they hit. clears, loot and keys are remembered.</p>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + ' / ' + DUNGEON_MAX + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:8px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
       + '<div style="color:#9CCBFF">floor ' + floor + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + '</div>'
       + '<div style="color:#8a7c62;font-size:10px">your lead: ' + (pet === null ? 'none - adopt a pet' : pet.name + ' level ' + (pet.level || 1) + ' (hp ' + pet.hp + '/' + petStats(pet).hp + ')') + '</div></div>'
-      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">fight floor ' + floor + '</button>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">' + (cleared ? 'all five floors cleared' : 'fight floor ' + floor + (foe.boss ? ' (boss)' : '')) + '</button>'
       + '<button id="dgHeal" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">feed + heal</button></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button id="dgCharm" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">use gene charm</button>'
+      + '<button id="dgShard" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">forge egg (4 shards)</button>'
+      + '<button id="dgKey" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">use deep key</button></div>'
       + '<div id="dgLog" style="margin-top:8px;color:#cfc4ae;font-size:11px;min-height:1.2em">' + (result === undefined ? '' : result.text) + '</div></div>';
     document.getElementById('dgClose').addEventListener('click', function () { panel.remove(); });
     document.getElementById('dgHeal').addEventListener('click', function () {
@@ -19616,6 +19640,45 @@ function openDungeonPanel() {
       target.hp = petStats(target).hp; target.hunger = Math.min(100, (target.hunger || 60) + 25);
       petsSave(data2);
       document.getElementById('dgLog').textContent = 'fed and healed - ' + target.name + ' is ready.';
+    });
+    document.getElementById('dgCharm').addEventListener('click', function () {
+      const lootNow = dungeonLootLoad();
+      if (lootNow.charms < 1) { document.getElementById('dgLog').textContent = 'no gene charms yet - they drop from floor 3 and deeper.'; return; }
+      const data3 = petsLoad();
+      if (data3 === null || data3.pets.length === 0) { document.getElementById('dgLog').textContent = 'adopt a pet first.'; return; }
+      const target3 = data3.pets[data3.active] || data3.pets[0];
+      target3.genes = petGenesRoll();
+      lootNow.charms -= 1;
+      dungeonLootSave(lootNow);
+      petsSave(data3);
+      document.getElementById('dgLog').textContent = target3.name + ' re-rolled its genes: ' + target3.genes.size + ', ' + target3.genes.temper + ', ' + target3.genes.spark + '.';
+    });
+    document.getElementById('dgShard').addEventListener('click', function () {
+      const lootNow = dungeonLootLoad();
+      if (lootNow.shards < 4) { document.getElementById('dgLog').textContent = 'need 4 egg shards (you have ' + lootNow.shards + ').'; return; }
+      const data3 = petsLoad();
+      if (data3 === null) { document.getElementById('dgLog').textContent = 'adopt a pet first.'; return; }
+      if (data3.pets.length >= 12) { document.getElementById('dgLog').textContent = 'the house is full (12) - release one first.'; return; }
+      const speciesPool = PET_SPECIES.filter(function (entry) { return entry.evolve !== '' || entry.id !== 'mythic'; });
+      const pick = speciesPool[Math.floor(Math.random() * speciesPool.length)];
+      const baby = { sid: Date.now(), name: pick.name, species: pick.id, level: 1, xp: 0, hp: pick.base.hp, happy: 90, hunger: 80, energy: 80, clean: 90, trained: 0, lastTick: Date.now(), born: Date.now(), gender: Math.random() < 0.5 ? 'male' : 'female', growth: [], genes: petGenesRoll(), mutation: '', rarity: 'uncommon', event: 'forged from dungeon egg shards' };
+      data3.pets.push(baby);
+      data3.active = data3.pets.length - 1;
+      lootNow.shards -= 4;
+      dungeonLootSave(lootNow);
+      petsSave(data3);
+      document.getElementById('dgLog').textContent = 'four shards become an egg - ' + pick.emoji + ' ' + pick.name + ' hatches!';
+    });
+    document.getElementById('dgKey').addEventListener('click', function () {
+      const lootNow = dungeonLootLoad();
+      const stateNow = dungeonLoad();
+      if (lootNow.keys < 1) { document.getElementById('dgLog').textContent = 'no deep keys yet - they drop from floor 4 and the boss.'; return; }
+      if (stateNow.best >= DUNGEON_MAX) { document.getElementById('dgLog').textContent = 'all five floors are already cleared.'; return; }
+      stateNow.best += 1;
+      dungeonSave(stateNow);
+      lootNow.keys -= 1;
+      dungeonLootSave(lootNow);
+      document.getElementById('dgLog').textContent = 'the deep key skips you to floor ' + Math.min(DUNGEON_MAX, stateNow.best + 1) + '.';
     });
     document.getElementById('dgFight').addEventListener('click', function () {
       const result2 = dungeonFight(floor);

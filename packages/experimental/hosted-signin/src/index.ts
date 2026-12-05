@@ -67,7 +67,7 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '4.5'
+const ASSIST_VERSION = '4.6'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4651,7 +4651,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 4.5 adds prestige gyms</b>: after all eight badges every gym leader can be rechallenged, and they grow with you - their level adds your best pet level and your ascensions, rewards climb every win and every third clear pays a rare candy. Say "prestige gyms". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 4.4 or lower you are holding the old build.</p>
+<p class="note"><b>Version 4.6 deepens the dungeon</b>: five floors instead of three, a boss at the bottom, and real loot - egg shards (forge a whole egg from four), gene charms (re-roll a pet\u2019s genes) and deep keys (skip a floor). Check the version in Settings \u2192 Apps \u2192 Massai; if it says 4.5 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
