@@ -15375,6 +15375,11 @@ function reminderIntent(said) {
     return 'performance mode toggled - the page is reloading.';
   }
   if (/^(chat|chat window|the chat|home)$/.test(text)) return openChatWindow();
+  if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
+  if (/^give me (a )?minecraft command$|^minecraft give$/.test(text)) return openCraftside('give');
+  if (/^(build me a (house|tower|pyramid|wall|bridge|fountain) in )?minecraft builds?$|^build something in minecraft$|^build me a house in minecraft$/.test(text)) return openCraftside('build');
+  if (/^minecraft (crafting )?(recipes|crafting)$|^how do i craft/.test(text)) return openCraftside('craft');
+  if (/^summon a minecraft mob$|^minecraft mobs$/.test(text)) return openCraftside('more');
   if (/^(towns?|daycare|training hall|the town)$/.test(text)) return openTownPanel();
   if (/^(menu|start|modes|kodi|main menu)$/.test(text)) return openKodiHome();
   if (/^old (menu|list)$|^every path$/.test(text)) { const menu = document.getElementById('mindMenu'); const bar = document.getElementById('mindBar'); if (menu !== null) { menu.hidden = false; if (bar !== null) bar.classList.add('open'); } return 'the long list.'; }
@@ -20084,6 +20089,7 @@ const MASS_MODES = [
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
   { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
+  { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
   { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
 ];
@@ -20334,6 +20340,174 @@ function openTownPanel() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'towns: ' + current.name + '.';
+}
+
+// --- Craftside: the Minecraft workshop for a young builder (offline, edition-aware) ----------
+const CRAFT_ITEMS = ['dirt','stone','cobblestone','oak_log','oak_planks','glass','sand','gravel','coal','iron_ingot','gold_ingot','diamond','emerald','redstone','stick','torch','apple','bread','cooked_beef','egg','string','arrow','bucket','water_bucket','lava_bucket','bed','chest','furnace','crafting_table','anvil','tnt','enderman_pearl','golden_apple','diamond_sword','iron_pickaxe','bow','shield','elytra'];
+const CRAFT_MOBS = ['cow','pig','sheep','chicken','horse','wolf','cat','villager','zombie','skeleton','creeper','spider','enderman','slime','iron_golem','bee','axolotl'];
+const CRAFT_EFFECTS = ['speed','strength','jump_boost','regeneration','fire_resistance','water_breathing','invisibility','night_vision','absorption','haste'];
+const CRAFT_BLOCKS = ['oak_planks','stone','cobblestone','glass','bricks','sandstone','spruce_planks','quartz_block','iron_block','gold_block','diamond_block','white_wool','oak_leaves'];
+const CRAFT_RECIPES = [
+  { name: 'Crafting table', grid: ['oak_planks','oak_planks','', 'oak_planks','oak_planks','', '', '', ''], note: '4 planks in a square' },
+  { name: 'Stick', grid: ['oak_planks','', '', 'oak_planks','', '', '', '', ''], note: '2 planks stacked' },
+  { name: 'Torch', grid: ['coal','', '', 'stick','', '', '', '', ''], note: 'coal above a stick' },
+  { name: 'Chest', grid: ['oak_planks','oak_planks','oak_planks','oak_planks','oak_planks','oak_planks','', '', ''], note: '8 planks around an empty middle' },
+  { name: 'Furnace', grid: ['cobblestone','cobblestone','cobblestone','cobblestone','','cobblestone','cobblestone','cobblestone','cobblestone'], note: '8 cobblestone' },
+  { name: 'Bed', grid: ['white_wool','white_wool','white_wool','oak_planks','oak_planks','oak_planks','', '', ''], note: '3 wool over 3 planks' },
+  { name: 'Sword', grid: ['diamond','diamond','', 'diamond','diamond','', 'stick','', ''], note: '2 diamonds over a stick (shaped diagonally into stick)' },
+  { name: 'Pickaxe', grid: ['iron_ingot','iron_ingot','iron_ingot','','stick','', '','stick',''], note: '3 ingots over two sticks' },
+  { name: 'Shield', grid: ['oak_planks','iron_ingot','oak_planks','oak_planks','iron_ingot','oak_planks','','oak_planks',''], note: 'planks and an iron ingot' },
+  { name: 'Golden apple', grid: ['gold_ingot','gold_ingot','gold_ingot','gold_ingot','apple','gold_ingot','gold_ingot','gold_ingot','gold_ingot'], note: '8 gold around an apple' },
+];
+function craftLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside') || 'null'); return saved !== null && saved.edition !== undefined ? saved : { edition: 'bedrock' }; } catch (error) { return { edition: 'bedrock' } } }
+function craftSave(state) { try { window.localStorage.setItem('massai_craftside', JSON.stringify(state)); } catch (error) { void error } }
+function craftPrefix(item) { const state = craftLoad(); return state.edition === 'java' ? 'minecraft:' + item : item; }
+function craftGive(item, count) { const n = Math.max(1, Math.min(64, Number(count) || 1)); return '/give @p ' + craftPrefix(item) + ' ' + n; }
+function craftSummon(mob) { return '/summon ' + craftPrefix(mob) + ' ~ ~ ~'; }
+function craftEffect(effect, seconds) { const s = Math.max(1, Math.min(9999, Number(seconds) || 30)); return '/effect give @p ' + craftPrefix(effect) + ' ' + s + ' 1'; }
+function craftFill(block, size) { const s = Math.max(1, Math.min(16, Number(size) || 5)); return '/fill ~ ~ ~ ~' + (s - 1) + ' ~' + (s - 1) + ' ~' + (s - 1) + ' ' + craftPrefix(block); }
+function craftCommandsFor(kind, value, size) {
+  if (kind === 'give') return [craftGive(value, size)];
+  if (kind === 'summon') return [craftSummon(value)];
+  if (kind === 'effect') return [craftEffect(value, size)];
+  if (kind === 'fill') return [craftFill(value, size)];
+  if (kind === 'time') return ['/time set ' + (value === 'night' ? 'night' : 'day')];
+  if (kind === 'weather') return ['/weather ' + (value === 'rain' ? 'rain' : 'clear')];
+  if (kind === 'gamerule') return ['/gamerule keepInventory true'];
+  return [];
+}
+function craftStructure(kind, block) {
+  const b = craftPrefix(block);
+  if (kind === 'house') {
+    return [
+      '/fill ~ ~ ~ ~6 ~3 ~6 ' + b + ' hollow',
+      '/fill ~ ~1 ~ ~6 ~1 ~ air',
+      '/setblock ~3 ~1 ~ door',
+      '/setblock ~ ~4 ~ torch',
+    ];
+  }
+  if (kind === 'tower') return ['/fill ~ ~ ~ ~2 ~12 ~2 ' + b, '/fill ~ ~1 ~ ~2 ~1 ~ air', '/setblock ~1 ~1 ~ ladder', '/setblock ~1 ~12 ~ glowstone'];
+  if (kind === 'pyramid') return ['/fill ~ ~ ~ ~8 ~ ~8 ' + b, '/fill ~1 ~1 ~1 ~7 ~1 ~7 ' + b, '/fill ~2 ~2 ~2 ~6 ~2 ~6 ' + b, '/fill ~3 ~3 ~3 ~5 ~3 ~5 ' + b, '/setblock ~4 ~4 ~4 ' + craftPrefix('gold_block')];
+  if (kind === 'wall') return ['/fill ~ ~ ~ ~10 ~3 ~ ' + b, '/setblock ~5 ~1 ~ gate'];
+  if (kind === 'bridge') return ['/fill ~ ~ ~ ~12 ~ ~ ' + b, '/fill ~ ~-1 ~1 ~12 ~-1 ~1 ' + b];
+  if (kind === 'fountain') return ['/fill ~-2 ~ ~-2 ~2 ~ ~2 ' + b, '/fill ~-1 ~1 ~-1 ~1 ~1 ~1 water', '/setblock ~ ~2 ~ ' + craftPrefix('glowstone')];
+  return [];
+}
+function craftCopy(text) {
+  try {
+    if (navigator.clipboard !== undefined && navigator.clipboard !== null) { navigator.clipboard.writeText(text).then(function () { void 0 }).catch(function () { void 0 }); }
+  } catch (error) { void error }
+}
+function openCraftside(tab) {
+  const old = document.getElementById('mindCraftside');
+  if (old !== null) { old.remove(); return 'craftside closed.'; }
+  const state = craftLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindCraftside';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:9px';
+  const tabBtn = function (id, label) { return '<button data-tab="' + id + '" style="padding:6px 10px;border-radius:8px;border:1px solid #332c24;background:#14110e;color:#c9b389;font-size:11px;cursor:pointer">' + label + '</button>'; };
+  panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;display:flex;flex-direction:column;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;color:#EDE7DA;font:12px system-ui;overflow:hidden">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #241f19"><span style="letter-spacing:.22em;color:#c9b389;font-size:11px">CRAFTSIDE · MINECRAFT WORKSHOP</span>'
+    + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
+    + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
+    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('more','more') + '</div>'
+    + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
+    + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
+  document.body.appendChild(panel);
+  const body = document.getElementById('csBody');
+  const msg = document.getElementById('csMsg');
+  const show = function (html) { body.innerHTML = html; };
+  const flash = function (text) { msg.textContent = text; };
+  const wireCopy = function () {
+    body.querySelectorAll('[data-cmd]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const text = button.getAttribute('data-cmd');
+        craftCopy(text);
+        flash('copied: ' + text);
+      });
+    });
+  };
+  const tabGive = function () {
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">pick an item and a count - never type a command again.</p>'
+      + '<div style="display:flex;gap:5px"><select id="csItem" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_ITEMS.map(function (item) { return '<option>' + item + '</option>'; }).join('') + '</select>'
+      + '<input id="csCount" type="number" min="1" max="64" value="1" style="width:4rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<button id="csGive" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">make</button></div>'
+      + '<div id="csOut" style="margin-top:8px"></div>');
+    document.getElementById('csGive').addEventListener('click', function () {
+      const item = document.getElementById('csItem').value;
+      const count = document.getElementById('csCount').value;
+      const cmd = craftGive(item, count);
+      document.getElementById('csOut').innerHTML = '<div style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:8px;word-break:break-all;color:#9CCBFF">' + cmd + '</div>'
+        + '<button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="margin-top:5px;padding:6px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy it</button>';
+      wireCopy();
+      flash('press copy, then paste into Minecraft chat');
+    });
+  };
+  const tabBuild = function () {
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">stand where you want it, then copy the commands. start small: these place relative to you.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="csStruct" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['house','tower','pyramid','wall','bridge','fountain'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
+      + '<select id="csBlock" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_BLOCKS.map(function (block) { return '<option>' + block + '</option>'; }).join('') + '</select>'
+      + '<button id="csBuild" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">build</button></div>'
+      + '<div id="csOut" style="margin-top:8px"></div>');
+    document.getElementById('csBuild').addEventListener('click', function () {
+      const cmds = craftStructure(document.getElementById('csStruct').value, document.getElementById('csBlock').value);
+      document.getElementById('csOut').innerHTML = cmds.map(function (cmd) {
+        return '<div style="display:flex;gap:5px;margin-bottom:4px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;word-break:break-all;color:#9CCBFF">' + cmd + '</code><button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button></div>';
+      }).join('');
+      flash('careful: /fill can replace blocks around you - stand clear and pick the empty place first.');
+      wireCopy();
+    });
+  };
+  const tabCraft = function () {
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">3x3 grids, top row first, left to right.</p>'
+      + CRAFT_RECIPES.map(function (recipe) {
+        const cells = recipe.grid.map(function (cell) { return '<span style="display:inline-block;width:2.6rem;height:2.6rem;margin:1px;border-radius:6px;border:1px solid #332c24;background:#11100d;color:#cfc4ae;font-size:9px;text-align:center;line-height:2.6rem;overflow:hidden">' + (cell === '' ? '' : cell.replace(/_/g, ' ').slice(0, 9)) + '</span>'; }).join('');
+        return '<div style="border-bottom:1px solid #241f19;padding:5px 0"><div style="color:#EFDCA4">' + recipe.name + '</div><div style="margin:3px 0">' + cells + '</div><div style="color:#8a7c62;font-size:10px">' + recipe.note + '</div></div>';
+      }).join(''));
+  };
+  const tabMore = function () {
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">more tools: summon a friend, get a power, change the sky.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="csMoreKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + [['summon','summon a mob'],['effect','give an effect'],['fill','fill a cube'],['time','set time'],['weather','set weather'],['gamerule','keep inventory on']].map(function (pair) { return '<option value="' + pair[0] + '">' + pair[1] + '</option>'; }).join('') + '</select>'
+      + '<select id="csMoreValue" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_MOBS.map(function (mob) { return '<option>' + mob + '</option>'; }).join('') + '</select>'
+      + '<input id="csMoreSize" type="number" min="1" max="16" value="5" style="width:4rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<button id="csMore" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">make</button></div>'
+      + '<div id="csOut" style="margin-top:8px"></div>');
+    const kindEl = document.getElementById('csMoreKind');
+    const valueEl = document.getElementById('csMoreValue');
+    const sizeEl = document.getElementById('csMoreSize');
+    const refreshValues = function () {
+      const kind = kindEl.value;
+      const list = kind === 'effect' ? CRAFT_EFFECTS : kind === 'fill' ? CRAFT_BLOCKS : kind === 'time' ? ['day', 'night'] : kind === 'weather' ? ['clear', 'rain'] : CRAFT_MOBS;
+      valueEl.innerHTML = list.map(function (value) { return '<option>' + value + '</option>'; }).join('');
+      valueEl.style.display = (kind === 'time' || kind === 'weather' || kind === 'gamerule') ? 'none' : '';
+      sizeEl.style.display = (kind === 'effect' || kind === 'fill') ? '' : 'none';
+    };
+    kindEl.addEventListener('change', refreshValues);
+    refreshValues();
+    document.getElementById('csMore').addEventListener('click', function () {
+      const cmds = craftCommandsFor(kindEl.value, valueEl.value, sizeEl.value);
+      document.getElementById('csOut').innerHTML = cmds.map(function (cmd) {
+        return '<div style="display:flex;gap:5px;margin-bottom:4px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;word-break:break-all;color:#9CCBFF">' + cmd + '</code><button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button></div>';
+      }).join('');
+      flash('careful with /kill and big /fill - they do exactly what they say.');
+      wireCopy();
+    });
+  };
+  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, more: tabMore };
+  panel.querySelectorAll('[data-tab]').forEach(function (button) {
+    button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
+  });
+  document.getElementById('csEdition').addEventListener('click', function () {
+    const next = craftLoad().edition === 'java' ? 'bedrock' : 'java';
+    craftSave({ edition: next });
+    document.getElementById('csEdition').textContent = next === 'java' ? 'JAVA' : 'BEDROCK';
+    flash('edition locked to ' + next + ' - commands will use its syntax.');
+  });
+  document.getElementById('csClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  ((tab !== undefined && tab !== null && tabs[tab] !== undefined) ? tabs[tab] : tabGive)();
+  return 'Craftside: ' + (state.edition === 'java' ? 'Java' : 'Bedrock') + ' commands, builds and crafting.';
 }
 
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
