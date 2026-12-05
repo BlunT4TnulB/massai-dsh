@@ -4,6 +4,7 @@ import { QURAN_B64 as QURAN_PACK } from './quran-text.ts'
 import { ENCYCLOPEDIA } from './encyclopedia.ts'
 import { BRAIN_ENTRIES } from './brain.ts'
 import { BRAIN_ENTRIES2 } from './brain2.ts'
+import { BRAIN_ENTRIES3 } from './brain3.ts'
 
 /** Merge knowledge lists with case-insensitive title de-duplication (first wins). */
 function mergeKnowledge(...lists: Array<Array<{ title: string }>>): Array<{ title: string }> {
@@ -2081,7 +2082,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
-const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2))};
+const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2, BRAIN_ENTRIES3))};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
