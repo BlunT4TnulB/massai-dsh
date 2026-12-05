@@ -68,6 +68,8 @@ const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as co
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
 const ASSIST_VERSION = '4.7'
+// Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
+const ASSIST_CACHE_KEY = '4.7b'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4594,7 +4596,7 @@ code{background:#1c1c23;padding:.1rem .35rem;border-radius:.25rem}
 recognised and the door stays out of the way.</p>
 <p>Two minutes of tapping. This build declares a real Android digital-assistant service, so it can
 appear in the assistant list and replace Google — not just sit on your home screen.</p>
-<a class="big" href="/install.apk?v=${ASSIST_VERSION}">Download Massai ${ASSIST_VERSION} →</a>
+<a class="big" href="/install.apk?v=${ASSIST_CACHE_KEY}">Download Massai ${ASSIST_VERSION} →</a>
 <p style="text-align:center;margin:-.6rem 0 1.2rem;font-size:.82rem;color:#7d7364">it wears the crest — the gold ring and the flower of life, same as the PWA</p>
 <h2>1 · Install it</h2>
 <ol>
