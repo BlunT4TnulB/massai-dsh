@@ -15354,6 +15354,10 @@ function reminderIntent(said) {
     setTimeout(function () { location.reload(); }, 400);
     return 'performance mode toggled - the page is reloading.';
   }
+  if (/^(menu|home|start|modes|kodi|main menu)$/.test(text)) return openKodiHome();
+  if (/^old (menu|list)$|^every path$/.test(text)) { const menu = document.getElementById('mindMenu'); const bar = document.getElementById('mindBar'); if (menu !== null) { menu.hidden = false; if (bar !== null) bar.classList.add('open'); } return 'the long list.'; }
+  const modeSaid = /^(?:open )?(chat|ask|beasts|pets|school|games|visualiser|visualizer|scripture|lore|family|tools|workshop|media|music|settings) (?:screen|tab|mode view)$/.exec(text);
+  if (modeSaid !== null) { const map = { chat: 'chat', ask: 'chat', beasts: 'beasts', pets: 'beasts', school: 'school', games: 'games', visualiser: 'visual', visualizer: 'visual', scripture: 'scripture', lore: 'scripture', family: 'family', tools: 'tools', workshop: 'tools', media: 'media', music: 'media', settings: 'settings' }; openKodiMode(map[modeSaid[1]]); return map[modeSaid[1]] + ' mode.'; }
   if (/^(the )?family calendar$|^calendar$|^what'?s? on this week$|^what is coming up$/.test(text)) return openFamilyCalendar();
   if (/^(daily )?workbook$|^today'?s? workbook$|^workbook for grade (\d{1,2})$/.test(text)) { const gradeSaid = /^workbook for grade (\d{1,2})$/.exec(text); const panel = openWorkbookPanel(); if (gradeSaid !== null) { const sel = document.getElementById('wbGrade'); if (sel !== null) { sel.value = String(Math.max(1, Math.min(12, Number(gradeSaid[1])))); document.getElementById('wbMake').click(); } } return gradeSaid === null ? panel : 'workbook for grade ' + gradeSaid[1] + '.'; }
   if (/^print the workbook$/.test(text)) { openWorkbookPanel(); return 'open the workbook, then press print.'; }
@@ -19986,6 +19990,98 @@ function openWilds() {
   return 'the wilds: you are in the ' + tile.name + '. step around and find a beast.';
 }
 
+// --- the Kodi-style home: modes first, settings inside each mode ----------------------------
+const MASS_MODES = [
+  { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
+  { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
+  { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
+  { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
+  { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
+  { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
+];
+function kodiStatusLine() {
+  try {
+    const pets = petsLoad();
+    const petCount = pets === null ? 0 : pets.pets.length;
+    const quest = questLoad();
+    const badges = (function () { try { return Object.keys(JSON.parse(localStorage.getItem('massai_gyms') || '{}')).length; } catch (error) { return 0; } })();
+    const dex = petCollectionLoad();
+    return petCount + ' pets · ' + (quest.coins || 0) + ' coins · ' + badges + '/8 badges · ' + Object.keys(dex).length + ' species met';
+  } catch (error) { return 'your mind, on this glass'; }
+}
+function openKodiHome() {
+  const old = document.getElementById('mindHome');
+  if (old !== null) { old.remove(); return 'home closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindHome';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:78;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.95);backdrop-filter:blur(12px);padding:10px';
+  panel.innerHTML = '<div style="width:min(44rem,97vw);max-height:96vh;overflow:auto;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0d0b0a,#090807);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px"><span style="letter-spacing:.32em;font-size:12px;color:#c9b389">MASSAI</span>'
+    + '<span style="color:#8a7c62;font-size:10px">' + kodiStatusLine() + '</span>'
+    + '<button id="homeClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 8px">pick the mode you are in. each mode keeps its own things; Massai settings at the end. say anything or press ⌘/ctrl-K for the command list.</p>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(9.4rem,1fr));gap:7px">'
+    + MASS_MODES.map(function (mode) {
+      return '<button data-mode="' + mode.id + '" style="text-align:left;padding:10px;border-radius:12px;border:1px solid rgba(247,205,140,.22);background:linear-gradient(180deg,#141210,#0f0e0c);color:#EDE7DA;cursor:pointer">'
+        + '<div style="font-size:1.7rem;line-height:1.1">' + mode.emoji + '</div>'
+        + '<div style="font-weight:700;margin-top:2px;color:#EFDCA4">' + mode.name + '</div>'
+        + '<div style="font-size:10px;color:#8a7c62;margin-top:1px">' + mode.desc + '</div></button>';
+    }).join('')
+    + '</div>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:9px"><span style="color:#6f6553;font-size:10px">' + MASS_MODES.length + ' modes · settings live inside each one</span><button id="homeOld" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62;cursor:pointer">old list</button></div></div>';
+  document.body.appendChild(panel);
+  panel.querySelectorAll('[data-mode]').forEach(function (button) {
+    button.addEventListener('click', function () { openKodiMode(button.getAttribute('data-mode')); });
+  });
+  document.getElementById('homeClose').addEventListener('click', function () { panel.remove(); });
+  document.getElementById('homeOld').addEventListener('click', function () {
+    panel.remove();
+    const menu = document.getElementById('mindMenu'); const bar = document.getElementById('mindBar');
+    if (menu !== null) { menu.hidden = false; if (bar !== null) bar.classList.add('open'); }
+  });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'home: pick a mode.';
+}
+function openKodiMode(modeId) {
+  const mode = MASS_MODES.find(function (entry) { return entry.id === modeId; });
+  if (mode === undefined) return 'no such mode.';
+  const old = document.getElementById('mindMode');
+  if (old !== null) old.remove();
+  const panel = document.createElement('div');
+  panel.id = 'mindMode';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:79;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.95);backdrop-filter:blur(12px);padding:10px';
+  panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;overflow:auto;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0d0b0a,#090807);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><button id="modeBack" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">← home</button>'
+    + '<span style="letter-spacing:.22em;color:#c9b389">' + mode.emoji + ' ' + mode.name.toUpperCase() + '</span>'
+    + '<button id="modeClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:6px">'
+    + mode.items.map(function (item) {
+      return '<button data-go="' + String(item[1]).replace(/"/g, '&quot;') + '" style="text-align:left;padding:9px 10px;border-radius:10px;border:1px solid #241f19;background:#11100d;color:#EDE7DA;cursor:pointer">'
+        + '<div style="font-size:11px;color:#EFDCA4">' + item[0] + '</div>'
+        + '<div style="font-size:9px;color:#8a7c62;margin-top:1px">' + String(item[1]) + '</div></button>';
+    }).join('')
+    + '</div>'
+    + '<p style="color:#6f6553;font-size:10px;margin:8px 0 0">say the small line under a button - that is how Massai is told anything.</p></div>';
+  document.body.appendChild(panel);
+  panel.querySelectorAll('[data-go]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const phrase = button.getAttribute('data-go');
+      panel.remove();
+      try { obey(phrase); } catch (error) { void error }
+    });
+  });
+  document.getElementById('modeBack').addEventListener('click', function () { panel.remove(); openKodiHome(); });
+  document.getElementById('modeClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return mode.name + ': ' + mode.items.length + ' paths.';
+}
+
 // --- kids mode: a child interface with big buttons, safe menus and a parent PIN ----------------
 const KIDS_KEY = 'massai_kids';
 function kidsState() { try { return JSON.parse(window.localStorage.getItem(KIDS_KEY) || 'null'); } catch (error) { return null } }
@@ -21685,6 +21781,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   });
   window.__massaiGroups = GROUPS;
   document.getElementById('mindMenuBtn').addEventListener('click', function () {
+    if (typeof openKodiHome === 'function') { openKodiHome(); return; }
     menu.hidden = !menu.hidden;
     if (!menu.hidden) bar.classList.add('open'); else bar.classList.remove('open');
   });
