@@ -8339,8 +8339,9 @@ function say(text) {
   // A steady cadence in real time: about twenty-one characters a second, with the
   // frame rate free to be whatever the device offers. The body is driven by the
   // speech envelope above, which is drawn in time and cannot stutter with the timer.
+  const calmVoice = (function () { try { return window.localStorage.getItem('massai_calm_voice') !== '0'; } catch (error) { return true } })();
   const tick = function (now) {
-    const wanted = Math.min(speakText.length, Math.floor((now - speakStart) / 42));
+    const wanted = calmVoice ? speakText.length : Math.min(speakText.length, Math.floor((now - speakStart) / 42));
     if (wanted !== speakShown) {
       const from = speakShown;
       speakShown = wanted;
@@ -15347,6 +15348,12 @@ function reminderIntent(said) {
     return choreClaim(item.id);
   }
   if (/^sync (the )?chores$/.test(text)) { choreSyncNow().then(function (line) { say(line); }); return 'syncing the chart...'; }
+  if (/^performance mode$|^lite mode$|^(why is | my )?massai (so )?(laggy|slow)$/.test(text)) {
+    if (/why|laggy|slow/.test(text)) return 'the visualiser is a real 3D sphere of thousands of lines - on a busy browser or a computer without a strong GPU it can stutter. say "performance mode" to drop to a light renderer: same orb, far fewer effects; it stays set until you turn it off.';
+    try { const on = window.localStorage.getItem('massai_lite') === '1'; window.localStorage.setItem('massai_lite', on ? '0' : '1'); } catch (error) { void error }
+    setTimeout(function () { location.reload(); }, 400);
+    return 'performance mode toggled - the page is reloading.';
+  }
   if (/^(the )?family calendar$|^calendar$|^what'?s? on this week$|^what is coming up$/.test(text)) return openFamilyCalendar();
   if (/^(daily )?workbook$|^today'?s? workbook$|^workbook for grade (\d{1,2})$/.test(text)) { const gradeSaid = /^workbook for grade (\d{1,2})$/.exec(text); const panel = openWorkbookPanel(); if (gradeSaid !== null) { const sel = document.getElementById('wbGrade'); if (sel !== null) { sel.value = String(Math.max(1, Math.min(12, Number(gradeSaid[1])))); document.getElementById('wbMake').click(); } } return gradeSaid === null ? panel : 'workbook for grade ' + gradeSaid[1] + '.'; }
   if (/^print the workbook$/.test(text)) { openWorkbookPanel(); return 'open the workbook, then press print.'; }
@@ -17660,6 +17667,7 @@ const TROPHIES = [
   { id: 'geneticist', icon: '🔬', name: 'Geneticist', desc: 'find all six mutations', check: function (ctx) { return ctx.dex.mutationKinds >= 6; } },
   { id: 'gym-champ', icon: '🏅', name: 'Gym Champion', desc: 'collect all eight gym badges', check: function (ctx) { return ctx.gyms >= 8; } },
   { id: 'mythic-owner', icon: '🐉', name: 'Mythic Owner', desc: 'own a one-of-a-kind mythic beast', check: function (ctx) { return ctx.mythic === true; } },
+  { id: 'legend', icon: '✨', name: 'Legend', desc: 'befriend one of the legendary beasts', check: function (ctx) { return ctx.legendary === true; } },
 ];
 function trophyContext() {
   const school = schoolLoad();
@@ -17675,6 +17683,7 @@ function trophyContext() {
     elite: Object.keys(eliteLoad()).filter(function (id) { return ELITE_BOARD.some(function (entry) { return entry.id === id; }); }).length,
     gyms: (function () { try { const state = gymLoad(); return GYMS.filter(function (gym) { return state[gym.id] !== undefined; }).length; } catch (error) { return 0; } })(),
     mythic: (function () { try { const data = petsLoad(); return data !== null && data.pets.some(function (entry) { return entry.species === 'mythic' || entry.spec !== undefined && entry.spec.id === 'mythic'; }); } catch (error) { return false; } })(),
+    legendary: (function () { try { const data = petsLoad(); return data !== null && data.pets.some(function (entry) { return entry.species === 'vaelora' || entry.species === 'pyrandril'; }); } catch (error) { return false; } })(),
     dex: (function () { try { const dex = petCollectionLoad(); const keys = Object.keys(dex); let mutations = 0, bred = 0; const kinds = {}; for (const key of keys) { const entry = dex[key]; mutations += (entry.mutations || []).length; bred += Number(entry.bred || 0); for (const kind of (entry.mutations || [])) kinds[kind] = true; } return { species: keys.length, mutations: mutations, bred: bred, mutationKinds: Object.keys(kinds).length }; } catch (error) { return { species: 0, mutations: 0, bred: 0, mutationKinds: 0 }; } })(),
     topic: function (key) { const row = school[key] || {}; return row.asked >= 3 && row.correct / row.asked >= 0.8; },
   };
@@ -17851,6 +17860,7 @@ function openRewardsShop() {
     + item('💎', 'evolution stone', 30, '+50 xp toward the next evolution', 'stone')
     + item('🥚', 'mystery egg', 50, 'hatch a random new pet (up to twelve)', 'egg')
     + item('🧬', 'mutagen', 60, 'give the active pet a random permanent mutation', 'mutagen')
+    + item('🍬', 'rare candy', 90, '+120 xp to the active pet', 'candy')
     + '<div id="rwOut" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
   document.body.appendChild(panel);
   const out = document.getElementById('rwOut');
@@ -17867,6 +17877,7 @@ function openRewardsShop() {
       if (kind === 'snack') { pet.hunger = Math.min(100, pet.hunger + 30); pet.hp = Math.min(petStats(pet).hp, pet.hp + 5); }
       if (kind === 'toy') { pet.happy = Math.min(100, pet.happy + 30); pet.xp = (pet.xp || 0) + 3; }
       if (kind === 'stone') { pet.xp = (pet.xp || 0) + 50; }
+      if (kind === 'candy') { pet.xp = (pet.xp || 0) + 120; }
       if (kind === 'mutagen') {
         if (pet.mutation !== undefined && pet.mutation !== null && pet.mutation !== '') { out.textContent = pet.name + ' is already mutated (' + petMutation(pet).name + ').'; rerender(); return; }
         pet.mutation = PET_MUTATIONS[Math.floor(Math.random() * PET_MUTATIONS.length)].id;
@@ -17913,7 +17924,7 @@ function openRewardsShop() {
   panel.querySelectorAll('[data-reward]').forEach(function (button) {
     button.addEventListener('click', function () {
       const kind = button.getAttribute('data-reward');
-      buy(kind, kind === 'snack' ? 5 : kind === 'toy' ? 8 : kind === 'stone' ? 30 : kind === 'egg' ? 50 : 60);
+      buy(kind, kind === 'snack' ? 5 : kind === 'toy' ? 8 : kind === 'stone' ? 30 : kind === 'egg' ? 50 : kind === 'candy' ? 90 : 60);
     });
   });
   document.getElementById('rwClose').addEventListener('click', function () { panel.remove(); });
@@ -19316,6 +19327,11 @@ function openWorkbookPanel() {
     const subjects = WB_SUBJECTS.filter(function (subject) { const box = panel.querySelector('[data-sub="' + subject + '"]'); return box !== null && box.checked; });
     current = wbBuildWorkbook(grade, date, subjects.length === 0 ? ['math'] : subjects);
     wbStore(current);
+    try {
+      const lead = wildsLeadPet();
+      const data = petsLoad();
+      if (lead !== null && data !== null) { lead.xp = (lead.xp || 0) + 12; petNote(lead, 'studied alongside the workbook'); petsSave(data); msg.textContent = 'workbook ready - ' + lead.name + ' learned with you (+12 xp).'; }
+    } catch (error) { void error }
     draw();
   });
   document.getElementById('wbKey').addEventListener('click', function () { showAnswers = !showAnswers; draw(); });
@@ -19731,6 +19747,7 @@ const WILDS_TILES = [
   { id: 'water', emoji: '🌊', name: 'shallows', table: ['aqua', 'croak', 'shellpup', 'frostpip', 'tidortle', 'mimwave'] },
   { id: 'cave', emoji: '🪨', name: 'cave mouth', table: ['gloom', 'wispurn', 'gloom', 'geodel', 'wispurn', 'rockhide'] },
   { id: 'ruin', emoji: '🏛️', name: 'old stones', table: ['mewtwin', 'glimmer', 'gloom', 'nyxshade', 'dittoling', 'voltmouse'] },
+  { id: 'tree', emoji: '🌳', name: 'great trees', table: ['flitwing', 'cheekster', 'voltmouse', 'mimkin'] },
 ];
 const WILDS_MAP = [
   'GGGTGGGGGWW',
@@ -19740,10 +19757,24 @@ const WILDS_MAP = [
   'GGGCCGGGGRR',
   'GTTGGGGGRRR',
   'GGGGGTTGGRR',
-  'GGGGGGGGGGG',
+  'GGGGFFGGGGG',
   'GGWWWGGGGGG',
+  'GGFFGGGGGGG',
 ];
-const TILE_OF = { G: 'grass', T: 'tall', W: 'water', C: 'cave', R: 'ruin' };
+const TILE_OF = { G: 'grass', T: 'tall', W: 'water', C: 'cave', R: 'ruin', F: 'tree' };
+const WILDS_GATES = {
+  water: { need: 'swim', names: ['aqua', 'tidalfin', 'leviath', 'shellpup', 'tidortle', 'frostpip', 'glaciel', 'aurora', 'splish', 'tidalmaw', 'mimwave', 'tidalmaw'], label: 'a swimmer' },
+  cave: { need: 'dig', names: ['pebble', 'rockhide', 'titan', 'pebblit', 'geodel', 'prismane', 'titan'], label: 'a digger' },
+  tree: { need: 'wing', names: ['flitwing', 'voltwing', 'thunder', 'tempest', 'cheekster', 'voltmouse', 'vaelora', 'moth'], label: 'a flyer' },
+};
+function wildsTravelAllowed(pet, tileId) {
+  const gate = WILDS_GATES[tileId];
+  if (gate === undefined) return true;
+  if (pet === null) return false;
+  if (gate.names.indexOf(pet.species) >= 0) return true;
+  const abilities = petAbilities(pet);
+  return abilities.some(function (ability) { return gate.names.indexOf(ability[0]) >= 0; });
+}
 function wildsLoad() {
   try { const saved = JSON.parse(window.localStorage.getItem(WILDS_KEY) || 'null'); if (saved !== null && saved.x !== undefined) return saved; } catch (error) { void error }
   return { x: 1, y: 1, steps: 0, met: [], caught: 0, seen: {} };
@@ -19762,16 +19793,23 @@ function wildsLeadPet() {
 function wildsEncounter(state) {
   const tile = wildsTileAt(state.x, state.y);
   if (tile === null) return null;
-  const state2 = wildsLoad();
   const badges = (function () { try { const g = JSON.parse(localStorage.getItem('massai_gyms') || '{}'); return Object.keys(g).length } catch (error) { return 0 } })();
   const lead = wildsLeadPet();
   const leadLevel = lead === null ? 1 : (lead.level || 1);
-  const level = Math.max(1, Math.min(30, leadLevel + Math.floor(Math.random() * 3) - 1 + Math.floor(badges / 3)));
-  const speciesId = tile.table[Math.floor(Math.random() * tile.table.length)];
+  const level = Math.max(1, Math.min(40, leadLevel + Math.floor(Math.random() * 3) - 1 + Math.floor(badges / 3)));
+  let speciesId = tile.table[Math.floor(Math.random() * tile.table.length)];
+  let legendary = false;
+  if ((tile.id === 'ruin' || tile.id === 'cave') && badges >= 6 && Math.random() < 0.06) {
+    speciesId = Math.random() < 0.5 ? 'vaelora' : 'pyrandril';
+    legendary = true;
+  } else if (tile.id === 'tree' && badges >= 4 && Math.random() < 0.04) {
+    speciesId = 'vaelora';
+    legendary = true;
+  }
   const species = petSpecies(speciesId);
   if (species === undefined) return null;
   const hp = species.base.hp + level * 3;
-  return { speciesId: speciesId, species: species, level: level, hp: hp, maxHp: hp, tile: tile };
+  return { speciesId: speciesId, species: species, level: legendary ? Math.max(25, level) : level, hp: hp, maxHp: hp, tile: tile, legendary: legendary };
 }
 function wildsTryBefriend(encounter) {
   const lead = wildsLeadPet();
@@ -19782,7 +19820,7 @@ function wildsTryBefriend(encounter) {
   if (quest.coins < cost) return Promise.resolve('befriending costs ' + cost + ' coins - do a quest or win a battle.');
   quest.coins -= cost;
   questSave(quest);
-  const chance = 0.5 + petBondLevel(lead) * 0.05 + (1 - encounter.hp / encounter.maxHp) * 0.3;
+  const chance = (encounter.legendary === true ? 0.16 : 0.5) + petBondLevel(lead) * 0.05 + (1 - encounter.hp / encounter.maxHp) * 0.3;
   if (Math.random() > chance) {
     encounter.hp = Math.max(1, encounter.hp - 6);
     return Promise.resolve(encounter.species.name + ' slipped away! it looks weaker now - try again.');
@@ -19903,6 +19941,12 @@ function openWilds() {
     if (dir === 'right') nx += 1;
     const tile = wildsTileAt(nx, ny);
     if (tile === null) { msg.textContent = 'that way is the edge of the wilds.'; return; }
+    const gate = WILDS_GATES[tile.id];
+    if (gate !== undefined && !wildsTravelAllowed(lead, tile.id)) {
+      const gateSpecies = petSpeciesOf(lead);
+      msg.textContent = 'the ' + tile.name + ' need ' + gate.label + ' - ' + gateSpecies.emoji + ' ' + lead.name + ' cannot cross. try a swimmer, digger or flyer as your lead pet.';
+      return;
+    }
     state2.x = nx; state2.y = ny;
     state2.steps = Number(state2.steps || 0) + 1;
     wildsSave(state2);
@@ -20083,6 +20127,8 @@ const PET_SPECIES = [
   { id: 'flitwing', name: 'Flitwing', emoji: '🦅', base: { hp: 50, atk: 20, def: 12, spd: 24 }, quirk: 'rides the wind', evolve: '', evolveLevel: 0 },
   { id: 'splish', name: 'Splish', emoji: '🐟', base: { hp: 30, atk: 4, def: 4, spd: 8 }, quirk: 'flops about uselessly', evolve: 'tidalmaw', evolveLevel: 20 },
   { id: 'tidalmaw', name: 'Tidalmaw', emoji: '🐋', base: { hp: 120, atk: 32, def: 26, spd: 18 }, quirk: 'the flop became a tide', evolve: '', evolveLevel: 0 },
+  { id: 'vaelora', name: 'Vaelora', emoji: '🪽', base: { hp: 118, atk: 34, def: 26, spd: 30 }, quirk: 'a legendary of the high sky', evolve: '', evolveLevel: 0 },
+  { id: 'pyrandril', name: 'Pyrandril', emoji: '🔥', base: { hp: 126, atk: 36, def: 28, spd: 22 }, quirk: 'a legendary of the deep fire', evolve: '', evolveLevel: 0 },
 ];
 function petSpecies(id) { return PET_SPECIES.find(function (species) { return species.id === id; }); }
 function petSpeciesOf(pet) { try { return pet.spec || petSpecies(pet.species); } catch (error) { return petSpecies(pet.species); } }
@@ -20125,6 +20171,8 @@ const PET_ABILITIES = {
   flitwing: ['gust', 'always strikes first'],
   splish: ['splash', 'does almost nothing... for now'],
   tidalmaw: ['tidal crush', 'always strikes first with +8'],
+  vaelora: ['sky sovereign', 'always strikes first, +10 first hit, heals 5 per round'],
+  pyrandril: ['worldfire', 'first hit +12, +20% defence'],
 };
 const PET_SECOND_ABILITIES = {
   fuzzon: ['cuddle', 'heals 5 hp after a won battle'],
@@ -20241,6 +20289,7 @@ function petTick(pet, data) {
   const minutes = Math.min(1440, Math.max(0, Math.floor((now - (pet.lastTick || now)) / 60000)));
   pet.lastTick = now;
   if (minutes === 0) return;
+  if (pet.happy >= 50 && Number(pet.bond || 0) >= 10 && minutes >= 60) { pet.xp = (pet.xp || 0) + Math.floor(minutes / 60) * (1 + petBondLevel(pet)); }
   pet.hunger = Math.max(0, pet.hunger - Math.round(minutes / 4));
   pet.happy = Math.max(0, pet.happy - Math.round(minutes / 6));
   pet.energy = Math.max(0, pet.energy - Math.round(minutes / 5));
@@ -21376,6 +21425,25 @@ try {
     }).catch(function () { void 0 });
   }
 } catch (error) { void error }
+
+// Keep the voice visible above the keyboard on phones: when the ask box or any field is
+// focused, or the visual viewport shrinks, lift the spoken line up out of the keyboard.
+(function keyboardAware() {
+  try {
+    const viewport = window.visualViewport;
+    const update = function () {
+      const shrink = viewport ? (window.innerHeight - viewport.height) : 0;
+      const active = document.activeElement;
+      const typing = active !== null && active !== undefined && (active.id === 'mindAskInput' || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+      document.body.classList.toggle('kb-open', shrink > 120 || typing === true);
+    };
+    if (viewport !== null && viewport !== undefined) viewport.addEventListener('resize', update);
+    window.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', function () { setTimeout(update, 60); });
+    update();
+  } catch (error) { void error }
+})();
 `
 
 /**
@@ -21456,7 +21524,7 @@ body.screensaver .askbar input { backdrop-filter: none }
   letter-spacing: .015em; color: rgba(247, 234, 210, 0); text-shadow: 0 0 22px rgba(255, 198, 120, .25);
   transition: color 1.4s ease, opacity 1.4s ease; opacity: 0; z-index: 3; }
 .voice.speaking { color: rgba(247, 234, 210, .82); opacity: 1; transition: color .35s ease, opacity .35s ease; }
-body.screensaver .voice { bottom: 8.5vh; }
+body.screensaver .voice { bottom: 8.5vh; } body.kb-open .voice { bottom: 42vh !important; } body.kb-open #mindSource { display: none; }
 body.screensaver .voice.speaking { opacity: .9; }
 
 .node-name { opacity: .12; transition: opacity 1.2s ease }
