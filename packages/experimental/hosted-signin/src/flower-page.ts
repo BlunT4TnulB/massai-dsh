@@ -5,6 +5,7 @@ import { ENCYCLOPEDIA } from './encyclopedia.ts'
 import { BRAIN_ENTRIES } from './brain.ts'
 import { BRAIN_ENTRIES2 } from './brain2.ts'
 import { BRAIN_ENTRIES3 } from './brain3.ts'
+import { BRAIN_ENTRIES4 } from './brain4.ts'
 
 /** Merge knowledge lists with case-insensitive title de-duplication (first wins). */
 function mergeKnowledge(...lists: Array<Array<{ title: string }>>): Array<{ title: string }> {
@@ -2082,7 +2083,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
-const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2, BRAIN_ENTRIES3))};
+const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2, BRAIN_ENTRIES3, BRAIN_ENTRIES4))};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
@@ -16176,12 +16177,22 @@ function encyclopediaLookup(text) {
   const raw = String(text).trim().toLowerCase().replace(/^(what is|what are|what was|tell me about|explain|define|who was|who is|look up|about)\s+/, '');
   const q = raw.replace(/[?!.]+$/g, '').trim();
   if (q === '') return openEncyclopediaPanel('');
+  const qWords = q.split(/\s+/).filter(function (word) { return word.length > 1; });
   const scored = ENCYCLOPEDIA.map(function (entry) {
+    const title = entry.title.toLowerCase();
+    const titleWords = title.split(/[^a-z0-9'-]+/);
+    const keyWords = [];
+    for (const key of entry.keys) { for (const word of String(key).toLowerCase().split(/[^a-z0-9'-]+/)) { if (word !== '') keyWords.push(word); } }
     let score = 0;
-    if (entry.title.toLowerCase() === q) score += 10;
-    if (entry.title.toLowerCase().indexOf(q) >= 0) score += 5;
+    if (title === q) score += 20;
+    if (title.indexOf(q) >= 0) score += 5;
+    for (const word of qWords) {
+      if (titleWords.indexOf(word) >= 0) score += 9;
+      if (keyWords.indexOf(word) >= 0) score += 7;
+    }
+    if (qWords.length > 0 && qWords.every(function (word) { return titleWords.indexOf(word) >= 0 || keyWords.indexOf(word) >= 0; })) score += 6;
     if (entry.keys.some(function (k) { return k === q; })) score += 8;
-    if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 3;
+    if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 2;
     return { entry: entry, score: score };
   }).filter(function (row) { return row.score > 0; }).sort(function (a, b) { return b.score - a.score; });
   if (scored.length === 0) {
@@ -16193,7 +16204,7 @@ function encyclopediaLookup(text) {
         let hits = 0;
         for (const token of tokens) { if (words.has(token)) hits += 1; }
         return { entry: entry, hits: hits };
-      }).filter(function (row) { return row.hits >= Math.max(1, tokens.length - 1); }).sort(function (a, b) { return b.hits - a.hits; });
+      }).filter(function (row) { return row.hits >= tokens.length; }).sort(function (a, b) { return b.hits - a.hits; });
       if (wordScored.length > 0) {
         const bestWord = wordScored[0].entry;
         openEncyclopediaPanel(text);
