@@ -3,6 +3,22 @@ import { BIBLE_B64 as BIBLE_PACK } from './bible-text.ts'
 import { QURAN_B64 as QURAN_PACK } from './quran-text.ts'
 import { ENCYCLOPEDIA } from './encyclopedia.ts'
 import { BRAIN_ENTRIES } from './brain.ts'
+import { BRAIN_ENTRIES2 } from './brain2.ts'
+
+/** Merge knowledge lists with case-insensitive title de-duplication (first wins). */
+function mergeKnowledge(...lists: Array<Array<{ title: string }>>): Array<{ title: string }> {
+  const seen = new Set<string>()
+  const out: Array<{ title: string }> = []
+  for (const list of lists) {
+    for (const entry of list) {
+      const key = String(entry.title).trim().toLowerCase()
+      if (key === '' || seen.has(key)) continue
+      seen.add(key)
+      out.push(entry)
+    }
+  }
+  return out
+}
 import { SCHOOL_QA } from './school-qa.ts'
 
 /**
@@ -2065,7 +2081,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
-const ENCYCLOPEDIA = ${JSON.stringify(ENCYCLOPEDIA.concat(BRAIN_ENTRIES))};
+const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2))};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
@@ -16145,7 +16161,8 @@ function openEncyclopediaPanel(initialQuery) {
   return 'encyclopedia: ' + ENCYCLOPEDIA.length + ' topics offline.';
 }
 function encyclopediaLookup(text) {
-  const q = String(text).trim().toLowerCase();
+  const raw = String(text).trim().toLowerCase().replace(/^(what is|what are|what was|tell me about|explain|define|who was|who is|look up|about)\s+/, '');
+  const q = raw.replace(/[?!.]+$/g, '').trim();
   if (q === '') return openEncyclopediaPanel('');
   const scored = ENCYCLOPEDIA.map(function (entry) {
     let score = 0;
@@ -16155,12 +16172,33 @@ function encyclopediaLookup(text) {
     if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 3;
     return { entry: entry, score: score };
   }).filter(function (row) { return row.score > 0; }).sort(function (a, b) { return b.score - a.score; });
-  if (scored.length === 0) { openEncyclopediaPanel(text); const brain = localBrainTry(text); return brain === null ? 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.' : brain; }
+  if (scored.length === 0) {
+    const tokens = q.split(/\s+/).filter(function (token) { return token.length > 1; });
+    if (tokens.length > 0) {
+      const wordScored = ENCYCLOPEDIA.map(function (entry) {
+        const hay = (entry.title + ' ' + entry.keys.join(' ') + ' ' + entry.body).toLowerCase();
+        const words = new Set(hay.split(/[^a-z0-9'-]+/).filter(function (word) { return word !== ''; }));
+        let hits = 0;
+        for (const token of tokens) { if (words.has(token)) hits += 1; }
+        return { entry: entry, hits: hits };
+      }).filter(function (row) { return row.hits >= Math.max(1, tokens.length - 1); }).sort(function (a, b) { return b.hits - a.hits; });
+      if (wordScored.length > 0) {
+        const bestWord = wordScored[0].entry;
+        openEncyclopediaPanel(text);
+        try { trophyNote('explore'); } catch (error) { void error }
+        const moreWord = wordScored.slice(1, 4).map(function (row) { return row.entry.title; });
+        return bestWord.title + ' (' + bestWord.category + '): ' + bestWord.body + (moreWord.length > 0 ? ' · also see: ' + moreWord.join(', ') + '.' : '');
+      }
+    }
+    openEncyclopediaPanel(text);
+    const brain = localBrainTry(text);
+    return brain === null ? 'no entry for "' + text + '" yet - the encyclopedia is open for a browse.' : brain;
+  }
   const best = scored[0].entry;
   openEncyclopediaPanel(text);
   try { trophyNote('explore'); } catch (error) { void error }
   const more = scored.slice(1, 4).map(function (row) { return row.entry.title; });
-  return best.title + ' (' + best.category + '): ' + best.body + (more.length > 0 ? 'Â· also see: ' + more.join(', ') + '.' : '');
+  return best.title + ' (' + best.category + '): ' + best.body + (more.length > 0 ? ' · also see: ' + more.join(', ') + '.' : '');
 }
 
 // --- school questions, grade 1 to 12: math solver, QA bank, and shelf fallback ------------------
