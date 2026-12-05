@@ -2174,6 +2174,7 @@ function offlineAnswer(question) {
   const abilityChoice = /^(?:learn|choose) ability (.+)$/.exec(said);
   if (abilityChoice !== null) { const option = PET_ABILITY_OPTIONS.find(function (entry) { return entry.id === abilityChoice[1].trim() || entry.name.toLowerCase() === abilityChoice[1].trim(); }); const data = petsLoad(); if (option === undefined || data === null || data.pets.length === 0) return 'choose guard, focus, vigour or ferocity.'; const pet = data.pets[data.active] || data.pets[0]; if ((pet.level || 1) < 12) return pet.name + ' learns that ability at level 12.'; pet.secondChoice = option.id; petNote(pet, 'learned the ' + option.name + ' ability'); petsSave(data); return pet.name + ' learned ' + option.name + ': ' + option.desc + '.'; }
   if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
+  if (/^dungeon$|^the dungeon$|^enter the dungeon$|^dungeon crawl$/.test(said)) return openDungeonPanel();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
   if (/^(my )?bond$|^loyalty$|^how bonded are we$/.test(said)) { const pet = petNow(); return pet === null ? 'no pet yet.' : pet.name + ': bond ' + Number(pet.bond || 0) + ' (' + petBondTitle(pet) + ', level ' + petBondLevel(pet) + ')' + (petIsElder(pet) ? ', an elder (+5% stats)' : '') + (petIsMastered(pet) ? ', mastered (+5% atk/def)' : '') + '.'; }
@@ -19528,6 +19529,107 @@ function openPetCollection() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   return 'collection: ' + keys.length + ' of ' + PET_SPECIES.length + ' species, ' + mutationCount + ' mutation kinds, ' + totalBred + ' hybrids bred.';
+}
+
+// --- the deep dungeon: floors, scaling foes and a boss at the bottom -----------------------------
+const DUNGEON_KEY = 'massai_dungeon';
+const DUNGEON_FOES = ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'];
+function dungeonLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : { best: 0, runs: 0, coins: 0 }; } catch (error) { return { best: 0, runs: 0, coins: 0 } } }
+function dungeonSave(state) { try { window.localStorage.setItem(DUNGEON_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function dungeonFoeFor(floor) {
+  const index = Math.min(DUNGEON_FOES.length - 1, Math.floor((floor - 1) / 2));
+  const species = PET_SPECIES.find(function (entry) { return entry.id === DUNGEON_FOES[index]; }) || PET_SPECIES[0];
+  const level = 4 + floor * 3;
+  return { species: species, level: level };
+}
+function dungeonFight(floor) {
+  const data = petsLoad();
+  if (data === null || data.pets.length === 0) return { ok: false, text: 'adopt a pet first.' };
+  const pet = data.pets[data.active] || data.pets[0];
+  petTick(pet, data);
+  const species = petSpeciesOf(pet);
+  const foe = dungeonFoeFor(floor);
+  const myStats = petStats(pet);
+  const foeStats = { hp: Math.round(foe.species.base.hp * 1.4) + foe.level * 5, atk: Math.round(foe.species.base.atk * 1.3) + foe.level * 2, def: Math.round(foe.species.base.def * 1.2) + foe.level, spd: foe.species.base.spd + foe.level };
+  let myHp = Math.max(1, pet.hp);
+  let foeHp = foeStats.hp;
+  const myStrike = Math.max(2, Math.round(myStats.atk * 1.4) - Math.round(foeStats.def / 3));
+  const foeStrike = Math.max(1, Math.round(foeStats.atk * 1.1) - Math.round(myStats.def / 4));
+  let turn = 0;
+  while (myHp > 0 && foeHp > 0 && turn < 40) {
+    foeHp -= myStrike + Math.round(Math.random() * 4);
+    if (foeHp <= 0) break;
+    myHp -= foeStrike + Math.round(Math.random() * 3);
+    turn += 1;
+  }
+  const won = foeHp <= 0;
+  pet.hp = Math.max(1, myHp);
+  if (won) {
+    const quest = questLoad();
+    const coins = 20 + floor * 12;
+    quest.coins = (quest.coins || 0) + coins;
+    questSave(quest);
+    pet.xp = (pet.xp || 0) + 25 + floor * 10;
+    petBondGain(pet, 4);
+    petNote(pet, 'cleared dungeon floor ' + floor + ' against ' + foe.species.name);
+    const state = dungeonLoad();
+    state.best = Math.max(state.best, floor);
+    state.runs = (state.runs || 0) + 1;
+    state.coins = (state.coins || 0) + coins;
+    if (floor >= 3) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat the dungeon boss and found a rare candy'); }
+    dungeonSave(state);
+  }
+  petsSave(data);
+  return { ok: won, text: won ? pet.name + ' cleared floor ' + floor + ' (' + foe.species.name + ' level ' + foe.level + ')! +coins.' : pet.name + ' was beaten on floor ' + floor + '. heal up and try again.', pet: pet, species: species };
+}
+function openDungeonPanel() {
+  const old = document.getElementById('mindDungeon');
+  if (old !== null) { old.remove(); return 'dungeon closed.'; }
+  const state = dungeonLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindDungeon';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
+  const render = function (result) {
+    const data = petsLoad();
+    const pet = data === null ? null : (data.pets[data.active] || data.pets[0]);
+    const floor = Math.max(1, state.best + (result !== undefined && result.ok ? 1 : 0));
+    const foe = dungeonFoeFor(floor);
+    panel.innerHTML = '<div style="width:min(32rem,95vw);max-height:92vh;overflow:auto;border-radius:16px;border:1px solid rgba(160,120,255,.35);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#C9A0FF;font-size:10px">THE DEEP DUNGEON</span><button id="dgClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">three floors under the dark: the deeper you go the harder they hit. clears are remembered.</p>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:8px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span></div>'
+      + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
+      + '<div style="color:#9CCBFF">floor ' + floor + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + '</div>'
+      + '<div style="color:#8a7c62;font-size:10px">your lead: ' + (pet === null ? 'none - adopt a pet' : pet.name + ' level ' + (pet.level || 1) + ' (hp ' + pet.hp + '/' + petStats(pet).hp + ')') + '</div></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">fight floor ' + floor + '</button>'
+      + '<button id="dgHeal" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">feed + heal</button></div>'
+      + '<div id="dgLog" style="margin-top:8px;color:#cfc4ae;font-size:11px;min-height:1.2em">' + (result === undefined ? '' : result.text) + '</div></div>';
+    document.getElementById('dgClose').addEventListener('click', function () { panel.remove(); });
+    document.getElementById('dgHeal').addEventListener('click', function () {
+      const data2 = petsLoad();
+      if (data2 === null || data2.pets.length === 0) { document.getElementById('dgLog').textContent = 'adopt a pet first.'; return; }
+      const target = data2.pets[data2.active] || data2.pets[0];
+      const quest = questLoad();
+      if ((quest.coins || 0) < 15) { document.getElementById('dgLog').textContent = 'need 15 coins to feed and heal.'; return; }
+      quest.coins -= 15; questSave(quest);
+      target.hp = petStats(target).hp; target.hunger = Math.min(100, (target.hunger || 60) + 25);
+      petsSave(data2);
+      document.getElementById('dgLog').textContent = 'fed and healed - ' + target.name + ' is ready.';
+    });
+    document.getElementById('dgFight').addEventListener('click', function () {
+      const result2 = dungeonFight(floor);
+      const fresh = dungeonLoad();
+      state.best = fresh.best;
+      state.runs = fresh.runs;
+      state.coins = fresh.coins;
+      render(result2);
+    });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+  };
+  document.body.appendChild(panel);
+  render();
+  return 'the deep dungeon: deepest floor ' + state.best + ', runs ' + (state.runs || 0) + '. fight floor ' + Math.max(1, state.best) + '.';
 }
 
 // --- loyalty, branches and the gym circuit: reasons to keep the old beast ----------------------
