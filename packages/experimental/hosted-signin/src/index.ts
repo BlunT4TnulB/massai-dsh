@@ -4606,7 +4606,7 @@ appear in the assistant list and replace Google — not just sit on your home sc
 </ol>
 <p class="note" style="margin-top:.6rem">Once set as the assistant, the app opens <b>immersive</b>: no status bar, no home bar —
 just the mind edge to edge. Swipe from the edge if you ever need the bars back.</p>
-<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (5.3 MB), so the
+<p class="note"><b>It opens without a connection.</b> The mind is shipped inside the app (5.4 MB), so the
 visualiser turns offline. This is the offline assistant, in full: notes · time and date · arithmetic ·
 unit conversions · a coin or a die · the battery · opening apps · riddles · reminders. Answers about the
 world resume when the line does.</p>
