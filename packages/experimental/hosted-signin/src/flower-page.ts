@@ -20368,6 +20368,61 @@ const CRAFT_REDSTONE = [
   { name: 'TNT cannon', parts: 'dispensers, TNT, redstone, water bucket, buttons', steps: ['Build the barrel with solid blocks.', 'Add a water source at the barrel to protect it.', 'Place dispensers behind the TNT with a button trigger.', 'Load TNT and press the button from a safe distance.', 'Only fire in a clear area away from builds.'] },
   { name: 'Item sorter', parts: 'hoppers, redstone comparators, repeaters, chests', steps: ['Place a row of chests with hoppers feeding into them.', 'Ring each hopper with named items so it locks.', 'Add a comparator reading the hopper contents.', 'Repeater feeds a second hopper into the chest.', 'Label the chests so you know where things go.'] },
 ];
+// --- the world bridge: the legitimate ways Massai can reach a live world ------------------------
+const CRAFT_BP_MANIFEST = JSON.stringify({
+  format_version: 2,
+  header: { name: 'Massai Bridge', description: 'Runs commands Massai sends with /scriptevent', uuid: 'b1e7c0aa-1111-4c22-9a11-00000000b001', version: [1, 0, 0], min_engine_version: [1, 21, 0] },
+  modules: [{ type: 'data', uuid: 'b1e7c0aa-1111-4c22-9a11-00000000b002', version: [1, 0, 0] }, { type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: 'b1e7c0aa-1111-4c22-9a11-00000000b003', version: [1, 0, 0] }],
+  dependencies: [{ module_name: '@minecraft/server', version: '1.11.0' }],
+}, null, 2);
+const CRAFT_BP_SCRIPT = [
+  "import { system } from '@minecraft/server';",
+  "",
+  "// Massai Bridge: listen for /scriptevent massai:cmd <command> and run it in the world.",
+  "system.afterEvents.scriptEventReceive.subscribe((event) => {",
+  "  if (event.id !== 'massai:cmd') return;",
+  "  const command = String(event.message || '').trim();",
+  "  if (command === '' || command.length > 2500) return;",
+  "  try {",
+  "    const source = event.sourceEntity;",
+  "    if (source && source.dimension) source.dimension.runCommand(command);",
+  "  } catch (error) { /* a bad command never crashes the pack */ }",
+  "});",
+].join('\n');
+const CRAFT_BP_INSTRUCTIONS = [
+  'How to install the Massai Bridge on a Bedrock world',
+  '',
+  '1. Make sure scripting is allowed: world Settings > Experiments > turn on "Beta APIs" (or use a recent release that supports @minecraft/server).',
+  '2. Save the two files from this screen as:',
+  '   manifest.json   (at the root of a folder called massai_bridge)',
+  '   scripts/main.js  (inside a scripts folder in that folder)',
+  '3. Zip the massai_bridge folder (so manifest.json is at the zip root) and rename it massai_bridge.mcpack.',
+  '4. Open the .mcpack with Minecraft - it imports the behaviour pack.',
+  '5. Apply it to your world (Settings > Behaviour packs) and enable the world.',
+  '6. In Massai, get a command and press "scriptevent" - paste that line into chat.',
+  '   The pack runs the real command: Massai now reaches the world without typing /fill by hand.',
+  '',
+  'Note: this only runs commands the player could type. It is not a cheat client and it cannot',
+  'place anything outside what the world allows.',
+].join('\n');
+const CRAFT_DP_META = JSON.stringify({ pack: { pack_format: 61, description: 'Massai Craftside builds' } }, null, 2);
+function craftBridgeTabHtml() {
+  return '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">three honest routes into a live world: (1) accessibility auto-type on Android - no mods, (2) a tiny Bedrock behaviour pack that runs Massai-lines, (3) a Java datapack function. pick the one that matches his game.</p>'
+    + '<div style="font-size:11px;color:#9CCBFF;margin:4px 0">1 · Android: auto-type</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:2px 0 6px">already built in: "copy &amp; open Minecraft" opens the game, and "try paste &amp; send" types into chat when the accessibility service is granted. no pack needed, works in any world.</p>'
+    + '<div style="font-size:11px;color:#7EE2A8;margin:8px 0 4px">2 · Bedrock: the Massai Bridge pack</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-pack="manifest" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy manifest.json</button>'
+    + '<button data-pack="script" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy scripts/main.js</button>'
+    + '<button data-pack="instructions" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy instructions</button></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px"><select id="csBridgeStruct" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['house','tower','pyramid','wall','bridge','fountain'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
+    + '<select id="csBridgeBlock" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + CRAFT_BLOCKS.map(function (block) { return '<option>' + block + '</option>'; }).join('') + '</select>'
+    + '<button id="csBridgeCmd" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">make scriptevent lines</button></div>'
+    + '<div id="csBridgeOut" style="margin-top:6px"></div>'
+    + '<div style="font-size:11px;color:#ff8a7a;margin:8px 0 4px">3 · Java: datapack</div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-pack="datapackmeta" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy pack.mcmeta</button>'
+    + '<button data-pack="datapackfn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">copy build.mcfunction</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">Java datapack: put pack.mcmeta and data/massai/functions/build.mcfunction in a folder, drop it in world/datapacks, then run /function massai:build once. For a live server, the same folder works, or use RCON (server.properties: enable-rcon) from a small script.</p>';
+}
 function craftLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside') || 'null'); return saved !== null && saved.edition !== undefined ? saved : { edition: 'bedrock' }; } catch (error) { return { edition: 'bedrock' } } }
 function craftSave(state) { try { window.localStorage.setItem('massai_craftside', JSON.stringify(state)); } catch (error) { void error } }
 function craftPrefix(item) { const state = craftLoad(); return state.edition === 'java' ? 'minecraft:' + item : item; }
@@ -20402,17 +20457,20 @@ function craftStructure(kind, block) {
   if (kind === 'fountain') return ['/fill ~-2 ~ ~-2 ~2 ~ ~2 ' + b, '/fill ~-1 ~1 ~-1 ~1 ~1 ~1 water', '/setblock ~ ~2 ~ ' + craftPrefix('glowstone')];
   return [];
 }
-function craftSend(text, autoPaste) {
+function craftSend(text, mode) {
   craftCopy(text);
   try {
     const host = window.MassaiHost;
     if (host !== undefined && host !== null && host.openApp !== undefined) {
       host.openApp('minecraft');
-      if (autoPaste === true && host.automate !== undefined && host.automationGranted !== undefined && host.automationGranted() === true) {
-        setTimeout(function () {
-          try { host.automate(JSON.stringify([{ action: 'wait', ms: 1200 }, { action: 'type', text: text }])); } catch (error) { void error }
-        }, 1800);
-        return 'copied and opening Minecraft - tap the chat box, then press send.';
+      const canAutomate = host.automate !== undefined && host.automationGranted !== undefined && host.automationGranted() === true;
+      if (mode !== false && canAutomate) {
+        const steps = [{ action: 'wait', ms: 1400 }];
+        if (mode === 'full') steps.push({ action: 'click', text: 'chat' }, { action: 'wait', ms: 700 });
+        steps.push({ action: 'type', text: text }, { action: 'wait', ms: 500 });
+        if (mode === 'full') steps.push({ action: 'click', text: 'send' }, { action: 'wait', ms: 300 }, { action: 'back' });
+        setTimeout(function () { try { host.automate(JSON.stringify(steps)); } catch (error) { void error } }, 1800);
+        return mode === 'full' ? 'opening Minecraft and trying to paste + send automatically.' : 'copied and opening Minecraft - tap the chat box, then press send.';
       }
       return 'copied and opening Minecraft - press chat, then paste and send.';
     }
@@ -20449,7 +20507,7 @@ function openCraftside(tab) {
     + '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #241f19"><span style="letter-spacing:.22em;color:#c9b389;font-size:11px">CRAFTSIDE · MINECRAFT WORKSHOP</span>'
     + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
     + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
-    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('more','more') + '</div>'
+    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('bridge','world bridge') + tabBtn('more','more') + '</div>'
     + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
     + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
   document.body.appendChild(panel);
@@ -20471,6 +20529,9 @@ function openCraftside(tab) {
     body.querySelectorAll('[data-sendpaste]').forEach(function (button) {
       button.addEventListener('click', function () { flash(craftSend(button.getAttribute('data-sendpaste'), true)); });
     });
+    body.querySelectorAll('[data-sendfull]').forEach(function (button) {
+      button.addEventListener('click', function () { flash(craftSend(button.getAttribute('data-sendfull'), 'full')); });
+    });
   };
   const tabGive = function () {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">pick an item and a count - never type a command again.</p>'
@@ -20488,7 +20549,7 @@ function openCraftside(tab) {
       const count = document.getElementById('csCount').value;
       const cmd = craftGive(item, count);
       document.getElementById('csOut').innerHTML = '<div style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:8px;word-break:break-all;color:#9CCBFF">' + cmd + '</div>'
-        + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button>'+ '<button data-send="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy &amp; open Minecraft</button>'+ '<button data-sendpaste="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">try paste</button></div>';
+        + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><button data-cmd="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button>'+ '<button data-send="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy &amp; open Minecraft</button>'+ '<button data-sendpaste="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">try paste</button>'+ '<button data-sendfull="' + cmd.replace(/"/g, '&quot;') + '" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">try paste &amp; send</button></div>';
       wireCopy();
       flash('press copy, then paste into Minecraft chat');
     });
@@ -20555,7 +20616,31 @@ function openCraftside(tab) {
         return '<div style="border-bottom:1px solid #241f19;padding:6px 0"><div style="color:#EFDCA4">' + guide.name + '</div><div style="color:#8a7c62;font-size:10px">needs: ' + guide.parts + '</div><ol style="margin:4px 0 0 16px;padding:0;color:#cfc4ae;font-size:11px;line-height:1.5">' + guide.steps.map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol></div>';
       }).join(''));
   };
-  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, more: tabMore };
+  const tabBridge = function () {
+    show(craftBridgeTabHtml());
+    body.querySelectorAll('[data-pack]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const what = button.getAttribute('data-pack');
+        const text = what === 'manifest' ? CRAFT_BP_MANIFEST : what === 'script' ? CRAFT_BP_SCRIPT : what === 'instructions' ? CRAFT_BP_INSTRUCTIONS : what === 'datapackmeta' ? CRAFT_DP_META : (document.getElementById('csBridgeOut') !== null && document.getElementById('csBridgeOut').getAttribute('data-build') !== null ? document.getElementById('csBridgeOut').getAttribute('data-build') : '# build a structure first\n');
+        craftCopy(text);
+        flash('copied ' + what + ' - paste it into the file the instructions name.');
+      });
+    });
+    const out = document.getElementById('csBridgeOut');
+    document.getElementById('csBridgeCmd').addEventListener('click', function () {
+      const cmds = craftStructure(document.getElementById('csBridgeStruct').value, document.getElementById('csBridgeBlock').value);
+      if (cmds.length === 0) { flash('nothing to send.'); return; }
+      out.setAttribute('data-build', cmds.join('\n'));
+      out.innerHTML = cmds.map(function (line) {
+        const withoutSlash = line.replace(/^\//, '');
+        const scriptLine = '/scriptevent massai:cmd ' + withoutSlash;
+        return '<div style="display:flex;gap:5px;margin-bottom:4px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;word-break:break-all;color:#9CCBFF">' + scriptLine + '</code><button data-cmd="' + scriptLine.replace(/"/g, '&quot;') + '" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy</button></div>';
+      }).join('') + '<button data-cmd="' + cmds.join('\n').replace(/"/g, '&quot;') + '" style="margin-top:4px;padding:5px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">copy base commands</button>';
+      wireCopy();
+      flash('paste one scriptevent line at a time - the pack runs each command.');
+    });
+  };
+  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, bridge: tabBridge, more: tabMore };
   panel.querySelectorAll('[data-tab]').forEach(function (button) {
     button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
   });
