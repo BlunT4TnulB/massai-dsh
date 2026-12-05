@@ -2119,6 +2119,7 @@ function offlineAnswer(question) {
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
+  if (/^(family leaderboard|the board)$/.test(said)) return openFamilyBoard();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -15379,6 +15380,7 @@ function reminderIntent(said) {
     return 'performance mode toggled - the page is reloading.';
   }
   if (/^(chat|chat window|the chat|home)$/.test(text)) return openChatWindow();
+  if (/^leaderboard$|^family leaderboard$|^the board$/.test(text)) return openFamilyBoard();
   if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
   if (/^minecraft redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
   if (/^minecraft quiz$|^craftside quiz$/.test(text)) return openCraftside('quiz');
@@ -17202,6 +17204,94 @@ function openQuestPanel() {
 const FAMILY_KEY = 'massai_family';
 function familyLoad() { try { return JSON.parse(window.localStorage.getItem(FAMILY_KEY) || 'null'); } catch (error) { return null } }
 function familySave(state) { try { window.localStorage.setItem(FAMILY_KEY, JSON.stringify(state)); } catch (error) { void error } }
+// --- the leaderboard: dungeon depth, gym badges, beasts and coins in one honest table -----------
+function leaderboardLocalStats(name) {
+  const data = petsLoad();
+  const dungeon = dungeonLoad();
+  const quest = questLoad();
+  let petCount = 0;
+  let bestLevel = 0;
+  let prestige = 0;
+  if (data !== null && Array.isArray(data.pets)) {
+    petCount = data.pets.length;
+    for (const pet of data.pets) {
+      bestLevel = Math.max(bestLevel, Number(pet.level || 1));
+      prestige += Number(pet.prestige || 0);
+    }
+  }
+  let badges = 0;
+  try { const gyms = JSON.parse(window.localStorage.getItem('massai_gyms') || '{}'); badges = Object.keys(gyms || {}).length; } catch (error) { badges = 0 }
+  let trophies = 0;
+  try { const list = JSON.parse(window.localStorage.getItem('massai_trophies') || '[]'); trophies = Array.isArray(list) ? list.length : 0; } catch (error) { trophies = 0 }
+  const depth = Number(dungeon.best || 0);
+  const coins = Number(quest.coins || 0);
+  const score = depth * 10 + badges * 60 + bestLevel * 2 + prestige * 15 + Math.floor(coins / 10) + trophies * 5 + petCount * 2;
+  return { name: name, depth: depth, badges: badges, pets: petCount, bestLevel: bestLevel, prestige: prestige, coins: coins, trophies: trophies, score: score };
+}
+function leaderboardTable(rows, source) {
+  const sorted = rows.slice().sort(function (a, b) { return b.score - a.score; });
+  const medals = ['🥇', '🥈', '🥉'];
+  return '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">' + source + '</div>'
+    + '<div style="display:grid;grid-template-columns:1.6rem 1fr 3.4rem 3rem 2.6rem 3rem;gap:3px;font-size:10px;color:#8a7c62;border-bottom:1px solid #241f19;padding-bottom:2px;margin-bottom:3px"><span></span><span>player</span><span>depth</span><span>badges</span><span>beasts</span><span>coins</span></div>'
+    + sorted.map(function (row, index) {
+      return '<div style="display:grid;grid-template-columns:1.6rem 1fr 3.4rem 3rem 2.6rem 3rem;gap:3px;font-size:11px;color:#cfc4ae;padding:4px 0;border-bottom:1px solid #1b1712"><span>' + (index < 3 ? medals[index] : (index + 1)) + '</span><span style="color:#EFDCA4">' + row.name + '</span><span>floor ' + row.depth + '</span><span>' + row.badges + '</span><span>' + row.pets + '</span><span>' + row.coins + '</span></div>'
+        + '<div style="font-size:9px;color:#6f6553;margin:0 0 3px 1.9rem">score ' + row.score + ' · best beast level ' + row.bestLevel + ' · prestige ' + row.prestige + '</div>';
+    }).join('');
+}
+function openFamilyBoard() {
+  const old = document.getElementById('mindBoard');
+  if (old !== null) { old.remove(); return 'leaderboard closed.'; }
+  const fam = familyLoad();
+  const me = leaderboardLocalStats(fam !== null && fam.name ? fam.name : 'you');
+  const panel = document.createElement('div');
+  panel.id = 'mindBoard';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:10px';
+  const shell = function (inner) {
+    return '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">LEADERBOARD</span><button id="lbClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + inner + '</div>';
+  };
+  const render = function (rows, source) {
+    panel.innerHTML = shell('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">depth, badges, beasts and coins - everything the family earns, in one table. link the family to compare phones; this device always shows its own numbers.</p>'
+      + leaderboardTable(rows, source));
+    document.getElementById('lbClose').addEventListener('click', function () { panel.remove(); });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+  };
+  document.body.appendChild(panel);
+  const rows = [me];
+  if (fam !== null && fam.code) {
+    const code = String(fam.code).replace(/[^A-Z0-9]/g, '');
+    render(rows, 'loading family...');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        const extra = [];
+        if (body && body.ok === true && Array.isArray(body.members)) {
+          for (const member of body.members) {
+            if (member.id === fam.id) continue;
+            const snap = member.snapshot || {};
+            const game = snap.game || {};
+            const quest = snap.quest || {};
+            const depth = Number(game.dungeon || 0);
+            const badges = Number(game.badges || 0);
+            const bestLevel = Number(game.bestLevel || 0);
+            const prestige = Number(game.prestige || 0);
+            const pets = Number(game.pets || 0);
+            const trophies = Number(game.trophies || 0);
+            const coins = Number(quest.coins || 0);
+            extra.push({ name: member.name || ('player ' + extra.length), depth: depth, badges: badges, pets: pets, bestLevel: bestLevel, prestige: prestige, coins: coins, trophies: trophies, score: depth * 10 + badges * 60 + bestLevel * 2 + prestige * 15 + Math.floor(coins / 10) + trophies * 5 + pets * 2 });
+          }
+        }
+        render(rows.concat(extra), extra.length > 0 ? 'this device + family phones' : 'this device only - link the family to compare');
+      })
+      .catch(function () { render(rows, 'this device only - offline right now'); });
+  } else {
+    render(rows, 'this device only - link the family to compare phones');
+  }
+  return 'leaderboard: your score is ' + me.score + ' (depth ' + me.depth + ', ' + me.badges + ' badges, ' + me.pets + ' beasts).';
+}
+
 function familyUploadSnapshot() {
   const fam = familyLoad();
   if (fam === null || fam.role !== 'child' || !fam.code || !fam.id) return 'join a family first (family link).';
@@ -17211,7 +17301,8 @@ function familyUploadSnapshot() {
   try { if (window.MassaiHost && window.MassaiHost.usageHistory) { const raw = window.MassaiHost.usageHistory(); if (raw && raw !== '[]') history = JSON.parse(raw); } } catch (error) { history = null }
   let location = null;
   try { if (window.MassaiHost && window.MassaiHost.locationCheck) { location = window.MassaiHost.locationCheck(); } } catch (error) { location = null }
-  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length, history: history, location: location };
+  const boardStats = leaderboardLocalStats(fam.name);
+  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length, history: history, location: location, game: { dungeon: boardStats.depth, badges: boardStats.badges, pets: boardStats.pets, bestLevel: boardStats.bestLevel, prestige: boardStats.prestige, trophies: boardStats.trophies } };
   return fetch('/api/family/snapshot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: fam.code.replace(/[^A-Z0-9]/g, ''), member: fam.id, name: fam.name, snapshot: snapshot }) })
     .then(function (response) { return response.json() })
     .then(function (body) { return body && body.ok === true ? 'progress uploaded - your parent can see it now.' : 'the family link could not upload right now.'; })
@@ -20409,7 +20500,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
@@ -23089,7 +23180,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
