@@ -2182,6 +2182,7 @@ function offlineAnswer(question) {
   if (/^dungeon$|^the dungeon$|^enter the dungeon$|^dungeon crawl$/.test(said)) return openDungeonPanel();
   if (/^pet (showcase|cards?|trading cards?)$|^showcase$|^my pet cards$/.test(said)) return openPetShowcase();
   if (/^pet gallery$|^gallery$|^poster$|^card gallery$/.test(said)) return openPetGallery();
+  if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
@@ -22217,6 +22218,141 @@ function petGalleryPoster(rows) {
     return 'gallery saved as one picture - print it for the wall.';
   } catch (error) { return 'the poster could not be drawn here.'; }
 }
+// --- the achievements wall: everything earned, with dates and a household goal -----------------
+const WALL_KEY = 'massai_wall';
+function wallDatesLoad() { try { const saved = JSON.parse(window.localStorage.getItem(WALL_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : {}; } catch (error) { return {}; } }
+function wallDatesSave(state) { try { window.localStorage.setItem(WALL_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function wallStats() {
+  const data = petsLoad();
+  const dungeon = dungeonLoad();
+  const quest = questLoad();
+  let pets = 0;
+  let bestLevel = 0;
+  let prestige = 0;
+  let mutations = 0;
+  if (data !== null && Array.isArray(data.pets)) {
+    pets = data.pets.length;
+    for (const pet of data.pets) {
+      bestLevel = Math.max(bestLevel, Number(pet.level || 1));
+      prestige += Number(pet.prestige || 0);
+      if (pet.mutation) mutations += 1;
+    }
+  }
+  let badges = 0;
+  try { const gyms = JSON.parse(window.localStorage.getItem('massai_gyms') || '{}'); badges = Object.keys(gyms || {}).length; } catch (error) { badges = 0 }
+  let rematches = 0;
+  try { const rem = JSON.parse(window.localStorage.getItem('massai_gym_rematch') || '{}'); for (const key in rem) rematches += Number(rem[key] || 0); } catch (error) { rematches = 0 }
+  let quizCorrect = 0;
+  try { const school = JSON.parse(window.localStorage.getItem('massai_school') || '{}'); for (const key in school) { const row = school[key] || {}; quizCorrect += Number(row.correct || 0); } } catch (error) { quizCorrect = 0 }
+  let builds = 0;
+  try { const hist = JSON.parse(window.localStorage.getItem('massai_craftside_history') || '[]'); builds = Array.isArray(hist) ? hist.length : 0; } catch (error) { builds = 0 }
+  let cardsCopied = 0;
+  try { const favs = JSON.parse(window.localStorage.getItem('massai_craftside_favs') || '[]'); cardsCopied = Array.isArray(favs) ? favs.length : 0; } catch (error) { cardsCopied = 0 }
+  return { pets: pets, bestLevel: bestLevel, prestige: prestige, mutations: mutations, badges: badges, rematches: rematches, depth: Number(dungeon.best || 0), titles: Array.isArray(dungeon.titles) ? dungeon.titles.length : 0, coins: Number(quest.coins || 0), level: Number(quest.level || 1), streak: Number(quest.streak || 0), quizCorrect: quizCorrect, builds: builds, favs: cardsCopied };
+}
+function wallDefinitions(stats) {
+  return [
+    { id: 'first-beast', emoji: '🥚', name: 'first beast', done: stats.pets >= 1, progress: stats.pets + ' / 1 pets', hint: 'adopt a pet' },
+    { id: 'team-five', emoji: '🐾', name: 'a full team', done: stats.pets >= 5, progress: stats.pets + ' / 5 pets', hint: 'five beasts in the house' },
+    { id: 'level-twenty', emoji: '💪', name: 'level twenty', done: stats.bestLevel >= 20, progress: stats.bestLevel + ' / 20', hint: 'raise a beast to level 20' },
+    { id: 'ascended', emoji: '✨', name: 'ascended', done: stats.prestige >= 1, progress: stats.prestige + ' / 1 prestige', hint: 'prestige a level-30 beast' },
+    { id: 'mutant', emoji: '🧬', name: 'mutant keeper', done: stats.mutations >= 1, progress: stats.mutations + ' / 1 mutations', hint: 'keep a mutated beast' },
+    { id: 'first-badge', emoji: '🥇', name: 'first badge', done: stats.badges >= 1, progress: stats.badges + ' / 1', hint: 'beat a gym' },
+    { id: 'all-badges', emoji: '🏆', name: 'champion', done: stats.badges >= 8, progress: stats.badges + ' / 8', hint: 'all eight badges' },
+    { id: 'rematch', emoji: '🔁', name: 'rematch winner', done: stats.rematches >= 1, progress: stats.rematches + ' / 1', hint: 'win a prestige rematch' },
+    { id: 'depth-five', emoji: '🕳️', name: 'into the deep', done: stats.depth >= 5, progress: 'floor ' + stats.depth, hint: 'clear five dungeon floors' },
+    { id: 'depth-fifteen', emoji: '🕯️', name: 'deep diver', done: stats.depth >= 15, progress: 'floor ' + stats.depth, hint: 'reach depth 15' },
+    { id: 'depth-fifty', emoji: '🌑', name: 'void champion', done: stats.depth >= 50, progress: 'floor ' + stats.depth, hint: 'reach depth 50' },
+    { id: 'titles', emoji: '📜', name: 'title holder', done: stats.titles >= 1, progress: stats.titles + ' / 1 titles', hint: 'earn a dungeon title' },
+    { id: 'coins-1000', emoji: '🪙', name: 'coin keeper', done: stats.coins >= 1000, progress: stats.coins + ' / 1000', hint: 'hold 1000 coins' },
+    { id: 'streak-seven', emoji: '🔥', name: 'seven-day streak', done: stats.streak >= 7, progress: stats.streak + ' / 7', hint: 'learn seven days running' },
+    { id: 'quiz-fifty', emoji: '📚', name: 'quiz scholar', done: stats.quizCorrect >= 50, progress: stats.quizCorrect + ' / 50', hint: 'answer fifty school questions right' },
+    { id: 'builder', emoji: '🏗️', name: 'builder', done: stats.builds >= 1, progress: stats.builds + ' / 1 builds', hint: 'plan a Craftside build' },
+    { id: 'starred', emoji: '★', name: 'star collector', done: stats.favs >= 5, progress: stats.favs + ' / 5 favourites', hint: 'star five commands' },
+  ];
+}
+function wallRender(hostile) {
+  const panel = document.createElement('div');
+  panel.id = 'mindWall';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
+  const stats = wallStats();
+  const definitions = wallDefinitions(stats);
+  const dates = wallDatesLoad();
+  const today = new Date().toISOString().slice(0, 10);
+  let unlocked = 0;
+  for (const entry of definitions) { if (entry.done) { unlocked += 1; if (dates[entry.id] === undefined) dates[entry.id] = today; } }
+  wallDatesSave(dates);
+  const householdCoinGoal = 10000;
+  const householdDepthGoal = 30;
+  const renderBody = function (extraHtml) {
+    return '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">ACHIEVEMENTS WALL</span><button id="wallClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">' + unlocked + ' of ' + definitions.length + ' achievements unlocked. dates are stored the first time each is seen.</p>'
+      + extraHtml
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:5px">'
+      + definitions.map(function (entry) {
+        const done = entry.done;
+        return '<div style="border:1px solid ' + (done ? 'rgba(126,226,168,.5)' : '#241f19') + ';background:' + (done ? '#0c1810' : '#11100d') + ';border-radius:10px;padding:6px;opacity:' + (done ? 1 : 0.65) + '">'
+          + '<div style="font-size:1.25rem">' + entry.emoji + '</div><div style="color:' + (done ? '#7EE2A8' : '#EFDCA4') + ';font-size:11px">' + entry.name + (done ? ' ✓' : '') + '</div>'
+          + '<div style="color:#8a7c62;font-size:9px">' + entry.progress + (done && dates[entry.id] ? ' · ' + dates[entry.id] : '') + '</div>'
+          + (done ? '' : '<div style="color:#6f6553;font-size:9px">' + entry.hint + '</div>') + '</div>';
+      }).join('') + '</div></div>';
+  };
+  panel.innerHTML = renderBody('<div style="color:#8a7c62;font-size:10px;margin-bottom:6px">household goal: check the family link for combined progress…</div>');
+  document.body.appendChild(panel);
+  const wire = function () {
+    const closeBtn = document.getElementById('wallClose');
+    if (closeBtn !== null) closeBtn.addEventListener('click', function () { panel.remove(); });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+  };
+  wire();
+  const fam = familyLoad();
+  if (fam !== null && fam.code) {
+    const code = String(fam.code).replace(/[^A-Z0-9]/g, '');
+    fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        let coins = stats.coins;
+        let depth = stats.depth;
+        let members = 1;
+        if (body && body.ok === true && Array.isArray(body.members)) {
+          for (const member of body.members) {
+            if (member.id === fam.id) continue;
+            const snap = member.snapshot || {};
+            const game = snap.game || {};
+            const quest = snap.quest || {};
+            coins += Number(quest.coins || 0);
+            depth = Math.max(depth, Number(game.dungeon || 0));
+            members += 1;
+          }
+        }
+        const coinPct = Math.min(100, Math.round(coins / householdCoinGoal * 100));
+        const depthPct = Math.min(100, Math.round(depth / householdDepthGoal * 100));
+        panel.innerHTML = renderBody('<div style="border:1px solid rgba(201,160,255,.35);border-radius:10px;padding:6px;margin-bottom:6px;background:#120f18">'
+          + '<div style="color:#C9A0FF;font-size:11px;margin-bottom:3px">household goal · ' + members + ' player' + (members === 1 ? '' : 's') + '</div>'
+          + '<div style="color:#8a7c62;font-size:10px">coins ' + coins + ' / ' + householdCoinGoal + ' (' + coinPct + '%)</div>'
+          + '<div style="height:6px;border-radius:4px;background:#241f19;margin:3px 0 5px"><div style="height:6px;border-radius:4px;background:#E7C77C;width:' + coinPct + '%"></div></div>'
+          + '<div style="color:#8a7c62;font-size:10px">deepest floor ' + depth + ' / ' + householdDepthGoal + ' (' + depthPct + '%)</div>'
+          + '<div style="height:6px;border-radius:4px;background:#241f19;margin:3px 0 0"><div style="height:6px;border-radius:4px;background:#C9A0FF;width:' + depthPct + '%"></div></div></div>');
+        wire();
+      })
+      .catch(function () {
+        panel.innerHTML = renderBody('<div style="color:#8a7c62;font-size:10px;margin-bottom:6px">offline - showing this device only.</div>');
+        wire();
+      });
+  } else {
+    panel.innerHTML = renderBody('<div style="color:#8a7c62;font-size:10px;margin-bottom:6px">link the family to see combined coins and depth.</div>');
+    wire();
+  }
+  return 'achievements: ' + unlocked + ' of ' + definitions.length + ' unlocked.';
+}
+function openAchievementsWall() {
+  const old = document.getElementById('mindWall');
+  if (old !== null) { old.remove(); return 'achievements closed.'; }
+  return wallRender();
+}
+
 function openPetGallery() {
   const old = document.getElementById('mindGallery');
   if (old !== null) { old.remove(); return 'gallery closed.'; }
