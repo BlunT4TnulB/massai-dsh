@@ -21535,6 +21535,30 @@ function craftSchematic(kind, size) {
     steps.push({ label: 'windows and door', commands: ['/fill ~2 ~' + (h + 3) + ' ~ ~2 ~' + (h + 3) + ' ~ air', '/fill ~' + (w - 3) + ' ~' + (h + 3) + ' ~ ~' + (w - 3) + ' ~' + (h + 3) + ' ~ air', '/setblock ~' + Math.floor(w / 2) + ' ~' + (h + 2) + ' ~ oak_door'] });
     steps.push({ label: 'the leaf roof', commands: ['/fill ~ ~' + (h + 5) + ' ~ ~' + (w - 1) + ' ~' + (h + 5) + ' ~' + (w - 1) + ' ' + b('oak_leaves'), '/fill ~1 ~' + (h + 6) + ' ~1 ~' + (w - 2) + ' ~' + (h + 6) + ' ~' + (w - 2) + ' ' + b('oak_leaves'), '/setblock ~2 ~' + (h + 3) + ' ~2 torch'] });
     steps.push({ label: 'the ladder', commands: ['/setblock ~' + Math.floor(w / 2) + ' ~1 ~' + Math.floor(w / 2) + ' ladder'] });
+  } else if (kind === 'modern house') {
+    const w = dim(11);
+    const h = dim(5);
+    steps.push({ label: 'the slab floor', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (w - 1) + ' ' + b('smooth_stone'), '/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~' + (w - 1) + ' ' + b('white_concrete')] });
+    steps.push({ label: 'the walls', commands: ['/fill ~ ~2 ~ ~' + (w - 1) + ' ~' + (h + 1) + ' ~' + (w - 1) + ' ' + b('white_concrete') + ' hollow'] });
+    steps.push({ label: 'the window band', commands: ['/fill ~ ~' + Math.round(h * 0.6) + ' ~ ~' + (w - 1) + ' ~' + Math.round(h * 0.6) + ' ~' + (w - 1) + ' ' + b('glass') , '/fill ~1 ~3 ~1 ~' + (w - 2) + ' ~' + (h + 1) + ' ~' + (w - 2) + ' air'] });
+    steps.push({ label: 'the flat roof', commands: ['/fill ~-1 ~' + (h + 2) + ' ~-1 ~' + w + ' ~' + (h + 2) + ' ~' + w + ' ' + b('smooth_stone'), '/fill ~ ~' + (h + 3) + ' ~ ~' + (w - 1) + ' ~' + (h + 3) + ' ~' + (w - 1) + ' ' + b('smooth_stone')] });
+    steps.push({ label: 'door and lights', commands: ['/setblock ~' + Math.floor(w / 2) + ' ~2 ~ oak_door', '/setblock ~1 ~' + (h + 1) + ' ~ sea_lantern', '/setblock ~' + (w - 2) + ' ~' + (h + 1) + ' ~ sea_lantern'] });
+    steps.push({ label: 'the deck and pool', commands: ['/fill ~-1 ~ ~' + (w + 1) + ' ~' + (w + 1) + ' ~ ~' + (w + 1) + ' ' + b('spruce_planks'), '/fill ~' + (w + 2) + ' ~ ~ ~' + (w + 5) + ' ~ ~' + (w + 3) + ' water'] });
+  } else if (kind === 'pyramid maze') {
+    const w = dim(15);
+    steps.push({ label: 'the base and outer ring', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (w - 1) + ' ' + b('sandstone'), '/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~ ' + b('sandstone'), '/fill ~ ~1 ~ ~ ~1 ~' + (w - 1) + ' ' + b('sandstone'), '/fill ~' + (w - 1) + ' ~1 ~ ~' + (w - 1) + ' ~1 ~' + (w - 1) + ' ' + b('sandstone'), '/fill ~ ~1 ~' + (w - 1) + ' ~' + (w - 1) + ' ~1 ~' + (w - 1) + ' ' + b('sandstone')] });
+    steps.push({ label: 'the stepping layers', commands: ['/fill ~1 ~2 ~1 ~' + (w - 2) + ' ~2 ~' + (w - 2) + ' ' + b('cut_sandstone'), '/fill ~2 ~3 ~2 ~' + (w - 3) + ' ~3 ~' + (w - 3) + ' ' + b('sandstone'), '/fill ~3 ~4 ~3 ~' + (w - 4) + ' ~4 ~' + (w - 4) + ' ' + b('cut_sandstone'), '/fill ~4 ~5 ~4 ~' + (w - 5) + ' ~5 ~' + (w - 5) + ' ' + b('sandstone')] });
+    steps.push({ label: 'the inner maze', commands: ['/fill ~2 ~2 ~2 ~' + (w - 3) + ' ~2 ~' + (w - 3) + ' air', '/fill ~3 ~2 ~3 ~' + (w - 4) + ' ~2 ~3 ' + b('sandstone'), '/fill ~4 ~2 ~4 ~4 ~2 ~' + (w - 5) + ' ' + b('sandstone'), '/fill ~' + (w - 5) + ' ~2 ~' + (w - 6) + ' ~' + (w - 5) + ' ~2 ~' + (w - 4) + ' ' + b('sandstone')] });
+    steps.push({ label: 'the tomb chamber', commands: ['/fill ~6 ~2 ~6 ~' + (w - 7) + ' ~3 ~' + (w - 7) + ' air', '/setblock ~7 ~2 ~7 chest', '/setblock ~8 ~2 ~8 gold_block'] });
+    steps.push({ label: 'the guardian fire', commands: ['/setblock ~' + Math.floor(w / 2) + ' ~6 ~' + Math.floor(w / 2) + ' lantern', '/setblock ~' + Math.floor(w / 2) + ' ~1 ~0 torch', '/setblock ~0 ~1 ~' + Math.floor(w / 2) + ' torch'] });
+  } else if (kind === 'horse stable') {
+    const w = dim(13);
+    const len = dim(9);
+    steps.push({ label: 'the dirt yard', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (len - 1) + ' ' + b('dirt'), '/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~' + (len - 1) + ' air'] });
+    steps.push({ label: 'the fence line', commands: ['/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~ ' + b('oak_fence'), '/fill ~ ~1 ~' + (len - 1) + ' ~' + (w - 1) + ' ~1 ~' + (len - 1) + ' ' + b('oak_fence'), '/fill ~ ~1 ~ ~ ~1 ~' + (len - 1) + ' ' + b('oak_fence'), '/fill ~' + (w - 1) + ' ~1 ~ ~' + (w - 1) + ' ~1 ~' + (len - 1) + ' ' + b('oak_fence')] });
+    steps.push({ label: 'the stall roofs', commands: ['/fill ~1 ~3 ~1 ~3 ~3 ~3 ' + b('spruce_planks'), '/fill ~5 ~3 ~1 ~7 ~3 ~3 ' + b('spruce_planks'), '/fill ~9 ~3 ~1 ~' + (w - 2) + ' ~3 ~3 ' + b('spruce_planks'), '/fill ~1 ~2 ~1 ~1 ~3 ~3 ' + b('spruce_planks'), '/fill ~5 ~2 ~1 ~5 ~3 ~3 ' + b('spruce_planks')] });
+    steps.push({ label: 'the feeding and water', commands: ['/setblock ~2 ~1 ~2 hay_block', '/setblock ~6 ~1 ~2 hay_block', '/setblock ~10 ~1 ~2 hay_block', '/fill ~4 ~1 ~6 ~5 ~1 ~6 water', '/setblock ~8 ~1 ~6 barrel'] });
+    steps.push({ label: 'the horses', commands: ['/summon horse ~2 ~1 ~2', '/summon horse ~6 ~1 ~2', '/setblock ~ ~1 ~ chest'] });
   } else {
     const w = dim(15);
     steps.push({ label: 'the arena floor', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (w - 1) + ' ' + b('sandstone')] });
@@ -22005,7 +22029,7 @@ function openCraftside(tab) {
   };
   const tabSchematics = function () {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">big builds with a materials list and layer-by-layer steps. pick a build and a size, then copy the whole thing or download it.</p>'
-      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="scKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['castle gate','lighthouse','treehouse','arena'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="scKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['castle gate','lighthouse','treehouse','arena','modern house','pyramid maze','horse stable'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
       + '<select id="scSize" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="small">small</option><option value="medium" selected>medium</option><option value="large">large</option></select>'
       + '<button id="scMake" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">plan build</button></div>'
       + '<div id="scOut" style="margin-top:8px"></div>');
