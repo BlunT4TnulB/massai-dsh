@@ -21172,8 +21172,16 @@ function craftBridgeTabHtml() {
     + '<div style="font-size:11px;color:#7EE2A8;margin:8px 0 4px">phone test</div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 4px">runs the whole loop once: copy a test line, open Minecraft, type it, try to send. if the game does not open, check it is installed and try again.</p>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button id="csPhoneTest" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">test on this phone</button>'
+    + '<button id="csAutoOpen" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">open accessibility settings</button>'
     + '<button id="csFavShare" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">pull family favourites</button></div>'
-    + '<div id="csPhoneStatus" style="color:#8a7c62;font-size:10px;margin-top:5px"></div>';
+    + '<div id="csPhoneStatus" style="color:#8a7c62;font-size:10px;margin-top:5px"></div>'
+    + '<div style="font-size:11px;color:#9CCBFF;margin:8px 0 4px">paste queue</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 4px">line up several commands and send them one after another with the right pauses.</p>'
+    + '<div style="display:flex;gap:5px"><input id="csQueueInput" placeholder="/say hello" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><button id="csQueueAdd" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">add</button></div>'
+    + '<div id="csQueueList" style="margin-top:5px"></div>'
+    + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><button id="csQueueCopy" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;font-size:10px">copy queue</button>'
+    + '<button id="csQueueSend" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8;font-size:10px">send queue</button>'
+    + '<button id="csQueueClear" style="padding:5px 9px;border-radius:7px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a;font-size:10px">clear</button></div>';
 }
 const CRAFT_HISTORY_KEY = 'massai_craftside_history';
 function craftHistoryLoad() { try { const saved = JSON.parse(window.localStorage.getItem(CRAFT_HISTORY_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
@@ -21216,6 +21224,26 @@ function craftFavAdd(command) {
   if (text === '' || list.indexOf(text) >= 0) return;
   list.push(text);
   craftFavSave(list);
+}
+const CRAFT_QUEUE_KEY = 'massai_craftside_queue';
+function craftQueueLoad() { try { const saved = JSON.parse(window.localStorage.getItem(CRAFT_QUEUE_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
+function craftQueueSave(list) { try { window.localStorage.setItem(CRAFT_QUEUE_KEY, JSON.stringify(list.slice(0, 20))); } catch (error) { void error } }
+function craftQueueSend(statusEl) {
+  const queue = craftQueueLoad();
+  if (queue.length === 0) { statusEl.textContent = 'the queue is empty - add a command first.'; return; }
+  const host = window.MassaiHost;
+  if (host === undefined || host === null || host.openApp === undefined) { statusEl.textContent = 'this is the browser - the queue sends from the Massai app on Android.'; return; }
+  let opened = false;
+  try { opened = host.openApp('minecraft'); } catch (error) { opened = false; }
+  if (opened !== true) { statusEl.textContent = 'could not open Minecraft - is it installed? copy the queue and paste by hand.'; return; }
+  const granted = host.automationGranted !== undefined && host.automationGranted() === true;
+  if (!granted) { statusEl.textContent = 'Minecraft opened. accessibility is not granted, so copy the queue and paste by hand.'; return; }
+  const steps = [{ action: 'wait', ms: 1600 }];
+  for (const command of queue) {
+    steps.push({ action: 'click', text: 'chat' }, { action: 'wait', ms: 600 }, { action: 'type', text: command }, { action: 'wait', ms: 450 }, { action: 'click', text: 'send' }, { action: 'wait', ms: 550 }, { action: 'click', text: 'Send' }, { action: 'wait', ms: 450 });
+  }
+  steps.push({ action: 'back' });
+  try { host.automate(JSON.stringify(steps)); statusEl.textContent = 'sending ' + queue.length + ' command' + (queue.length === 1 ? '' : 's') + ' - press send if one does not go.'; } catch (error) { statusEl.textContent = 'opened Minecraft but the automation call failed - paste by hand.'; }
 }
 function craftFavMerge(list) {
   const merged = craftFavLoad();
@@ -21622,6 +21650,41 @@ function openCraftside(tab) {
       status.textContent = 'checking the family link…';
       craftFavShareToFamily(status);
     });
+    document.getElementById('csAutoOpen').addEventListener('click', function () {
+      const status = document.getElementById('csPhoneStatus');
+      const host = window.MassaiHost;
+      if (host === undefined || host === null || host.openAutomationSettings === undefined) { status.textContent = 'this is the browser - the accessibility shortcut works in the Massai app.'; return; }
+      try { const ok = host.openAutomationSettings(); status.textContent = ok ? 'accessibility settings opened - turn Massai on, then come back.' : 'settings did not open - find Accessibility in the phone settings.'; } catch (error) { status.textContent = 'settings did not open - find Accessibility in the phone settings.'; }
+    });
+    const drawQueue = function () {
+      const box = document.getElementById('csQueueList');
+      const queue = craftQueueLoad();
+      box.innerHTML = queue.length === 0 ? '<span style="color:#6f6553;font-size:10px">the queue is empty.</span>'
+        : queue.map(function (command, index) { return '<div style="display:flex;gap:4px;margin-bottom:3px"><code style="flex:1;background:#0d0c0a;border:1px solid #2a2620;border-radius:7px;padding:4px;color:#cfc4ae;font-size:10px;word-break:break-all">' + command + '</code><button data-queuex="' + index + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#141210;color:#ff8a7a;font-size:10px">×</button></div>'; }).join('');
+      box.querySelectorAll('[data-queuex]').forEach(function (button) {
+        button.addEventListener('click', function () { const queue2 = craftQueueLoad(); queue2.splice(Number(button.getAttribute('data-queuex')), 1); craftQueueSave(queue2); drawQueue(); });
+      });
+    };
+    drawQueue();
+    document.getElementById('csQueueAdd').addEventListener('click', function () {
+      const input = document.getElementById('csQueueInput');
+      const command = String(input.value || '').trim();
+      if (command === '') { flash('type a command first.'); return; }
+      const queue = craftQueueLoad();
+      queue.push(command.startsWith('/') ? command : '/' + command);
+      craftQueueSave(queue);
+      input.value = '';
+      drawQueue();
+      flash('added to the queue.');
+    });
+    document.getElementById('csQueueCopy').addEventListener('click', function () {
+      const queue = craftQueueLoad();
+      if (queue.length === 0) { flash('the queue is empty.'); return; }
+      craftCopy(queue.join('\n'));
+      flash('queue copied - ' + queue.length + ' lines.');
+    });
+    document.getElementById('csQueueSend').addEventListener('click', function () { craftQueueSend(document.getElementById('csPhoneStatus')); });
+    document.getElementById('csQueueClear').addEventListener('click', function () { craftQueueSave([]); drawQueue(); flash('queue cleared.'); });
     const autoStatus = document.getElementById('csAutoStatus');
     try {
       const host = window.MassaiHost;
