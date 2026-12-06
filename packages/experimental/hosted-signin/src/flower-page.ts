@@ -2189,6 +2189,8 @@ function offlineAnswer(question) {
   if (/^fusion room$|^fuse pets?$|^pet fusion$/.test(said)) return openFusionPanel();
   if (/^game night$|^family game night$/.test(said)) return openGameNight();
   if (/^daily challenge$|^daily dungeon$|^daily run$/.test(said)) return openDailyPanel();
+  if (/^photo album$|^family album$|^album$|^family photos$/.test(said)) return openPhotoAlbum();
+  if (/^photo slideshow$|^album slideshow$/.test(said)) return openPhotoSlideshow();
   if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
   if (/^sync room$|^family sync$|^sync lists$/.test(said)) return openSyncRoom();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
@@ -20736,7 +20738,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
@@ -23031,6 +23033,152 @@ function openGameNight() {
   return 'game night: ' + state.players.length + ' players, round ' + state.round + '.';
 }
 
+// --- the family photo album: offline photos with captions, favourites and a slideshow -------------
+const PHOTO_KEY = 'massai_photos';
+const PHOTO_MAX = 12;
+function photoLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PHOTO_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch (error) { return [] }
+}
+function photoSave(list) {
+  try { window.localStorage.setItem(PHOTO_KEY, JSON.stringify(list.slice(0, PHOTO_MAX))); } catch (error) {
+    if (typeof flash === 'function') flash('the album is full - delete a photo to make room.');
+  }
+}
+function photoShrink(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function () {
+    const image = new Image();
+    image.onload = function () {
+      try {
+        const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        callback(canvas.toDataURL('image/jpeg', 0.72));
+      } catch (error) { callback(String(reader.result || '')); }
+    };
+    image.onerror = function () { callback(''); };
+    image.src = String(reader.result || '');
+  };
+  reader.onerror = function () { callback(''); };
+  reader.readAsDataURL(file);
+}
+function photoAdd(name, dataUrl, caption) {
+  const list = photoLoad();
+  if (list.length >= PHOTO_MAX) return 'the album is full (' + PHOTO_MAX + ' photos) - delete one first.';
+  if (!/^data:image\//.test(String(dataUrl))) return 'that file was not a picture the browser could read.';
+  list.unshift({ id: 'p' + Date.now(), name: String(name || 'photo'), caption: String(caption || ''), data: String(dataUrl), at: new Date().toISOString(), fav: false });
+  photoSave(list);
+  return 'photo added: ' + (caption || name || 'untitled') + ' (' + photoLoad().length + ' in the album).';
+}
+function photoDelete(id) {
+  const list = photoLoad().filter(function (photo) { return photo.id !== id; });
+  photoSave(list);
+  return 'photo removed - ' + list.length + ' left.';
+}
+function photoToggleFav(id) {
+  const list = photoLoad();
+  for (const photo of list) { if (photo.id === id) photo.fav = photo.fav !== true; }
+  photoSave(list);
+  return 'favourites updated.';
+}
+function photoCaption(id, text) {
+  const list = photoLoad();
+  for (const photo of list) { if (photo.id === id) photo.caption = String(text || '').slice(0, 160); }
+  photoSave(list);
+  return 'caption saved.';
+}
+function openPhotoSlideshow() {
+  const previous = document.getElementById('mindSlideshow');
+  if (previous !== null) previous.remove();
+  const photos = photoLoad();
+  if (photos.length === 0) return 'the album is empty - add a photo first.';
+  const overlay = document.createElement('div');
+  overlay.id = 'mindSlideshow';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:90;background:#050404;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px';
+  let index = 0;
+  const paint = function () {
+    const photo = photos[index % photos.length];
+    overlay.innerHTML = '<img src="' + photo.data + '" style="max-width:96vw;max-height:78vh;border-radius:10px;object-fit:contain">'
+      + '<div style="color:#EDE7DA;font:13px system-ui;text-align:center">' + (photo.caption || photo.name || '') + '</div>'
+      + '<div style="display:flex;gap:8px"><button id="ssPrev" style="padding:7px 14px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">prev</button>'
+      + '<button id="ssNext" style="padding:7px 14px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">next</button>'
+      + '<button id="ssClose" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px">' + ((index % photos.length) + 1) + ' / ' + photos.length + '</div>';
+    document.getElementById('ssPrev').addEventListener('click', function () { index = (index - 1 + photos.length) % photos.length; paint(); });
+    document.getElementById('ssNext').addEventListener('click', function () { index += 1; paint(); });
+    document.getElementById('ssClose').addEventListener('click', function () { overlay.remove(); });
+  };
+  overlay.addEventListener('click', function (event) { if (event.target === overlay) overlay.remove(); });
+  closeOnEscape(overlay);
+  document.body.appendChild(overlay);
+  paint();
+  return 'slideshow: ' + photos.length + ' photos.';
+}
+function photoContactSheet() {
+  const photos = photoLoad();
+  if (photos.length === 0) return 'the album is empty - add a photo first.';
+  const sheet = window.open('', '_blank');
+  if (sheet === null) return 'the print window was blocked - allow pop-ups for this page.';
+  sheet.document.write('<!doctype html><title>family album contact sheet</title><style>body{font-family:system-ui;padding:18px;background:#fff;color:#111}h1{font-size:18px;margin:0 0 4px}p{font-size:11px;color:#666;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cell{break-inside:avoid;border:1px solid #ddd;border-radius:8px;padding:6px}.cell img{width:100%;height:150px;object-fit:cover;border-radius:5px}.cap{font-size:10px;margin-top:4px}</style><h1>Massai family album</h1><p>' + photos.length + ' photos</p><div class="grid">' + photos.map(function (photo) { return '<div class="cell"><img src="' + photo.data + '"><div class="cap">' + (photo.caption || photo.name || 'untitled') + '</div></div>'; }).join('') + '</div>');
+  sheet.document.close();
+  return 'contact sheet opened - use the browser print to save a copy.';
+}
+function openPhotoAlbum() {
+  const old = document.getElementById('mindAlbum');
+  if (old !== null) { old.remove(); return 'album closed.'; }
+  const [first, second] = ['album', 'photos'];
+  const panel = document.createElement('div');
+  panel.id = 'mindAlbum';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:9px';
+  const render = function (message) {
+    const photos = photoLoad();
+    panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(156,203,255,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#9CCBFF;font-size:10px">FAMILY PHOTO ALBUM</span><button id="phClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">photos stay on this device: add them from the camera or files, add a caption, star the keepers, then run a slideshow or print a contact sheet. up to ' + PHOTO_MAX + ' photos.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px"><label style="padding:7px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8;cursor:pointer">add photo<input id="phFile" type="file" accept="image/*" style="display:none"></label>'
+      + '<button id="phSlides" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(201,160,255,.5);background:transparent;color:#C9A0FF">slideshow</button>'
+      + '<button id="phPrint" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">contact sheet</button></div>'
+      + (photos.length === 0 ? '<p style="color:#6f6553;font-size:11px">the album is empty - add the first photo.</p>' : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">' + photos.map(function (photo) {
+        return '<div style="border:1px solid #241f19;border-radius:10px;padding:5px;background:#11100d">'
+          + '<img src="' + photo.data + '" style="width:100%;height:110px;object-fit:cover;border-radius:6px">'
+          + '<input data-phcap="' + photo.id + '" value="' + String(photo.caption || '').replace(/"/g, '&quot;') + '" placeholder="caption" style="width:100%;margin-top:4px;padding:4px;border-radius:6px;border:1px solid #2a2620;background:#0d0c0a;color:#EDE7DA;font-size:10px">'
+          + '<div style="display:flex;justify-content:space-between;margin-top:4px"><button data-phfav="' + photo.id + '" style="padding:3px 7px;border-radius:6px;border:1px solid rgba(231,199,124,.5);background:transparent;color:' + (photo.fav ? '#E7C77C' : '#6f6553') + ';font-size:10px">' + (photo.fav ? '★ star' : '☆ star') + '</button>'
+          + '<button data-phdel="' + photo.id + '" style="padding:3px 7px;border-radius:6px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a;font-size:10px">delete</button></div></div>';
+      }).join('') + '</div>')
+      + '<div id="phLog" style="margin-top:7px;color:#cfc4ae;font-size:11px;min-height:1.2em">' + (message !== undefined ? message : '') + '</div></div>';
+    document.getElementById('phClose').addEventListener('click', function () { panel.remove(); });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+    document.getElementById('phFile').addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      if (file === undefined) return;
+      photoShrink(file, function (dataUrl) {
+        render(photoAdd(file.name, dataUrl, ''));
+      });
+    });
+    document.getElementById('phSlides').addEventListener('click', function () { if (photos.length === 0) render('add a photo first.'); else { panel.remove(); window.__massaiOffline('photo slideshow'); } });
+    document.getElementById('phPrint').addEventListener('click', function () { render(photoContactSheet()); });
+    panel.querySelectorAll('[data-phfav]').forEach(function (button) {
+      button.addEventListener('click', function () { render(photoToggleFav(button.getAttribute('data-phfav'))); });
+    });
+    panel.querySelectorAll('[data-phdel]').forEach(function (button) {
+      button.addEventListener('click', function () { render(photoDelete(button.getAttribute('data-phdel'))); });
+    });
+    panel.querySelectorAll('[data-phcap]').forEach(function (input) {
+      input.addEventListener('change', function () { photoCaption(input.getAttribute('data-phcap'), input.value); });
+    });
+  };
+  document.body.appendChild(panel);
+  render();
+  return 'family album: ' + photoLoad().length + ' of ' + PHOTO_MAX + ' photos.';
+}
+
 function openPetShowcase() {
   const old = document.getElementById('mindShowcase');
   if (old !== null) { old.remove(); return 'showcase closed.'; }
@@ -24615,7 +24763,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
