@@ -21657,6 +21657,70 @@ const CRAFT_PACKS = [
       ];
     },
   },
+  {
+    id: 'mob-arena',
+    emoji: '⚔️',
+    name: 'mob arena kit',
+    desc: 'a walled arena with barriers, watching seats and a loot chest',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~10 ~ ~10 ' + b('smooth_stone'),
+        '/fill ~ ~ ~ ~10 ~4 ~ ' + b('stone_bricks') + ' hollow',
+        '/fill ~ ~1 ~ ~10 ~3 ~ air',
+        '/setblock ~5 ~1 ~5 ' + b('smooth_stone'),
+        '/summon zombie ~7 ~1 ~7',
+        '/summon skeleton ~2 ~1 ~8',
+        '/give @p diamond_sword 1',
+        '/give @p cooked_beef 8',
+        '/setblock ~1 ~1 ~1 chest',
+        '/setblock ~9 ~1 ~9 chest',
+        '/fill ~-1 ~ ~-1 ~-1 ~3 ~-1 ' + b('barrier'),
+      ];
+    },
+  },
+  {
+    id: 'redstone-kit',
+    emoji: '🔌',
+    name: 'redstone kit',
+    desc: 'a starter bench of gates, clocks and switches for the redstone school',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~6 ~ ~6 ' + b('smooth_stone'),
+        '/setblock ~ ~1 ~ lever',
+        '/setblock ~ ~1 ~2 redstone_torch',
+        '/setblock ~2 ~1 ~1 repeater',
+        '/setblock ~2 ~1 ~2 comparator',
+        '/setblock ~3 ~1 ~3 ' + b('stone'),
+        '/setblock ~3 ~2 ~3 redstone_torch',
+        '/setblock ~4 ~1 ~4 sticky_piston',
+        '/setblock ~4 ~2 ~4 ' + b('stone'),
+        '/setblock ~5 ~1 ~5 note_block',
+        '/setblock ~5 ~2 ~5 redstone_torch',
+        '/give @p redstone 32',
+        '/give @p sticky_piston 4',
+      ];
+    },
+  },
+  {
+    id: 'nether-kit',
+    emoji: '🔥',
+    name: 'nether starter kit',
+    desc: 'a full portal frame, fire and the supplies for the first trip',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~3 ~4 ~ ' + b('obsidian') + ' outline',
+        '/setblock ~1 ~1 ~ fire',
+        '/give @p flint_and_steel 1',
+        '/give @p golden_apple 4',
+        '/give @p cooked_porkchop 16',
+        '/give @p obsidian 10',
+        '/give @p fire_resistance 1',
+        '/effect give @p fire_resistance 300',
+        '/setblock ~1 ~1 ~2 chest',
+        '/setblock ~7 ~ ~5 ' + b('cobblestone') + ' 3',
+      ];
+    },
+  },
 ];
 function craftPackCommands(pack, block) {
   try { return pack.build(function (name) { return craftPrefix(name); }).slice(0, 40); } catch (error) { return []; }
