@@ -20112,6 +20112,7 @@ function petAscend(pet) {
   return pet.name + ' ascended! prestige ' + pet.prestige + ' - back to level 1, but every stat keeps +' + (pet.prestige * 5) + '%.';
 }
 function petAbilities(pet) {
+  if (Array.isArray(pet.abilities) && pet.abilities.length > 0) return pet.abilities.slice();
   const list = [petAbility(pet)];
   const second = PET_SECOND_ABILITIES[pet.species];
   if (second !== undefined && (pet.level || 1) >= 12) list.push(second);
@@ -22719,6 +22720,8 @@ function openPetGallery() {
 // --- pet fusion: two beasts become one, for a price and a decision ---------------------------------
 const FUSION_SUFFIXES = ['ling', 'maw', 'wing', 'fang', 'spark', 'shade', 'heart', 'crest', 'bloom', 'storm'];
 const FUSION_COST = 750;
+const FUSION_COST_GRAND = 1200;
+const FUSION_HISTORY_KEY = 'massai_fusion_history';
 function fusionNameOf(speciesA, speciesB) {
   const a = String(speciesA.name || 'beast');
   const b = String(speciesB.name || 'beast');
@@ -22742,19 +22745,36 @@ function petFuse(indexA, indexB) {
   if (a === undefined || b === undefined) return 'pick two different beasts.';
   if (indexA === indexB) return 'pick two different beasts.';
   if (Number(a.level || 1) < 15 || Number(b.level || 1) < 15) return 'both beasts must be level 15 or higher to fuse.';
+  const tier = a.fused === true || b.fused === true ? 2 : 1;
+  const cost = tier === 2 ? FUSION_COST_GRAND : FUSION_COST;
   const quest = questLoad();
-  if (Number(quest.coins || 0) < FUSION_COST) return 'fusion costs ' + FUSION_COST + ' coins - you have ' + Number(quest.coins || 0) + '.';
+  if (Number(quest.coins || 0) < cost) return 'fusion costs ' + cost + ' coins - you have ' + Number(quest.coins || 0) + '.';
   const speciesA = petSpeciesOf(a);
   const speciesB = petSpeciesOf(b);
   const statsA = petStats(a);
   const statsB = petStats(b);
-  const name = fusionNameOf(speciesA, speciesB);
-  const baseHp = Math.round((speciesA.base.hp + speciesB.base.hp) / 2 * 1.15);
-  const baseAtk = Math.round((speciesA.base.atk + speciesB.base.atk) / 2 * 1.15);
-  const baseDef = Math.round((speciesA.base.def + speciesB.base.def) / 2 * 1.15);
-  const baseSpd = Math.round((speciesA.base.spd + speciesB.base.spd) / 2 * 1.1);
-  const fusionSpec = { id: 'fusion-' + speciesA.id + '-' + speciesB.id, name: name, emoji: speciesA.emoji, base: { hp: baseHp, atk: baseAtk, def: baseDef, spd: baseSpd }, quirk: 'a fusion of ' + speciesA.name + ' and ' + speciesB.name, evolve: '', evolveLevel: 0 };
+  const name = (tier === 2 ? 'Grand ' : '') + fusionNameOf(speciesA, speciesB);
+  const bodyMul = tier === 2 ? 1.2 : 1.15;
+  const baseHp = Math.round((statsA.hp + statsB.hp) / 2 * bodyMul);
+  const baseAtk = Math.round((statsA.atk + statsB.atk) / 2 * bodyMul);
+  const baseDef = Math.round((statsA.def + statsB.def) / 2 * bodyMul);
+  const baseSpd = Math.round((statsA.spd + statsB.spd) / 2 * (tier === 2 ? 1.15 : 1.1));
+  const fusionSpec = { id: 'fusion' + tier + '-' + speciesA.id + '-' + speciesB.id, name: name, emoji: speciesA.emoji, base: { hp: baseHp, atk: baseAtk, def: baseDef, spd: baseSpd }, quirk: (tier === 2 ? 'a grand fusion of ' : 'a fusion of ') + speciesA.name + ' and ' + speciesB.name, evolve: '', evolveLevel: 0 };
   const mutationRoll = PET_MUTATIONS[Math.floor(Math.random() * PET_MUTATIONS.length)];
+  const mutationChance = tier === 2 ? 0.4 : 0.25;
+  const inherited = [];
+  if (tier === 2) {
+    for (const parent of [a, b]) {
+      for (const ability of petAbilities(parent)) {
+        if (inherited.some(function (entry) { return entry[0] === ability[0]; }) === false) inherited.push(ability);
+      }
+    }
+  }
+  const grandparents = [];
+  for (const parent of [a, b]) {
+    if (Array.isArray(parent.fusionOf)) for (const ancestor of parent.fusionOf) grandparents.push(ancestor);
+    else grandparents.push(parent.name);
+  }
   const fused = {
     sid: Date.now() + Math.floor(Math.random() * 999),
     name: name,
@@ -22773,20 +22793,28 @@ function petFuse(indexA, indexB) {
     gender: Math.random() < 0.5 ? 'male' : 'female',
     growth: [],
     genes: fusionRollGenes(a, b),
-    mutation: Math.random() < 0.25 ? mutationRoll.id : '',
-    rarity: 'fusion',
-    event: 'fused from ' + a.name + ' and ' + b.name,
-    fusionOf: [a.name, b.name],
+    mutation: Math.random() < mutationChance ? mutationRoll.id : '',
+    rarity: tier === 2 ? 'grand fusion' : 'fusion',
+    event: (tier === 2 ? 'a grand fusion of ' : 'fused from ') + a.name + ' and ' + b.name,
+    fusionOf: grandparents.slice(0, 6),
+    fusionTier: tier,
     fused: true,
+    abilities: inherited,
+    shiny: tier === 2 ? true : false,
   };
-  petNote(fused, 'fused from ' + a.name + ' and ' + b.name);
+  petNote(fused, (tier === 2 ? 'grand fusion of ' : 'fused from ') + a.name + ' and ' + b.name);
   data.pets = data.pets.filter(function (pet, index) { return index !== indexA && index !== indexB; });
   data.pets.push(fused);
   data.active = data.pets.length - 1;
-  quest.coins = Number(quest.coins || 0) - FUSION_COST;
+  quest.coins = Number(quest.coins || 0) - cost;
   questSave(quest);
+  try {
+    const history = JSON.parse(window.localStorage.getItem(FUSION_HISTORY_KEY) || '[]');
+    history.push({ name: name, tier: tier, from: [a.name, b.name], at: new Date().toISOString() });
+    window.localStorage.setItem(FUSION_HISTORY_KEY, JSON.stringify(history.slice(-12)));
+  } catch (error) { void error }
   petsSave(data);
-  return name + ' is born! a fusion of ' + speciesA.name + ' and ' + speciesB.name + ' (' + mutationRoll.name + ' chance ' + (fused.mutation !== '' ? 'hit' : 'missed') + '). level ' + fused.level + ', ' + FUSION_COST + ' coins spent.';
+  return name + ' is born! ' + (tier === 2 ? 'a GRAND fusion' : 'a fusion') + ' of ' + speciesA.name + ' and ' + speciesB.name + ' (' + mutationRoll.name + ' chance ' + (fused.mutation !== '' ? 'hit' : 'missed') + (tier === 2 ? ', inherits ' + inherited.length + ' abilities' : '') + '). level ' + fused.level + ', ' + cost + ' coins spent.';
 }
 function openFusionPanel() {
   const old = document.getElementById('mindFusion');
@@ -22799,16 +22827,17 @@ function openFusionPanel() {
   panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:9px';
   const options = pets.map(function (pet, index) {
     const species = petSpeciesOf(pet);
-    return '<option value="' + index + '">' + species.emoji + ' ' + pet.name + ' · ' + species.name + ' · lv ' + (pet.level || 1) + '</option>';
+    return '<option value="' + index + '">' + species.emoji + ' ' + pet.name + ' · ' + species.name + ' · lv ' + (pet.level || 1) + (pet.fused === true ? ' · ✨T' + (pet.fusionTier || 1) : '') + '</option>';
   }).join('');
   panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(160,120,255,.35);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#C9A0FF;font-size:10px">FUSION ROOM</span><button id="fuClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
-    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">two beasts become one: the traits of both, an upgraded body, a chance of a rare mutation. both parents must be level 15+ and the fusion costs ' + FUSION_COST + ' coins. the parents are consumed - choose with care.</p>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">two beasts become one: the traits of both, an upgraded body, a chance of a rare mutation. both parents must be level 15+; a normal fusion costs ' + FUSION_COST + ' coins. fuse a fused beast and it becomes a GRAND tier-2 fusion for ' + FUSION_COST_GRAND + ' coins - stronger, shiny, and it inherits both parents\' abilities. the parents are consumed - choose with care.</p>'
     + '<div style="display:flex;gap:5px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:6px"><span>coins ' + Number(quest.coins || 0) + '</span><span>beasts ' + pets.length + '</span></div>'
     + (pets.length < 2 ? '<p style="color:#ff8a7a">adopt at least two beasts first.</p>' : '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="fuA" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + options + '</select>'
       + '<select id="fuB" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + options + '</select>'
       + '<button id="fuGo" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">fuse</button></div>')
-    + '<div id="fuLog" style="margin-top:7px;color:#cfc4ae;font-size:11px;min-height:1.2em"></div></div>';
+    + '<div id="fuLog" style="margin-top:7px;color:#cfc4ae;font-size:11px;min-height:1.2em"></div>'
+    + (function () { try { const history = JSON.parse(window.localStorage.getItem(FUSION_HISTORY_KEY) || '[]'); return history.length === 0 ? '' : '<div style="border-top:1px solid #241f19;margin-top:6px;padding-top:5px;color:#8a7c62;font-size:10px">fusion history: ' + history.slice(-4).map(function (entry) { return entry.name + (entry.tier >= 2 ? ' (T2)' : ''); }).join(' · ') + '</div>'; } catch (error) { return ''; } })() + '</div>';
   document.body.appendChild(panel);
   document.getElementById('fuClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
