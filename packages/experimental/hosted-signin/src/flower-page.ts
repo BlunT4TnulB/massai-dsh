@@ -2180,6 +2180,7 @@ function offlineAnswer(question) {
   if (/^spar( with my pet)?$|^training battle$/.test(said)) return petSpar();
   if (/^dungeon$|^the dungeon$|^enter the dungeon$|^dungeon crawl$/.test(said)) return openDungeonPanel();
   if (/^pet (showcase|cards?|trading cards?)$|^showcase$|^my pet cards$/.test(said)) return openPetShowcase();
+  if (/^pet gallery$|^gallery$|^poster$|^card gallery$/.test(said)) return openPetGallery();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
@@ -21984,6 +21985,102 @@ function petCardDownload(row) {
     return 'card saved as a picture - share it with whoever you like.';
   } catch (error) { return 'the card could not be drawn here - copy the text card instead.'; }
 }
+// --- the gallery: every card at once, with a printable poster -------------------------------
+function petGalleryPoster(rows) {
+  try {
+    const canvas = document.createElement('canvas');
+    const cols = 2;
+    const cellW = 560;
+    const cellH = 250;
+    const pad = 40;
+    const headerH = 150;
+    const rowCount = Math.max(1, Math.ceil(rows.length / cols));
+    canvas.width = pad * 2 + cellW * cols;
+    canvas.height = headerH + pad + rowCount * (cellH + 16) + pad;
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return 'this browser cannot draw the poster.';
+    const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, '#0b0a09');
+    gradient.addColorStop(0.5, '#171325');
+    gradient.addColorStop(1, '#0b0a09');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#EFDCA4';
+    ctx.font = 'bold 48px system-ui';
+    ctx.fillText('MASSAI PET GALLERY', pad, 80);
+    ctx.fillStyle = '#8a7c62';
+    ctx.font = '24px system-ui';
+    ctx.fillText(rows.length + ' beasts · ' + new Date().toISOString().slice(0, 10), pad, 120);
+    rows.forEach(function (row, index) {
+      const col = index % cols;
+      const line = Math.floor(index / cols);
+      const x = pad + col * (cellW + 16);
+      const y = headerH + pad + line * (cellH + 16);
+      ctx.fillStyle = '#11100d';
+      ctx.strokeStyle = 'rgba(247,205,140,.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, cellW, cellH, 18); else ctx.rect(x, y, cellW, cellH);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#EFDCA4';
+      ctx.font = 'bold 30px system-ui';
+      ctx.fillText(String(row.pet.name).slice(0, 16), x + 24, y + 52);
+      ctx.fillStyle = '#8a7c62';
+      ctx.font = '18px system-ui';
+      ctx.fillText(row.species.name + ' · ' + row.rarity + (row.variant ? ' · variant' : '') + (row.mutation !== '' ? ' · ' + row.mutation : ''), x + 24, y + 84);
+      ctx.fillStyle = '#E7C77C';
+      ctx.fillText('level ' + row.level + ' · prestige ' + row.prestige + ' · ' + row.bond, x + 24, y + 116);
+      ctx.fillStyle = '#cfc4ae';
+      ctx.fillText('genes ' + (row.genes.size || '?') + '/' + (row.genes.temper || '?') + '/' + (row.genes.spark || '?'), x + 24, y + 148);
+      ctx.fillText('hp ' + row.stats.hp + ' · atk ' + row.stats.atk + ' · def ' + row.stats.def + ' · spd ' + row.stats.spd, x + 24, y + 180);
+      ctx.fillStyle = '#6f6553';
+      ctx.fillText(row.events + ' journal events · ' + (row.mastered ? 'mastered' : row.stage), x + 24, y + 212);
+      ctx.font = '110px system-ui';
+      ctx.fillText(row.species.emoji || '🐾', x + cellW - 150, y + cellH - 40);
+    });
+    const link = document.createElement('a');
+    link.download = 'massai-pet-gallery.png';
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(function () { link.remove(); }, 1500);
+    return 'gallery saved as one picture - print it for the wall.';
+  } catch (error) { return 'the poster could not be drawn here.'; }
+}
+function openPetGallery() {
+  const old = document.getElementById('mindGallery');
+  if (old !== null) { old.remove(); return 'gallery closed.'; }
+  const rows = petShowcaseRows();
+  const panel = document.createElement('div');
+  panel.id = 'mindGallery';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
+  const header = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">PET GALLERY</span><button id="glClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>';
+  const body = rows.length === 0
+    ? '<p style="color:#8a7c62">adopt a pet first - say "adopt".</p>'
+    : '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">' + rows.length + ' card' + (rows.length === 1 ? '' : 's') + ' · one tap makes a poster of all of them.</p>'
+      + '<div style="display:flex;gap:5px;margin-bottom:6px"><button id="glPoster" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download poster</button>'
+      + '<button id="glList" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy all cards</button></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:5px">' + rows.map(function (row) {
+        return '<div style="border:1px solid ' + (row.active ? 'rgba(126,226,168,.5)' : '#241f19') + ';background:' + (row.active ? '#0c1810' : '#11100d') + ';border-radius:10px;padding:6px"><div style="font-size:1.3rem">' + (row.species.emoji || '🐾') + '</div><div style="color:#EFDCA4;font-size:11px">' + row.pet.name + '</div><div style="color:#8a7c62;font-size:9px">' + row.species.name + ' · ' + row.rarity + '</div><div style="color:#c9b389;font-size:9px">lv ' + row.level + ' · p' + row.prestige + ' · ' + row.bond + '</div></div>';
+      }).join('') + '</div>';
+  panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">' + header + '<div id="glBody">' + body + '</div></div>';
+  document.body.appendChild(panel);
+  const closeBtn = document.getElementById('glClose');
+  if (closeBtn !== null) closeBtn.addEventListener('click', function () { panel.remove(); });
+  const posterBtn = document.getElementById('glPoster');
+  if (posterBtn !== null) posterBtn.addEventListener('click', function () { say(petGalleryPoster(rows)); });
+  const listBtn = document.getElementById('glList');
+  if (listBtn !== null) listBtn.addEventListener('click', function () {
+    const text = rows.map(function (row) { return petCardText(row); }).join('\n');
+    try { navigator.clipboard.writeText(text); } catch (error) { void error }
+    say('all ' + rows.length + ' cards copied.');
+  });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'pet gallery: ' + rows.length + ' cards, with a printable poster.';
+}
+
 function openPetShowcase() {
   const old = document.getElementById('mindShowcase');
   if (old !== null) { old.remove(); return 'showcase closed.'; }
