@@ -15390,6 +15390,7 @@ function reminderIntent(said) {
   if (/^leaderboard$|^family leaderboard$|^the board$/.test(text)) return openFamilyBoard();
   if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
   if (/^big build$|^schematics?$|^castle gate$|^lighthouse$|^treehouse$|^arena$/.test(text)) return openCraftside('schematics');
+  if (/^command packs?$|^packs$|^starter kit$/.test(text)) return openCraftside('packs');
   if (/^minecraft redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
   if (/^minecraft quiz$|^craftside quiz$/.test(text)) return openCraftside('quiz');
   if (/^give me (a )?minecraft command$|^minecraft give$/.test(text)) return openCraftside('give');
@@ -21381,6 +21382,135 @@ function craftSchematic(kind, size) {
   for (const step of steps) for (const command of step.commands) commands.push(command);
   return { kind: kind, size: size, steps: steps, commands: commands };
 }
+// --- command packs: ready-made sets of commands for a whole little project -------------------
+const CRAFT_PACKS = [
+  {
+    id: 'starter-house',
+    emoji: '🏠',
+    name: 'starter house kit',
+    desc: 'a small house, bed, chest and light - the first night solution',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~6 ~3 ~6 ' + b('oak_planks') + ' hollow',
+        '/fill ~ ~1 ~ ~6 ~1 ~6 air',
+        '/setblock ~3 ~1 ~ oak_door',
+        '/setblock ~ ~4 ~ torch',
+        '/setblock ~1 ~1 ~1 bed',
+        '/setblock ~5 ~1 ~5 crafting_table',
+        '/setblock ~1 ~1 ~5 chest',
+        '/give @p cooked_beef 8',
+        '/give @p torch 16',
+      ];
+    },
+  },
+  {
+    id: 'adventure-map',
+    emoji: '🗺️',
+    name: 'adventure map kit',
+    desc: 'everything you need for a wander: map, compass, boat, food and clear weather',
+    build: function (b) {
+      return [
+        '/give @p map 1',
+        '/give @p compass 1',
+        '/give @p oak_boat 1',
+        '/give @p bread 16',
+        '/give @p torch 32',
+        '/give @p iron_sword 1',
+        '/time set day',
+        '/weather clear',
+        '/effect give @p night_vision 600',
+      ];
+    },
+  },
+  {
+    id: 'fishing-village',
+    emoji: '🐟',
+    name: 'fishing village',
+    desc: 'a pier, a hut, barrels and two villagers to bring it to life',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~10 ~ ~ oak_planks',
+        '/fill ~ ~-1 ~ ~10 ~-1 ~ oak_planks',
+        '/fill ~ ~ ~ ~ ~2 ~ ' + b('spruce_planks'),
+        '/fill ~1 ~1 ~1 ~5 ~3 ~5 ' + b('spruce_planks') + ' hollow',
+        '/fill ~1 ~1 ~1 ~5 ~2 ~5 air',
+        '/setblock ~3 ~1 ~1 oak_door',
+        '/setblock ~ ~1 ~5 barrel',
+        '/setblock ~8 ~1 ~5 barrel',
+        '/setblock ~10 ~1 ~5 chest',
+        '/summon villager ~2 ~1 ~2',
+        '/summon villager ~4 ~1 ~3',
+        '/give @p fishing_rod 1',
+      ];
+    },
+  },
+  {
+    id: 'parkour-course',
+    emoji: '🏃',
+    name: 'parkour course',
+    desc: 'a rising run of jumps with a finish block - short and fun',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~2 ~ ~2 ' + b('smooth_stone'),
+        '/setblock ~3 ~ ~ smooth_stone',
+        '/setblock ~4 ~1 ~ smooth_stone',
+        '/setblock ~5 ~2 ~ smooth_stone',
+        '/setblock ~6 ~2 ~1 smooth_stone',
+        '/setblock ~7 ~3 ~1 smooth_stone',
+        '/setblock ~8 ~4 ~1 smooth_stone',
+        '/setblock ~9 ~4 ~2 smooth_stone',
+        '/setblock ~10 ~5 ~2 smooth_stone',
+        '/setblock ~11 ~5 ~3 gold_block',
+        '/give @p cooked_beef 4',
+      ];
+    },
+  },
+  {
+    id: 'farm-plot',
+    emoji: '🌾',
+    name: 'starter farm',
+    desc: 'water, soil, seeds and a chest of bread supplies',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~7 ~ ~7 ' + b('dirt'),
+        '/fill ~-1 ~ ~-1 ~8 ~ ~8 water',
+        '/fill ~ ~1 ~ ~7 ~1 ~7 air',
+        '/setblock ~1 ~1 ~1 wheat',
+        '/setblock ~2 ~1 ~1 wheat',
+        '/setblock ~3 ~1 ~1 wheat',
+        '/setblock ~1 ~1 ~2 carrot',
+        '/setblock ~2 ~1 ~2 carrot',
+        '/setblock ~1 ~1 ~3 potato',
+        '/setblock ~2 ~1 ~3 potato',
+        '/setblock ~6 ~2 ~6 chest',
+      ];
+    },
+  },
+  {
+    id: 'torch-road',
+    emoji: '🕯️',
+    name: 'lit road',
+    desc: 'a safe path of torches to the next build',
+    build: function (b) {
+      return [
+        '/fill ~ ~ ~ ~30 ~ ~ ' + b('cobblestone'),
+        '/setblock ~3 ~1 ~ torch',
+        '/setblock ~6 ~1 ~ torch',
+        '/setblock ~9 ~1 ~ torch',
+        '/setblock ~12 ~1 ~ torch',
+        '/setblock ~15 ~1 ~ torch',
+        '/setblock ~18 ~1 ~ torch',
+        '/setblock ~21 ~1 ~ torch',
+        '/setblock ~24 ~1 ~ torch',
+        '/setblock ~27 ~1 ~ torch',
+      ];
+    },
+  },
+];
+function craftPackCommands(pack, block) {
+  try { return pack.build(function (name) { return craftPrefix(name); }).slice(0, 40); } catch (error) { return []; }
+}
+
 function craftSchematicMaterials(commands) {
   const counts = {};
   const addCount = function (block, amount) { if (block === 'air' || block === 'door' || block === 'gate' || block === 'ladder' || block === 'torch' || block === 'glowstone' || block === 'water') { counts[block] = (counts[block] || 0) + amount; return; } counts[block] = (counts[block] || 0) + amount; };
@@ -21426,7 +21556,7 @@ function openCraftside(tab) {
     + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
     + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
     + '<div id="csTip" style="display:flex;gap:6px;align-items:center;padding:6px 12px;background:#14110d;border-bottom:1px solid #241f19;font-size:10px;color:#8a7c62"><span style="flex:1">start here: make a command, press copy, open Minecraft, paste in chat.</span><button id="csTipClose" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#0d0c0a;color:#8a7c62">got it</button></div>'
-    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('schematics','big builds') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
+    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('schematics','big builds') + tabBtn('packs','packs') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
     + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
     + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
   document.body.appendChild(panel);
@@ -21595,6 +21725,55 @@ function openCraftside(tab) {
           + '<ol style="margin:4px 0 0 16px;padding:0;color:#cfc4ae;font-size:11px;line-height:1.5">' + guide.steps.map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol></div>';
       }).join(''));
   };
+  const tabPacks = function () {
+    const block = document.getElementById('csBlock');
+    const chosen = block !== null && block.value ? block.value : 'oak_planks';
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">whole little projects in one tap: copy the commands, send them to the queue, or add to favourites. stand in an open space first.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><label style="color:#8a7c62;font-size:10px">block<input id="csPackBlock" value="' + chosen + '" style="width:7rem;margin-left:3px;padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></label></div>'
+      + '<div id="csPackOut"></div>');
+    const out = document.getElementById('csPackOut');
+    const draw = function () {
+      const packBlock = document.getElementById('csPackBlock').value || 'oak_planks';
+      out.innerHTML = CRAFT_PACKS.map(function (pack) {
+        const commands = craftPackCommands(pack, packBlock);
+        return '<div style="border:1px solid #241f19;background:#11100d;border-radius:11px;padding:7px;margin-bottom:5px">'
+          + '<div style="color:#EFDCA4;font-size:12px">' + pack.emoji + ' ' + pack.name + '</div>'
+          + '<div style="color:#8a7c62;font-size:10px">' + pack.desc + '</div>'
+          + '<code style="display:block;background:#0d0c0a;border:1px solid #2a2620;border-radius:7px;padding:4px;color:#9CCBFF;font-size:9px;white-space:pre-wrap;word-break:break-all;margin:4px 0">' + commands.slice(0, 3).join('\n') + (commands.length > 3 ? '\n… ' + (commands.length - 3) + ' more' : '') + '</code>'
+          + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button data-packcopy="' + pack.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;font-size:10px">copy all</button>'
+          + '<button data-packqueue="' + pack.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8;font-size:10px">add to queue</button>'
+          + '<button data-packfav="' + pack.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;font-size:10px">star all</button></div></div>';
+      }).join('');
+      out.querySelectorAll('[data-packcopy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const pack = CRAFT_PACKS.find(function (entry) { return entry.id === button.getAttribute('data-packcopy'); });
+          const commands = craftPackCommands(pack, document.getElementById('csPackBlock').value || 'oak_planks');
+          craftCopy(commands.join('\n'));
+          flash(pack.name + ': ' + commands.length + ' commands copied.');
+        });
+      });
+      out.querySelectorAll('[data-packqueue]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const pack = CRAFT_PACKS.find(function (entry) { return entry.id === button.getAttribute('data-packqueue'); });
+          const commands = craftPackCommands(pack, document.getElementById('csPackBlock').value || 'oak_planks');
+          const queue = craftQueueLoad();
+          for (const command of commands) queue.push(command);
+          craftQueueSave(queue);
+          flash(pack.name + ': ' + commands.length + ' commands added to the paste queue.');
+        });
+      });
+      out.querySelectorAll('[data-packfav]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const pack = CRAFT_PACKS.find(function (entry) { return entry.id === button.getAttribute('data-packfav'); });
+          const commands = craftPackCommands(pack, document.getElementById('csPackBlock').value || 'oak_planks');
+          for (const command of commands) craftFavAdd(command);
+          flash(pack.name + ': ' + commands.length + ' commands starred.');
+        });
+      });
+    };
+    document.getElementById('csPackBlock').addEventListener('change', draw);
+    draw();
+  };
   const tabSchematics = function () {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">big builds with a materials list and layer-by-layer steps. pick a build and a size, then copy the whole thing or download it.</p>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="scKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['castle gate','lighthouse','treehouse','arena'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
@@ -21756,7 +21935,7 @@ function openCraftside(tab) {
     };
     draw();
   };
-  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, schematics: tabSchematics, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
+  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, schematics: tabSchematics, packs: tabPacks, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
   panel.querySelectorAll('[data-tab]').forEach(function (button) {
     button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
   });
