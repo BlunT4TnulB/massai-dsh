@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '5.5'
+const ASSIST_VERSION = '5.6'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '5.5'
+const ASSIST_CACHE_KEY = '5.6'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4653,7 +4653,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 5.5 expands the brain past 5,200 topics</b>: Norse, Egyptian and Hindu mythology, dinosaurs and prehistoric life, plants and fungi, sports rules, the human body and first aid, food science, great documents and speeches, engineering and projects, world cities, art and literature round two, and survival phrases in ten languages. Say "look up" anything. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 5.4 or lower you are holding the old build.</p>
+<p class="note"><b>Version 5.6 adds dungeon shrines and redstone diagrams</b>: every boss floor now offers one blessing - fortune, favor or surplus - and Craftside redstone guides gain wiring maps you can read before you build. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 5.5 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

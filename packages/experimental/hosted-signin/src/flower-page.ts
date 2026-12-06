@@ -19652,6 +19652,18 @@ function dungeonRecordAdd(name, floor) {
   list.sort(function (a, b) { return Number(b.floor) - Number(a.floor); });
   dungeonRecordsSave(list);
 }
+const DUNGEON_BLESSINGS = {
+  fortune: { name: 'fortune', text: '+25% coins for the next three floors' },
+  favor: { name: 'favor', text: 'survive one defeat with 1 hp (no floor lost)' },
+  surplus: { name: 'surplus', text: 'one extra loot roll on your next clearing' },
+};
+function dungeonBlessingLabel(state) {
+  const blessing = state.blessing;
+  if (!blessing || !blessing.kind) return '';
+  const info = DUNGEON_BLESSINGS[blessing.kind];
+  if (!info) return '';
+  return info.name + ' · ' + (blessing.left || 1) + ' left';
+}
 function dungeonTitleFor(floor) {
   let title = '';
   for (const pair of DUNGEON_TITLES) { if (floor >= pair[0]) title = pair[1]; }
@@ -19741,7 +19753,9 @@ function dungeonFight(floor) {
   pet.hp = Math.max(1, myHp);
   if (won) {
     const quest = questLoad();
-    const coins = Math.round((20 + floor * 12) * (foe.modifier === 'greedy' ? 1.5 : 1));
+    const activeBlessing = (function () { const st = dungeonLoad(); return st.blessing || null; })();
+    const fortuneBonus = activeBlessing && activeBlessing.kind === 'fortune' && Number(activeBlessing.left || 0) > 0 ? 1.25 : 1;
+    const coins = Math.round((20 + floor * 12) * (foe.modifier === 'greedy' ? 1.5 : 1) * fortuneBonus);
     quest.coins = (quest.coins || 0) + coins;
     questSave(quest);
     pet.xp = (pet.xp || 0) + 25 + floor * 10;
@@ -19758,13 +19772,27 @@ function dungeonFight(floor) {
     let newTitle = '';
     if (title !== '' && earnedTitles.indexOf(title) < 0) { earnedTitles.push(title); state.titles = earnedTitles; newTitle = title; }
     if (foe.boss) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat a dungeon boss and found a rare candy'); }
-    const drops = dungeonRollLoot(floor);
+    let drops = dungeonRollLoot(floor);
+    const blessing = state.blessing || null;
+    if (blessing && blessing.kind === 'surplus' && Number(blessing.left || 0) > 0) { const extra = dungeonRollLoot(floor); for (const item of extra) drops.push(item + ' (surplus)'); blessing.left = Number(blessing.left) - 1; }
+    if (blessing && blessing.kind === 'fortune' && Number(blessing.left || 0) > 0) blessing.left = Number(blessing.left) - 1;
+    if (blessing && Number(blessing.left || 0) <= 0 && blessing.kind !== 'favor') state.blessing = null;
+    if (foe.boss) state.shrine = true;
     let titleBonus = 0;
     for (const pair of DUNGEON_TITLES) { if (newTitle === pair[1]) titleBonus = pair[2]; }
     if (titleBonus > 0) { const q2 = questLoad(); q2.coins = (q2.coins || 0) + titleBonus; questSave(q2); }
     dungeonSave(state);
     petsSave(data);
     return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + (bossAbility !== '' ? ', ' + bossAbility : '') + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (newTitle !== '' ? ' NEW TITLE: ' + newTitle + ' (+' + titleBonus + ' coins)!' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
+  }
+  const lostState = dungeonLoad();
+  if (lostState.blessing && lostState.blessing.kind === 'favor' && Number(lostState.blessing.left || 0) > 0) {
+    lostState.blessing.left = 0;
+    lostState.blessing = null;
+    dungeonSave(lostState);
+    pet.hp = 1;
+    petsSave(data);
+    return { ok: false, text: pet.name + ' should have fallen on floor ' + floor + ', but the shrine\'s favor held - 1 hp left, floor kept. heal up.', pet: pet, species: species };
   }
   petsSave(data);
   return { ok: false, text: pet.name + ' was beaten on floor ' + floor + (bossAbility !== '' ? ' (' + bossAbility + ')' : '') + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
@@ -19787,6 +19815,12 @@ function openDungeonPanel() {
       + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">endless floors under the dark: every fifth floor is a boss, every floor makes them harder, and the loot gets better with depth. deepest floor and loot are remembered.</p>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span>' + (state.best >= 5 ? '<span style="color:#C9A0FF">endless mode</span>' : '') + '</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:4px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
+      + (dungeonBlessingLabel(state) !== '' ? '<div style="color:#7EE2A8;font-size:10px;margin-bottom:4px">blessing: ' + dungeonBlessingLabel(state) + '</div>' : '')
+      + (state.shrine === true ? '<div style="border:1px solid rgba(201,160,255,.5);border-radius:10px;padding:7px;margin-bottom:6px;background:#120f18"><div style="color:#C9A0FF;font-size:11px;margin-bottom:4px">a shrine rises - choose one blessing</div>'
+        + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button data-shrine="fortune" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">fortune</button>'
+        + '<button data-shrine="favor" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">favor</button>'
+        + '<button data-shrine="surplus" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">surplus</button></div>'
+        + '<div style="color:#8a7c62;font-size:9px;margin-top:3px">fortune: +25% coins for 3 floors · favor: survive one defeat · surplus: one extra loot roll</div></div>' : '')
       + (function () { const records = dungeonRecordsLoad(); const titles = state.titles || []; const nextMilestone = DUNGEON_TITLES.filter(function (pair) { return state.best < pair[0]; })[0]; return '<div style="color:#c9b389;font-size:10px;margin-bottom:6px">' + (titles.length > 0 ? 'titles: ' + titles.join(' · ') : 'titles: none yet') + (nextMilestone ? ' · next title at floor ' + nextMilestone[0] + ' (' + nextMilestone[1] + ')' : '') + '</div>'
         + '<div style="border:1px solid #241f19;border-radius:9px;padding:5px;margin-bottom:6px;background:#0e0d0b"><div style="color:#8a7c62;font-size:10px;margin-bottom:3px">depth ladder</div>' + (records.length === 0 ? '<span style="color:#6f6553;font-size:10px">clear a floor and your name goes up.</span>' : records.map(function (record, index) { return '<div style="display:flex;justify-content:space-between;font-size:10px;color:#cfc4ae"><span>' + (index + 1) + '. ' + record.name + '</span><span>floor ' + record.floor + ' · ' + record.at + '</span></div>'; }).join('')) + '</div>'; })()
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
@@ -19851,12 +19885,27 @@ function openDungeonPanel() {
       dungeonLootSave(lootNow);
       document.getElementById('dgLog').textContent = 'the deep key skips you to floor ' + (stateNow.best + 1) + '.';
     });
+    panel.querySelectorAll('[data-shrine]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const kind = button.getAttribute('data-shrine');
+        const stateNow = dungeonLoad();
+        stateNow.shrine = false;
+        stateNow.blessing = { kind: kind, left: kind === 'fortune' ? 3 : 1 };
+        dungeonSave(stateNow);
+        state.blessing = stateNow.blessing;
+        state.shrine = false;
+        render();
+      });
+    });
     document.getElementById('dgFight').addEventListener('click', function () {
       const result2 = dungeonFight(floor);
       const fresh = dungeonLoad();
       state.best = fresh.best;
       state.runs = fresh.runs;
       state.coins = fresh.coins;
+      state.shrine = fresh.shrine;
+      state.blessing = fresh.blessing;
+      state.titles = fresh.titles;
       render(result2);
     });
     panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
@@ -21002,6 +21051,16 @@ function craftValidate(command) {
   if (edition === 'java' && /\bspawn_egg_/.test(text)) notes.push('Java uses spawn eggs differently - use /summon');
   return notes;
 }
+const CRAFT_REDSTONE_DIAGRAMS = {
+  'Hidden piston door': ['wall:  🧱🧱🧱🧱🧱', '       🧱 P P 🧱', '       🧱 .. 🧱', '       🧱 P P 🧱', '       🧱🧱🧱🧱🧱', 'P = sticky piston · .. = doorway · plates each side power it'],
+  'Sugar cane farm': ['  O  O  O   observer sees growth', '  P  P  P   piston breaks top cane', ' w~w~w~w~   water stream carries drops', '  H  H  H   hopper under the stream', '     C      chest collects'],
+  'Chicken cooker': ['  🐔🐔🐔   chickens on top', '  =====  slab roof', '  HHHHH  hopper floor', '  🔥🔥🔥   campfire below', '     C    chest under hopper'],
+  'TNT cannon': ['  DD  T T T  →  forward', '  🧱🧱🧱🧱🧱  barrel walls', '  w w w w    water protects the barrel', '  DD = dispenser · T = TNT · keep clear'],
+  'Item sorter': [' H H H H  hoppers feed past each other', ' > > > >  comparator reads contents', ' = = = =  repeater locks each slot', ' C C C C  chest per item type'],
+  'Iron golem farm': [' 👤👤  villagers on beds', ' ~~~~  water pushes golems', '  ||   drop shaft', ' 🔥    lava at the bottom', ' H H    hoppers under it', '  C C   chests collect iron'],
+  'Hidden staircase': [' # # # #  steps above', ' P P P P  pistons pull steps down', ' | | | |  redstone line', '   =      lever powers all'],
+  'Auto smelter': ['  H H H   input hoppers on top', '  F F F   furnaces side by side', '  H H H   fuel hoppers behind', '  C C C   output chests below'],
+};
 function craftItemIcon(item) {
   const name = String(item);
   if (/diamond|emerald|amethyst|lapis|quartz/.test(name)) return '💎';
@@ -21414,7 +21473,10 @@ function openCraftside(tab) {
   const tabRedstone = function () {
     show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">the redstone school: simple machines, in order, with a parts list.</p>'
       + CRAFT_REDSTONE.map(function (guide) {
-        return '<div style="border-bottom:1px solid #241f19;padding:6px 0"><div style="color:#EFDCA4">' + guide.name + '</div><div style="color:#8a7c62;font-size:10px">needs: ' + guide.parts + '</div><ol style="margin:4px 0 0 16px;padding:0;color:#cfc4ae;font-size:11px;line-height:1.5">' + guide.steps.map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol></div>';
+        const diagram = CRAFT_REDSTONE_DIAGRAMS[guide.name] || [];
+        return '<div style="border-bottom:1px solid #241f19;padding:6px 0"><div style="color:#EFDCA4">' + guide.name + '</div><div style="color:#8a7c62;font-size:10px">needs: ' + guide.parts + '</div>'
+          + (diagram.length > 0 ? '<pre style="background:#0d0c0a;border:1px solid #2a2620;border-radius:8px;padding:6px;color:#9CCBFF;font:10px ui-monospace,Menlo,monospace;margin:4px 0 0;white-space:pre">' + diagram.join('\n') + '</pre>' : '')
+          + '<ol style="margin:4px 0 0 16px;padding:0;color:#cfc4ae;font-size:11px;line-height:1.5">' + guide.steps.map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol></div>';
       }).join(''));
   };
   const tabBridge = function () {
