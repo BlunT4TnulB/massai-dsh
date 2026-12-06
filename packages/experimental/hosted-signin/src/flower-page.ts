@@ -2187,6 +2187,7 @@ function offlineAnswer(question) {
   if (/^pet gallery$|^gallery$|^poster$|^card gallery$/.test(said)) return openPetGallery();
   if (/^fusion room$|^fuse pets?$|^pet fusion$/.test(said)) return openFusionPanel();
   if (/^game night$|^family game night$/.test(said)) return openGameNight();
+  if (/^daily challenge$|^daily dungeon$|^daily run$/.test(said)) return openDailyPanel();
   if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
   if (/^sync room$|^family sync$|^sync lists$/.test(said)) return openSyncRoom();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
@@ -19650,6 +19651,130 @@ function openPetCollection() {
   return 'collection: ' + keys.length + ' of ' + PET_SPECIES.length + ' species, ' + mutationCount + ' mutation kinds, ' + totalBred + ' hybrids bred.';
 }
 
+// --- the daily challenge: one seeded dungeon a day, same for the whole family ---------------------
+const DAILY_KEY = 'massai_daily_dungeon';
+const DAILY_ACTIVE_KEY = 'massai_daily_active';
+function dailyToday() {
+  const now = new Date();
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+}
+function dailyYesterday() {
+  const now = new Date();
+  now.setDate(now.getDate() - 1);
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+}
+function dailyHash(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+  return hash >>> 0;
+}
+function dailyStateDefault() { return { day: dailyToday(), started: false, attempts: 0, best: 0, cleared: false, claimed: false, streak: 0, lastClearDay: '', board: [] }; }
+function dailyLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(DAILY_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object' && saved.day === dailyToday()) return saved;
+    if (saved !== null && typeof saved === 'object') {
+      const fresh = dailyStateDefault();
+      fresh.streak = saved.lastClearDay === dailyYesterday() ? Number(saved.streak || 0) : 0;
+      fresh.lastClearDay = String(saved.lastClearDay || '');
+      return fresh;
+    }
+  } catch (error) { void error }
+  return dailyStateDefault();
+}
+function dailySave(state) { try { window.localStorage.setItem(DAILY_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function dailyTarget() { return 5 + (dailyHash(dailyToday()) % 3); }
+function dailyModifierFor(floor) { return ['greedy', 'shadow', 'cursed', 'fog', 'rush', 'gilded'][(dailyHash(dailyToday()) + floor) % 6]; }
+function dailyBossAbilityFor(floor) { return ['heal pulse', 'double strike', 'iron shield', 'deep curse'][(dailyHash(dailyToday()) + floor) % 4]; }
+function dailyActive() {
+  try { return window.localStorage.getItem(DAILY_ACTIVE_KEY) === dailyToday(); } catch (error) { return false }
+}
+function dailyStart() {
+  const state = dailyLoad();
+  state.started = true;
+  state.best = 0;
+  state.cleared = false;
+  state.claimed = false;
+  dailySave(state);
+  window.localStorage.setItem(DAILY_ACTIVE_KEY, dailyToday());
+  return 'daily challenge started: floor 1 to ' + dailyTarget() + ', seeded for ' + state.day + '.';
+}
+function dailyOnFloor(floor, name) {
+  const state = dailyLoad();
+  if (state.started !== true || dailyActive() !== true) return;
+  state.attempts = Number(state.attempts || 0) + 1;
+  state.best = Math.max(Number(state.best || 0), floor);
+  const board = Array.isArray(state.board) ? state.board : [];
+  const existing = board.find(function (entry) { return entry.name === name; });
+  if (existing === undefined) board.push({ name: name, floor: floor });
+  else existing.floor = Math.max(Number(existing.floor || 0), floor);
+  board.sort(function (a, b) { return Number(b.floor) - Number(a.floor); });
+  state.board = board.slice(0, 8);
+  if (state.best >= dailyTarget() && state.cleared !== true) {
+    state.cleared = true;
+    state.lastClearDay = dailyToday();
+    state.streak = Number(state.streak || 0) + 1;
+  }
+  dailySave(state);
+}
+function dailyClaim() {
+  const state = dailyLoad();
+  if (state.started !== true) return 'start today\'s daily run first - say "daily challenge".';
+  if (state.cleared !== true) return 'clear floor ' + dailyTarget() + ' today to open the chest (best so far: ' + state.best + ').';
+  if (state.claimed === true) return 'today\'s chest is already open - come back tomorrow.';
+  const quest = questLoad();
+  quest.coins = Number(quest.coins || 0) + 250;
+  questSave(quest);
+  const loot = dungeonLootLoad();
+  loot.keys += 1;
+  loot.shards += 2;
+  dungeonLootSave(loot);
+  state.claimed = true;
+  dailySave(state);
+  return 'daily chest opened: +250 coins, +1 deep key, +2 egg shards. streak ' + state.streak + ' day' + (state.streak === 1 ? '' : 's') + '.';
+}
+function openDailyPanel() {
+  const old = document.getElementById('mindDaily');
+  if (old !== null) { old.remove(); return 'daily challenge closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindDaily';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:9px';
+  const render = function (message) {
+    const state = dailyLoad();
+    const target = dailyTarget();
+    const seedFloor = target;
+    const modifier = dailyModifierFor(seedFloor);
+    const ability = dailyBossAbilityFor(seedFloor);
+    const active = dailyActive();
+    const streakDots = Array.from({ length: 7 }, function (_, index) { return index < Math.min(7, Number(state.streak || 0)) ? '●' : '○'; }).join('');
+    panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(231,199,124,.35);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#E7C77C;font-size:10px">DAILY CHALLENGE</span><button id="dlClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">one seeded dungeon a day: the same floors, modifiers and bosses for everyone in the family. clear the target floor to open the daily chest and keep the streak alive.</p>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>' + state.day + '</span><span>target floor ' + target + '</span><span>best ' + state.best + '</span><span>streak ' + state.streak + ' ' + streakDots + '</span></div>'
+      + '<div style="color:#c9b389;font-size:10px;margin-bottom:4px">today\'s seed at floor ' + seedFloor + ': ' + modifier + ' · boss power ' + ability + '</div>'
+      + (active ? '<div style="color:#7EE2A8;font-size:10px;margin-bottom:4px">daily run active - the dungeon is seeded for everyone today.</div>' : '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px">not started yet - press start to seed today\'s run.</div>')
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button id="dlStart" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">' + (active ? 'restart today' : 'start daily run') + '</button>'
+      + '<button id="dlClaim" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">open daily chest</button>'
+      + '<button id="dlDungeon" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">enter the dungeon</button></div>'
+      + '<div style="border:1px solid #241f19;border-radius:9px;padding:5px;margin-bottom:6px;background:#0e0d0b"><div style="color:#8a7c62;font-size:10px;margin-bottom:3px">today\'s family board</div>'
+      + ((state.board || []).length === 0 ? '<span style="color:#6f6553;font-size:10px">no floors cleared yet today - be first.</span>' : (state.board || []).map(function (entry, index) { return '<div style="display:flex;justify-content:space-between;font-size:10px;color:#cfc4ae"><span>' + (index + 1) + '. ' + entry.name + '</span><span>floor ' + entry.floor + '</span></div>'; }).join('')) + '</div>'
+      + '<div id="dlLog" style="color:#cfc4ae;font-size:11px;min-height:1.2em">' + (message !== undefined ? message : '') + '</div></div>';
+    document.getElementById('dlClose').addEventListener('click', function () { panel.remove(); });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+    document.getElementById('dlStart').addEventListener('click', function () { render(dailyStart()); });
+    document.getElementById('dlClaim').addEventListener('click', function () { render(dailyClaim()); });
+    document.getElementById('dlDungeon').addEventListener('click', function () {
+      if (dailyActive() !== true) { render('start the daily run first, then enter.'); return; }
+      panel.remove();
+      window.__massaiOffline('dungeon');
+    });
+  };
+  document.body.appendChild(panel);
+  render();
+  return 'daily challenge for ' + dailyLoad().day + ': target floor ' + dailyTarget() + ', streak ' + dailyLoad().streak + '.';
+}
+
 // --- the deep dungeon: floors, scaling foes and a boss at the bottom -----------------------------
 const DUNGEON_KEY = 'massai_dungeon';
 const DUNGEON_FOES = ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'];
@@ -19712,12 +19837,13 @@ function dungeonFoeFor(floor) {
   const boss = floor % 5 === 0;
   const depth = Math.max(0, floor - 5);
   const cycle = ['greedy', 'shadow', 'cursed', 'fog', 'rush', 'gilded'];
-  const modifier = cycle[floor % cycle.length];
+  const modifier = dailyActive() ? dailyModifierFor(floor) : cycle[floor % cycle.length];
   return { species: species, level: level, boss: boss, depth: depth, modifier: modifier };
 }
 const DUNGEON_BOSS_ABILITIES = ['heal pulse', 'double strike', 'iron shield', 'deep curse'];
 function dungeonBossAbility(floor) {
   if (floor % 5 !== 0) return '';
+  if (dailyActive()) return dailyBossAbilityFor(floor);
   const index = Math.floor(floor / 5) % DUNGEON_BOSS_ABILITIES.length;
   return DUNGEON_BOSS_ABILITIES[index];
 }
@@ -19810,6 +19936,7 @@ function dungeonFight(floor) {
     for (const pair of DUNGEON_TITLES) { if (newTitle === pair[1]) titleBonus = pair[2]; }
     if (titleBonus > 0) { const q2 = questLoad(); q2.coins = (q2.coins || 0) + titleBonus; questSave(q2); }
     dungeonSave(state);
+    dailyOnFloor(floor, pet.name);
     petsSave(data);
     return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + (bossAbility !== '' ? ', ' + bossAbility : '') + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (newTitle !== '' ? ' NEW TITLE: ' + newTitle + ' (+' + titleBonus + ' coins)!' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
   }
@@ -20607,7 +20734,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
@@ -24378,7 +24505,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
