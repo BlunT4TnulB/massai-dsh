@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '6.3'
+const ASSIST_VERSION = '6.4'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '6.3'
+const ASSIST_CACHE_KEY = '6.4'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3789,6 +3789,7 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_snapshot (code text NOT NULL, member text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_mission (id serial PRIMARY KEY, code text NOT NULL, child text NOT NULL, text text NOT NULL, topic text NOT NULL DEFAULT \'\', done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_rules (code text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_items (code text NOT NULL, kind text NOT NULL, item_id text NOT NULL, member text NOT NULL, payload text NOT NULL, updated_at bigint NOT NULL, PRIMARY KEY (code, kind, item_id))') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
@@ -3856,6 +3857,42 @@ the dials panel and the pages below.</p>${sections}
         }
         respond(res, 200, { ok: true, code, members: out }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'snapshot failed' }) }
+    },
+  })
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/items', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables();
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String((req.method === 'GET' ? url.searchParams.get('code') : undefined) ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const postCode = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? '').slice(0, 40);
+          const items = Array.isArray(body['items']) ? body['items'] as Array<Record<string, unknown>> : [];
+          if (postCode.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
+          let accepted = 0;
+          for (const item of items.slice(0, 50)) {
+            const kind = String(item['kind'] ?? '').replace(/[^a-z0-9-]/gi, '').slice(0, 24);
+            const itemId = String(item['id'] ?? '').replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 60);
+            const updatedAt = Math.max(0, Math.floor(Number(item['updatedAt'] ?? 0)));
+            const payload = JSON.stringify(item['payload'] ?? null);
+            if (kind === '' || itemId === '') continue;
+            const existing = await runSql('SELECT updated_at FROM massai_family_items WHERE code = $1 AND kind = $2 AND item_id = $3', [postCode, kind, itemId]);
+            const stored = (existing[0] as Record<string, unknown> | undefined)?.['updated_at'];
+            if (typeof stored === 'number' && Number(stored) >= updatedAt) continue;
+            await runSql('INSERT INTO massai_family_items (code, kind, item_id, member, payload, updated_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code, kind, item_id) DO UPDATE SET member = EXCLUDED.member, payload = EXCLUDED.payload, updated_at = EXCLUDED.updated_at', [postCode, kind, itemId, member, payload, updatedAt]);
+            accepted += 1;
+          }
+          respond(res, 200, { ok: true, accepted }, { 'cache-control': 'no-store' });
+          return;
+        }
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT kind, item_id, member, payload, updated_at FROM massai_family_items WHERE code = $1 ORDER BY updated_at DESC LIMIT 400', [code]);
+        const items = rows.map(function (row) { return { kind: String(row['kind']), id: String(row['item_id']), member: String(row['member']), updatedAt: Number(row['updated_at']), payload: JSON.parse(String(row['payload'] ?? 'null')) }; });
+        respond(res, 200, { ok: true, code, items, serverTime: Date.now() }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'items sync failed' }) }
     },
   })
   ctx.webServer.register({
@@ -4653,7 +4690,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 6.3 expands the brain past 8,300 topics</b>: nursery rhymes and songs, folk tales, survival skills, cooking techniques, world dishes, traditions and the history of technology - the widest wave yet. Say "look up" anything. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 6.2 or lower you are holding the old build.</p>
+<p class="note"><b>Version 6.4 adds the sync room</b>: lists, chores, reminders and events queue on this device, push through the family link and merge by newest timestamp - with a change digest and honest offline behaviour. Say "sync room". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 6.3 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

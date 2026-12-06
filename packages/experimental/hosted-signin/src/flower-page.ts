@@ -2184,6 +2184,7 @@ function offlineAnswer(question) {
   if (/^pet (showcase|cards?|trading cards?)$|^showcase$|^my pet cards$/.test(said)) return openPetShowcase();
   if (/^pet gallery$|^gallery$|^poster$|^card gallery$/.test(said)) return openPetGallery();
   if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
+  if (/^sync room$|^family sync$|^sync lists$/.test(said)) return openSyncRoom();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
   if (/^my prestige$|^how many ascensions$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'no pets yet.'; const pet = data.pets[data.active] || data.pets[0]; return pet.name + ': prestige ' + petPrestige(pet) + ' (+' + (petPrestige(pet) * 5) + '% all stats). ascension at level 30.'; }
@@ -20599,7 +20600,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
@@ -22862,6 +22863,140 @@ function flushScoreQueue() {
   try { window.localStorage.removeItem('massai_score_queue'); } catch (error) { void error }
   for (const item of queue) void submitScore(item.game, item.score);
 }
+// --- family sync: queue local changes, push them, pull merged items ----------------------------
+const SYNC_OUTBOX_KEY = 'massai_sync_outbox';
+const SYNC_LAST_KEY = 'massai_sync_last';
+function syncOutboxLoad() { try { const saved = JSON.parse(window.localStorage.getItem(SYNC_OUTBOX_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
+function syncOutboxSave(list) { try { window.localStorage.setItem(SYNC_OUTBOX_KEY, JSON.stringify(list.slice(-400))); } catch (error) { void error } }
+function syncLast() { try { const saved = JSON.parse(window.localStorage.getItem(SYNC_LAST_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : { at: '', pushed: 0, pulled: 0, digest: [] }; } catch (error) { return { at: '', pushed: 0, pulled: 0, digest: [] } } }
+function syncLastSave(state) { try { window.localStorage.setItem(SYNC_LAST_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function syncItemId(value) {
+  const text = String(value || '').trim().toLowerCase();
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+  return 'x' + hash.toString(36);
+}
+function syncCollectItems() {
+  const items = [];
+  const pushList = function (kind, raw, keyOf, timeOf) {
+    const list = Array.isArray(raw) ? raw : [];
+    for (const entry of list) {
+      try {
+        const key = keyOf(entry);
+        if (key === '') continue;
+        items.push({ kind: kind, id: syncItemId(key), updatedAt: timeOf(entry), payload: entry });
+      } catch (error) { void error }
+    }
+  };
+  const read = function (key, fallback) { try { const saved = JSON.parse(window.localStorage.getItem(key) || 'null'); return saved === null ? fallback : saved; } catch (error) { return fallback; } };
+  pushList('shopping', read(SHOP_KEY, []), function (entry) { return (entry && (entry.text || entry.name || entry.item)) || ''; }, function (entry) { return Number((entry && (entry.at || entry.updatedAt)) || Date.now()); });
+  pushList('chores', read(CHORES_KEY, []), function (entry) { return (entry && (entry.text || entry.name || entry.chore)) || ''; }, function (entry) { return Number((entry && (entry.at || entry.updatedAt)) || Date.now()); });
+  pushList('reminder', read(REMINDERS_KEY, []), function (entry) { return (entry && (entry.text || entry.name)) || ''; }, function (entry) { return Number((entry && (entry.at || entry.updatedAt)) || Date.now()); });
+  pushList('event', read(EVENTS_KEY, []), function (entry) { return (entry && (entry.title || entry.text)) || ''; }, function (entry) { return Number((entry && (entry.at || entry.updatedAt)) || Date.now()); });
+  return items;
+}
+function syncQueueLocal() {
+  const items = syncCollectItems();
+  const outbox = syncOutboxLoad();
+  const seen = {};
+  for (const item of outbox) seen[item.kind + ':' + item.id] = true;
+  for (const item of items) { if (seen[item.kind + ':' + item.id] !== true) outbox.push(item); }
+  syncOutboxSave(outbox);
+  return outbox.length;
+}
+function syncMergePulled(items) {
+  const digest = [];
+  const apply = function (kind, storageKey, textOf) {
+    const list = (function () { try { const saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } })();
+    let changed = false;
+    for (const item of items.filter(function (entry) { return entry.kind === kind; })) {
+      const key = syncItemId(textOf(item.payload || {}));
+      if (key === '') continue;
+      const existingIndex = list.findIndex(function (entry) { return syncItemId(textOf(entry)) === key; });
+      if (existingIndex < 0) { list.push(item.payload); changed = true; digest.push('added ' + kind + ': ' + String(textOf(item.payload || {})).slice(0, 40)); }
+      else { list[existingIndex] = item.payload; changed = true; digest.push('updated ' + kind + ': ' + String(textOf(item.payload || {})).slice(0, 40)); }
+    }
+    if (changed) { try { window.localStorage.setItem(storageKey, JSON.stringify(list)); } catch (error) { void error } }
+  };
+  const textOf = function (entry) { return (entry && (entry.text || entry.name || entry.item || entry.title || entry.chore)) || ''; };
+  apply('shopping', SHOP_KEY, textOf);
+  apply('chores', CHORES_KEY, textOf);
+  apply('reminder', REMINDERS_KEY, textOf);
+  apply('event', EVENTS_KEY, textOf);
+  return digest;
+}
+function syncNow(statusEl) {
+  const fam = familyLoad();
+  if (fam === null || !fam.code || !fam.id) { statusEl.textContent = 'link the family first (family link) so lists can sync.'; return; }
+  const code = String(fam.code).replace(/[^A-Z0-9]/g, '');
+  const outbox = syncOutboxLoad();
+  if (outbox.length === 0) { statusEl.textContent = 'nothing queued - tap "queue my changes" first.'; return; }
+  statusEl.textContent = 'pushing ' + outbox.length + ' item' + (outbox.length === 1 ? '' : 's') + '…';
+  fetch('/api/family/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: fam.id, items: outbox }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      if (!body || body.ok !== true) { statusEl.textContent = 'the server did not accept the queue yet - it stays on this device.'; return; }
+      syncOutboxSave([]);
+      return fetch('/api/family/items?code=' + code, { headers: { accept: 'application/json' } })
+        .then(function (response) { return response.json() })
+        .then(function (pulled) {
+          const items = pulled && pulled.ok === true && Array.isArray(pulled.items) ? pulled.items : [];
+          const digest = syncMergePulled(items);
+          const last = { at: new Date().toISOString(), pushed: outbox.length, pulled: items.length, digest: digest.slice(-12) };
+          syncLastSave(last);
+          statusEl.textContent = 'synced: pushed ' + last.pushed + ', pulled ' + last.pulled + (digest.length > 0 ? ' (' + digest.length + ' changes merged)' : '') + '.';
+        });
+    })
+    .catch(function () { statusEl.textContent = 'offline - the queue stays on this device and can sync later.'; });
+}
+function syncPull(statusEl) {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) { statusEl.textContent = 'link the family first (family link) so lists can sync.'; return; }
+  const code = String(fam.code).replace(/[^A-Z0-9]/g, '');
+  statusEl.textContent = 'pulling the family lists…';
+  fetch('/api/family/items?code=' + code, { headers: { accept: 'application/json' } })
+    .then(function (response) { return response.json() })
+    .then(function (pulled) {
+      const items = pulled && pulled.ok === true && Array.isArray(pulled.items) ? pulled.items : [];
+      const digest = syncMergePulled(items);
+      const last = { at: new Date().toISOString(), pushed: 0, pulled: items.length, digest: digest.slice(-12) };
+      syncLastSave(last);
+      statusEl.textContent = 'pulled ' + items.length + ' item' + (items.length === 1 ? '' : 's') + (digest.length > 0 ? ', merged ' + digest.length + ' change' + (digest.length === 1 ? '' : 's') : ', nothing new') + '.';
+    })
+    .catch(function () { statusEl.textContent = 'offline - local lists stay as they are.'; });
+}
+function openSyncRoom() {
+  const old = document.getElementById('mindSync');
+  if (old !== null) { old.remove(); return 'sync room closed.'; }
+  const fam = familyLoad();
+  const outbox = syncOutboxLoad();
+  const last = syncLast();
+  const panel = document.createElement('div');
+  panel.id = 'mindSync';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,2,5,.95);backdrop-filter:blur(10px);padding:9px';
+  panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">SYNC ROOM</span><button id="syncClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">lists, chores, reminders and events sync through the family link. changes wait in a queue when you are offline and merge by the newest timestamp.</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:6px"><span>' + (fam !== null && fam.code ? 'family ' + String(fam.code).replace(/[^A-Z0-9]/g, '') + ' · ' + String(fam.name || fam.role || 'member') : 'no family link yet') + '</span><span>queued ' + outbox.length + '</span></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button id="syncQueue" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">queue my changes</button>'
+    + '<button id="syncPush" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">sync now</button>'
+    + '<button id="syncPull" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">pull only</button>'
+    + '<button id="syncClear" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">clear queue</button></div>'
+    + '<div id="syncStatus" style="color:#8a7c62;font-size:10px;margin-top:6px">' + (last.at !== '' ? 'last sync ' + String(last.at).slice(0, 16) + ' · pushed ' + last.pushed + ' · pulled ' + last.pulled : 'no sync yet') + '</div>'
+    + ((last.digest || []).length > 0 ? '<div style="color:#c9b389;font-size:10px;margin-top:5px">last changes: ' + (last.digest || []).slice(-6).join(' · ') + '</div>' : '')
+    + '</div>';
+  document.body.appendChild(panel);
+  const status = function () { return document.getElementById('syncStatus'); };
+  document.getElementById('syncQueue').addEventListener('click', function () { const total = syncQueueLocal(); status().textContent = total + ' item' + (total === 1 ? '' : 's') + ' queued on this device.'; });
+  document.getElementById('syncPush').addEventListener('click', function () { syncNow(status()); });
+  document.getElementById('syncPull').addEventListener('click', function () { syncPull(status()); });
+  document.getElementById('syncClear').addEventListener('click', function () { syncOutboxSave([]); status().textContent = 'queue cleared.'; });
+  document.getElementById('syncClose').addEventListener('click', function () { panel.remove(); });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  return 'sync room: ' + outbox.length + ' queued, ' + (last.at !== '' ? 'last sync ' + String(last.at).slice(0, 10) : 'no sync yet') + '.';
+}
+
 function openLeaderboardPanel(selectedId) {
   const existing = document.getElementById('mindLeaderboard');
   if (existing !== null) { existing.remove(); return 'leaderboard closed.'; }
@@ -23837,7 +23972,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
