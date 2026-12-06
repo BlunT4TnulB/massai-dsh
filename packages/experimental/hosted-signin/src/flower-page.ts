@@ -9,6 +9,7 @@ import { BRAIN_ENTRIES4 } from './brain4.ts'
 import { BRAIN_ENTRIES5 } from './brain5.ts'
 import { BRAIN_ENTRIES6 } from './brain6.ts'
 import { BRAIN_ENTRIES7 } from './brain7.ts'
+import { BRAIN_ENTRIES8 } from './brain8.ts'
 
 /** Merge knowledge lists with case-insensitive title de-duplication (first wins). */
 function mergeKnowledge(...lists: Array<Array<{ title: string }>>): Array<{ title: string }> {
@@ -2086,7 +2087,7 @@ function rememberTurn(role, text) {
 }
 
 const MASSAI_LIBRARY = ${JSON.stringify(OFFLINE_LIBRARY)};
-const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2, BRAIN_ENTRIES3, BRAIN_ENTRIES4, BRAIN_ENTRIES5, BRAIN_ENTRIES6, BRAIN_ENTRIES7))};
+const ENCYCLOPEDIA = ${JSON.stringify(mergeKnowledge(ENCYCLOPEDIA, BRAIN_ENTRIES, BRAIN_ENTRIES2, BRAIN_ENTRIES3, BRAIN_ENTRIES4, BRAIN_ENTRIES5, BRAIN_ENTRIES6, BRAIN_ENTRIES7, BRAIN_ENTRIES8))};
 const SCHOOL_QA = ${JSON.stringify(SCHOOL_QA)};
 const BIBLE_B64 = ${JSON.stringify(BIBLE_PACK)};
 const QURAN_B64 = ${JSON.stringify(QURAN_PACK)};
@@ -16188,29 +16189,31 @@ function encyclopediaLookup(text) {
   const raw = String(text).trim().toLowerCase().replace(/^(what is|what are|what was|tell me about|explain|define|who was|who is|look up|about)\s+/, '');
   const q = raw.replace(/[?!.]+$/g, '').trim();
   if (q === '') return openEncyclopediaPanel('');
-  const qWords = q.split(/\s+/).filter(function (word) { return word.length > 1; });
+  const norm = function (value) { return String(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  const qNorm = norm(q);
+  const qWords = qNorm.split(/\s+/).filter(function (word) { return word.length > 1; });
   const scored = ENCYCLOPEDIA.map(function (entry) {
-    const title = entry.title.toLowerCase();
+    const title = norm(entry.title);
     const titleWords = title.split(/[^a-z0-9'-]+/);
     const keyWords = [];
-    for (const key of entry.keys) { for (const word of String(key).toLowerCase().split(/[^a-z0-9'-]+/)) { if (word !== '') keyWords.push(word); } }
+    for (const key of entry.keys) { for (const word of norm(key).split(/[^a-z0-9'-]+/)) { if (word !== '') keyWords.push(word); } }
     let score = 0;
-    if (title === q) score += 20;
-    if (title.indexOf(q) >= 0) score += 5;
+    if (title === qNorm) score += 20;
+    if (title.indexOf(qNorm) >= 0) score += 5;
     for (const word of qWords) {
       if (titleWords.indexOf(word) >= 0) score += 9;
       if (keyWords.indexOf(word) >= 0) score += 7;
     }
     if (qWords.length > 0 && qWords.every(function (word) { return titleWords.indexOf(word) >= 0 || keyWords.indexOf(word) >= 0; })) score += 6;
-    if (entry.keys.some(function (k) { return k === q; })) score += 8;
-    if (entry.keys.some(function (k) { return k.indexOf(q) >= 0; })) score += 2;
+    if (entry.keys.some(function (k) { return norm(k) === qNorm; })) score += 8;
+    if (entry.keys.some(function (k) { return norm(k).indexOf(qNorm) >= 0; })) score += 2;
     return { entry: entry, score: score };
   }).filter(function (row) { return row.score > 0; }).sort(function (a, b) { return b.score - a.score; });
   if (scored.length === 0) {
     const tokens = q.split(/\s+/).filter(function (token) { return token.length > 1; });
     if (tokens.length > 0) {
       const wordScored = ENCYCLOPEDIA.map(function (entry) {
-        const hay = (entry.title + ' ' + entry.keys.join(' ') + ' ' + entry.body).toLowerCase();
+        const hay = norm(entry.title + ' ' + entry.keys.join(' ') + ' ' + entry.body);
         const words = new Set(hay.split(/[^a-z0-9'-]+/).filter(function (word) { return word !== ''; }));
         let hits = 0;
         for (const token of tokens) { if (words.has(token)) hits += 1; }
