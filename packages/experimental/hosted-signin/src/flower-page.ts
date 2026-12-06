@@ -19686,6 +19686,19 @@ function dungeonFoeFor(floor) {
   const modifier = floor % 3 === 1 ? 'greedy' : floor % 3 === 2 ? 'shadow' : 'cursed';
   return { species: species, level: level, boss: boss, depth: depth, modifier: modifier };
 }
+const DUNGEON_BOSS_ABILITIES = ['heal pulse', 'double strike', 'iron shield', 'deep curse'];
+function dungeonBossAbility(floor) {
+  if (floor % 5 !== 0) return '';
+  const index = Math.floor(floor / 5) % DUNGEON_BOSS_ABILITIES.length;
+  return DUNGEON_BOSS_ABILITIES[index];
+}
+function dungeonBossAbilityLabel(ability) {
+  if (ability === 'heal pulse') return 'heal pulse: heals itself once when it drops low';
+  if (ability === 'double strike') return 'double strike: every third turn it hits twice';
+  if (ability === 'iron shield') return 'iron shield: takes 25% less damage until you break it';
+  if (ability === 'deep curse') return 'deep curse: your strikes do 15% less damage';
+  return '';
+}
 function dungeonModifierLabel(modifier) {
   if (modifier === 'greedy') return 'greedy: +50% coins from this floor';
   if (modifier === 'shadow') return 'shadow: the foe strikes first and hits 15% harder';
@@ -19707,11 +19720,20 @@ function dungeonFight(floor) {
   let foeStrike = Math.max(1, Math.round(foeStats.atk * 1.1) - Math.round(myStats.def / 4));
   if (foe.modifier === 'shadow') foeStrike = Math.round(foeStrike * 1.15);
   if (foe.modifier === 'shadow') myHp = Math.max(1, myHp - foeStrike);
+  const bossAbility = dungeonBossAbility(floor);
+  let bossShield = bossAbility === 'iron shield' ? Math.round(foeStats.hp * 0.25) : 0;
+  let bossHealed = false;
+  const myStrikeAdjusted = bossAbility === 'deep curse' ? Math.max(2, Math.round(myStrike * 0.85)) : myStrike;
   let turn = 0;
   while (myHp > 0 && foeHp > 0 && turn < 40) {
-    foeHp -= myStrike + Math.round(Math.random() * 4);
+    let hit = myStrikeAdjusted + Math.round(Math.random() * 4);
+    if (bossShield > 0) { const absorbed = Math.min(bossShield, Math.round(hit * 0.25)); bossShield -= absorbed; hit -= absorbed; }
+    foeHp -= hit;
     if (foeHp <= 0) break;
-    myHp -= foeStrike + Math.round(Math.random() * 3);
+    let incoming = foeStrike + Math.round(Math.random() * 3);
+    if (bossAbility === 'double strike' && turn % 3 === 2) incoming = incoming * 2;
+    myHp -= incoming;
+    if (bossAbility === 'heal pulse' && !bossHealed && foeHp < foeStats.hp * 0.4) { const heal = Math.round(foeStats.hp * 0.2); foeHp = Math.min(foeStats.hp, foeHp + heal); bossHealed = true; }
     turn += 1;
   }
   const won = foeHp <= 0;
@@ -19741,10 +19763,10 @@ function dungeonFight(floor) {
     if (titleBonus > 0) { const q2 = questLoad(); q2.coins = (q2.coins || 0) + titleBonus; questSave(q2); }
     dungeonSave(state);
     petsSave(data);
-    return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (newTitle !== '' ? ' NEW TITLE: ' + newTitle + ' (+' + titleBonus + ' coins)!' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
+    return { ok: true, text: pet.name + (foe.boss ? ' beat the floor ' + floor + ' BOSS ' : ' cleared floor ' + floor + ' ') + '(' + foe.species.name + ' level ' + foe.level + (bossAbility !== '' ? ', ' + bossAbility : '') + ')!' + ' +' + coins + ' coins, +' + (25 + floor * 10) + ' xp.' + (drops.length > 0 ? ' loot: ' + drops.join(', ') + '.' : '') + (newTitle !== '' ? ' NEW TITLE: ' + newTitle + ' (+' + titleBonus + ' coins)!' : '') + (foe.boss ? ' a rare candy too (+120 xp).' : '') + (floor > 5 ? ' the deep keeps going - floor ' + (floor + 1) + ' is next.' : ''), drops: drops, pet: pet, species: species };
   }
   petsSave(data);
-  return { ok: false, text: pet.name + ' was beaten on floor ' + floor + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
+  return { ok: false, text: pet.name + ' was beaten on floor ' + floor + (bossAbility !== '' ? ' (' + bossAbility + ')' : '') + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
 }
 function openDungeonPanel() {
   const old = document.getElementById('mindDungeon');
@@ -19769,6 +19791,7 @@ function openDungeonPanel() {
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
       + '<div style="color:#9CCBFF">floor ' + floor + (foe.boss ? ' · BOSS' : '') + ' · ' + foe.species.emoji + ' ' + foe.species.name + ' level ' + foe.level + (foe.depth > 0 ? ' · depth +' + foe.depth : '') + '</div>'
       + '<div style="color:#c9b389;font-size:10px">' + dungeonModifierLabel(foe.modifier) + '</div>'
+      + (dungeonBossAbility(floor) !== '' ? '<div style="color:#C9A0FF;font-size:10px">boss power: ' + dungeonBossAbilityLabel(dungeonBossAbility(floor)) + '</div>' : '')
       + '<div style="color:#8a7c62;font-size:10px">your lead: ' + (pet === null ? 'none - adopt a pet' : pet.name + ' level ' + (pet.level || 1) + ' (hp ' + pet.hp + '/' + petStats(pet).hp + ')') + '</div></div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dgFight" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(201,160,255,.6);background:transparent;color:#C9A0FF">fight floor ' + floor + (foe.boss ? ' (boss)' : '') + '</button>'
       + '<button id="dgHeal" style="padding:8px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">feed + heal</button></div>'
