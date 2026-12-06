@@ -15385,6 +15385,7 @@ function reminderIntent(said) {
   if (/^(chat|chat window|the chat|home)$/.test(text)) return openChatWindow();
   if (/^leaderboard$|^family leaderboard$|^the board$/.test(text)) return openFamilyBoard();
   if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
+  if (/^big build$|^schematics?$|^castle gate$|^lighthouse$|^treehouse$|^arena$/.test(text)) return openCraftside('schematics');
   if (/^minecraft redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
   if (/^minecraft quiz$|^craftside quiz$/.test(text)) return openCraftside('quiz');
   if (/^give me (a )?minecraft command$|^minecraft give$/.test(text)) return openCraftside('give');
@@ -21285,6 +21286,68 @@ function craftCopy(text) {
     if (navigator.clipboard !== undefined && navigator.clipboard !== null) { navigator.clipboard.writeText(text).then(function () { void 0 }).catch(function () { void 0 }); }
   } catch (error) { void error }
 }
+// --- schematics: bigger builds with a materials list and layer-by-layer steps -------------------
+function craftSchematic(kind, size) {
+  const scale = size === 'large' ? 2 : size === 'small' ? 0.6 : 1;
+  const b = function (name) { return craftPrefix(name); };
+  const dim = function (value) { return Math.max(2, Math.round(value * scale)); };
+  const steps = [];
+  if (kind === 'castle gate') {
+    const w = dim(6);
+    const h = dim(9);
+    steps.push({ label: 'flags and base', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~0 ~' + 3 + ' ' + b('stone_bricks')] });
+    steps.push({ label: 'two towers', commands: ['/fill ~ ~1 ~ ~1 ~' + (h - 1) + ' ~1 ' + b('stone_bricks'), '/fill ~' + (w - 2) + ' ~1 ~ ~' + (w - 1) + ' ~' + (h - 1) + ' ~1 ' + b('stone_bricks')] });
+    steps.push({ label: 'the archway', commands: ['/fill ~2 ~1 ~ ~' + (w - 3) + ' ~' + Math.max(3, Math.round(h * 0.55)) + ' ~ air', '/setblock ~' + Math.floor(w / 2) + ' ~1 ~ oak_door'] });
+    steps.push({ label: 'wall between', commands: ['/fill ~2 ~1 ~ ~' + (w - 3) + ' ~' + (h - 1) + ' ~ ' + b('stone_bricks'), '/fill ~2 ~1 ~ ~' + (w - 3) + ' ~' + Math.max(3, Math.round(h * 0.5)) + ' ~ air'] });
+    steps.push({ label: 'crenellations and torches', commands: ['/fill ~ ~' + h + ' ~ ~1 ~' + h + ' ~1 ' + b('stone_bricks'), '/fill ~' + (w - 2) + ' ~' + h + ' ~ ~' + (w - 1) + ' ~' + h + ' ~1 ' + b('stone_bricks'), '/setblock ~1 ~' + (h + 1) + ' ~ torch', '/setblock ~' + (w - 2) + ' ~' + (h + 1) + ' ~ torch'] });
+  } else if (kind === 'lighthouse') {
+    const w = dim(5);
+    const h = dim(16);
+    steps.push({ label: 'stone base', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~0 ~' + (w - 1) + ' ' + b('stone_bricks'), '/fill ~ ~1 ~ ~' + (w - 1) + ' ~2 ~' + (w - 1) + ' ' + b('stone_bricks')] });
+    steps.push({ label: 'the tower', commands: ['/fill ~1 ~3 ~1 ~' + (w - 2) + ' ~' + (h - 2) + ' ~' + (w - 2) + ' ' + b('white_wool'), '/fill ~2 ~3 ~2 ~' + (w - 3) + ' ~' + (h - 3) + ' ~' + (w - 3) + ' air'] });
+    steps.push({ label: 'stripe bands', commands: ['/fill ~1 ~' + Math.round(h * 0.4) + ' ~1 ~' + (w - 2) + ' ~' + Math.round(h * 0.4) + ' ~' + (w - 2) + ' ' + b('red_wool'), '/fill ~1 ~' + Math.round(h * 0.7) + ' ~1 ~' + (w - 2) + ' ~' + Math.round(h * 0.7) + ' ~' + (w - 2) + ' ' + b('red_wool')] });
+    steps.push({ label: 'the lamp room', commands: ['/fill ~ ~' + (h - 1) + ' ~ ~' + (w - 1) + ' ~' + h + ' ~' + (w - 1) + ' ' + b('glass'), '/setblock ~2 ~' + (h - 1) + ' ~2 glowstone'] });
+    steps.push({ label: 'top and torch', commands: ['/fill ~ ~' + (h + 1) + ' ~ ~' + (w - 1) + ' ~' + (h + 1) + ' ~' + (w - 1) + ' ' + b('stone_bricks'), '/setblock ~2 ~' + (h + 2) + ' ~2 torch'] });
+  } else if (kind === 'treehouse') {
+    const w = dim(9);
+    const h = dim(7);
+    steps.push({ label: 'the trunk', commands: ['/fill ~' + Math.floor(w / 2) + ' ~ ~' + Math.floor(w / 2) + ' ~' + Math.floor(w / 2) + ' ~' + h + ' ~' + Math.floor(w / 2) + ' ' + b('spruce_log')] });
+    steps.push({ label: 'the platform', commands: ['/fill ~ ~' + (h + 1) + ' ~ ~' + (w - 1) + ' ~' + (h + 1) + ' ~' + (w - 1) + ' ' + b('spruce_planks')] });
+    steps.push({ label: 'the walls', commands: ['/fill ~ ~' + (h + 2) + ' ~ ~' + (w - 1) + ' ~' + (h + 4) + ' ~' + (w - 1) + ' ' + b('spruce_planks') + ' hollow', '/fill ~1 ~' + (h + 2) + ' ~1 ~' + (w - 2) + ' ~' + (h + 3) + ' ~' + (w - 2) + ' air'] });
+    steps.push({ label: 'windows and door', commands: ['/fill ~2 ~' + (h + 3) + ' ~ ~2 ~' + (h + 3) + ' ~ air', '/fill ~' + (w - 3) + ' ~' + (h + 3) + ' ~ ~' + (w - 3) + ' ~' + (h + 3) + ' ~ air', '/setblock ~' + Math.floor(w / 2) + ' ~' + (h + 2) + ' ~ oak_door'] });
+    steps.push({ label: 'the leaf roof', commands: ['/fill ~ ~' + (h + 5) + ' ~ ~' + (w - 1) + ' ~' + (h + 5) + ' ~' + (w - 1) + ' ' + b('oak_leaves'), '/fill ~1 ~' + (h + 6) + ' ~1 ~' + (w - 2) + ' ~' + (h + 6) + ' ~' + (w - 2) + ' ' + b('oak_leaves'), '/setblock ~2 ~' + (h + 3) + ' ~2 torch'] });
+    steps.push({ label: 'the ladder', commands: ['/setblock ~' + Math.floor(w / 2) + ' ~1 ~' + Math.floor(w / 2) + ' ladder'] });
+  } else {
+    const w = dim(15);
+    steps.push({ label: 'the arena floor', commands: ['/fill ~ ~ ~ ~' + (w - 1) + ' ~ ~' + (w - 1) + ' ' + b('sandstone')] });
+    steps.push({ label: 'outer wall', commands: ['/fill ~ ~1 ~ ~' + (w - 1) + ' ~2 ~ ' + b('stone_bricks'), '/fill ~ ~1 ~ ~ ~2 ~' + (w - 1) + ' ' + b('stone_bricks'), '/fill ~' + (w - 1) + ' ~1 ~ ~' + (w - 1) + ' ~2 ~' + (w - 1) + ' ' + b('stone_bricks'), '/fill ~ ~1 ~' + (w - 1) + ' ~' + (w - 1) + ' ~2 ~' + (w - 1) + ' ' + b('stone_bricks')] });
+    steps.push({ label: 'gates on two sides', commands: ['/fill ~' + Math.floor(w / 2 - 1) + ' ~1 ~ ~' + Math.floor(w / 2) + ' ~2 ~ air', '/fill ~' + Math.floor(w / 2 - 1) + ' ~1 ~' + (w - 1) + ' ~' + Math.floor(w / 2) + ' ~2 ~' + (w - 1) + ' air'] });
+    steps.push({ label: 'seating steps', commands: ['/fill ~ ~1 ~ ~' + (w - 1) + ' ~1 ~1 ' + b('stone_bricks'), '/fill ~ ~2 ~ ~' + (w - 1) + ' ~2 ~2 ' + b('stone_bricks'), '/fill ~ ~2 ~' + (w - 2) + ' ~' + (w - 1) + ' ~2 ~' + (w - 2) + ' ' + b('stone_bricks')] });
+    steps.push({ label: 'torches', commands: ['/setblock ~ ~3 ~ torch', '/setblock ~' + (w - 1) + ' ~3 ~ torch', '/setblock ~ ~3 ~' + (w - 1) + ' torch', '/setblock ~' + (w - 1) + ' ~3 ~' + (w - 1) + ' torch'] });
+  }
+  const commands = [];
+  for (const step of steps) for (const command of step.commands) commands.push(command);
+  return { kind: kind, size: size, steps: steps, commands: commands };
+}
+function craftSchematicMaterials(commands) {
+  const counts = {};
+  const addCount = function (block, amount) { if (block === 'air' || block === 'door' || block === 'gate' || block === 'ladder' || block === 'torch' || block === 'glowstone' || block === 'water') { counts[block] = (counts[block] || 0) + amount; return; } counts[block] = (counts[block] || 0) + amount; };
+  for (const command of commands) {
+    const fill = /^\/fill\s+(.+)$/.exec(command);
+    if (fill !== null) {
+      const parts = fill[1].trim().split(/\s+/);
+      if (parts.length < 7) continue;
+      const coord = function (value) { return Number(String(value).replace(/~/g, '') || 0); };
+      const volume = (Math.abs(coord(parts[3]) - coord(parts[0])) + 1) * (Math.abs(coord(parts[4]) - coord(parts[1])) + 1) * (Math.abs(coord(parts[5]) - coord(parts[2])) + 1);
+      addCount(parts[6], parts[7] === 'holiday' ? volume : volume);
+      continue;
+    }
+    const set = /^\/setblock\s+\S+\s+\S+\s+\S+\s+(\S+)/.exec(command);
+    if (set !== null) addCount(set[1], 1);
+  }
+  return Object.keys(counts).map(function (key) { return { block: key, count: counts[key] }; }).sort(function (a, b) { return b.count - a.count; });
+}
+
 function craftDownload(name, text) {
   try {
     const blob = new Blob([text], { type: 'text/plain' });
@@ -21311,7 +21374,7 @@ function openCraftside(tab) {
     + '<span style="display:flex;gap:5px"><button id="csEdition" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#7EE2A8;font-size:10px">' + (state.edition === 'java' ? 'JAVA' : 'BEDROCK') + '</button>'
     + '<button id="csClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
     + '<div id="csTip" style="display:flex;gap:6px;align-items:center;padding:6px 12px;background:#14110d;border-bottom:1px solid #241f19;font-size:10px;color:#8a7c62"><span style="flex:1">start here: make a command, press copy, open Minecraft, paste in chat.</span><button id="csTipClose" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#0d0c0a;color:#8a7c62">got it</button></div>'
-    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
+    + '<div style="display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #1b1712">' + tabBtn('give','give') + tabBtn('build','build') + tabBtn('craft','crafting') + tabBtn('redstone','redstone') + tabBtn('schematics','big builds') + tabBtn('bridge','world bridge') + tabBtn('quiz','quiz') + tabBtn('more','more') + '</div>'
     + '<div id="csBody" style="flex:1;overflow:auto;padding:10px 12px"></div>'
     + '<div id="csMsg" style="color:#8a7c62;font-size:10px;padding:0 12px 8px"></div></div>';
   document.body.appendChild(panel);
@@ -21480,6 +21543,28 @@ function openCraftside(tab) {
           + '<ol style="margin:4px 0 0 16px;padding:0;color:#cfc4ae;font-size:11px;line-height:1.5">' + guide.steps.map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol></div>';
       }).join(''));
   };
+  const tabSchematics = function () {
+    show('<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">big builds with a materials list and layer-by-layer steps. pick a build and a size, then copy the whole thing or download it.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="scKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">' + ['castle gate','lighthouse','treehouse','arena'].map(function (kind) { return '<option>' + kind + '</option>'; }).join('') + '</select>'
+      + '<select id="scSize" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="small">small</option><option value="medium" selected>medium</option><option value="large">large</option></select>'
+      + '<button id="scMake" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">plan build</button></div>'
+      + '<div id="scOut" style="margin-top:8px"></div>');
+    document.getElementById('scMake').addEventListener('click', function () {
+      const plan = craftSchematic(document.getElementById('scKind').value, document.getElementById('scSize').value);
+      const materials = craftSchematicMaterials(plan.commands);
+      const materialLine = materials.map(function (entry) { return entry.block.replace(/_/g, ' ') + ' ×' + entry.count; }).join(' · ');
+      document.getElementById('scOut').innerHTML = '<div style="color:#EFDCA4;font-size:12px">' + plan.kind + ' · ' + plan.size + '</div>'
+        + '<div style="color:#8a7c62;font-size:10px;margin:3px 0 6px">materials (approximate): ' + materialLine + '</div>'
+        + plan.steps.map(function (step, index) {
+          return '<div style="border-bottom:1px solid #241f19;padding:4px 0"><div style="color:#9CCBFF;font-size:10px">' + (index + 1) + '. ' + step.label + '</div><code style="display:block;background:#0d0c0a;border:1px solid #2a2620;border-radius:7px;padding:4px;color:#cfc4ae;font-size:10px;white-space:pre-wrap;word-break:break-all;margin-top:2px">' + step.commands.join('\n') + '</code></div>';
+        }).join('')
+        + '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap"><button data-cmd="' + plan.commands.join('\n').replace(/"/g, '&quot;') + '" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy all commands</button>'
+        + '<button id="scDownload" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download .mcfunction</button></div>';
+      wireCopy();
+      document.getElementById('scDownload').addEventListener('click', function () { flash(craftDownload('massai-' + plan.kind.replace(/ /g, '-') + '.mcfunction', '# Massai schematic: ' + plan.kind + ' (' + plan.size + ')\n' + plan.commands.join('\n') + '\n')); });
+      flash('safe plan: stand in an open space before you paste.');
+    });
+  };
   const tabBridge = function () {
     show(craftBridgeTabHtml());
     body.querySelectorAll('[data-pack]').forEach(function (button) {
@@ -21584,7 +21669,7 @@ function openCraftside(tab) {
     };
     draw();
   };
-  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
+  const tabs = { give: tabGive, build: tabBuild, craft: tabCraft, redstone: tabRedstone, schematics: tabSchematics, bridge: tabBridge, quiz: tabQuiz, more: tabMore };
   panel.querySelectorAll('[data-tab]').forEach(function (button) {
     button.addEventListener('click', function () { tabs[button.getAttribute('data-tab')](); });
   });
