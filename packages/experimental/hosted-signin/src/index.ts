@@ -3880,8 +3880,9 @@ the dials panel and the pages below.</p>${sections}
             const payload = JSON.stringify(item['payload'] ?? null);
             if (kind === '' || itemId === '') continue;
             const existing = await runSql('SELECT updated_at FROM massai_family_items WHERE code = $1 AND kind = $2 AND item_id = $3', [postCode, kind, itemId]);
-            const stored = (existing[0] as Record<string, unknown> | undefined)?.['updated_at'];
-            if (typeof stored === 'number' && Number(stored) >= updatedAt) continue;
+            const storedRaw = (existing[0] as Record<string, unknown> | undefined)?.['updated_at'];
+            const stored = storedRaw === undefined || storedRaw === null ? null : Number(storedRaw);
+            if (stored !== null && Number.isFinite(stored) && stored >= updatedAt) continue;
             await runSql('INSERT INTO massai_family_items (code, kind, item_id, member, payload, updated_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code, kind, item_id) DO UPDATE SET member = EXCLUDED.member, payload = EXCLUDED.payload, updated_at = EXCLUDED.updated_at', [postCode, kind, itemId, member, payload, updatedAt]);
             accepted += 1;
           }
