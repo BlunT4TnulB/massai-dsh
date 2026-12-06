@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '7.6'
+const ASSIST_VERSION = '7.7'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '7.6'
+const ASSIST_CACHE_KEY = '7.7'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 7.6 opens the deep shrines</b>: tier III at depth 40 and tier IV at depth 60, with void blessings that break a boss shield, echo blessings that double xp, stronger fortunes, extra loot rolls and more revives from favor. Say "the dungeon". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 7.5 or lower you are holding the old build.</p>
+<p class="note"><b>Version 7.7 grows the brain past 16,000 topics</b>: art movements and makers, gardens and growing, food culture, media design, health and care, and the everyday good-life shelf - the offline encyclopedia now holds 16,440 topics. Say "look up" anything. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 7.6 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
