@@ -17303,7 +17303,7 @@ function familyUploadSnapshot() {
   let location = null;
   try { if (window.MassaiHost && window.MassaiHost.locationCheck) { location = window.MassaiHost.locationCheck(); } } catch (error) { location = null }
   const boardStats = leaderboardLocalStats(fam.name);
-  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length, history: history, location: location, game: { dungeon: boardStats.depth, badges: boardStats.badges, pets: boardStats.pets, bestLevel: boardStats.bestLevel, prestige: boardStats.prestige, trophies: boardStats.trophies } };
+  const snapshot = { name: fam.name, at: new Date().toISOString(), school: school, quest: quest, topics: Object.keys(school).filter(function (key) { return key !== 'meta' && key !== 'cards'; }).length, history: history, location: location, game: { dungeon: boardStats.depth, badges: boardStats.badges, pets: boardStats.pets, bestLevel: boardStats.bestLevel, prestige: boardStats.prestige, trophies: boardStats.trophies }, craftside: { favs: craftFavLoad() } };
   return fetch('/api/family/snapshot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: fam.code.replace(/[^A-Z0-9]/g, ''), member: fam.id, name: fam.name, snapshot: snapshot }) })
     .then(function (response) { return response.json() })
     .then(function (body) { return body && body.ok === true ? 'progress uploaded - your parent can see it now.' : 'the family link could not upload right now.'; })
@@ -21062,7 +21062,12 @@ function craftBridgeTabHtml() {
     + '<button data-java="howto" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">copy how-to</button></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:4px 0 0">RCON: set enable-rcon=true and rcon.password in server.properties, run the script on the PC. Mineflayer: npm install mineflayer on the PC, run the bot; it joins the LAN world and types your commands. No root needed for either.</p>'
     + '<p style="color:#ff8a7a;font-size:10px;margin:4px 0 0">multiplayer rule: commands need operator/cheat permission on that world. Only use the bridge on a world that is yours to change, and never on a public server without permission.</p>'
-    + '<div id="csAutoStatus" style="color:#8a7c62;font-size:10px;margin-top:6px"></div>';
+    + '<div id="csAutoStatus" style="color:#8a7c62;font-size:10px;margin-top:6px"></div>'
+    + '<div style="font-size:11px;color:#7EE2A8;margin:8px 0 4px">phone test</div>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 4px">runs the whole loop once: copy a test line, open Minecraft, type it, try to send. if the game does not open, check it is installed and try again.</p>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button id="csPhoneTest" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">test on this phone</button>'
+    + '<button id="csFavShare" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">pull family favourites</button></div>'
+    + '<div id="csPhoneStatus" style="color:#8a7c62;font-size:10px;margin-top:5px"></div>';
 }
 const CRAFT_HISTORY_KEY = 'massai_craftside_history';
 function craftHistoryLoad() { try { const saved = JSON.parse(window.localStorage.getItem(CRAFT_HISTORY_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
@@ -21105,6 +21110,26 @@ function craftFavAdd(command) {
   if (text === '' || list.indexOf(text) >= 0) return;
   list.push(text);
   craftFavSave(list);
+}
+function craftFavMerge(list) {
+  const merged = craftFavLoad();
+  for (const entry of list) { const text = String(entry).trim(); if (text !== '' && merged.indexOf(text) < 0) merged.push(text); }
+  craftFavSave(merged);
+  return merged.length;
+}
+function craftFavShareToFamily(statusEl) {
+  const fam = familyLoad();
+  if (fam === null || !fam.code) { statusEl.textContent = 'link the family first (Family link) so favourites can travel.'; return; }
+  const code = String(fam.code).replace(/[^A-Z0-9]/g, '');
+  fetch('/api/family/snapshot?code=' + code, { headers: { accept: 'application/json' } })
+    .then(function (response) { return response.json() })
+    .then(function (body) {
+      const members = body && body.ok === true && Array.isArray(body.members) ? body.members : [];
+      let score = 0;
+      for (const member of members) { const favs = member.snapshot && member.snapshot.craftside && Array.isArray(member.snapshot.craftside.favs) ? member.snapshot.craftside.favs : []; if (favs.length > 0) score = craftFavMerge(favs); }
+      statusEl.textContent = score > 0 ? 'favourites merged from the family - ' + score + ' commands stored.' : 'no shared favourites yet - upload from a phone that has some.';
+    })
+    .catch(function () { statusEl.textContent = 'offline - favourites stay local for now.'; });
 }
 function craftLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside') || 'null'); return saved !== null && saved.edition !== undefined ? saved : { edition: 'bedrock' }; } catch (error) { return { edition: 'bedrock' } } }
 function craftSave(state) { try { window.localStorage.setItem('massai_craftside', JSON.stringify(state)); } catch (error) { void error } }
@@ -21385,6 +21410,24 @@ function openCraftside(tab) {
         craftCopy(text);
         flash('copied the ' + (what === 'howto' ? 'how-to' : what === 'rcon' ? 'RCON script' : 'bot script') + '.');
       });
+    });
+    document.getElementById('csPhoneTest').addEventListener('click', function () {
+      const status = document.getElementById('csPhoneStatus');
+      const host = window.MassaiHost;
+      if (host === undefined || host === null || host.openApp === undefined) { status.textContent = 'this is the browser - the phone test works in the Massai app.'; return; }
+      const granted = host.automationGranted !== undefined && host.automationGranted() === true;
+      status.textContent = 'copying the test line…';
+      craftCopy('say Massai is here!');
+      let opened = false;
+      try { opened = host.openApp('minecraft'); } catch (error) { opened = false; }
+      if (opened !== true) { status.textContent = 'could not open Minecraft - is it installed? copy the line and open it by hand.'; return; }
+      if (!granted) { status.textContent = 'Minecraft opened. accessibility is not granted, so paste the copied line by hand (chat button then paste).'; return; }
+      try { host.automate(JSON.stringify([{ action: 'wait', ms: 1600 }, { action: 'click', text: 'chat' }, { action: 'wait', ms: 700 }, { action: 'type', text: 'say Massai is here!' }, { action: 'wait', ms: 500 }, { action: 'click', text: 'send' }, { action: 'wait', ms: 400 }, { action: 'back' }])); status.textContent = 'Minecraft opened and the test line is being typed - press send if it did not go.'; } catch (error) { status.textContent = 'opened Minecraft but the automation call failed - paste by hand.'; }
+    });
+    document.getElementById('csFavShare').addEventListener('click', function () {
+      const status = document.getElementById('csPhoneStatus');
+      status.textContent = 'checking the family link…';
+      craftFavShareToFamily(status);
     });
     const autoStatus = document.getElementById('csAutoStatus');
     try {
