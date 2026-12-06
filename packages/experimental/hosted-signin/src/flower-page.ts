@@ -19665,8 +19665,10 @@ function dungeonBlessingLabel(state) {
   if (!blessing || !blessing.kind) return '';
   const info = DUNGEON_BLESSINGS[blessing.kind];
   if (!info) return '';
-  return info.name + ' · ' + (blessing.left || 1) + ' left';
+  const tier = Number(blessing.tier || 1);
+  return info.name + (tier > 1 ? ' ' + tier : '') + ' · ' + (blessing.left || 1) + ' left';
 }
+function dungeonShrineTier(floor) { return floor >= 20 ? 2 : 1; }
 function dungeonTitleFor(floor) {
   let title = '';
   for (const pair of DUNGEON_TITLES) { if (floor >= pair[0]) title = pair[1]; }
@@ -19699,7 +19701,8 @@ function dungeonFoeFor(floor) {
   const level = 4 + floor * 3;
   const boss = floor % 5 === 0;
   const depth = Math.max(0, floor - 5);
-  const modifier = floor % 3 === 1 ? 'greedy' : floor % 3 === 2 ? 'shadow' : 'cursed';
+  const cycle = ['greedy', 'shadow', 'cursed', 'fog', 'rush', 'gilded'];
+  const modifier = cycle[floor % cycle.length];
   return { species: species, level: level, boss: boss, depth: depth, modifier: modifier };
 }
 const DUNGEON_BOSS_ABILITIES = ['heal pulse', 'double strike', 'iron shield', 'deep curse'];
@@ -19718,7 +19721,10 @@ function dungeonBossAbilityLabel(ability) {
 function dungeonModifierLabel(modifier) {
   if (modifier === 'greedy') return 'greedy: +50% coins from this floor';
   if (modifier === 'shadow') return 'shadow: the foe strikes first and hits 15% harder';
-  return 'cursed: no feeding or healing mid-run';
+  if (modifier === 'cursed') return 'cursed: no feeding or healing on this floor';
+  if (modifier === 'fog') return 'fog: your strikes can miss (15%)';
+  if (modifier === 'rush') return 'rush: you have fewer turns to win';
+  return 'gilded: double coins, but the foe is 30% stronger';
 }
 function dungeonFight(floor) {
   const data = petsLoad();
@@ -19736,13 +19742,16 @@ function dungeonFight(floor) {
   let foeStrike = Math.max(1, Math.round(foeStats.atk * 1.1) - Math.round(myStats.def / 4));
   if (foe.modifier === 'shadow') foeStrike = Math.round(foeStrike * 1.15);
   if (foe.modifier === 'shadow') myHp = Math.max(1, myHp - foeStrike);
+  if (foe.modifier === 'gilded') { foeStats.hp = Math.round(foeStats.hp * 1.15); foeStrike = Math.round(foeStrike * 1.3); foeHp = foeStats.hp; }
   const bossAbility = dungeonBossAbility(floor);
   let bossShield = bossAbility === 'iron shield' ? Math.round(foeStats.hp * 0.25) : 0;
   let bossHealed = false;
   const myStrikeAdjusted = bossAbility === 'deep curse' ? Math.max(2, Math.round(myStrike * 0.85)) : myStrike;
   let turn = 0;
-  while (myHp > 0 && foeHp > 0 && turn < 40) {
+  const turnLimit = foe.modifier === 'rush' ? 16 : 40;
+  while (myHp > 0 && foeHp > 0 && turn < turnLimit) {
     let hit = myStrikeAdjusted + Math.round(Math.random() * 4);
+    if (foe.modifier === 'fog' && Math.random() < 0.15) hit = Math.max(1, Math.round(hit * 0.4));
     if (bossShield > 0) { const absorbed = Math.min(bossShield, Math.round(hit * 0.25)); bossShield -= absorbed; hit -= absorbed; }
     foeHp -= hit;
     if (foeHp <= 0) break;
@@ -19757,8 +19766,10 @@ function dungeonFight(floor) {
   if (won) {
     const quest = questLoad();
     const activeBlessing = (function () { const st = dungeonLoad(); return st.blessing || null; })();
-    const fortuneBonus = activeBlessing && activeBlessing.kind === 'fortune' && Number(activeBlessing.left || 0) > 0 ? 1.25 : 1;
-    const coins = Math.round((20 + floor * 12) * (foe.modifier === 'greedy' ? 1.5 : 1) * fortuneBonus);
+    const fortuneTier = activeBlessing && activeBlessing.kind === 'fortune' && Number(activeBlessing.left || 0) > 0 ? Number(activeBlessing.tier || 1) : 0;
+    const fortuneBonus = fortuneTier >= 2 ? 1.4 : fortuneTier >= 1 ? 1.25 : 1;
+    const modifierBonus = foe.modifier === 'greedy' ? 1.5 : foe.modifier === 'gilded' ? 2 : 1;
+    const coins = Math.round((20 + floor * 12) * modifierBonus * fortuneBonus);
     quest.coins = (quest.coins || 0) + coins;
     questSave(quest);
     pet.xp = (pet.xp || 0) + 25 + floor * 10;
@@ -19777,7 +19788,11 @@ function dungeonFight(floor) {
     if (foe.boss) { pet.xp = (pet.xp || 0) + 120; petNote(pet, 'beat a dungeon boss and found a rare candy'); }
     let drops = dungeonRollLoot(floor);
     const blessing = state.blessing || null;
-    if (blessing && blessing.kind === 'surplus' && Number(blessing.left || 0) > 0) { const extra = dungeonRollLoot(floor); for (const item of extra) drops.push(item + ' (surplus)'); blessing.left = Number(blessing.left) - 1; }
+    if (blessing && blessing.kind === 'surplus' && Number(blessing.left || 0) > 0) {
+      const rolls = Number(blessing.tier || 1) >= 2 ? 2 : 1;
+      for (let roll = 0; roll < rolls; roll += 1) { const extra = dungeonRollLoot(floor); for (const item of extra) drops.push(item + ' (surplus)'); }
+      blessing.left = Number(blessing.left) - 1;
+    }
     if (blessing && blessing.kind === 'fortune' && Number(blessing.left || 0) > 0) blessing.left = Number(blessing.left) - 1;
     if (blessing && Number(blessing.left || 0) <= 0 && blessing.kind !== 'favor') state.blessing = null;
     if (foe.boss) state.shrine = true;
@@ -19790,12 +19805,13 @@ function dungeonFight(floor) {
   }
   const lostState = dungeonLoad();
   if (lostState.blessing && lostState.blessing.kind === 'favor' && Number(lostState.blessing.left || 0) > 0) {
+    const tier = Number(lostState.blessing.tier || 1);
     lostState.blessing.left = 0;
     lostState.blessing = null;
     dungeonSave(lostState);
-    pet.hp = 1;
+    pet.hp = tier >= 2 ? Math.max(1, Math.round(petStats(pet).hp * 0.25)) : 1;
     petsSave(data);
-    return { ok: false, text: pet.name + ' should have fallen on floor ' + floor + ', but the shrine\'s favor held - 1 hp left, floor kept. heal up.', pet: pet, species: species };
+    return { ok: false, text: pet.name + ' should have fallen on floor ' + floor + ', but the shrine\'s favor held - ' + pet.hp + ' hp left, floor kept. heal up.', pet: pet, species: species };
   }
   petsSave(data);
   return { ok: false, text: pet.name + ' was beaten on floor ' + floor + (bossAbility !== '' ? ' (' + bossAbility + ')' : '') + '. heal up and try again - deepest stayed at ' + dungeonLoad().best + '.', pet: pet, species: species };
@@ -19819,11 +19835,13 @@ function openDungeonPanel() {
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#E7C77C;font-size:11px;margin-bottom:4px"><span>deepest floor ' + state.best + '</span><span>runs ' + (state.runs || 0) + '</span><span>dungeon coins ' + (state.coins || 0) + '</span>' + (state.best >= 5 ? '<span style="color:#C9A0FF">endless mode</span>' : '') + '</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;color:#c9b389;font-size:10px;margin-bottom:4px"><span>🧿 charms ' + loot.charms + '</span><span>🥚 shards ' + loot.shards + '</span><span>🗝️ keys ' + loot.keys + '</span></div>'
       + (dungeonBlessingLabel(state) !== '' ? '<div style="color:#7EE2A8;font-size:10px;margin-bottom:4px">blessing: ' + dungeonBlessingLabel(state) + '</div>' : '')
-      + (state.shrine === true ? '<div style="border:1px solid rgba(201,160,255,.5);border-radius:10px;padding:7px;margin-bottom:6px;background:#120f18"><div style="color:#C9A0FF;font-size:11px;margin-bottom:4px">a shrine rises - choose one blessing</div>'
+      + (state.shrine === true ? '<div style="border:1px solid rgba(201,160,255,.5);border-radius:10px;padding:7px;margin-bottom:6px;background:#120f18"><div style="color:#C9A0FF;font-size:11px;margin-bottom:4px">a shrine rises - choose one blessing' + (dungeonShrineTier(state.best + 1) >= 2 ? ' (tier II available at this depth)' : '') + '</div>'
         + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button data-shrine="fortune" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">fortune</button>'
         + '<button data-shrine="favor" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">favor</button>'
         + '<button data-shrine="surplus" style="padding:5px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">surplus</button></div>'
-        + '<div style="color:#8a7c62;font-size:9px;margin-top:3px">fortune: +25% coins for 3 floors · favor: survive one defeat · surplus: one extra loot roll</div></div>' : '')
+        + '<div style="color:#8a7c62;font-size:9px;margin-top:3px">fortune: +25% coins for 3 floors · favor: survive one defeat · surplus: one extra loot roll' + (dungeonShrineTier(state.best + 1) >= 2 ? ' · tier II strengthens each one' : '') + '</div>'
+        + ((state.shrines || []).length > 0 ? '<div style="color:#6f6553;font-size:9px;margin-top:2px">shrine log: ' + (state.shrines || []).map(function (entry) { return 'F' + entry.floor + ' ' + entry.kind + (entry.tier > 1 ? ' II' : ''); }).join(' · ') + '</div>' : '')
+        + '</div>' : '')
       + (function () { const records = dungeonRecordsLoad(); const titles = state.titles || []; const nextMilestone = DUNGEON_TITLES.filter(function (pair) { return state.best < pair[0]; })[0]; return '<div style="color:#c9b389;font-size:10px;margin-bottom:6px">' + (titles.length > 0 ? 'titles: ' + titles.join(' · ') : 'titles: none yet') + (nextMilestone ? ' · next title at floor ' + nextMilestone[0] + ' (' + nextMilestone[1] + ')' : '') + '</div>'
         + '<div style="border:1px solid #241f19;border-radius:9px;padding:5px;margin-bottom:6px;background:#0e0d0b"><div style="color:#8a7c62;font-size:10px;margin-bottom:3px">depth ladder</div>' + (records.length === 0 ? '<span style="color:#6f6553;font-size:10px">clear a floor and your name goes up.</span>' : records.map(function (record, index) { return '<div style="display:flex;justify-content:space-between;font-size:10px;color:#cfc4ae"><span>' + (index + 1) + '. ' + record.name + '</span><span>floor ' + record.floor + ' · ' + record.at + '</span></div>'; }).join('')) + '</div>'; })()
       + '<div style="padding:8px;border-radius:10px;border:1px solid #241f19;background:#11100d;margin-bottom:8px">'
@@ -19892,8 +19910,10 @@ function openDungeonPanel() {
       button.addEventListener('click', function () {
         const kind = button.getAttribute('data-shrine');
         const stateNow = dungeonLoad();
+        const tier = dungeonShrineTier(stateNow.best + 1);
         stateNow.shrine = false;
-        stateNow.blessing = { kind: kind, left: kind === 'fortune' ? 3 : 1 };
+        stateNow.blessing = { kind: kind, left: kind === 'fortune' ? (tier >= 2 ? 4 : 3) : 1, tier: tier };
+        stateNow.shrines = (stateNow.shrines || []).concat([{ floor: stateNow.best, kind: kind, tier: tier, at: new Date().toISOString().slice(0, 10) }]).slice(-6);
         dungeonSave(stateNow);
         state.blessing = stateNow.blessing;
         state.shrine = false;
