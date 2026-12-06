@@ -21025,6 +21025,12 @@ const CRAFT_REDSTONE = [
   { name: 'Iron golem farm', parts: 'villagers, beds, water streams, hoppers, chest, lava', steps: ['Make a small villager pod with beds and a work station.', 'Build a water channel that pushes golems to a drop.', 'Place lava at the bottom with hoppers under it.', 'Wait for the village to spawn golems.', 'Collect iron from the chests below.'] },
   { name: 'Hidden staircase', parts: 'sticky pistons, redstone, stairs, blocks', steps: ['Build a staircase down, one block wide.', 'Under each step put a sticky piston that pulls the step back.', 'Power all pistons from one lever.', 'Cover the top so it looks like floor when closed.', 'Test the lever before decorating.'] },
   { name: 'Auto smelter', parts: 'furnaces, hoppers, chests, fuel', steps: ['Line up furnaces side by side.', 'Feed the top hoppers with items.', 'Feed the back hoppers with fuel such as coal or planks.', 'Collect from hoppers under the furnaces.', 'Label input and fuel chests separately.'] },
+  { name: 'Logic gates', parts: 'redstone torches, redstone dust, levers, blocks', steps: ['AND: two levers feed one wire into a block with a torch on top.', 'OR: two wires join into the same block before the torch.', 'NOT: a torch on a block inverts the lever.', 'Label each gate on the wall as you build it.', 'Test every on/off pair before hiding the wiring.'] },
+  { name: 'XOR gate', parts: 'two comparators, redstone dust, solid blocks, levers', steps: ['Feed lever A and lever B into separate comparators.', 'Run both comparator outputs into one junction block.', 'Only one power source at a time lights the output, so XOR = different inputs.', 'This is the core of a combination lock.', 'Test all four lever states before sealing it.'] },
+  { name: 'Drawbridge', parts: 'sticky pistons, buttons, redstone, a water channel below', steps: ['Dig a channel two blocks deep for the bridge to fold into.', 'Place a row of sticky pistons pointing up with the bridge blocks on top.', 'Wire all pistons to a button on each side.', 'Add water under the channel so the open bridge looks natural.', 'Test from both ends before using it over the moat.'] },
+  { name: 'Daylight lamp', parts: 'daylight sensor, redstone dust, lamp blocks', steps: ['Place a daylight sensor where the sky can see it.', 'Run redstone from the sensor to the lamps.', 'The sensor powers by sunlight, so lamps come on at dusk.', 'Add a lever bypass so you can switch them by hand.', 'Cover the sensor with glass so rain cannot break it.'] },
+  { name: 'Clock timer', parts: 'two hoppers, two comparators, redstone repeaters, items to count', steps: ['Build a loop of hoppers facing each other.', 'Put a comparator reading each hopper and a repeater back into the loop.', 'Add a few items to one hopper - each item adds a delay step.', 'Take the output from a repeater into whatever you want pulsing.', 'Remove items to speed the clock up.'] },
+  { name: 'T flip-flop', parts: 'one sticky piston, one redstone block, a button, redstone torches', steps: ['Place a sticky piston that pushes a redstone block past a torch.', 'Feed the button in so each press toggles the piston.', 'The torch output now stays on until you press again.', 'This is the on/off switch for hidden lights and doors.', 'Test with a lamp, then hide the piston inside the wall.'] },
 ];
 const CRAFT_PACK_ICON_B64 = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAkElEQVR42u2Xyw2AMAxDfQUkpmI8luoAzMMRFig0sRrFhxx8rPxiqflgW5cnUygA74P7On8VBjAyZkEw29gLAsa8HXtXDAQ85l/GFhAXAGs8AqEAWPMehAlgVvXWFBBZvSUFRFZvSQHR1Y9SKIAC0AVI+YbpjUiiFacPI4lxnL6QSKxkEkupxFouc5jUbRilF/IIjpYZdtC1AAAAAElFTkSuQmCC';
 const CRAFT_RCON_PY = [
@@ -21100,6 +21106,10 @@ const CRAFT_QUIZ = [
   { q: 'What does /time set night do?', options: ['Sets it to night', 'Stops all time', 'Spawns monsters for 1 minute', 'Makes it rain'], answer: 0 },
   { q: 'What does /effect give @p speed 30 1 do?', options: ['Gives speed for 30 seconds', 'Runs 30 blocks', 'Gives 30 speed potions', 'Teleports 30 blocks'], answer: 0 },
   { q: 'Which block makes redstone dust travel further?', options: ['A repeater', 'A torch', 'A lever', 'A button'], answer: 0 },
+  { q: 'Which gate turns two levers into one output only when both are on?', options: ['AND', 'OR', 'NOT', 'XOR'], answer: 0 },
+  { q: 'Which gate gives power when exactly one input is on?', options: ['XOR', 'AND', 'OR', 'NOT'], answer: 0 },
+  { q: 'What does a daylight sensor do?', options: ['Switches on when sunlight hits it', 'Gives you a clock', 'Turns night into day', 'Spawns a sun'], answer: 0 },
+  { q: 'What is a T flip-flop used for?', options: ['Turning one button into an on/off toggle', 'Making TNT', 'Flipping a boat', 'Turning a zombie friendly'], answer: 0 },
 ];
 function craftQuizState() { try { const saved = JSON.parse(window.localStorage.getItem('massai_craftside_quiz') || 'null'); return saved !== null && typeof saved.score === 'number' ? saved : { score: 0, best: 0, at: 0 }; } catch (error) { return { score: 0, best: 0, at: 0 } } }
 function craftQuizSave(state) { try { window.localStorage.setItem('massai_craftside_quiz', JSON.stringify(state)); } catch (error) { void error } }
@@ -21220,6 +21230,12 @@ const CRAFT_REDSTONE_DIAGRAMS = {
   'Iron golem farm': [' 👤👤  villagers on beds', ' ~~~~  water pushes golems', '  ||   drop shaft', ' 🔥    lava at the bottom', ' H H    hoppers under it', '  C C   chests collect iron'],
   'Hidden staircase': [' # # # #  steps above', ' P P P P  pistons pull steps down', ' | | | |  redstone line', '   =      lever powers all'],
   'Auto smelter': ['  H H H   input hoppers on top', '  F F F   furnaces side by side', '  H H H   fuel hoppers behind', '  C C C   output chests below'],
+  'Logic gates': ['  A ─┐', '     ├─[torch]─ OUT   AND: both levers on', '  B ─┘', '', '  A  B  OUT', '  0  0   0', '  0  1   0', '  1  1   1'],
+  'XOR gate': ['  A ─[comparator]─┐', '                  ├─ OUT (one only)', '  B ─[comparator]─┘', '', '  A  B  OUT', '  0  0   0', '  1  0   1', '  0  1   1', '  1  1   0'],
+  'Drawbridge': ['  🧱🧱🧱🧱🧱   bank', '  ──BBBB──    bridge blocks on pistons', '  P P P P     sticky pistons push up', '  ~~~~~~~~    water channel below', '  [button]    each side toggles it'],
+  'Daylight lamp': ['  ☀️ sensor', '   │', '  ==== redstone line', '  💡💡💡 lamps', '  dusk: sensor switches them on'],
+  'Clock timer': ['  H ⇄ H   two hoppers facing each other', '  C ─── C  comparators read them', '  R ─── R  repeaters close the loop', '  │', '  OUT pulses every N items'],
+  'T flip-flop': ['  [button]', '     │', '  P ──▶ B  piston pushes a redstone block', '  🔥 torch stays powered', '  press = toggle on/off'],
 };
 function craftItemIcon(item) {
   const name = String(item);
