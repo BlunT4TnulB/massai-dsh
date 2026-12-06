@@ -2185,6 +2185,7 @@ function offlineAnswer(question) {
   if (/^pet (showcase|cards?|trading cards?)$|^showcase$|^my pet cards$/.test(said)) return openPetShowcase();
   if (/^pet gallery$|^gallery$|^poster$|^card gallery$/.test(said)) return openPetGallery();
   if (/^fusion room$|^fuse pets?$|^pet fusion$/.test(said)) return openFusionPanel();
+  if (/^game night$|^family game night$/.test(said)) return openGameNight();
   if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
   if (/^sync room$|^family sync$|^sync lists$/.test(said)) return openSyncRoom();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
@@ -20605,7 +20606,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
@@ -22679,6 +22680,119 @@ function openFusionPanel() {
   return 'fusion room: ' + pets.length + ' beasts, ' + Number(quest.coins || 0) + ' coins.';
 }
 
+// --- game night: a shared evening of quick games with one scoreboard ----------------------------
+const GAME_NIGHT_KEY = 'massai_game_night';
+function gameNightLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(GAME_NIGHT_KEY) || 'null');
+    if (saved !== null && Array.isArray(saved.players) && saved.players.length > 0) return saved;
+  } catch (error) { void error }
+  return { players: [{ name: 'player one', score: 0 }, { name: 'player two', score: 0 }], round: 1, turn: 0, history: [] };
+}
+function gameNightSave(state) { try { window.localStorage.setItem(GAME_NIGHT_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function gameNightTrivia() {
+  const candidates = ENCYCLOPEDIA.filter(function (entry) { return entry.category && entry.body && entry.body.length > 24; });
+  if (candidates.length < 4) return null;
+  const target = candidates[Math.floor(Math.random() * candidates.length)];
+  const sameCat = candidates.filter(function (entry) { return entry.category === target.category && entry.title !== target.title; });
+  const others = candidates.filter(function (entry) { return entry.category !== target.category; });
+  if (sameCat.length < 1 || others.length < 1) return null;
+  const wrongPool = others.slice(0, 80);
+  const wrong = wrongPool[Math.floor(Math.random() * wrongPool.length)];
+  const options = [target.title, wrong.title, (sameCat[0] || wrong).title];
+  for (let i = options.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); const t = options[i]; options[i] = options[j]; options[j] = t; }
+  return { question: 'Which of these is about ' + target.category + '?', options: options, answer: options.indexOf(target.title), entry: target };
+}
+function gameNightMath() {
+  const a = 2 + Math.floor(Math.random() * 20);
+  const b = 2 + Math.floor(Math.random() * 20);
+  const useMultiply = Math.random() < 0.4;
+  if (useMultiply) { const value = a * b; return { question: a + ' × ' + b + ' = ?', options: [String(value), String(value + a), String(Math.max(1, value - b)), String(value + 7)], answer: 0 }; }
+  const value = a + b; return { question: a + ' + ' + b + ' = ?', options: [String(value), String(value + 2), String(Math.max(1, value - 3)), String(value + 5)], answer: 0 };
+}
+function openGameNight() {
+  const old = document.getElementById('mindGameNight');
+  if (old !== null) { old.remove(); return 'game night closed.'; }
+  const state = gameNightLoad();
+  const panel = document.createElement('div');
+  panel.id = 'mindGameNight';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:74;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:9px';
+  const render = function (message) {
+    const turnPlayer = state.players[state.turn % state.players.length];
+    panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">GAME NIGHT</span><button id="gnClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#E7C77C;margin-bottom:6px">' + state.players.map(function (player, index) { return '<span style="' + (index === state.turn % state.players.length ? 'color:#7EE2A8' : '') + '">' + player.name + ' ' + player.score + '</span>'; }).join(' · ') + '<span style="color:#8a7c62">round ' + state.round + '</span></div>'
+      + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">' + turnPlayer.name + ', it is your turn. pick a game below - every right answer or win adds a point.</p>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-gn="trivia" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">trivia</button>'
+      + '<button data-gn="math" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">quick maths</button>'
+      + '<button data-gn="dice" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">dice duel</button>'
+      + '<button data-gn="flip" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(201,160,255,.5);background:transparent;color:#C9A0FF">coin flip</button></div>'
+      + '<div id="gnStage" style="margin-top:8px;color:#cfc4ae;font-size:12px">' + (message !== undefined ? message : '') + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><input id="gnNewPlayer" placeholder="add a player" style="flex:1;min-width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<button id="gnAdd" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">add</button>'
+      + '<button id="gnReset" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">reset scores</button></div></div>';
+    document.getElementById('gnClose').addEventListener('click', function () { panel.remove(); });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+    closeOnEscape(panel);
+    const stage = function () { return document.getElementById('gnStage'); };
+    const score = function (points, text) {
+      state.players[state.turn % state.players.length].score += points;
+      state.history = (state.history || []).concat([{ at: new Date().toISOString(), player: state.players[state.turn % state.players.length].name, points: points, text: text }]).slice(-30);
+      state.turn = (state.turn + 1) % Math.max(1, state.players.length);
+      if (state.turn === 0) state.round += 1;
+      gameNightSave(state);
+      render(text);
+    };
+    panel.querySelectorAll('[data-gn]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const kind = button.getAttribute('data-gn');
+        if (kind === 'dice') {
+          const mine = 1 + Math.floor(Math.random() * 6) + Math.floor(Math.random() * 6);
+          const rival = 1 + Math.floor(Math.random() * 6) + Math.floor(Math.random() * 6);
+          score(mine > rival ? 1 : 0, 'dice: ' + mine + ' vs ' + rival + (mine > rival ? ' - point!' : mine === rival ? ' - tie, no point.' : ' - no point.'));
+          return;
+        }
+        if (kind === 'flip') {
+          const call = Math.random() < 0.5 ? 'heads' : 'tails';
+          const result = Math.random() < 0.5 ? 'heads' : 'tails';
+          score(call === result ? 1 : 0, 'coin: you called ' + call + ', it was ' + result + (call === result ? ' - point!' : '.'));
+          return;
+        }
+        const question = kind === 'trivia' ? gameNightTrivia() : gameNightMath();
+        if (question === null) { stage().textContent = 'the brain needs more entries for trivia.'; return; }
+        stage().innerHTML = '<div style="color:#EFDCA4;margin-bottom:4px">' + question.question + '</div>'
+          + question.options.map(function (option, index) { return '<button data-answer="' + index + '" style="display:block;width:100%;text-align:left;margin:3px 0;padding:7px;border-radius:8px;border:1px solid #241f19;background:#11100d;color:#EDE7DA">' + option + '</button>'; }).join('');
+        stage().querySelectorAll('[data-answer]').forEach(function (answerButton) {
+          answerButton.addEventListener('click', function () {
+            const picked = Number(answerButton.getAttribute('data-answer'));
+            score(picked === question.answer ? 1 : 0, picked === question.answer ? 'right! point to ' + state.players[state.turn % state.players.length].name + '.' : 'not this time - the answer was ' + question.options[question.answer] + '.');
+          });
+        });
+      });
+    });
+    document.getElementById('gnAdd').addEventListener('click', function () {
+      const input = document.getElementById('gnNewPlayer');
+      const name = String(input.value || '').trim().slice(0, 16);
+      if (name === '') return;
+      if (state.players.length >= 6) { input.value = ''; return; }
+      state.players.push({ name: name, score: 0 });
+      gameNightSave(state);
+      render('added ' + name + '.');
+    });
+    document.getElementById('gnReset').addEventListener('click', function () {
+      for (const player of state.players) player.score = 0;
+      state.round = 1;
+      state.turn = 0;
+      state.history = [];
+      gameNightSave(state);
+      render('scores reset - fresh evening.');
+    });
+  };
+  document.body.appendChild(panel);
+  render();
+  return 'game night: ' + state.players.length + ' players, round ' + state.round + '.';
+}
+
 function openPetShowcase() {
   const old = document.getElementById('mindShowcase');
   if (old !== null) { old.remove(); return 'showcase closed.'; }
@@ -24263,7 +24377,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
