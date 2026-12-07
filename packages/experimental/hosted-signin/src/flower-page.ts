@@ -23375,9 +23375,12 @@ function storyPickTwo(pool) {
 function storyLoad() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORY_KEY) || 'null');
-    if (saved !== null && Array.isArray(saved.books)) return saved;
+    if (saved !== null && Array.isArray(saved.books)) {
+      if (saved.settings === undefined || saved.settings === null) saved.settings = { rate: 0.95, voice: '' };
+      return saved;
+    }
   } catch (error) { void error }
-  return { books: [], active: '' };
+  return { books: [], active: '', settings: { rate: 0.95, voice: '' } };
 }
 function storySave(state) {
   try { window.localStorage.setItem(STORY_KEY, JSON.stringify(state)); } catch (error) { void error }
@@ -23420,9 +23423,14 @@ function storyRead(text) {
   if (line === '') return;
   try {
     if ('speechSynthesis' in window) {
+      const settings = storyLoad().settings || { rate: 0.95, voice: '' };
       const voice = new SpeechSynthesisUtterance(line);
-      voice.rate = 0.95;
+      voice.rate = Number(settings.rate) || 0.95;
       voice.pitch = 1;
+      if (String(settings.voice || '') !== '') {
+        const chosen = window.speechSynthesis.getVoices().find(function (entry) { return entry.name === settings.voice; });
+        if (chosen !== undefined) voice.voice = chosen;
+      }
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(voice);
       return;
@@ -23431,6 +23439,7 @@ function storyRead(text) {
   say(line);
 }
 function storyHtmlBook(book) {
+  const cover = book.cover ? '<img class="cover" src="' + book.cover + '" alt="cover">' : '';
   const chapters = book.chapters.map(function (chapter, index) {
     return '<section><h2>' + (index + 1) + '. ' + storyEsc(chapter.title) + '</h2>'
       + (chapter.photo ? '<img src="' + chapter.photo + '" alt="illustration">' : '')
@@ -23439,10 +23448,10 @@ function storyHtmlBook(book) {
   return '<!doctype html><html><head><meta charset="utf-8"><title>' + storyEsc(book.title) + '</title>'
     + '<style>body{max-width:40rem;margin:2rem auto;padding:0 1rem;font:18px/1.7 Georgia,serif;color:#201c16;background:#f6efe2}'
     + 'h1{font-size:2rem}h2{font-size:1.15rem;margin-top:2rem;color:#6b4f2a}img{max-width:100%;border-radius:8px;margin:1rem 0}'
-    + '.byline{color:#6b604e;font-size:.9rem}</style></head><body>'
+    + '.byline{color:#6b604e;font-size:.9rem}.cover{max-width:100%;border-radius:12px;display:block;margin:0 auto 1rem}</style></head><body>'
     + '<h1>' + storyEsc(book.title) + '</h1>'
     + '<p class="byline">A family storybook, made with Massai. ' + storyEsc(book.place) + ' · ' + storyEsc(book.twist) + '</p>'
-    + chapters + '</body></html>';
+    + cover + chapters + '</body></html>';
 }
 function storyDownload(book) {
   try {
@@ -23474,6 +23483,8 @@ window.__massaiStorybook = function () {
     hero: book === null ? '' : book.hero,
     chapters: book === null ? 0 : book.chapters.length,
     words: book === null ? 0 : book.chapters.reduce(function (total, chapter) { return total + String(chapter.text).split(/\s+/).length; }, 0),
+    cover: book === null ? false : book.cover !== undefined && book.cover !== '',
+    rate: state.settings === undefined ? 0.95 : Number(state.settings.rate) || 0.95,
     panelOpen: panel !== null,
   };
 };
@@ -23529,30 +23540,50 @@ function openStorybook() {
     body.querySelectorAll('[data-book]').forEach(function (button) { button.addEventListener('click', function () { drawBook(button.getAttribute('data-book')); }); });
     document.getElementById('sbBack').addEventListener('click', function () { drawForm() });
   };
-  const drawBook = function (id) {
+const drawBook = function (id, editing) {
     const book = findBook(id);
     if (book === null) { drawForm(); return }
     const latest = storyLoad(); latest.active = id; storySave(latest);
     const photos = photoLoad();
+    const state = storyLoad();
+    const settings = state.settings || { rate: 0.95, voice: '' };
+    const voices = (function () { try { return 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []; } catch (error) { return [] } })();
+    const coverBlock = book.cover
+      ? '<div style="margin:6px 0"><img data-cover-photo src="' + book.cover + '" alt="cover" style="max-width:100%;max-height:12rem;border-radius:10px;display:block;margin:0 auto"><div style="display:flex;gap:6px;justify-content:center;margin-top:4px"><button data-cover-picture="1" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">change cover</button><button data-cover-remove="1" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove cover</button></div></div>'
+      : '<div style="margin:6px 0;display:flex;gap:6px;justify-content:center"><button data-cover-picture="1" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer">add a cover picture</button></div>';
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="color:#EFDCA4;font-size:15px">' + storyEsc(book.title) + '</b><span style="color:#8a7c62;flex:1"></span>'
       + '<button id="sbReadAll" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read aloud</button>'
       + '<button id="sbDownload" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">download</button>'
       + '<button id="sbCopy" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">copy</button>'
       + '<button id="sbDelete" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(226,126,126,.4);background:transparent;color:#E28A8A;cursor:pointer">delete</button></div>'
       + '<div style="color:#8a7c62;font-size:10px">' + storyEsc(book.hero) + ' · ' + storyEsc(book.place) + ' · ' + storyEsc(book.twist) + '</div>'
+      + coverBlock
+      + '<div data-cover-picker style="margin:2px 0"></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0"><span style="color:#8a7c62;font-size:10px">voice</span>'
+      + '<select id="sbVoice" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:3px;font-size:11px"><option value="">the device voice</option>' + voices.map(function (entry) { return '<option value="' + storyEsc(entry.name) + '"' + (settings.voice === entry.name ? ' selected' : '') + '>' + storyEsc(entry.name) + '</option>'; }).join('') + '</select>'
+      + '<span style="color:#8a7c62;font-size:10px">speed</span><select id="sbRate" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:3px;font-size:11px">'
+      + [0.8, 0.95, 1.1].map(function (rate) { return '<option value="' + rate + '"' + (Number(settings.rate) === rate ? ' selected' : '') + '>' + rate + '×</option>'; }).join('') + '</select></div>'
       + '<div data-chapter-count="' + book.chapters.length + '">' + book.chapters.map(function (chapter, index) {
-        return '<article data-chapter="' + index + '" style="margin-top:8px;padding:10px;border:1px solid #241f19;border-radius:10px;background:#11100d">'
+        const isEditing = index === editing;
+        return '<article data-chapter="' + index + '" style="margin-top:8px;padding:10px;border:1px solid ' + (isEditing ? 'rgba(231,199,124,.5)' : '#241f19') + ';border-radius:10px;background:#11100d">'
           + '<div style="color:#EFDCA4;font-size:12px;letter-spacing:.06em">' + (index + 1) + '. ' + storyEsc(chapter.title) + '</div>'
           + (chapter.photo !== '' ? '<img data-chapter-photo="' + index + '" src="' + chapter.photo + '" alt="illustration" style="max-width:100%;border-radius:8px;margin:6px 0">' : '')
-          + '<p data-chapter-text="' + index + '" style="margin:6px 0;line-height:1.6;color:#DCD3C2">' + storyEsc(chapter.text) + '</p>'
-          + '<div style="display:flex;gap:6px"><button data-read-chapter="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button>'
-          + '<button data-illustrate="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">illustrate</button>'
-          + (chapter.photo !== '' ? '<button data-removephoto="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove picture</button>' : '')
-          + '</div><div data-picker="' + index + '"></div></article>';
+          + (isEditing
+            ? '<textarea data-edit-text="' + index + '" style="width:100%;box-sizing:border-box;min-height:7rem;background:#0d0c0a;color:#EDE7DA;border:1px solid #3a332a;border-radius:8px;padding:7px;font:13px/1.6 system-ui;resize:vertical">' + storyEsc(chapter.text) + '</textarea>'
+              + '<div style="display:flex;gap:6px;margin-top:5px"><button data-save-edit="' + index + '" style="padding:4px 10px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">save the page</button>'
+              + '<button data-cancel-edit="1" style="padding:4px 10px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">cancel</button></div>'
+            : '<p data-chapter-text="' + index + '" style="margin:6px 0;line-height:1.6;color:#DCD3C2">' + storyEsc(chapter.text) + '</p>'
+              + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button data-read-chapter="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button>'
+              + '<button data-edit-chapter="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">edit</button>'
+              + '<button data-illustrate="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">illustrate</button>'
+              + (chapter.photo !== '' ? '<button data-removephoto="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove picture</button>' : '')
+              + '</div>')
+          + '<div data-picker="' + index + '"></div></article>';
       }).join('') + '</div>'
-      + '<div style="display:flex;gap:6px;margin-top:10px"><button id="sbNew" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new book</button>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button id="sbAddPage" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer">add a page</button>'
+      + '<button id="sbNew" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new book</button>'
       + '<button id="sbBack" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">my books</button></div>';
-    const rebook = function (next) { storySave(next); drawBook(id); };
+    const rebook = function (next) { storySave(next); drawBook(id, editing); };
     const updateChapter = function (index, change) {
       const next = storyLoad();
       const target = next.books.find(function (entry) { return entry.id === id; });
@@ -23560,6 +23591,26 @@ function openStorybook() {
       change(target.chapters[index]);
       target.updated = Date.now();
       rebook(next);
+    };
+    const updateBook = function (change) {
+      const next = storyLoad();
+      const target = next.books.find(function (entry) { return entry.id === id; });
+      if (target === undefined) return;
+      change(target);
+      target.updated = Date.now();
+      rebook(next);
+    };
+    const albumPicker = function (holder, onPick) {
+      const album = photoLoad();
+      holder.innerHTML = album.length === 0
+        ? '<p style="color:#8a7c62;font-size:10px;margin:6px 0 0">the family album is empty - add photos there first.</p>'
+        : '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + album.map(function (photo) { return '<button data-photo-pick="' + photo.id + '" style="padding:2px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;cursor:pointer"><img src="' + photo.data + '" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px"></button>'; }).join('') + '</div>';
+      holder.querySelectorAll('[data-photo-pick]').forEach(function (pick) {
+        pick.addEventListener('click', function () {
+          const photo = photoLoad().find(function (entry) { return entry.id === pick.getAttribute('data-photo-pick'); });
+          if (photo !== undefined) onPick(photo);
+        });
+      });
     };
     document.getElementById('sbReadAll').addEventListener('click', function () {
       storyRead(book.chapters.map(function (chapter, index) { return 'Chapter ' + (index + 1) + '. ' + chapter.title + '. ' + chapter.text; }).join(' '));
@@ -23584,10 +23635,58 @@ function openStorybook() {
       storySave(next);
       drawList();
     });
+    document.getElementById('sbAddPage').addEventListener('click', function () {
+      const next = storyLoad();
+      const target = next.books.find(function (entry) { return entry.id === id; });
+      if (target === undefined) return;
+      target.chapters.push({ title: 'A page of our own', text: '', photo: '' });
+      target.updated = Date.now();
+      storySave(next);
+      drawBook(id, target.chapters.length - 1);
+    });
+    document.getElementById('sbVoice').addEventListener('change', function (event) {
+      const next = storyLoad();
+      next.settings = next.settings || { rate: 0.95, voice: '' };
+      next.settings.voice = String(event.target.value || '');
+      storySave(next);
+      status(next.settings.voice === '' ? 'the device voice will read it.' : 'reading voice: ' + next.settings.voice + '.');
+    });
+    document.getElementById('sbRate').addEventListener('change', function (event) {
+      const next = storyLoad();
+      next.settings = next.settings || { rate: 0.95, voice: '' };
+      next.settings.rate = Number(event.target.value) || 0.95;
+      storySave(next);
+      status('reading speed ' + next.settings.rate + '×.');
+    });
+    body.querySelectorAll('[data-cover-picture]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const holder = body.querySelector('[data-cover-picker]');
+        if (holder === null) return;
+        albumPicker(holder, function (photo) { updateBook(function (target) { target.cover = photo.data; }); });
+      });
+    });
+    body.querySelectorAll('[data-cover-remove]').forEach(function (button) {
+      button.addEventListener('click', function () { updateBook(function (target) { target.cover = ''; }); });
+    });
     body.querySelectorAll('[data-read-chapter]').forEach(function (button) {
       button.addEventListener('click', function () {
         const index = Number(button.getAttribute('data-read-chapter'));
         storyRead(book.chapters[index].title + '. ' + book.chapters[index].text);
+      });
+    });
+    body.querySelectorAll('[data-edit-chapter]').forEach(function (button) {
+      button.addEventListener('click', function () { drawBook(id, Number(button.getAttribute('data-edit-chapter'))); });
+    });
+    body.querySelectorAll('[data-cancel-edit]').forEach(function (button) {
+      button.addEventListener('click', function () { drawBook(id, -1); });
+    });
+    body.querySelectorAll('[data-save-edit]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const index = Number(button.getAttribute('data-save-edit'));
+        const field = body.querySelector('[data-edit-text="' + index + '"]');
+        updateChapter(index, function (chapter) { chapter.text = String(field.value || '').trim().slice(0, 4000); });
+        drawBook(id, -1);
+        status('page saved.');
       });
     });
     body.querySelectorAll('[data-illustrate]').forEach(function (button) {
@@ -23595,16 +23694,7 @@ function openStorybook() {
         const index = Number(button.getAttribute('data-illustrate'));
         const holder = body.querySelector('[data-picker="' + index + '"]');
         if (holder === null) return;
-        const album = photoLoad();
-        holder.innerHTML = album.length === 0
-          ? '<p style="color:#8a7c62;font-size:10px;margin:6px 0 0">the family album is empty - add photos there first.</p>'
-          : '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + album.map(function (photo) { return '<button data-photo-pick="' + photo.id + '" style="padding:2px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;cursor:pointer"><img src="' + photo.data + '" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px"></button>'; }).join('') + '</div>';
-        holder.querySelectorAll('[data-photo-pick]').forEach(function (pick) {
-          pick.addEventListener('click', function () {
-            const photo = photoLoad().find(function (entry) { return entry.id === pick.getAttribute('data-photo-pick'); });
-            if (photo !== undefined) updateChapter(index, function (chapter) { chapter.photo = photo.data; });
-          });
-        });
+        albumPicker(holder, function (photo) { updateChapter(index, function (chapter) { chapter.photo = photo.data; }); });
       });
     });
     body.querySelectorAll('[data-removephoto]').forEach(function (button) {
@@ -23616,6 +23706,7 @@ function openStorybook() {
     document.getElementById('sbBack').addEventListener('click', function () { drawList() });
     status(book.chapters.length + ' chapters · saved on this device');
   };
+
   if (state.books.length > 0 && state.active !== '') drawBook(state.active); else drawForm();
   return 'the family storybook. pick a hero, a place and a twist.';
 }
