@@ -23720,33 +23720,75 @@ const drawBook = function (id, editing) {
   return 'the family storybook. pick a hero, a place and a twist.';
 }
 
+const STORY_SHARED_KEY = 'massai_story_shared';
+const STORY_HIDDEN_KEY = 'massai_story_hidden';
+function storySharedLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(STORY_SHARED_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+}
+function storySharedSave(list) {
+  try { window.localStorage.setItem(STORY_SHARED_KEY, JSON.stringify(list.slice(-60))) } catch (error) { void error }
+}
+function storyHiddenLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(STORY_HIDDEN_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+}
+function storyHiddenSave(list) {
+  try { window.localStorage.setItem(STORY_HIDDEN_KEY, JSON.stringify(list.slice(-200))) } catch (error) { void error }
+}
+/** Shrink a cover to a small jpeg so a shared book stays light on the family room. */
+function storyCompressImage(dataUrl, maxSide, quality, done) {
+  try {
+    const image = new Image();
+    image.onload = function () {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        done(canvas.toDataURL('image/jpeg', quality));
+      } catch (error) { done('') }
+    };
+    image.onerror = function () { done('') };
+    image.src = String(dataUrl || '');
+  } catch (error) { done('') }
+}
 /** Share one book with the family room: server first, queue when the line is away. */
 function storyShareToFamily(book, report) {
   const tell = function (line) { try { report(line) } catch (error) { void error } };
   const fam = familyLoad();
   if (fam === null || !fam.code || !fam.id) { tell('link the family first (family link) before sharing a story.'); return 'link the family first.' }
-  const item = {
-    kind: 'story',
-    id: syncItemId('story:' + String(book.title) + ':' + String(book.id)),
-    updatedAt: Date.now(),
-    payload: {
-      title: book.title,
-      hero: book.hero,
-      place: book.place,
-      twist: book.twist,
-      chapters: book.chapters.map(function (chapter) { return { title: chapter.title, text: chapter.text } }),
-    },
+  const send = function (cover) {
+    const item = {
+      kind: 'story',
+      id: syncItemId('story:' + String(book.title) + ':' + String(book.id)),
+      updatedAt: Date.now(),
+      payload: {
+        title: book.title,
+        hero: book.hero,
+        place: book.place,
+        twist: book.twist,
+        cover: cover,
+        chapters: book.chapters.map(function (chapter) { return { title: chapter.title, text: chapter.text } }),
+      },
+    };
+    // Keep a local copy either way so the shared shelf reads offline.
+    const cached = storySharedLoad().filter(function (entry) { return entry.id !== item.id; });
+    cached.push({ id: item.id, title: book.title, hero: book.hero, cover: cover, chapters: item.payload.chapters, at: Date.now(), mine: true });
+    storySharedSave(cached);
+    const queue = function () {
+      const outbox = syncOutboxLoad();
+      if (outbox.filter(function (entry) { return entry.kind === 'story' && entry.id === item.id }).length === 0) outbox.push(item);
+      syncOutboxSave(outbox);
+    };
+    tell('sharing "' + book.title + '" with the family room...');
+    fetch('/api/family/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: String(fam.code).replace(/[^A-Z0-9]/g, ''), member: fam.id, items: [item] }) })
+      .then(function (response) { return response.json() })
+      .then(function (body) { if (body && body.ok === true) tell('"' + book.title + '" is on the family shelf.'); else { queue(); tell('the family room is away; the book is queued to share when the line returns.'); } })
+      .catch(function () { queue(); tell('offline: the book is queued to share when the line returns.'); });
   };
-  const queue = function () {
-    const outbox = syncOutboxLoad();
-    if (outbox.filter(function (entry) { return entry.kind === 'story' && entry.id === item.id }).length === 0) outbox.push(item);
-    syncOutboxSave(outbox);
-  };
-  tell('sharing "' + book.title + '" with the family room...');
-  fetch('/api/family/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: String(fam.code).replace(/[^A-Z0-9]/g, ''), member: fam.id, items: [item] }) })
-    .then(function (response) { return response.json() })
-    .then(function (body) { if (body && body.ok === true) tell('"' + book.title + '" is on the family shelf.'); else { queue(); tell('the family room is away; the book is queued to share when the line returns.'); } })
-    .catch(function () { queue(); tell('offline: the book is queued to share when the line returns.'); });
+  if (book.cover) { tell('preparing the cover...'); storyCompressImage(book.cover, 360, 0.62, function (cover) { send(cover) }); }
+  else send('');
   return 'sharing "' + book.title + '".';
 }
 /** The shelf: every book in this house, plus the books family members have shared. */
@@ -23766,7 +23808,7 @@ function openStoryShelf() {
   const sharedCard = function (entry) {
     const payload = entry.payload || {};
     const chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
-    return { title: String(payload.title || 'a family story'), chapters: chapters };
+    return { id: String((entry.id || payload.id) || payload.title || ''), title: String(payload.title || 'a family story'), cover: String(payload.cover || ''), chapters: chapters, mine: payload.mine === true };
   };
   const draw = function () {
     const state = storyLoad();
@@ -23809,32 +23851,61 @@ function openStoryShelf() {
     });
     void loadShared();
   };
-  const loadShared = function () {
+  const drawShared = function (message) {
     const holder = document.getElementById('shelfShared');
     if (holder === null) return;
+    const hidden = storyHiddenLoad();
+    const cached = storySharedLoad().filter(function (entry) { return hidden.indexOf(entry.id) < 0; });
+    holder.innerHTML = '<div style="color:#8a7c62;font-size:10px;margin:8px 0 2px">from the family room</div>'
+      + (cached.length === 0 ? '<p style="color:#8a7c62;font-size:11px">nothing shared yet.</p>' : cached.map(function (story, index) {
+        return '<div style="display:flex;gap:8px;align-items:center;padding:7px;border:1px solid #241f19;border-radius:9px;background:#11100d;margin-top:4px">'
+          + (story.cover ? '<img src="' + story.cover + '" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px">' : '<div style="width:44px;height:44px;border-radius:6px;background:#1a1714;display:flex;align-items:center;justify-content:center;color:#8a7c62;font-size:15px">📖</div>')
+          + '<div style="flex:1;min-width:0"><div style="color:#EFDCA4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(story.title) + (story.mine === true ? ' <span style="color:#8a7c62;font-size:9px">mine</span>' : '') + '</div><div style="color:#8a7c62;font-size:10px">' + (story.chapters.length || 0) + ' chapters' + (story.mine === true ? ' · shared from this phone' : '') + '</div></div>'
+          + '<button data-shared-read="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button>'
+          + '<button data-shared-hide="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">hide</button></div>';
+      }).join(''))
+      + (message ? '<p style="color:#8a7c62;font-size:10px;margin:6px 0 0">' + storyEsc(message) + '</p>' : '');
+    holder.querySelectorAll('[data-shared-read]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const story = cached[Number(button.getAttribute('data-shared-read'))];
+        if (story === undefined) return;
+        storyRead(story.chapters.map(function (chapter, chapterIndex) { return 'Chapter ' + (chapterIndex + 1) + '. ' + (chapter.title || '') + '. ' + (chapter.text || ''); }).join(' '));
+        status('reading "' + story.title + '" from the family shelf.');
+      });
+    });
+    holder.querySelectorAll('[data-shared-hide]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const story = cached[Number(button.getAttribute('data-shared-hide'))];
+        if (story === undefined) return;
+        const hiddenList = storyHiddenLoad();
+        if (hiddenList.indexOf(story.id) < 0) hiddenList.push(story.id);
+        storyHiddenSave(hiddenList);
+        const remaining = storySharedLoad().filter(function (entry) { return entry.id !== story.id; });
+        storySharedSave(remaining);
+        drawShared('hidden from this shelf.');
+      });
+    });
+  };
+  const loadShared = function () {
+    drawShared('');
     const fam = familyLoad();
-    if (fam === null || !fam.code) { holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">link the family (family link) to see stories shared in the family room.</p>'; return }
-    holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">loading the shared shelf...</p>';
+    if (fam === null || !fam.code) { const holder = document.getElementById('shelfShared'); if (holder !== null) holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">link the family (family link) to see stories shared in the family room. shared copies stay on this device.</p>'; return }
     fetch('/api/family/items?code=' + encodeURIComponent(String(fam.code).replace(/[^A-Z0-9]/g, '')), { headers: { accept: 'application/json' } })
       .then(function (response) { return response.json() })
       .then(function (body) {
         const items = body !== null && Array.isArray(body.items) ? body.items : [];
-        const stories = items.filter(function (entry) { return entry !== null && entry.kind === 'story' && entry.payload !== null && entry.payload !== undefined; }).map(sharedCard);
-        holder.innerHTML = '<div style="color:#8a7c62;font-size:10px;margin:8px 0 2px">from the family room</div>'
-          + (stories.length === 0 ? '<p style="color:#8a7c62;font-size:11px">nothing shared yet.</p>' : stories.map(function (story, index) {
-            return '<div style="display:flex;gap:8px;align-items:center;padding:7px;border:1px solid #241f19;border-radius:9px;background:#11100d;margin-top:4px"><div style="flex:1;min-width:0"><div style="color:#EFDCA4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(story.title) + '</div><div style="color:#8a7c62;font-size:10px">' + story.chapters.length + ' chapters</div></div><button data-shared-read="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button></div>';
-          }).join(''));
-        holder.querySelectorAll('[data-shared-read]').forEach(function (button) {
-          button.addEventListener('click', function () {
-            const story = stories[Number(button.getAttribute('data-shared-read'))];
-            if (story === undefined) return;
-            storyRead(story.chapters.map(function (chapter, chapterIndex) { return 'Chapter ' + (chapterIndex + 1) + '. ' + (chapter.title || '') + '. ' + (chapter.text || ''); }).join(' '));
-            status('reading "' + story.title + '" from the family shelf.');
-          });
-        });
-        status(stories.length + ' shared stor' + (stories.length === 1 ? 'y' : 'ies') + ' on the family shelf.');
+        const hidden = storyHiddenLoad();
+        const cached = storySharedLoad();
+        for (const entry of items.filter(function (item) { return item !== null && item.kind === 'story' && item.payload !== null && item.payload !== undefined; }).map(sharedCard)) {
+          if (entry.id === '' || hidden.indexOf(entry.id) >= 0) continue;
+          const existing = cached.findIndex(function (item) { return item.id === entry.id || (item.title === entry.title && item.chapters.length === entry.chapters.length); });
+          if (existing < 0) cached.push(entry); else cached[existing] = entry;
+        }
+        storySharedSave(cached);
+        drawShared('');
+        status(cached.length + ' shared stor' + (cached.length === 1 ? 'y' : 'ies') + ' kept on this device.');
       })
-      .catch(function () { holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">the family room is away - shared stories will show when the line returns.</p>' });
+      .catch(function () { drawShared('the family room is away - this is the shelf from last time.'); });
   };
   document.getElementById('shelfClose').addEventListener('click', function () { panel.remove() });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
