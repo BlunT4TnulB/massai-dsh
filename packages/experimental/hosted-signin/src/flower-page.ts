@@ -24210,6 +24210,7 @@ function openConnectFour() {
           connectSave(state);
           message = (winner === 'R' ? 'red' : 'gold') + ' wins. new game?';
           bestSet('connectfour', state.wins);
+          try { void submitScore('connectfour', state.wins) } catch (error) { void error }
           uiBeep('win'); uiHaptic([10, 40, 10, 40, 10]);
           paint(); return;
         }
@@ -24729,6 +24730,7 @@ function openBackgammon() {
     if (winner === 'W') state.wins += 1; else state.losses += 1;
     bgSave(state);
     bestSet('backgammon', state.wins);
+    try { void submitScore('backgammon', state.wins) } catch (error) { void error }
     message = (winner === 'W' ? 'white' : 'black') + ' wins the game. new game?';
     uiBeep('win'); uiHaptic([12, 40, 12]);
   };
@@ -25411,7 +25413,7 @@ const LEADERBOARD_GAMES = [
   { id: 'gofish', label: 'Go fish' }, { id: 'tictactoe', label: 'Tic tac toe' }, { id: 'memory', label: 'Memory game' },
   { id: 'maths', label: 'Quick maths' }, { id: 'patterns', label: 'Pattern puzzles' },
 ];
-const LEADERBOARD_ONLINE = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'darts', 'solitaire', 'reversi']);
+const LEADERBOARD_ONLINE = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'darts', 'solitaire', 'reversi', 'connectfour', 'backgammon']);
 function playerName() { try { return window.localStorage.getItem('massai_player_name') || 'anonymous'; } catch (error) { return 'anonymous'; } }
 function setPlayerName(name) { try { window.localStorage.setItem('massai_player_name', String(name).slice(0, 20)); } catch (error) { void error } }
 function localRecords() {

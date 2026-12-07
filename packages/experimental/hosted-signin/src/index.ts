@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.24'
+const ASSIST_VERSION = '8.25'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.24'
+const ASSIST_CACHE_KEY = '8.25'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3732,8 +3732,8 @@ the dials panel and the pages below.</p>${sections}
   })
 
   // Shared leaderboards: opt-in aliases, capped scores, a little rate limiting.
-  const SCORE_GAMES = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'lightsout', 'darts', 'solitaire', 'reversi'])
-  const SCORE_CAPS: Record<string, number> = { tetris: 5_000_000, snake: 100_000, breakout: 500_000, asteroids: 500_000, pinball: 1_000_000, pong: 99, invaders: 100_000, platformer: 10_000, pacman: 100_000, monster: 999, flappy: 999, simon: 999, lightsout: 999, darts: 501, solitaire: 999, reversi: 64 }
+  const SCORE_GAMES = new Set(['tetris', 'snake', 'breakout', 'asteroids', 'pinball', 'pong', 'invaders', 'platformer', 'pacman', 'monster', 'flappy', 'simon', 'lightsout', 'darts', 'solitaire', 'reversi', 'connectfour', 'backgammon'])
+  const SCORE_CAPS: Record<string, number> = { tetris: 5_000_000, snake: 100_000, breakout: 500_000, asteroids: 500_000, pinball: 1_000_000, pong: 99, invaders: 100_000, platformer: 10_000, pacman: 100_000, monster: 999, flappy: 999, simon: 999, lightsout: 999, darts: 501, solitaire: 999, reversi: 64, connectfour: 1000, backgammon: 1000 }
   const scoreLastSeen = new Map<string, number>()
   ctx.webServer.register({
     kind: 'exact', path: '/api/scores/submit', auth: 'anonymous',
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.24 lets you pay a bill from the wall</b>: bills due in the next seven days now carry a "mark paid" button - one tap writes the expense for this month and the bill leaves the waiting list. Say "family wall".</p>
+<p class="note"><b>Version 8.25 puts Connect Four and Backgammon on the shared ladder</b>: both games now appear in the online top-ten list, a win submits the score automatically, and "share my best" can send your board-game best to the shared board (server accepts both games now).</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
