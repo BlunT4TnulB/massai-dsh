@@ -24781,6 +24781,61 @@ body.screensaver .voice.speaking { opacity: .9; }
   body.screensaver .node-name, body.screensaver .skip, body.screensaver .back {
     display: none !important }
   body.screensaver { background: #060504; cursor: none }
+  /* --- interface polish: one calm surface, warmer light, quieter motion ------------------------- */
+  :root{--m-ink:#EDE7DA;--m-gold:#EFDCA4;--m-mint:#7EE2A8;--m-dim:#9a9284;--m-line:rgba(247,205,140,.18);
+    --m-radius:14px;--m-shadow:0 18px 50px rgba(0,0,0,.5)}
+  html,body{background:radial-gradient(1200px 820px at 50% 16%,#151219 0%,#0a090c 58%,#08080a 100%)!important}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:1;
+    background:radial-gradient(60% 45% at 50% 8%,rgba(231,199,124,.07),transparent 70%)}
+  canvas#flower{position:relative;z-index:0}
+  #mindVoice,.askbar,.overlay,.caption,.node-name,.still,.counter,.settled,.sim,.being,.confession,.hint,.shapes{z-index:2}
+  #mindBar,#mindTalk,#guestChip,#musicHud{z-index:64}
+  #mindMenu{z-index:66}
+  ::selection{background:rgba(126,226,168,.26);color:#f7fffa}
+  :focus-visible{outline:2px solid var(--m-mint);outline-offset:2px;border-radius:8px}
+  *{scrollbar-width:thin;scrollbar-color:rgba(247,205,140,.3) transparent}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(247,205,140,.22);border-radius:999px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(247,205,140,.4);border:3px solid transparent;background-clip:content-box}
+  #mindBar button,#mindTalk,#guestChip,#musicHud{transition:transform .18s ease,opacity .18s ease,border-color .18s ease,background .18s ease}
+  #mindBar button:hover{transform:translateY(-1px);border-color:rgba(247,205,140,.52);background:rgba(20,17,13,.92)}
+  #mindBar button:active{transform:scale(.96)}
+  #mindTalk:hover{transform:scale(1.06);border-color:rgba(247,205,140,.5)}
+  #mindTalk:active{transform:scale(.98)}
+  .mm-groups{gap:.55rem}
+  .mm-group{box-shadow:var(--m-shadow);transition:transform .2s ease,border-color .2s ease,background .2s ease}
+  .mm-group:hover{transform:translateY(-2px);border-color:rgba(247,205,140,.36);background:rgba(22,19,15,.95)}
+  .mm-group button{transition:background .15s ease,color .15s ease,padding-left .15s ease}
+  .mm-group button:hover{padding-left:.55rem;color:#fff8ea}
+  .mm-head{color:var(--m-gold)}
+  .mm-foot{color:#9c9080}
+  .askbar input{box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .askbar input:focus{border-color:rgba(126,226,168,.55)!important;
+    box-shadow:0 0 0 3px rgba(126,226,168,.12),0 12px 34px rgba(0,0,0,.45)}
+  .voice.speaking{text-shadow:0 2px 18px rgba(0,0,0,.8)}
+  #guestChip{box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #guestChip:hover{transform:translateY(-1px);border-color:rgba(247,205,140,.55)}
+  [id^="mind"] > div{box-shadow:0 24px 80px rgba(0,0,0,.62)}
+  [id^="mind"] input,[id^="mind"] select,[id^="mind"] textarea{transition:border-color .15s ease,box-shadow .15s ease}
+  [id^="mind"] input:focus,[id^="mind"] select:focus,[id^="mind"] textarea:focus{outline:none;
+    border-color:rgba(126,226,168,.5)!important;box-shadow:0 0 0 3px rgba(126,226,168,.1)}
+  [id^="mind"] button{transition:transform .15s ease,opacity .15s ease,border-color .15s ease}
+  [id^="mind"] button:active{transform:scale(.97)}
+  body.screensaver .overlay, body.screensaver #mindBar, body.screensaver #mindTalk,
+  body.screensaver #guestChip, body.screensaver #musicHud { display:none!important }
+  @media (max-width:640px){
+    .mm-groups{grid-template-columns:1fr;max-height:66vh}
+    .mm-group{box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+      transition-duration:.001ms!important;scroll-behavior:auto!important}
+  }
+  @media (prefers-contrast:more){
+    :root{--m-dim:#c9c2b4;--m-line:rgba(247,205,140,.4)}
+    .mm-group button{color:#fff}
+  }
 </style></head><body${embed ? ' class="embed"' : ''}>
 <canvas id="flower" aria-label="The Massai flower of life, rotatable" role="img"></canvas>
 <div class="overlay">

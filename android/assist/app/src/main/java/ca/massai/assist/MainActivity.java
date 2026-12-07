@@ -61,6 +61,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -92,6 +93,8 @@ public class MainActivity extends Activity {
   private SpeechRecognizer recognizer;
   private TextToSpeech voice;
   private boolean listening;
+  /** Set once the parking-page check has rescued the view, so it cannot loop. */
+  private boolean parkingRescueDone;
 
   private static volatile MainActivity INSTANCE = null;
 
@@ -125,6 +128,27 @@ public class MainActivity extends Activity {
         super.onReceivedError(view, request, error);
         // No line? The mind still turns: load the copy shipped inside the app.
         if (request.isForMainFrame()) loadOfflineMind();
+      }
+      @Override public void onPageFinished(WebView view, String url) {
+        super.onPageFinished(view, url);
+        // A domain can answer 200 with a parked placeholder instead of the mind. The
+        // embedded copy is the real thing, so fall back when the page announces itself
+        // as a registrar or parking page (and never loop on our own offline document).
+        if (parkingRescueDone) return;
+        try {
+          view.evaluateJavascript(
+              "((document.title||'') + ' ' + ((document.body&&document.body.innerText)||'')).slice(0,400)",
+              new ValueCallback<String>() {
+                @Override public void onReceiveValue(String value) {
+                  String text = value == null ? "" : value.toLowerCase(Locale.US);
+                  if (text.contains("cloudflare") || text.contains("registrar")
+                      || text.contains("parked") || text.contains("parking page")) {
+                    parkingRescueDone = true;
+                    loadOfflineMind();
+                  }
+                }
+              });
+        } catch (Throwable ignored) { }
       }
     });
     web.addJavascriptInterface(new Host(), "MassaiHost");

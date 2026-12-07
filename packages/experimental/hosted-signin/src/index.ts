@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.1'
+const ASSIST_VERSION = '8.2'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.1'
+const ASSIST_CACHE_KEY = '8.2'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.1 upgrades the family calendar</b>: a real month grid with today highlighted and colour dots per reminder, birthdays that repeat every year with a cake marker, a one-tap .ics export for any calendar app, and the same family sync underneath. Say "family calendar". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 8.0 or lower you are holding the old build.</p>
+<p class="note"><b>Version 8.2 is a spruce-up</b>: a calmer surface and warmer light across the mind, menu cards that lift, softer focus rings, tidy scrollbars, one-column menus on phones, reduced-motion and high-contrast support - and the app now falls back to its built-in mind if the web page it loads is a parked placeholder. Check the version in Settings \u2192 Apps \u2192 Massai; if it says 8.1 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
