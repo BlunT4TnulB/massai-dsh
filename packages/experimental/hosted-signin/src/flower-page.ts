@@ -23997,6 +23997,18 @@ function openFamilyWall() {
   const latestStory = shared.length > 0 ? shared[shared.length - 1] : null;
   const photos = photoLoad();
   const stats = leaderboardLocalStats(playerName());
+  const wallBudget = budgetLoad();
+  const wallWeekSpent = budgetWeeklySpent(wallBudget);
+  const wallWeekly = Number(wallBudget.weekly) || 0;
+  const wallBills = (wallBudget.recurring || []).filter(function (bill) { return bill.active !== false; });
+  const wallBillsDue = wallBills.filter(function (bill) {
+    const day = Math.max(1, Math.min(28, Number(bill.day) || 1));
+    const now = new Date();
+    const due = new Date(now.getFullYear(), now.getMonth(), day, 12);
+    const diff = (due.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0).getTime()) / 864e5;
+    return diff >= 0 && diff <= 7;
+  });
+  const wallNight = gameNightLoad();
   const events = eventLoad().filter(function (event) { return event !== null && typeof event === 'object'; })
     .filter(function (event) { const raw = String(event.when || ''); if (raw === '') return false; const at = new Date(raw.length <= 10 ? raw + 'T12:00:00' : raw); return !Number.isNaN(at.getTime()) && at.getTime() >= Date.now() - 864e5; })
     .sort(function (a, b) { return String(a.when).localeCompare(String(b.when)); }).slice(0, 3);
@@ -24012,6 +24024,12 @@ function openFamilyWall() {
     + '</div>'
     + (latestStory === null ? '' : '<button id="wallReadStory" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read</button>')
     + '<button id="wallShelf" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">shelf</button></div></section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">THIS WEEK</div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#DCD3C2">budget spent</span><span style="color:#EFDCA4">' + budgetMoney(wallWeekSpent) + (wallWeekly > 0 ? ' of ' + budgetMoney(wallWeekly) + ' · ' + budgetMoney(Math.max(0, wallWeekly - wallWeekSpent)) + ' left' : ' · no weekly set') + '</span></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px"><span style="color:#DCD3C2">bills due in 7 days</span><span style="color:' + (wallBillsDue.length > 0 ? '#E7C77C' : '#8a7c62') + '">' + (wallBillsDue.length === 0 ? 'none' : wallBillsDue.map(function (bill) { return storyEsc(bill.label || 'bill') + ' · day ' + (Number(bill.day) || 1); }).join(', ')) + '</span></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px"><span style="color:#DCD3C2">game night</span><span style="color:#DCD3C2">' + wallNight.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + ' · round ' + wallNight.round + '</span></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><button id="wallBudget" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">budget</button>'
+    + '<button id="wallGameNight" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">game night</button></div></section>'
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">PHOTOS</span><button id="wallAlbum" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">album</button></div>'
     + (photos.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">the album is empty - add a photo from the family menu.</p>' : '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">' + photos.slice(-5).reverse().map(function (photo) { return '<img src="' + photo.data + '" alt="" style="width:58px;height:58px;object-fit:cover;border-radius:8px">'; }).join('') + '</div>')
     + '</section>'
@@ -24038,6 +24056,8 @@ function openFamilyWall() {
   document.getElementById('wallAlbum').addEventListener('click', function () { go('photo album'); });
   document.getElementById('wallBoard').addEventListener('click', function () { go('family leaderboard'); });
   document.getElementById('wallCalendar').addEventListener('click', function () { go('family calendar'); });
+  document.getElementById('wallBudget').addEventListener('click', function () { go('family budget'); });
+  document.getElementById('wallGameNight').addEventListener('click', function () { go('game night'); });
   document.getElementById('wallChores').addEventListener('click', function () { go('chore chart'); });
   document.getElementById('wallShopping').addEventListener('click', function () { go('shopping list'); });
   if (latestStory !== null) {
