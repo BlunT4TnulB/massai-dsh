@@ -24001,7 +24001,12 @@ function openFamilyWall() {
   const wallWeekSpent = budgetWeeklySpent(wallBudget);
   const wallWeekly = Number(wallBudget.weekly) || 0;
   const wallBills = (wallBudget.recurring || []).filter(function (bill) { return bill.active !== false; });
+  const wallMonth = budgetThisMonth();
+  const wallBillPosted = function (bill) {
+    return budgetLoad().entries.some(function (entry) { return entry.recurrenceId === bill.id && budgetMonthKey(entry.at) === wallMonth; });
+  };
   const wallBillsDue = wallBills.filter(function (bill) {
+    if (wallBillPosted(bill)) return false;
     const day = Math.max(1, Math.min(28, Number(bill.day) || 1));
     const now = new Date();
     const due = new Date(now.getFullYear(), now.getMonth(), day, 12);
@@ -24026,7 +24031,11 @@ function openFamilyWall() {
     + '<button id="wallShelf" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">shelf</button></div></section>'
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">THIS WEEK</div>'
     + '<div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#DCD3C2">budget spent</span><span style="color:#EFDCA4">' + budgetMoney(wallWeekSpent) + (wallWeekly > 0 ? ' of ' + budgetMoney(wallWeekly) + ' · ' + budgetMoney(Math.max(0, wallWeekly - wallWeekSpent)) + ' left' : ' · no weekly set') + '</span></div>'
-    + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px"><span style="color:#DCD3C2">bills due in 7 days</span><span style="color:' + (wallBillsDue.length > 0 ? '#E7C77C' : '#8a7c62') + '">' + (wallBillsDue.length === 0 ? 'none' : wallBillsDue.map(function (bill) { return storyEsc(bill.label || 'bill') + ' · day ' + (Number(bill.day) || 1); }).join(', ')) + '</span></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px"><span style="color:#DCD3C2">bills due in 7 days</span><span style="color:' + (wallBillsDue.length > 0 ? '#E7C77C' : '#8a7c62') + '">' + (wallBillsDue.length === 0 ? 'none' : wallBillsDue.length + ' waiting') + '</span></div>'
+    + (wallBillsDue.length === 0 ? '' : wallBillsDue.map(function (bill) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;margin-top:4px"><span style="color:#DCD3C2;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(bill.label || 'bill') + ' · ' + budgetMoney(bill.amount) + ' · day ' + (Number(bill.day) || 1) + '</span>'
+          + '<button data-wallpay="' + bill.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">mark paid</button></div>';
+      }).join(''))
     + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px"><span style="color:#DCD3C2">game night</span><span style="color:#DCD3C2">' + wallNight.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + ' · round ' + wallNight.round + '</span></div>'
     + '<div style="display:flex;gap:6px;margin-top:6px"><button id="wallBudget" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">budget</button>'
     + '<button id="wallGameNight" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">game night</button></div></section>'
@@ -24058,6 +24067,20 @@ function openFamilyWall() {
   document.getElementById('wallCalendar').addEventListener('click', function () { go('family calendar'); });
   document.getElementById('wallBudget').addEventListener('click', function () { go('family budget'); });
   document.getElementById('wallGameNight').addEventListener('click', function () { go('game night'); });
+  panel.querySelectorAll('[data-wallpay]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const billId = button.getAttribute('data-wallpay');
+      const next = budgetLoad();
+      const bill = (next.recurring || []).find(function (entry) { return String(entry.id) === String(billId); });
+      if (bill === undefined) return;
+      next.entries.push({ id: 'paid' + Date.now() + '-' + Math.floor(Math.random() * 999), kind: 'expense', label: String(bill.label || 'bill'), amount: Math.abs(Number(bill.amount) || 0), category: String(bill.category || 'other'), at: new Date().toISOString(), recurrenceId: bill.id });
+      budgetSave(next);
+      uiBeep('confirm'); uiHaptic([8, 30, 8]);
+      say('marked ' + String(bill.label || 'bill') + ' paid this month.');
+      panel.remove();
+      openFamilyWall();
+    });
+  });
   document.getElementById('wallChores').addEventListener('click', function () { go('chore chart'); });
   document.getElementById('wallShopping').addEventListener('click', function () { go('shopping list'); });
   if (latestStory !== null) {
