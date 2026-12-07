@@ -1781,6 +1781,7 @@ function obey(raw) {
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(text)) {
     return openFamilyWall();
   }
+  if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2259,6 +2260,7 @@ function offlineAnswer(question) {
   if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(said)) return openStorybook();
   if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(said)) return openStoryShelf();
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(said)) return openFamilyWall();
+  if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -15706,7 +15708,7 @@ function commandList() {
     ['Game', 'play mario game'], ['Game', 'play pacman'], ['Game', 'play monster duel'], ['Game', 'play tetris'],
     ['Game', 'play snake'], ['Game', 'play solitaire'], ['Game', 'play pinball'], ['Game', 'play breakout'],
     ['Game', 'play asteroids'], ['Game', 'play flappy'], ['Game', 'play simon'], ['Game', 'play lights out'],
-    ['Game', 'play reversi'], ['Game', 'play darts'],
+    ['Game', 'play connect four'], ['Game', 'play reversi'], ['Game', 'play darts'],
     ['Market', 'how is the market doing today'], ['Market', 'any good buys'], ['Market', 'pull up AAPL'],
     ['Data', 'what does my scanner show'], ['Data', 'check my repos'], ['Data', 'what works offline'],
     ['Tool', 'convert 5 miles to km'], ['Tool', 'set a timer for 10 minutes'], ['Tool', 'flip a coin'],
@@ -20982,7 +20984,7 @@ const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
   { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
-  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
+  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
   { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
@@ -24030,6 +24032,131 @@ function openFamilyWall() {
   closeOnEscape(panel);
   storyMarkSeen();
   return 'the family room wall: stories, photos, the board, the calendar, chores and the shopping list in one page.';
+}
+
+// --- connect four: the classic cabinet game, two players or one ------------------------------
+const CONNECT_KEY = 'massai_connectfour';
+function connectLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(CONNECT_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : { wins: 0, losses: 0, games: 0 } } catch (error) { return { wins: 0, losses: 0, games: 0 } }
+}
+function connectSave(state) {
+  try { window.localStorage.setItem(CONNECT_KEY, JSON.stringify(state)) } catch (error) { void error }
+}
+function connectWinner(board) {
+  const rows = 6, cols = 7;
+  const at = function (row, col) { return board[row * cols + col] || '' };
+  const lines = [];
+  for (let row = 0; row < rows; row += 1) for (let col = 0; col < cols; col += 1) {
+    if (at(row, col) === '') continue;
+    if (col + 3 < cols && at(row, col) === at(row, col + 1) && at(row, col) === at(row, col + 2) && at(row, col) === at(row, col + 3)) lines.push([at(row, col), row, col, 'r']);
+    if (row + 3 < rows && at(row, col) === at(row + 1, col) && at(row, col) === at(row + 2, col) && at(row, col) === at(row + 3, col)) lines.push([at(row, col), row, col, 'd']);
+    if (row + 3 < rows && col + 3 < cols && at(row, col) === at(row + 1, col + 1) && at(row, col) === at(row + 2, col + 2) && at(row, col) === at(row + 3, col + 3)) lines.push([at(row, col), row, col, 'd2']);
+    if (row + 3 < rows && col - 3 >= 0 && at(row, col) === at(row + 1, col - 1) && at(row, col) === at(row + 2, col - 2) && at(row, col) === at(row + 3, col - 3)) lines.push([at(row, col), row, col, 'd3']);
+  }
+  return lines.length > 0 ? lines[0][0] : '';
+}
+function connectDrop(board, col, who) {
+  if (col < 0 || col > 6) return -1;
+  for (let row = 5; row >= 0; row -= 1) {
+    if ((board[row * 7 + col] || '') === '') { board[row * 7 + col] = who; return row * 7 + col; }
+  }
+  return -1;
+}
+function connectOpen(board) {
+  const out = [];
+  for (let col = 0; col < 7; col += 1) if ((board[col] || '') === '') out.push(col);
+  return out;
+}
+function connectAiMove(board, who) {
+  const other = who === 'R' ? 'Y' : 'R';
+  const tryWin = function (mark) {
+    for (const col of connectOpen(board)) {
+      const copy = board.slice();
+      connectDrop(copy, col, mark);
+      if (connectWinner(copy) === mark) return col;
+    }
+    return -1;
+  };
+  const win = tryWin(who);
+  if (win >= 0) return win;
+  const block = tryWin(other);
+  if (block >= 0) return block;
+  const order = [3, 2, 4, 1, 5, 0, 6].filter(function (col) { return (board[col] || '') === ''; });
+  if (order.length === 0) return -1;
+  if (Math.random() < 0.7) return order[0];
+  return order[Math.floor(Math.random() * order.length)];
+}
+function openConnectFour() {
+  const old = document.getElementById('mindConnectFour');
+  if (old !== null) { old.remove(); return 'connect four closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindConnectFour';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:81;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.18),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let board = new Array(42).fill('');
+  let turn = 'R';
+  let vsAi = false;
+  let over = false;
+  let message = 'red to move - tap a column.';
+  const paint = function () {
+    const cells = board.map(function (mark, index) {
+      const colour = mark === 'R' ? '#E2574C' : mark === 'Y' ? '#F2C94C' : '#141210';
+      return '<div data-cell="' + index + '" style="width:100%;padding-top:100%;background:' + colour + ';border-radius:50%;border:1px solid #2a241d;box-shadow:inset 0 -2px 5px rgba(0,0,0,.45)"></div>';
+    }).join('');
+    panel.innerHTML = '<div style="width:min(30rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">CONNECT FOUR</b><span id="cfStatus" style="flex:1;color:#8a7c62;font-size:11px">' + message + '</span>'
+      + '<button id="cfMode" style="padding:4px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">' + (vsAi ? 'vs Massai' : 'two players') + '</button>'
+      + '<button id="cfNew" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">new game</button>'
+      + '<button id="cfClose" style="padding:4px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px">local wins ' + connectLoad().wins + ' · games ' + connectLoad().games + '</div>'
+      + '<div id="cfCols" style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:4px">' + Array.from({ length: 7 }, function (unused, col) { return '<button data-col="' + col + '" aria-label="drop in column ' + (col + 1) + '" style="padding:5px 0;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#E7C77C;cursor:pointer">▾</button>'; }).join('') + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;background:#0d0c0a;border:1px solid #241f19;border-radius:12px;padding:6px">' + cells + '</div>'
+      + '<div style="margin-top:8px;display:flex;gap:6px"><span style="flex:1;color:#8a7c62;font-size:10px">red is R, gold is Y. drop to connect four.</span></div>';
+    document.getElementById('cfClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('cfNew').addEventListener('click', function () { board = new Array(42).fill(''); turn = 'R'; over = false; message = 'red to move - tap a column.'; paint(); });
+    document.getElementById('cfMode').addEventListener('click', function () { vsAi = !vsAi; board = new Array(42).fill(''); turn = 'R'; over = false; message = vsAi ? 'you are red - Massai is gold.' : 'two players - red starts.'; paint(); });
+    panel.querySelectorAll('[data-col]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        if (over) return;
+        const col = Number(button.getAttribute('data-col'));
+        const placed = connectDrop(board, col, turn);
+        if (placed < 0) { message = 'that column is full - try another.'; paint(); return; }
+        const winner = connectWinner(board);
+        if (winner !== '') {
+          over = true;
+          const state = connectLoad(); state.games += 1;
+          if (vsAi) { if (winner === 'R') state.wins += 1; else state.losses += 1; } else if (winner === 'R') state.wins += 1;
+          connectSave(state);
+          message = (winner === 'R' ? 'red' : 'gold') + ' wins. new game?';
+          uiBeep('win'); uiHaptic([10, 40, 10, 40, 10]);
+          paint(); return;
+        }
+        if (connectOpen(board).length === 0) { over = true; const state = connectLoad(); state.games += 1; connectSave(state); message = 'the board is full - a draw.'; paint(); return; }
+        turn = turn === 'R' ? 'Y' : 'R';
+        message = (turn === 'R' ? 'red' : 'gold') + ' to move.';
+        paint();
+        if (vsAi && turn === 'Y' && !over) {
+          setTimeout(function () {
+            const aim = connectAiMove(board, 'Y');
+            if (aim < 0) return;
+            connectDrop(board, aim, 'Y');
+            const aiWinner = connectWinner(board);
+            if (aiWinner !== '') {
+              over = true;
+              const state = connectLoad(); state.games += 1; if (aiWinner === 'Y') state.losses += 1; else state.wins += 1; connectSave(state);
+              message = 'gold wins. new game?';
+              uiBeep('error'); uiHaptic(18);
+            } else if (connectOpen(board).length === 0) { over = true; const state = connectLoad(); state.games += 1; connectSave(state); message = 'the board is full - a draw.'; }
+            else { turn = 'R'; message = 'red to move.'; }
+            paint();
+          }, 260);
+        }
+      });
+    });
+    closeOnEscape(panel);
+  };
+  paint();
+  return 'connect four. tap a column to drop.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
