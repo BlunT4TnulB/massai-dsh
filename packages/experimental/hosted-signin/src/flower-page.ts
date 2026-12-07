@@ -1156,6 +1156,9 @@ function obey(raw) {
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
   if (/^(play|start) chess$/.test(text)) { try { window.obey('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
+  // "play solitaire" is a game, not a Spotify search. Say so before the music branch
+  // can take the word "play" and the catalogue name after it.
+  if (/^(play |start )?solitaire$/.test(text)) { openSolitaire(); return reply('solitaire. tap a card, then tap where it goes.'); }
   if (/^(leaderboards?|my records|high scores?)$/.test(text)) { openLeaderboardPanel(); return reply('leaderboards - local records, and the shared top ten if you want it.'); }
   const topSaid = /^(?:top scores?|leaderboard) (?:for |on )?(.+)$/.exec(text);
   if (topSaid !== null) { openLeaderboardPanel(); return reply('leaderboard for ' + topSaid[1] + '.'); }
