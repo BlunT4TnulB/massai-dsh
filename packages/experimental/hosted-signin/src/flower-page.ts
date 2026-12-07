@@ -23208,9 +23208,14 @@ const GAME_NIGHT_KEY = 'massai_game_night';
 function gameNightLoad() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(GAME_NIGHT_KEY) || 'null');
-    if (saved !== null && Array.isArray(saved.players) && saved.players.length > 0) return saved;
+    if (saved !== null && Array.isArray(saved.players) && saved.players.length > 0) {
+      if (typeof saved.season !== 'number') saved.season = 1;
+      if (!Array.isArray(saved.seasons)) saved.seasons = [];
+      for (const player of saved.players) if (typeof player.wins !== 'number') player.wins = 0;
+      return saved;
+    }
   } catch (error) { void error }
-  return { players: [{ name: 'player one', score: 0 }, { name: 'player two', score: 0 }], round: 1, turn: 0, history: [] };
+  return { players: [{ name: 'player one', score: 0, wins: 0 }, { name: 'player two', score: 0, wins: 0 }], round: 1, turn: 0, history: [], season: 1, seasons: [] };
 }
 function gameNightSave(state) { try { window.localStorage.setItem(GAME_NIGHT_KEY, JSON.stringify(state)); } catch (error) { void error } }
 function gameNightTrivia() {
@@ -23244,7 +23249,9 @@ function openGameNight() {
     const turnPlayer = state.players[state.turn % state.players.length];
     panel.innerHTML = '<div style="width:min(34rem,97vw);max-height:94vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:#0b0a09;padding:10px 12px;color:#EDE7DA;font:12px system-ui">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.22em;color:#c9b389;font-size:10px">GAME NIGHT</span><button id="gnClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">close</button></div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#E7C77C;margin-bottom:6px">' + state.players.map(function (player, index) { return '<span style="' + (index === state.turn % state.players.length ? 'color:#7EE2A8' : '') + '">' + player.name + ' ' + player.score + '</span>'; }).join(' · ') + '<span style="color:#8a7c62">round ' + state.round + '</span></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#E7C77C;margin-bottom:6px">' + state.players.map(function (player, index) { return '<span style="' + (index === state.turn % state.players.length ? 'color:#7EE2A8' : '') + '">' + player.name + ' ' + player.score + (Number(player.wins) > 0 ? ' <span style="color:#8a7c62;font-size:9px">' + player.wins + 'w</span>' : '') + '</span>'; }).join(' · ')
+      + '<span style="color:#8a7c62">season ' + (state.season || 1) + ' · round ' + state.round + '</span>'
+      + (function () { const lead = state.players.slice().sort(function (a, b) { return b.score - a.score; })[0]; return lead !== undefined && lead.score > 0 ? '<span style="color:#EFDCA4;font-size:10px">★ ' + storyEsc(lead.name) + '</span>' : ''; })() + '</div>'
       + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">' + turnPlayer.name + ', it is your turn. pick a game below - every right answer or win adds a point.</p>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-gn="trivia" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">trivia</button>'
       + '<button data-gn="math" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">quick maths</button>'
@@ -23253,6 +23260,9 @@ function openGameNight() {
       + '<button data-gn="connectfour" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(226,126,126,.5);background:transparent;color:#E28A8A">connect four</button>'
       + '<button data-gn="backgammon" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">backgammon</button></div>'
       + '<div id="gnStage" style="margin-top:8px;color:#cfc4ae;font-size:12px">' + (message !== undefined ? message : '') + '</div>'
+      + ((state.seasons || []).length === 0 ? '' : '<div style="margin-top:8px;border-top:1px solid #1f1b16;padding-top:6px"><div style="color:#8a7c62;font-size:9px;letter-spacing:.14em;margin-bottom:3px">PAST SEASONS</div>' + state.seasons.slice(-3).reverse().map(function (season) {
+        return '<div style="font-size:10px;color:#DCD3C2;margin-top:2px"><b style="color:#E7C77C">season ' + season.season + '</b> · ' + season.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + '</div>';
+      }).join('') + '</div>')
       + '<div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><input id="gnNewPlayer" placeholder="add a player" style="flex:1;min-width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<button id="gnAdd" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">add</button>'
       + '<button id="gnReset" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">reset scores</button></div></div>';
@@ -23262,6 +23272,7 @@ function openGameNight() {
     const stage = function () { return document.getElementById('gnStage'); };
     const score = function (points, text) {
       state.players[state.turn % state.players.length].score += points;
+      state.players[state.turn % state.players.length].wins = (Number(state.players[state.turn % state.players.length].wins) || 0) + points;
       state.history = (state.history || []).concat([{ at: new Date().toISOString(), player: state.players[state.turn % state.players.length].name, points: points, text: text }]).slice(-30);
       state.turn = (state.turn + 1) % Math.max(1, state.players.length);
       if (state.turn === 0) state.round += 1;
@@ -23272,6 +23283,7 @@ function openGameNight() {
       const player = state.players[index];
       if (player === undefined) return;
       player.score += points;
+      player.wins = (Number(player.wins) || 0) + points;
       state.history = (state.history || []).concat([{ at: new Date().toISOString(), player: player.name, points: points, text: text }]).slice(-30);
       state.turn = (state.turn + 1) % Math.max(1, state.players.length);
       if (state.turn === 0) state.round += 1;
@@ -23331,17 +23343,21 @@ function openGameNight() {
       const name = String(input.value || '').trim().slice(0, 16);
       if (name === '') return;
       if (state.players.length >= 6) { input.value = ''; return; }
-      state.players.push({ name: name, score: 0 });
+      state.players.push({ name: name, score: 0, wins: 0 });
       gameNightSave(state);
       render('added ' + name + '.');
     });
     document.getElementById('gnReset').addEventListener('click', function () {
-      for (const player of state.players) player.score = 0;
+      if (state.players.some(function (player) { return player.score > 0; })) {
+        state.seasons = (state.seasons || []).concat([{ season: Number(state.season) || 1, at: new Date().toISOString(), players: state.players.map(function (player) { return { name: player.name, score: player.score, wins: Number(player.wins) || 0 }; }) }]).slice(-20);
+        state.season = (Number(state.season) || 1) + 1;
+      }
+      for (const player of state.players) { player.score = 0; player.wins = 0; }
       state.round = 1;
       state.turn = 0;
       state.history = [];
       gameNightSave(state);
-      render('scores reset - fresh evening.');
+      render('new season - scores reset, past seasons kept.');
     });
   };
   document.body.appendChild(panel);

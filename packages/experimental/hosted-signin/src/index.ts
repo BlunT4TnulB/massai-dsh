@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.25'
+const ASSIST_VERSION = '8.26'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.25'
+const ASSIST_CACHE_KEY = '8.26'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.25 puts Connect Four and Backgammon on the shared ladder</b>: both games now appear in the online top-ten list, a win submits the score automatically, and "share my best" can send your board-game best to the shared board (server accepts both games now).</p>
+<p class="note"><b>Version 8.26 gives game night seasons</b>: the scoreboard now shows the season, each player's points and win count, the current leader with a star, and past seasons kept when you reset - so an evening becomes a running season table. Say "game night".</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
