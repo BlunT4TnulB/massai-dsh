@@ -19889,7 +19889,10 @@ function dailyLoad() {
 function dailySave(state) { try { window.localStorage.setItem(DAILY_KEY, JSON.stringify(state)); } catch (error) { void error } }
 function dailyTarget() { return 5 + (dailyHash(dailyToday()) % 3); }
 function dailyModifierFor(floor) { return ['greedy', 'shadow', 'cursed', 'fog', 'rush', 'gilded'][(dailyHash(dailyToday()) + floor) % 6]; }
-function dailyBossAbilityFor(floor) { return ['heal pulse', 'double strike', 'iron shield', 'deep curse'][(dailyHash(dailyToday()) + floor) % 4]; }
+function dailyBossAbilityFor(floor) {
+  if (floor >= 60) return ['abyss howl', 'phase shift', 'void grasp'][(dailyHash(dailyToday()) + floor) % 3];
+  return ['heal pulse', 'double strike', 'iron shield', 'deep curse'][(dailyHash(dailyToday()) + floor) % 4];
+}
 function dailyActive() {
   try { return window.localStorage.getItem(DAILY_ACTIVE_KEY) === dailyToday(); } catch (error) { return false }
 }
@@ -19985,7 +19988,7 @@ const DUNGEON_FOES = ['caveling', 'tunnelmaw', 'voidling', 'voidmaw', 'nyxshade'
 const DUNGEON_MAX = 5;
 const DUNGEON_LOOT_KEY = 'massai_dungeon_loot';
 const DUNGEON_RECORDS_KEY = 'massai_dungeon_records';
-const DUNGEON_TITLES = [[15, 'Deep Diver', 100], [25, 'Abyss Walker', 250], [50, 'Void Champion', 500]];
+const DUNGEON_TITLES = [[15, 'Deep Diver', 100], [25, 'Abyss Walker', 250], [50, 'Void Champion', 500], [75, 'Abyss Sovereign', 750], [100, 'Void Eternal', 1000]];
 function dungeonRecordsLoad() { try { const saved = JSON.parse(window.localStorage.getItem(DUNGEON_RECORDS_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return []; } }
 function dungeonRecordsSave(list) { try { window.localStorage.setItem(DUNGEON_RECORDS_KEY, JSON.stringify(list.slice(0, 8))); } catch (error) { void error } }
 function dungeonRecordAdd(name, floor) {
@@ -20048,9 +20051,15 @@ function dungeonFoeFor(floor) {
   return { species: species, level: level, boss: boss, depth: depth, modifier: modifier };
 }
 const DUNGEON_BOSS_ABILITIES = ['heal pulse', 'double strike', 'iron shield', 'deep curse'];
+// Fourth-tier bosses (floor 60+) draw from the deep pool: the shrine powers turn on the boss too.
+const DUNGEON_DEEP_ABILITIES = ['abyss howl', 'phase shift', 'void grasp'];
 function dungeonBossAbility(floor) {
   if (floor % 5 !== 0) return '';
   if (dailyActive()) return dailyBossAbilityFor(floor);
+  if (floor >= 60) {
+    const deepIndex = Math.floor(floor / 5) % DUNGEON_DEEP_ABILITIES.length;
+    return DUNGEON_DEEP_ABILITIES[deepIndex];
+  }
   const index = Math.floor(floor / 5) % DUNGEON_BOSS_ABILITIES.length;
   return DUNGEON_BOSS_ABILITIES[index];
 }
@@ -20059,6 +20068,9 @@ function dungeonBossAbilityLabel(ability) {
   if (ability === 'double strike') return 'double strike: every third turn it hits twice';
   if (ability === 'iron shield') return 'iron shield: takes 25% less damage until you break it';
   if (ability === 'deep curse') return 'deep curse: your strikes do 15% less damage';
+  if (ability === 'abyss howl') return 'abyss howl: from the second turn your strikes do 15% less damage';
+  if (ability === 'phase shift') return 'phase shift: for its first four turns your strikes can pass through it';
+  if (ability === 'void grasp') return 'void grasp: once, when it drops low, it drains 10% of your health';
   return '';
 }
 function dungeonModifierLabel(modifier) {
@@ -20087,6 +20099,8 @@ function dungeonFight(floor) {
   if (foe.modifier === 'shadow') myHp = Math.max(1, myHp - foeStrike);
   if (foe.modifier === 'gilded') { foeStats.hp = Math.round(foeStats.hp * 1.15); foeStrike = Math.round(foeStrike * 1.3); foeHp = foeStats.hp; }
   const bossAbility = dungeonBossAbility(floor);
+  const maxMyHp = Math.max(1, pet.hp);
+  let voidGrasped = false;
   const fightState = dungeonLoad();
   const fightBlessing = fightState.blessing && Number(fightState.blessing.left || 0) > 0 ? fightState.blessing : null;
   const voidActive = fightBlessing !== null && fightBlessing.kind === 'void' && foe.boss;
@@ -20098,12 +20112,18 @@ function dungeonFight(floor) {
   while (myHp > 0 && foeHp > 0 && turn < turnLimit) {
     let hit = myStrikeAdjusted + Math.round(Math.random() * 4);
     if (foe.modifier === 'fog' && Math.random() < 0.15) hit = Math.max(1, Math.round(hit * 0.4));
+    if (bossAbility === 'phase shift' && turn < 4 && Math.random() < 0.3) hit = 0;
+    if (bossAbility === 'abyss howl' && turn >= 1) hit = Math.round(hit * 0.85);
     if (bossShield > 0) { const absorbed = Math.min(bossShield, Math.round(hit * 0.25)); bossShield -= absorbed; hit -= absorbed; }
     foeHp -= hit;
     if (foeHp <= 0) break;
     let incoming = foeStrike + Math.round(Math.random() * 3);
     if (bossAbility === 'double strike' && turn % 3 === 2) incoming = incoming * 2;
     myHp -= incoming;
+    if (bossAbility === 'void grasp' && voidGrasped !== true && foeHp < foeStats.hp * 0.5 && myHp > 0) {
+      myHp -= Math.max(2, Math.round(maxMyHp * 0.1));
+      voidGrasped = true;
+    }
     if (bossAbility === 'heal pulse' && !bossHealed && foeHp < foeStats.hp * 0.4) { const heal = Math.round(foeStats.hp * 0.2); foeHp = Math.min(foeStats.hp, foeHp + heal); bossHealed = true; }
     turn += 1;
   }
