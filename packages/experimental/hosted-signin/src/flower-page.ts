@@ -24166,6 +24166,7 @@ function openConnectFour() {
           if (vsAi) { if (winner === 'R') state.wins += 1; else state.losses += 1; } else if (winner === 'R') state.wins += 1;
           connectSave(state);
           message = (winner === 'R' ? 'red' : 'gold') + ' wins. new game?';
+          bestSet('connectfour', state.wins);
           uiBeep('win'); uiHaptic([10, 40, 10, 40, 10]);
           paint(); return;
         }
@@ -24611,6 +24612,7 @@ function openBackgammon() {
     state.games += 1;
     if (winner === 'W') state.wins += 1; else state.losses += 1;
     bgSave(state);
+    bestSet('backgammon', state.wins);
     message = (winner === 'W' ? 'white' : 'black') + ' wins the game. new game?';
     uiBeep('win'); uiHaptic([12, 40, 12]);
   };
@@ -25284,6 +25286,7 @@ const LEADERBOARD_GAMES = [
   { id: 'invaders', label: 'Space Invaders' }, { id: 'platformer', label: 'Platformer' }, { id: 'pacman', label: 'Maze runner' },
   { id: 'monster', label: 'Monster duel' }, { id: 'flappy', label: 'Flappy' }, { id: 'simon', label: 'Simon' },
   { id: 'lightsout', label: 'Lights Out', low: true }, { id: 'darts', label: 'Darts' },
+  { id: 'connectfour', label: 'Connect Four' }, { id: 'backgammon', label: 'Backgammon' },
   { id: 'solitaire', label: 'Solitaire' }, { id: 'reversi', label: 'Reversi' }, { id: 'pockettanks', label: 'Pocket Tanks' }, { id: 'mancala', label: 'Mancala' }, { id: 'nonogram', label: 'Nonogram', low: true }, { id: 'dominoes', label: 'Dominoes' }, { id: 'pong2', label: 'Pong 2P' }, { id: 'chess', label: 'Chess' },
   { id: 'minesweeper', label: 'Minesweeper' }, { id: '2048', label: '2048' }, { id: 'sudoku', label: 'Sudoku' },
   { id: 'mastermind', label: 'Mastermind' }, { id: 'crossword', label: 'Crossword' }, { id: 'scrabble', label: 'Scrabble' },
@@ -25298,7 +25301,8 @@ function setPlayerName(name) { try { window.localStorage.setItem('massai_player_
 function localRecords() {
   return LEADERBOARD_GAMES.map(function (game) {
     const value = bestGet(game.id);
-    return { game: game, value: value, label: game.low ? (value > 0 ? value + ' moves (best)' : 'not played') : (value > 0 ? String(value) : 'not played') };
+    const winCount = game.id === 'connectfour' || game.id === 'backgammon';
+    return { game: game, value: value, label: game.low ? (value > 0 ? value + ' moves (best)' : 'not played') : (winCount ? (value > 0 ? value + (value === 1 ? ' win' : ' wins') : 'not played') : (value > 0 ? String(value) : 'not played')) };
   });
 }
 function queueScore(game, score) {
