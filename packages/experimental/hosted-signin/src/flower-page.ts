@@ -1775,6 +1775,9 @@ function obey(raw) {
   if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(text)) {
     return openStorybook();
   }
+  if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(text)) {
+    return openStoryShelf();
+  }
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2251,6 +2254,7 @@ function offlineAnswer(question) {
   }
   if (/^(family leaderboard|the board)$/.test(said)) return openFamilyBoard();
   if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(said)) return openStorybook();
+  if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(said)) return openStoryShelf();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -20974,7 +20978,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
@@ -23554,6 +23558,7 @@ const drawBook = function (id, editing) {
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="color:#EFDCA4;font-size:15px">' + storyEsc(book.title) + '</b><span style="color:#8a7c62;flex:1"></span>'
       + '<button id="sbReadAll" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read aloud</button>'
       + '<button id="sbDownload" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">download</button>'
+      + '<button id="sbShare" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">share</button>'
       + '<button id="sbCopy" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">copy</button>'
       + '<button id="sbDelete" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(226,126,126,.4);background:transparent;color:#E28A8A;cursor:pointer">delete</button></div>'
       + '<div style="color:#8a7c62;font-size:10px">' + storyEsc(book.hero) + ' · ' + storyEsc(book.place) + ' · ' + storyEsc(book.twist) + '</div>'
@@ -23620,6 +23625,7 @@ const drawBook = function (id, editing) {
       const name = storyDownload(book);
       status(name === '' ? 'the download could not start.' : 'downloaded ' + name + '.');
     });
+    document.getElementById('sbShare').addEventListener('click', function () { storyShareToFamily(book, status); });
     document.getElementById('sbCopy').addEventListener('click', function () {
       const text = book.chapters.map(function (chapter, index) { return (index + 1) + '. ' + chapter.title + '\n' + chapter.text; }).join('\n\n');
       const whole = book.title + '\n\n' + text;
@@ -23709,6 +23715,130 @@ const drawBook = function (id, editing) {
 
   if (state.books.length > 0 && state.active !== '') drawBook(state.active); else drawForm();
   return 'the family storybook. pick a hero, a place and a twist.';
+}
+
+/** Share one book with the family room: server first, queue when the line is away. */
+function storyShareToFamily(book, report) {
+  const tell = function (line) { try { report(line) } catch (error) { void error } };
+  const fam = familyLoad();
+  if (fam === null || !fam.code || !fam.id) { tell('link the family first (family link) before sharing a story.'); return 'link the family first.' }
+  const item = {
+    kind: 'story',
+    id: syncItemId('story:' + String(book.title) + ':' + String(book.id)),
+    updatedAt: Date.now(),
+    payload: {
+      title: book.title,
+      hero: book.hero,
+      place: book.place,
+      twist: book.twist,
+      chapters: book.chapters.map(function (chapter) { return { title: chapter.title, text: chapter.text } }),
+    },
+  };
+  const queue = function () {
+    const outbox = syncOutboxLoad();
+    if (outbox.filter(function (entry) { return entry.kind === 'story' && entry.id === item.id }).length === 0) outbox.push(item);
+    syncOutboxSave(outbox);
+  };
+  tell('sharing "' + book.title + '" with the family room...');
+  fetch('/api/family/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: String(fam.code).replace(/[^A-Z0-9]/g, ''), member: fam.id, items: [item] }) })
+    .then(function (response) { return response.json() })
+    .then(function (body) { if (body && body.ok === true) tell('"' + book.title + '" is on the family shelf.'); else { queue(); tell('the family room is away; the book is queued to share when the line returns.'); } })
+    .catch(function () { queue(); tell('offline: the book is queued to share when the line returns.'); });
+  return 'sharing "' + book.title + '".';
+}
+/** The shelf: every book in this house, plus the books family members have shared. */
+function openStoryShelf() {
+  const old = document.getElementById('mindStoryShelf');
+  if (old !== null) { old.remove(); return 'shelf closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindStoryShelf';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY STORY SHELF</b><span id="shelfStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="shelfClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="shelfBody" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px"></div>'
+    + '</div>';
+  document.body.appendChild(panel);
+  const body = document.getElementById('shelfBody');
+  const status = function (line) { const el = document.getElementById('shelfStatus'); if (el !== null) el.textContent = line; };
+  const sharedCard = function (entry) {
+    const payload = entry.payload || {};
+    const chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
+    return { title: String(payload.title || 'a family story'), chapters: chapters };
+  };
+  const draw = function () {
+    const state = storyLoad();
+    const books = state.books;
+    body.innerHTML = '<p style="margin:0;color:#8a7c62;font-size:11px;line-height:1.6">Every storybook in this house, and the ones family members have shared. Open one to read, edit or download it; share one to put it on the family room shelf.</p>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="shelfOpenBook" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">open the storybook</button><button id="shelfRefresh" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">refresh the family shelf</button></div>'
+      + (books.length === 0 ? '<p style="color:#8a7c62">no books in this house yet - open the storybook and weave one.</p>' : books.map(function (book) {
+        return '<div data-shelf-book="' + book.id + '" style="display:flex;gap:8px;align-items:center;padding:8px;border:1px solid #241f19;border-radius:10px;background:#11100d">'
+          + (book.cover ? '<img src="' + book.cover + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:7px">' : '<div style="width:52px;height:52px;border-radius:7px;background:#1a1714;display:flex;align-items:center;justify-content:center;color:#8a7c62;font-size:18px">📖</div>')
+          + '<div style="flex:1;min-width:0"><div style="color:#EFDCA4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(book.title) + '</div><div style="color:#8a7c62;font-size:10px">' + book.chapters.length + ' chapters · ' + storyEsc(book.hero) + '</div></div>'
+          + '<button data-shelf-read="' + book.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button>'
+          + '<button data-shelf-share="' + book.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C;cursor:pointer">share</button>'
+          + '<button data-shelf-open="' + book.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">open</button></div>';
+      }).join(''))
+      + '<div id="shelfShared"><p style="color:#8a7c62;font-size:10px;margin:8px 0 0">the shared shelf loads when the family is linked.</p></div>';
+    document.getElementById('shelfOpenBook').addEventListener('click', function () { panel.remove(); openStorybook(); });
+    document.getElementById('shelfRefresh').addEventListener('click', function () { void loadShared(); });
+    body.querySelectorAll('[data-shelf-open]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = storyLoad(); next.active = button.getAttribute('data-shelf-open'); storySave(next);
+        panel.remove();
+        openStorybook();
+      });
+    });
+    body.querySelectorAll('[data-shelf-read]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const state2 = storyLoad();
+        const book = state2.books.find(function (entry) { return entry.id === button.getAttribute('data-shelf-read'); });
+        if (book === undefined) return;
+        storyRead(book.chapters.map(function (chapter, index) { return 'Chapter ' + (index + 1) + '. ' + chapter.title + '. ' + chapter.text; }).join(' '));
+        status('reading "' + book.title + '" aloud.');
+      });
+    });
+    body.querySelectorAll('[data-shelf-share]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const state2 = storyLoad();
+        const book = state2.books.find(function (entry) { return entry.id === button.getAttribute('data-shelf-share'); });
+        if (book !== undefined) storyShareToFamily(book, status);
+      });
+    });
+    void loadShared();
+  };
+  const loadShared = function () {
+    const holder = document.getElementById('shelfShared');
+    if (holder === null) return;
+    const fam = familyLoad();
+    if (fam === null || !fam.code) { holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">link the family (family link) to see stories shared in the family room.</p>'; return }
+    holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">loading the shared shelf...</p>';
+    fetch('/api/family/items?code=' + encodeURIComponent(String(fam.code).replace(/[^A-Z0-9]/g, '')), { headers: { accept: 'application/json' } })
+      .then(function (response) { return response.json() })
+      .then(function (body) {
+        const items = body !== null && Array.isArray(body.items) ? body.items : [];
+        const stories = items.filter(function (entry) { return entry !== null && entry.kind === 'story' && entry.payload !== null && entry.payload !== undefined; }).map(sharedCard);
+        holder.innerHTML = '<div style="color:#8a7c62;font-size:10px;margin:8px 0 2px">from the family room</div>'
+          + (stories.length === 0 ? '<p style="color:#8a7c62;font-size:11px">nothing shared yet.</p>' : stories.map(function (story, index) {
+            return '<div style="display:flex;gap:8px;align-items:center;padding:7px;border:1px solid #241f19;border-radius:9px;background:#11100d;margin-top:4px"><div style="flex:1;min-width:0"><div style="color:#EFDCA4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(story.title) + '</div><div style="color:#8a7c62;font-size:10px">' + story.chapters.length + ' chapters</div></div><button data-shared-read="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button></div>';
+          }).join(''));
+        holder.querySelectorAll('[data-shared-read]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            const story = stories[Number(button.getAttribute('data-shared-read'))];
+            if (story === undefined) return;
+            storyRead(story.chapters.map(function (chapter, chapterIndex) { return 'Chapter ' + (chapterIndex + 1) + '. ' + (chapter.title || '') + '. ' + (chapter.text || ''); }).join(' '));
+            status('reading "' + story.title + '" from the family shelf.');
+          });
+        });
+        status(stories.length + ' shared stor' + (stories.length === 1 ? 'y' : 'ies') + ' on the family shelf.');
+      })
+      .catch(function () { holder.innerHTML = '<p style="color:#8a7c62;font-size:10px;margin:8px 0 0">the family room is away - shared stories will show when the line returns.</p>' });
+  };
+  document.getElementById('shelfClose').addEventListener('click', function () { panel.remove() });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+  closeOnEscape(panel);
+  draw();
+  const count = storyLoad().books.length;
+  return 'the family story shelf: ' + count + ' book' + (count === 1 ? '' : 's') + ' in this house.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
