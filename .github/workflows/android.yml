@@ -134,14 +134,7 @@ jobs:
           mkdir -p android/assist/app/src/main/assets
           set +e
           npx --yes esbuild@0.25.10 packages/experimental/hosted-signin/src/flower-page.ts --bundle --format=esm --platform=node --outfile="$RUNNER_TEMP/flower.mjs" >/dev/null 2>&1
-          cat > "$RUNNER_TEMP/render-mind.mjs" <<'JS'
-import { writeFileSync } from 'node:fs'
-const mod = await import(process.env.RUNNER_TEMP + '/flower.mjs')
-const html = mod.flowerPageHtml(false, true)
-writeFileSync('android/assist/app/src/main/assets/mind.html', html)
-console.log('bundled the built mind (' + Buffer.byteLength(html) + ' bytes)')
-JS
-          node "$RUNNER_TEMP/render-mind.mjs"
+          node --input-type=module -e "const fs = await import('node:fs'); const mod = await import(process.env.RUNNER_TEMP + '/flower.mjs'); const html = mod.flowerPageHtml(false, true); fs.writeFileSync('android/assist/app/src/main/assets/mind.html', html); console.log('built mind bytes', Buffer.byteLength(html))"
           BYTES=$(wc -c < android/assist/app/src/main/assets/mind.html 2>/dev/null || echo 0)
           if [ "$BYTES" -lt 2000000 ]; then
             echo "built mind too small ($BYTES bytes); shipping a quiet placeholder"
