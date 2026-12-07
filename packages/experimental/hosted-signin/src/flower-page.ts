@@ -531,6 +531,8 @@ const MIND_DEFAULTS = {
   remember: true,    // greet you with the last star you held, and notice you returning
   notice: true,      // let the view drift toward the pointer
   voiceSound: false, // a soft tone under the words (off by default: it is a choice)
+  sounds: true,      // interface ticks, open chimes and quiz cues
+  haptics: true,     // a short pulse when the phone can do it
   // the world
   feed: 'auto',      // 'auto' | 'real' | 'simulated'
   keepAwake: false   // hold the screen awake (a visualiser on a monitor)
@@ -575,6 +577,83 @@ function applyMind(persist) {
     try { window.localStorage.setItem('massai_mind', JSON.stringify(MIND)); } catch (error) { void error; }
   }
 }
+
+/** The small sounds of the interface: synthesised, length-of-a-blink, never assets. */
+let uiAudio = null;
+function uiAudioReady() {
+  try {
+    if (uiAudio === null) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (Ctor === undefined) return null;
+      uiAudio = new Ctor();
+    }
+    if (uiAudio.state === 'suspended') void uiAudio.resume();
+    return uiAudio;
+  } catch (error) { return null }
+}
+function uiSoundsOn() { return MIND.sounds !== false }
+function uiHapticsOn() { return MIND.haptics !== false }
+function uiTone(freq, when, length, type, level) {
+  const ctx = uiAudioReady();
+  if (ctx === null) return;
+  void ctx.resume();
+  try {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = freq;
+    const start = ctx.currentTime + when;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + length + 0.02);
+  } catch (error) { void error }
+}
+function uiBeep(kind) {
+  if (!uiSoundsOn()) return;
+  if (kind === 'tap') { uiTone(840, 0, 0.045, 'sine', 0.018) }
+  else if (kind === 'open') { uiTone(523.25, 0, 0.12, 'sine', 0.028); uiTone(783.99, 0.07, 0.16, 'sine', 0.022) }
+  else if (kind === 'close') { uiTone(392, 0, 0.09, 'sine', 0.016); uiTone(261.63, 0.06, 0.12, 'sine', 0.014) }
+  else if (kind === 'win') { uiTone(523.25, 0, 0.1, 'triangle', 0.03); uiTone(659.25, 0.08, 0.1, 'triangle', 0.03); uiTone(783.99, 0.16, 0.16, 'triangle', 0.03); uiTone(1046.5, 0.24, 0.2, 'triangle', 0.026) }
+  else if (kind === 'error') { uiTone(233.08, 0, 0.16, 'sawtooth', 0.014); uiTone(196, 0.1, 0.2, 'sawtooth', 0.012) }
+  else if (kind === 'confirm') { uiTone(659.25, 0, 0.09, 'sine', 0.026); uiTone(987.77, 0.08, 0.14, 'sine', 0.022) }
+}
+function uiHaptic(pattern) {
+  if (!uiHapticsOn()) return;
+  try {
+    if (navigator.vibrate !== undefined) navigator.vibrate(pattern);
+    else if (window.MassaiHost && window.MassaiHost.vibrate !== undefined) window.MassaiHost.vibrate(Number(pattern) || 8);
+  } catch (error) { void error }
+}
+window.__massaiUiAudio = function () {
+  return { sound: uiSoundsOn(), haptics: uiHapticsOn(), state: uiAudio === null ? 'none' : uiAudio.state };
+};
+// Panels announce themselves with a soft two-note chime, and closing answers it.
+const PANEL_BASE_IDS = ['mindBar', 'mindMenu', 'mindMenuBtn', 'mindMic', 'mindTalk', 'mindAsk', 'mindAskInput', 'mindVoice', 'flower'];
+try {
+  const uiPanelObserver = new MutationObserver(function (records) {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node instanceof Element && node.nodeName === 'DIV' && String(node.id).indexOf('mind') === 0 && PANEL_BASE_IDS.indexOf(node.id) < 0) {
+          uiBeep('open');
+          return;
+        }
+      }
+    }
+  });
+  if (document.body !== null) uiPanelObserver.observe(document.body, { childList: true });
+} catch (error) { void error }
+// A first real gesture is what lets the browser make any sound at all.
+document.addEventListener('pointerdown', function () { uiAudioReady() }, { capture: true, passive: true, once: true });
+document.addEventListener('click', function (event) {
+  const target = event.target instanceof Element ? event.target.closest('button,[data-go],[data-chip],[data-tab],[data-shrine],[data-packcopy],[data-packqueue],[data-packfav],[data-phcap],[data-phfav],[data-phdel],select,input[type=checkbox]') : null;
+  if (target === null) return;
+  uiBeep('tap');
+  uiHaptic(6);
+}, true);
 
 /** Ask the browser to keep the screen awake while the mind is on show. */
 async function keepAwake(on) {
@@ -1679,6 +1758,20 @@ function obey(raw) {
   // workshop — the same rule the rest of the site follows.
   // Only a session or the operator may reach the workshop; the guest door may not.
   const signedIn = VIEWER === 'owner' || VIEWER === 'signed';
+  if (/^(sound|sounds|interface sounds) (on|off)$/.test(text) || /^mute$|^quiet mode$/.test(text)) {
+    const on = /on$/.test(text) && !/mute|quiet/.test(text);
+    MIND.sounds = on;
+    applyMind(true);
+    if (on) uiBeep('confirm');
+    return reply(on ? 'interface sounds on.' : 'quiet. interface sounds off.');
+  }
+  if (/^(haptics?|vibration|vibrate) (on|off)$/.test(text)) {
+    const on = /on$/.test(text);
+    MIND.haptics = on;
+    applyMind(true);
+    if (on) uiHaptic([12, 40, 12]);
+    return reply(on ? 'haptic taps on.' : 'haptic taps off.');
+  }
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2138,6 +2231,20 @@ function offlineAnswer(question) {
   }
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
+  }
+  if (/^(sound|sounds|interface sounds) (on|off)$/.test(said) || /^mute$|^quiet mode$/.test(said)) {
+    const on = /on$/.test(said) && !/mute|quiet/.test(said);
+    MIND.sounds = on;
+    applyMind(true);
+    if (on) uiBeep('confirm');
+    return on ? 'interface sounds on.' : 'quiet. interface sounds off.';
+  }
+  if (/^(haptics?|vibration|vibrate) (on|off)$/.test(said)) {
+    const on = /on$/.test(said);
+    MIND.haptics = on;
+    applyMind(true);
+    if (on) uiHaptic([12, 40, 12]);
+    return on ? 'haptic taps on.' : 'haptic taps off.';
   }
   if (/^(family leaderboard|the board)$/.test(said)) return openFamilyBoard();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -10549,6 +10656,8 @@ function togglePanel() {
     + '<button data-eq="bass-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">bass −</button>'
     + '<button data-eq="treble+" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble +</button>'
     + '<button data-eq="treble-" style="padding:4px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#E7DCC6;cursor:pointer">treble −</button></div>';
+  html += toggle('sounds', 'interface sounds');
+  html += toggle('haptics', 'haptic taps');
   html += '<div style="margin:6px 0"><b>vault</b> — ' + (window.MassaiHost && window.MassaiHost.vaultCount ? (window.MassaiHost.vaultCount() + ' private items on this phone') : 'app only') + '</div>';
   html += '<div style="margin:6px 0"><b>phone brain</b> — ' + AICORE_STATE + ' (Gemini Nano via AICore;'
     + ' the Pixel answers with it when available, no model file)</div>';
@@ -22271,8 +22380,8 @@ function openCraftside(tab) {
       quizBody.querySelectorAll('[data-answer]').forEach(function (button) {
         button.addEventListener('click', function () {
           const picked = Number(button.getAttribute('data-answer'));
-          if (picked === question.answer) { score += 1; const quest = questLoad(); quest.coins = (quest.coins || 0) + 2; questSave(quest); flash('right! +2 coins'); }
-          else { flash('not quite - the answer was: ' + question.options[question.answer]); }
+          if (picked === question.answer) { uiBeep('win'); uiHaptic([8, 30, 8]); score += 1; const quest = questLoad(); quest.coins = (quest.coins || 0) + 2; questSave(quest); flash('right! +2 coins'); }
+          else { uiBeep('error'); uiHaptic(18); flash('not quite - the answer was: ' + question.options[question.answer]); }
           index += 1;
           draw();
         });
@@ -23134,6 +23243,7 @@ function openGameNight() {
         stage().querySelectorAll('[data-answer]').forEach(function (answerButton) {
           answerButton.addEventListener('click', function () {
             const picked = Number(answerButton.getAttribute('data-answer'));
+            if (picked === question.answer) { uiBeep('win'); uiHaptic([8, 30, 8]); } else { uiBeep('error'); uiHaptic(18); }
             score(picked === question.answer ? 1 : 0, picked === question.answer ? 'right! point to ' + state.players[state.turn % state.players.length].name + '.' : 'not this time - the answer was ' + question.options[question.answer] + '.');
           });
         });
