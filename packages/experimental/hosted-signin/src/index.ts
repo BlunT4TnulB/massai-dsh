@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.15'
+const ASSIST_VERSION = '8.16'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.15'
+const ASSIST_CACHE_KEY = '8.16'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.15 opens the family budget</b>: add income and expenses with a category, see this month's totals and where the money went, delete a mistake, and export the month as CSV - all on the device, no line needed. Say "family budget". Everything else stays: Connect Four, family room wall, story shelf, storybook, sounds, navigation and the 18,872-topic brain.</p>
+<p class="note"><b>Version 8.16 makes the budget run itself</b>: add monthly bills once and they post themselves at the start of every month (pause or resume any bill), compare this month with last month, and step back through previous months. Entries can be added or deleted, and the month exports as CSV. Say "family budget". Everything else stays - Connect Four, family room wall, story shelf, storybook, sounds, navigation and the 18,872-topic brain.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

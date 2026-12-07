@@ -24198,31 +24198,82 @@ function budgetCsv(state) {
   }
   return rows.join('\n') + '\n';
 }
+function budgetMonthOffset(offset) {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + offset);
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+}
+function budgetPrevMonth(month) {
+  const parts = String(month).split('-');
+  const date = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+  date.setMonth(date.getMonth() - 1);
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+}
+/** Post this month's active recurring bills once: returns how many were added. */
+function budgetPostRecurring(state, month) {
+  if (!Array.isArray(state.recurring)) state.recurring = [];
+  let added = 0;
+  for (const bill of state.recurring) {
+    if (bill.active === false) continue;
+    const already = state.entries.some(function (entry) { return entry.recurrenceId === bill.id && budgetMonthKey(entry.at) === month; });
+    if (already) continue;
+    const amount = Math.abs(Number(bill.amount) || 0);
+    if (amount <= 0) continue;
+    const day = Math.max(1, Math.min(28, Number(bill.day) || 1));
+    const parts = month.split('-');
+    const at = new Date(Number(parts[0]), Number(parts[1]) - 1, day, 12).toISOString();
+    state.entries.push({ id: 'r' + Date.now() + '-' + Math.floor(Math.random() * 999), kind: 'expense', label: String(bill.label || 'bill'), amount: amount, category: String(bill.category || 'other'), at: at, recurrenceId: bill.id });
+    added += 1;
+  }
+  return added;
+}
 function openBudget() {
   const old = document.getElementById('mindBudget');
   if (old !== null) { old.remove(); return 'the budget closed.' }
   const panel = document.createElement('div');
   panel.id = 'mindBudget';
   panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  let monthOffset = 0;
   const draw = function () {
     const state = budgetLoad();
-    const month = budgetThisMonth();
+    const month = budgetMonthOffset(monthOffset);
+    if (monthOffset === 0) {
+      const posted = budgetPostRecurring(state, month);
+      if (posted > 0) budgetSave(state);
+    }
     const summary = budgetSummary(state, month);
+    const previous = budgetSummary(state, budgetPrevMonth(month));
+    const comparison = previous.spent > 0 ? (summary.spent > previous.spent ? 'up ' : 'down ') + budgetMoney(Math.abs(summary.spent - previous.spent)) + ' vs last month' : 'no spending last month to compare';
     const top = BUDGET_CATEGORIES.map(function (category) { return [category, summary.byCategory[category] || 0]; }).sort(function (a, b) { return b[1] - a[1]; }).filter(function (pair) { return pair[1] > 0; });
     const biggest = top.length > 0 ? top[0][1] : 0;
+    if (!Array.isArray(state.recurring)) state.recurring = [];
     panel.innerHTML = '<div style="width:min(38rem,97vw);height:min(46rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
       + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY BUDGET</b><span id="bdStatus" style="color:#8a7c62;font-size:10px;flex:1">' + month + ' · on this device</span><button id="bdClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+      + '<div style="display:flex;align-items:center;gap:6px"><button id="bdPrev" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">‹</button><b style="flex:1;text-align:center;color:#EFDCA4">' + month + '</b><button id="bdNext" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">›</button></div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'
       + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">in this month</div><div style="color:#7EE2A8;font-size:16px">' + budgetMoney(summary.income) + '</div></div>'
       + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">out this month</div><div style="color:#E28A8A;font-size:16px">' + budgetMoney(summary.spent) + '</div></div>'
       + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">left</div><div style="color:' + (summary.left < 0 ? '#E28A8A' : '#EFDCA4') + ';font-size:16px">' + budgetMoney(summary.left) + '</div></div></div>'
+      + '<div style="color:#8a7c62;font-size:10px">' + comparison + '</div>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">ADD AN ENTRY</div>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="bdKind" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px"><option value="expense">expense</option><option value="income">income</option></select>'
       + '<input id="bdLabel" placeholder="what for" style="flex:1;min-width:7rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<input id="bdAmount" type="number" step="0.01" min="0" placeholder="amount" style="width:5.5rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<select id="bdCategory" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px">' + BUDGET_CATEGORIES.map(function (category) { return '<option value="' + category + '">' + category + '</option>'; }).join('') + '</select>'
       + '<button id="bdAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">add</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">MONTHLY BILLS (post themselves once a month)</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="bdRecLabel" placeholder="bill name" style="flex:1;min-width:6rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
+      + '<input id="bdRecAmount" type="number" step="0.01" min="0" placeholder="amount" style="width:5rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
+      + '<select id="bdRecCategory" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px">' + BUDGET_CATEGORIES.map(function (category) { return '<option value="' + category + '">' + category + '</option>'; }).join('') + '</select>'
+      + '<input id="bdRecDay" type="number" min="1" max="28" value="1" title="day of month" style="width:3.2rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 5px">'
+      + '<button id="bdRecAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C;cursor:pointer">add bill</button></div>'
+      + (state.recurring.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">no monthly bills yet.</p>' : state.recurring.map(function (bill) {
+        return '<div style="display:flex;gap:7px;align-items:center;font-size:11px;margin-top:5px"><span style="flex:1;color:#DCD3C2">' + storyEsc(bill.label || 'bill') + ' <span style="color:#8a7c62">· day ' + (Number(bill.day) || 1) + ' · ' + budgetMoney(bill.amount) + '</span></span>'
+          + '<button data-bd-rectoggle="' + bill.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:' + (bill.active === false ? '#8a7c62' : '#7EE2A8') + ';cursor:pointer">' + (bill.active === false ? 'paused' : 'active') + '</button>'
+          + '<button data-bd-recdel="' + bill.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>';
+      }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">BY CATEGORY</div>'
       + (top.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">no expenses this month yet.</p>' : top.map(function (pair) {
         const width = biggest > 0 ? Math.max(4, Math.round(pair[1] / biggest * 100)) : 4;
@@ -24230,10 +24281,12 @@ function openBudget() {
       }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">THIS MONTH</span><button id="bdCsv" style="padding:3px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C;cursor:pointer">csv</button></div>'
       + (summary.entries.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">nothing yet.</p>' : summary.entries.slice().reverse().map(function (entry) {
-        return '<div style="display:flex;gap:7px;align-items:center;font-size:11px;margin-top:4px"><span style="color:#8a7c62;width:4.6rem;flex:none">' + String(entry.at || '').slice(5, 10) + '</span><span style="flex:1;color:#DCD3C2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(entry.label || entry.category || 'entry') + '</span><span style="color:' + (entry.kind === 'income' ? '#7EE2A8' : '#E28A8A') + '">' + (entry.kind === 'income' ? '+' : '-') + budgetMoney(entry.amount) + '</span><button data-bd-del="' + entry.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>';
+        return '<div style="display:flex;gap:7px;align-items:center;font-size:11px;margin-top:4px"><span style="color:#8a7c62;width:4.6rem;flex:none">' + String(entry.at || '').slice(5, 10) + '</span><span style="flex:1;color:#DCD3C2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(entry.label || entry.category || 'entry') + (entry.recurrenceId ? ' <span style="color:#8a7c62">· bill</span>' : '') + '</span><span style="color:' + (entry.kind === 'income' ? '#7EE2A8' : '#E28A8A') + '">' + (entry.kind === 'income' ? '+' : '-') + budgetMoney(entry.amount) + '</span><button data-bd-del="' + entry.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>';
       }).join('')) + '</section>'
       + '</div></div>';
     document.getElementById('bdClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('bdPrev').addEventListener('click', function () { monthOffset -= 1; draw() });
+    document.getElementById('bdNext').addEventListener('click', function () { monthOffset = Math.min(0, monthOffset + 1); draw() });
     document.getElementById('bdAdd').addEventListener('click', function () {
       const label = String(document.getElementById('bdLabel').value || '').trim().slice(0, 60);
       const amount = Math.abs(Number(document.getElementById('bdAmount').value) || 0);
@@ -24246,6 +24299,16 @@ function openBudget() {
       uiBeep('confirm'); uiHaptic(8);
       draw();
     });
+    document.getElementById('bdRecAdd').addEventListener('click', function () {
+      const label = String(document.getElementById('bdRecLabel').value || '').trim().slice(0, 60);
+      const amount = Math.abs(Number(document.getElementById('bdRecAmount').value) || 0);
+      if (label === '' || amount <= 0) { document.getElementById('bdStatus').textContent = 'a bill name and an amount, please.'; return }
+      const next = budgetLoad();
+      if (!Array.isArray(next.recurring)) next.recurring = [];
+      next.recurring.push({ id: 'bill' + Date.now() + '-' + Math.floor(Math.random() * 999), label: label, amount: Math.round(amount * 100) / 100, category: document.getElementById('bdRecCategory').value, day: Math.max(1, Math.min(28, Number(document.getElementById('bdRecDay').value) || 1)), active: true });
+      budgetSave(next);
+      draw();
+    });
     document.getElementById('bdCsv').addEventListener('click', function () {
       try {
         const blob = new Blob([budgetCsv(budgetLoad())], { type: 'text/csv' });
@@ -24256,6 +24319,24 @@ function openBudget() {
         setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
         document.getElementById('bdStatus').textContent = 'downloaded ' + link.download + '.';
       } catch (error) { document.getElementById('bdStatus').textContent = 'the download could not start.'; }
+    });
+    panel.querySelectorAll('[data-bd-rectoggle]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = budgetLoad();
+        const bill = (next.recurring || []).find(function (entry) { return String(entry.id) === String(button.getAttribute('data-bd-rectoggle')); });
+        if (bill === undefined) return;
+        bill.active = bill.active === false;
+        budgetSave(next);
+        draw();
+      });
+    });
+    panel.querySelectorAll('[data-bd-recdel]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = budgetLoad();
+        next.recurring = (next.recurring || []).filter(function (entry) { return String(entry.id) !== String(button.getAttribute('data-bd-recdel')); });
+        budgetSave(next);
+        draw();
+      });
     });
     panel.querySelectorAll('[data-bd-del]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -24270,7 +24351,7 @@ function openBudget() {
   document.body.appendChild(panel);
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
   draw();
-  return 'the family budget: what comes in and what goes out this month.';
+  return 'the family budget: what comes in and what goes out this month, with monthly bills.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
