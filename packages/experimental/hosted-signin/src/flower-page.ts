@@ -19215,14 +19215,70 @@ function eventLoad() {
   try { const saved = JSON.parse(window.localStorage.getItem(EVENTS_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return [] }
 }
 function eventSave(items) { try { window.localStorage.setItem(EVENTS_KEY, JSON.stringify(items.slice(-200))); } catch (error) { void error } }
-function eventAdd(title, when, by) {
+function eventAdd(title, when, by, kind) {
   const line = String(title).trim();
   if (line === '') return 'nothing to add.';
   const at = String(when || '').trim();
   const items = eventLoad();
-  items.push({ id: Date.now(), title: line, when: at, by: by || '', at: new Date().toISOString() });
+  items.push({ id: Date.now(), title: line, when: at, by: by || '', kind: kind === 'birthday' ? 'birthday' : '', at: new Date().toISOString() });
   eventSave(items);
-  return 'added: ' + line + (at === '' ? '' : ' on ' + at) + '.';
+  return 'added: ' + line + (at === '' ? '' : ' on ' + at) + (kind === 'birthday' ? ' (repeats every year)' : '') + '.';
+}
+const EVENT_COLOURS = ['#7EE2A8', '#E7C77C', '#9CCBFF', '#C9A0FF', '#ff8a7a', '#8fe3d0'];
+function eventColourFor(name) {
+  const text = String(name || '');
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+  return EVENT_COLOURS[hash % EVENT_COLOURS.length];
+}
+function eventMonthCells(year, month) {
+  const cells = [];
+  const first = new Date(year, month, 1);
+  const startDay = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const items = eventLoad();
+  for (let index = 0; index < 42; index += 1) {
+    const dayNumber = index - startDay + 1;
+    const inMonth = dayNumber >= 1 && dayNumber <= daysInMonth;
+    const dateKey = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(Math.max(0, dayNumber)).padStart(2, '0');
+    const mmdd = String(month + 1).padStart(2, '0') + '-' + String(Math.max(0, dayNumber)).padStart(2, '0');
+    const todays = inMonth ? items.filter(function (item) {
+      const when = String(item.when || '');
+      if (item.kind === 'birthday') return when.slice(5) === mmdd;
+      return when === dateKey;
+    }) : [];
+    cells.push({ day: inMonth ? dayNumber : 0, key: dateKey, items: todays });
+  }
+  return cells;
+}
+function eventExportIcs() {
+  const items = eventUpcoming();
+  if (items.length === 0) return 'nothing to export yet.';
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Massai//Family Calendar//EN', 'CALSCALE:GREGORIAN'];
+  for (const item of items) {
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:massai-' + item.id + '@massai');
+    lines.push('DTSTAMP:' + stamp);
+    const when = String(item.when || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(when)) lines.push('DTSTART;VALUE=DATE:' + when.replace(/-/g, ''));
+    else if (/^\d{4}-\d{2}-\d{2}T/.test(when)) lines.push('DTSTART:' + when.replace(/[-:]/g, '').replace(/\.\d+/, ''));
+    lines.push('SUMMARY:' + String(item.title || 'event').replace(/[,;\\]/g, ' '));
+    if (item.kind === 'birthday') lines.push('RRULE:FREQ=YEARLY');
+    if (item.by) lines.push('DESCRIPTION:' + String(item.by));
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'massai-family-calendar.ics';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () { try { URL.revokeObjectURL(url); } catch (error) { void error } }, 3000);
+  return 'exported ' + items.length + ' calendar item(s) as .ics.';
 }
 function eventRemove(id) { eventSave(eventLoad().filter(function (entry) { return String(entry.id) !== String(id); })); }
 function eventUpcoming() {
@@ -19264,24 +19320,46 @@ function openFamilyCalendar() {
   const panel = document.createElement('div');
   panel.id = 'mindCalendar';
   panel.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:14px';
-  panel.innerHTML = '<div style="width:min(32rem,94vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
+  panel.innerHTML = '<div style="width:min(34rem,94vw);max-height:90vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.28);background:rgba(12,11,10,.97);padding:12px 14px;color:#EDE7DA;font:13px system-ui">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">FAMILY CALENDAR</span>'
-    + '<span style="display:flex;gap:5px"><button id="calSync" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">⇄ sync</button>'
+    + '<span style="display:flex;gap:5px"><button id="calExport" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">.ics</button>'
+    + '<button id="calSync" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">⇄ sync</button>'
     + '<button id="calClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
-    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">what is coming: appointments, birthdays, school things. the family phones share it when you sync.</p>'
+    + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">what is coming: appointments, birthdays, school things. birthdays repeat every year. the family phones share it when you sync.</p>'
+    + '<div id="calMonth" style="margin:2px 0 8px"></div>'
     + '<div id="calItems" style="margin:4px 0"></div>'
-    + '<div style="display:flex;gap:6px"><input id="calTitle" placeholder="what, e.g. dentist" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="calTitle" placeholder="what, e.g. dentist" style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<input id="calWhen" type="date" style="width:8.2rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<select id="calKind" style="padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="">event</option><option value="birthday">birthday</option></select>'
     + '<button id="calAdd" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">add</button></div>'
     + '<div id="calMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
   document.body.appendChild(panel);
   const msg = document.getElementById('calMsg');
+  const today = new Date();
+  let viewYear = today.getFullYear();
+  let viewMonth = today.getMonth();
   const render = function () {
+    const monthPanel = document.getElementById('calMonth');
+    const cells = eventMonthCells(viewYear, viewMonth);
+    const monthName = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][viewMonth];
+    let grid = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><button id="calPrev" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">‹</button><span style="color:#E7C77C;font-size:11px">' + monthName + ' ' + viewYear + '</span><button id="calNext" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#EDE7DA">›</button></div>';
+    grid += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:9px">';
+    for (const label of ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']) grid += '<div style="text-align:center;color:#8a7c62">' + label + '</div>';
+    for (const cell of cells) {
+      const isToday = cell.day === today.getDate() && viewMonth === today.getMonth() && viewYear === today.getFullYear();
+      const dots = cell.items.slice(0, 4).map(function (item) { return '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;background:' + eventColourFor(item.by || item.title) + ';margin:1px"></span>'; }).join('');
+      const birthdayMark = cell.items.some(function (item) { return item.kind === 'birthday'; }) ? '🎂' : '';
+      grid += '<div title="' + cell.items.map(function (item) { return String(item.title || '').slice(0, 24); }).join(' · ') + '" style="min-height:1.9rem;border-radius:5px;padding:1px 2px;text-align:center;' + (cell.day === 0 ? '' : 'background:#11100d;border:1px solid #241f19;') + (isToday ? 'outline:1px solid #E7C77C;' : '') + '"><div style="color:' + (isToday ? '#E7C77C' : '#cfc4ae') + '">' + (cell.day === 0 ? '' : cell.day) + (birthdayMark !== '' && cell.day !== 0 ? ' <span style="font-size:7px">' + birthdayMark + '</span>' : '') + '</div><div style="line-height:1">' + dots + '</div></div>';
+    }
+    grid += '</div>';
+    monthPanel.innerHTML = grid;
+    document.getElementById('calPrev').addEventListener('click', function () { viewMonth -= 1; if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; } render(); });
+    document.getElementById('calNext').addEventListener('click', function () { viewMonth += 1; if (viewMonth > 11) { viewMonth = 0; viewYear += 1; } render(); });
     const items = eventUpcoming();
     const list = document.getElementById('calItems');
     list.innerHTML = items.length === 0 ? '<p style="color:#8a7c62">nothing planned yet.</p>'
       : items.map(function (item) {
-        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="width:5.6rem;color:#7EE2A8;font-size:10px">' + String(item.when || '—') + '</span>'
+        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="width:5px;height:5px;border-radius:50%;background:' + eventColourFor(item.by || item.title) + '"></span><span style="width:5.6rem;color:#7EE2A8;font-size:10px">' + String(item.when || '—') + (item.kind === 'birthday' ? ' 🎂' : '') + '</span>'
           + '<span style="flex:1;font-size:12px;color:#EDE7DA">' + String(item.title).replace(/[<>&]/g, '') + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span>'
           + '<button data-drop="' + item.id + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">✕</button></div>';
       }).join('');
@@ -19290,19 +19368,19 @@ function openFamilyCalendar() {
     });
   };
   document.getElementById('calAdd').addEventListener('click', function () {
-    msg.textContent = eventAdd(document.getElementById('calTitle').value, document.getElementById('calWhen').value, '');
+    msg.textContent = eventAdd(document.getElementById('calTitle').value, document.getElementById('calWhen').value, '', document.getElementById('calKind').value);
     document.getElementById('calTitle').value = '';
     render();
   });
   document.getElementById('calTitle').addEventListener('keydown', function (event) { if (event.key === 'Enter') { document.getElementById('calAdd').click(); event.stopPropagation(); } });
   document.getElementById('calSync').addEventListener('click', function () { msg.textContent = 'syncing...'; eventSyncNow().then(function (text) { msg.textContent = text; render(); }); });
+  document.getElementById('calExport').addEventListener('click', function () { msg.textContent = eventExportIcs(); });
   document.getElementById('calClose').addEventListener('click', function () { panel.remove(); });
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
   closeOnEscape(panel);
   render();
   return 'family calendar: ' + eventUpcoming().length + ' event(s).';
 }
-
 // --- the daily workbook: a real school day for every grade, offline and printable ----------------
 const WB_KEY = 'massai_workbook';
 const WB_SUBJECTS = ['math', 'reading', 'writing', 'spelling', 'science', 'social'];
