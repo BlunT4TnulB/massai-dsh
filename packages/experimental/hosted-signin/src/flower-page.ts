@@ -24430,6 +24430,23 @@ function openBudget() {
 }
 
 // --- the school report card room: the record, readable ---------------------------------------
+const SCHOOL_HISTORY_KEY = 'massai_school_history';
+function schoolHistoryLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(SCHOOL_HISTORY_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+}
+function schoolHistorySave(list) {
+  try { window.localStorage.setItem(SCHOOL_HISTORY_KEY, JSON.stringify(list.slice(-30))) } catch (error) { void error }
+}
+/** Keep one snapshot a day so the report card can show a real trend. */
+function reportSnapshot(rows) {
+  const today = new Date().toISOString().slice(0, 10);
+  const history = schoolHistoryLoad();
+  const existing = history.filter(function (entry) { return entry.date === today; });
+  const snapshot = { date: today, topics: rows.map(function (row) { return { title: row.title, asked: row.asked, correct: row.correct, accuracy: row.accuracy }; }) };
+  if (existing.length === 0) history.push(snapshot); else history[history.length - 1] = snapshot;
+  schoolHistorySave(history);
+  return history;
+}
 function reportCardData() {
   const state = schoolLoad();
   const meta = state.meta || { streak: 0, date: '' };
@@ -24450,12 +24467,28 @@ function reportCardData() {
   const untouched = Object.keys(TEACH).filter(function (name) { return state[name] === undefined; });
   const totalAsked = topics.concat(other).reduce(function (total, row) { return total + row.asked; }, 0);
   const totalCorrect = topics.concat(other).reduce(function (total, row) { return total + row.correct; }, 0);
-  return { state: state, meta: meta, topics: topics, other: other, cards: cards.length, due: due, weak: weak, untouched: untouched, totalAsked: totalAsked, totalCorrect: totalCorrect };
+  const history = reportSnapshot(topics.concat(other));
+  const past = history.filter(function (entry) { return entry.date !== today; }).slice(-1)[0];
+  const trend = {};
+  if (past !== undefined) {
+    for (const row of topics.concat(other)) {
+      const before = (past.topics || []).find(function (entry) { return String(entry.title).toLowerCase() === String(row.title).toLowerCase(); });
+      if (before !== undefined && Number(before.accuracy) >= 0 && row.accuracy >= 0) trend[row.title] = row.accuracy - Number(before.accuracy);
+    }
+  }
+  const nextSteps = [];
+  if (weak.length > 0) nextSteps.push('practise ' + weak[0].title.toLowerCase() + ': ten quick questions, then teach the idea back in your own words');
+  if (due > 0) nextSteps.push('clear the ' + due + ' flashcard' + (due === 1 ? '' : 's') + ' due today');
+  if (untouched.length > 0) nextSteps.push('start ' + untouched.slice(0, 2).map(function (name) { return TEACH[name].title; }).join(' and '));
+  if (nextSteps.length === 0) nextSteps.push('try an exam paper for a finished subject');
+  return { state: state, meta: meta, topics: topics, other: other, cards: cards.length, due: due, weak: weak, untouched: untouched, totalAsked: totalAsked, totalCorrect: totalCorrect, trend: trend, trendSince: past === undefined ? '' : past.date, nextSteps: nextSteps };
 }
 function reportCardHtml() {
   const data = reportCardData();
   const rows = data.topics.concat(data.other).map(function (row) {
-    return '<tr><td>' + storyEsc(row.title) + '</td><td>' + row.taught + '</td><td>' + row.asked + '</td><td>' + (row.accuracy < 0 ? '—' : row.accuracy + '%') + '</td></tr>';
+    const delta = data.trend[row.title];
+    const trendText = delta === undefined ? '' : (delta > 0 ? '+' + delta + '%' : delta < 0 ? delta + '%' : 'level');
+    return '<tr><td>' + storyEsc(row.title) + '</td><td>' + row.taught + '</td><td>' + row.asked + '</td><td>' + (row.accuracy < 0 ? '—' : row.accuracy + '%') + '</td><td>' + trendText + '</td></tr>';
   }).join('');
   return '<!doctype html><html><head><meta charset="utf-8"><title>School report card</title>'
     + '<style>body{max-width:42rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 Georgia,serif;color:#201c16;background:#fbf7ee}'
@@ -24465,10 +24498,10 @@ function reportCardHtml() {
     + '.note{background:#f2ecdf;border-left:4px solid #b08a4a;padding:.7rem .9rem;margin:1rem 0;font-size:.95rem}'
     + '@media print{body{background:#fff}}</style></head><body>'
     + '<h1>School report card</h1><p class="meta">Massai · ' + new Date().toDateString() + ' · streak ' + (data.meta.streak || 0) + ' day(s)</p>'
-    + '<table><thead><tr><th>subject</th><th>taught</th><th>questions</th><th>accuracy</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">no topics started yet</td></tr>') + '</tbody></table>'
+    + '<table><thead><tr><th>subject</th><th>taught</th><th>questions</th><th>accuracy</th><th>trend</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">no topics started yet</td></tr>') + '</tbody></table>'
     + '<p>Flashcards: ' + data.cards + ' card(s), ' + data.due + ' due now.</p>'
     + (data.weak.length > 0 ? '<div class="note"><b>Needs practice:</b> ' + data.weak.map(function (row) { return storyEsc(row.title) + ' (' + row.accuracy + '%)'; }).join(', ') + '</div>' : '')
-    + (data.untouched.length > 0 ? '<div class="note"><b>Next steps:</b> start ' + data.untouched.slice(0, 3).map(function (name) { return storyEsc(TEACH[name].title); }).join(', ') + '.</div>' : '')
+    + '<div class="note"><b>Next steps:</b><ol>' + data.nextSteps.map(function (step) { return '<li>' + storyEsc(step) + '</li>'; }).join('') + '</ol></div>'
     + '<p class="meta">Teacher notes: short sessions, retrieval practice, and end by having the learner teach one idea back.</p>'
     + '</body></html>';
 }
@@ -24495,8 +24528,10 @@ function openReportCardPanel() {
     + (rows.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">nothing taught yet - say "teach me fractions" to start.</p>' : rows.map(function (row) {
       const width = row.accuracy < 0 ? 3 : Math.max(4, row.accuracy);
       return '<div style="margin:5px 0"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#DCD3C2">' + storyEsc(row.title) + '</span><span style="color:#8a7c62">taught ' + row.taught + ' · ' + (row.accuracy < 0 ? 'no quiz yet' : row.accuracy + '% (' + row.correct + '/' + row.asked + ')') + '</span></div>'
-        + '<div style="height:6px;border-radius:3px;background:#1a1714;margin-top:2px"><div style="height:6px;border-radius:3px;width:' + width + '%;background:' + (row.accuracy < 0 ? '#3a332a' : row.accuracy >= 60 ? 'linear-gradient(90deg,#7EE2A8,#E7C77C)' : 'linear-gradient(90deg,#E7C77C,#E28A8A)') + '"></div></div></div>';
+        + '<div style="height:6px;border-radius:3px;background:#1a1714;margin-top:2px"><div style="height:6px;border-radius:3px;width:' + width + '%;background:' + (row.accuracy < 0 ? '#3a332a' : row.accuracy >= 60 ? 'linear-gradient(90deg,#7EE2A8,#E7C77C)' : 'linear-gradient(90deg,#E7C77C,#E28A8A)') + '"></div></div>'
+        + (data.trend[row.title] === undefined ? '' : '<span style="font-size:10px;color:' + (data.trend[row.title] > 0 ? '#7EE2A8' : data.trend[row.title] < 0 ? '#E28A8A' : '#8a7c62') + '">' + (data.trend[row.title] > 0 ? '▲ +' + data.trend[row.title] : data.trend[row.title] < 0 ? '▼ ' + data.trend[row.title] : 'level') + '% since ' + data.trendSince + '</span>') + '</div>';
     }).join('')) + '</section>'
+    + '<section style="border:1px solid rgba(126,226,168,.3);border-radius:12px;padding:9px;background:#11100d"><div style="color:#7EE2A8;font-size:10px;letter-spacing:.06em;margin-bottom:3px">NEXT STEPS</div><ol style="margin:2px 0;padding-left:1.2rem;color:#DCD3C2;font-size:11px;line-height:1.55">' + data.nextSteps.map(function (step) { return '<li>' + storyEsc(step) + '</li>'; }).join('') + '</ol></section>'
     + (data.weak.length > 0 ? '<section style="border:1px solid rgba(226,126,126,.35);border-radius:12px;padding:9px;background:#11100d"><div style="color:#E28A8A;font-size:10px;letter-spacing:.06em;margin-bottom:3px">NEEDS PRACTICE</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0">' + data.weak.map(function (row) { return storyEsc(row.title) + ' (' + row.accuracy + '%)'; }).join(' · ') + '. try "quiz me on ' + storyEsc(data.weak[0].title.toLowerCase()) + '".</p></section>' : '')
     + (data.untouched.length > 0 ? '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">NOT STARTED YET</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0">' + data.untouched.slice(0, 4).map(function (name) { return storyEsc(TEACH[name].title); }).join(' · ') + (data.untouched.length > 4 ? ' · and ' + (data.untouched.length - 4) + ' more' : '') + '.</p></section>' : '')
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">TEACHER NOTES</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0;line-height:1.55">Short sessions, retrieval practice, and end by having the learner teach one idea back. ' + (data.weak.length > 0 ? 'Spend a little extra time on ' + storyEsc(data.weak[0].title.toLowerCase()) + ' this week.' : 'Accuracy is holding - move to the next topic.') + '</p></section>'
