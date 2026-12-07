@@ -1972,6 +1972,7 @@ function obey(raw) {
     { match: /(local models|run it here|my machine|offline)/, url: '/local', say: 'local models.' },
     { match: /(the map|map|everywhere|all the pages|show me everything)/, url: '/map', say: 'the map.' },
     { match: /(feedback|tell the operator|leave a note)/, url: '/feedback', say: 'the notes.' },
+    { match: /(spotify|the player|music player)/, url: '/spotify', say: 'the player.' },
     { match: /(the shelf|examples?|templates?)/, url: '/starters', say: 'the shelf.' },
     { match: /(the ask|ask page|ask box|front door)/, url: '/ask', say: 'the ask box.' },
     { match: /(the mind|mind page|home page|enter the mind)/, url: '/mind', say: 'the mind.' },
@@ -2041,6 +2042,14 @@ function obey(raw) {
   if (/(remember|last time)/.test(text) && !/^(learn|lesson)[: ]/.test(String(text))) {
     return reply(observations.lastStar === '' ? 'i remember that you came.' : 'you were looking at ' + observations.lastStar + '.')
   }
+  // Before spending a model call, try the shelves that live on this device. Games,
+  // dictionary prompts, library lookups and knowledge questions all answer here first.
+  try {
+    const localAnswer = offlineAnswer(raw);
+    if (typeof localAnswer === 'string' && localAnswer.trim() !== '' && localAnswer.trim() !== raw.trim()) {
+      return reply(localAnswer);
+    }
+  } catch (error) { void error }
   // Not in the vocabulary: think about it, if this person is allowed and the budget is.
   if (MIND.ask) {
     askTheMind(raw);
@@ -2178,7 +2187,7 @@ function offlineAnswer(question) {
   if (/^(growth book|pet growth|my pets? story)$/.test(said)) return openPetGrowth();
   if (/^(breed|breeding|breed (my )?pets?)$/.test(said)) return openPetBreed();
   if (/^(elite board|the elites?|challenge the elites?|elite four)$/.test(said)) return openEliteBoard();
-  if (/^(the )?collection book$|^pet ?dex$|^my collection$/.test(said)) return openPetCollection();
+  if (/^(the )?collection book$|^pet ?dex$|^my collection$|^collection$|^pet collection$/.test(said)) return openPetCollection();
   if (/^(the )?gym circuit$|^gyms$|^gym battles$|^challenge the gyms$/.test(said)) return openGymCircuit();
   if (/^(the )?wilds$|^explore$|^go walking$|^walk with my pet$|^catch a beast$|^find a beast$/.test(said)) return openWilds();
   if (/^(my )?rival$|^battle my rival$|^fight my rival$/.test(said)) return openRivalPanel();
@@ -2193,7 +2202,7 @@ function offlineAnswer(question) {
   if (/^daily challenge$|^daily dungeon$|^daily run$/.test(said)) return openDailyPanel();
   if (/^photo album$|^family album$|^album$|^family photos$/.test(said)) return openPhotoAlbum();
   if (/^photo slideshow$|^album slideshow$/.test(said)) return openPhotoSlideshow();
-  if (/^achievements$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
+  if (/^achievements$|^achievements wall$|^trophy wall$|^wall of achievements$|^my achievements$/.test(said)) return openAchievementsWall();
   if (/^sync room$|^family sync$|^sync lists$/.test(said)) return openSyncRoom();
   if (/^prestige gyms?$|^rematch gyms?$|^the rematch ladder$/.test(said)) return openGymCircuit();
   if (/^ascend( my pet)?$|^prestige$|^prestige my pet$/.test(said)) { const data = petsLoad(); if (data === null || data.pets.length === 0) return 'adopt a pet first.'; const pet = data.pets[data.active] || data.pets[0]; const out = petAscend(pet); petsSave(data); return out; }
@@ -2205,7 +2214,7 @@ function offlineAnswer(question) {
   if (evolveInto !== null) { const target = evolveInto[1].trim(); const branch = PET_SPECIES.find(function (entry) { return entry.name.toLowerCase() === target || entry.id === target; }); const data = petsLoad(); if (branch === undefined || data === null || data.pets.length === 0) return 'the adoption office could not find that path.'; const pet = data.pets[data.active] || data.pets[0]; const branches = PET_BRANCHES[pet.species] || []; if (branches.indexOf(branch.id) < 0) return pet.name + ' cannot become ' + branch.name + '.'; pet.species = branch.id; pet.level = (pet.level || 1) + 1; petNote(pet, 'chose the path of ' + branch.name); petsSave(data); return pet.name + ' evolved into ' + branch.name + ' by choice!'; }
   if (/^(what )?mutations?$|^explain mutations?$/.test(said)) return 'a mutation is a permanent gift on a pet: giant (+25% hp), tiny (+25% speed), glowing (+10% all), lucky (more coins), mystic (+50% xp) or ironhide (+20% defence). they appear at hatch (rare), breeding (rarer with mutated parents), wild finds, or from a 60-coin mutagen in the reward shop. say "collection book" to see what you have found.';
   if (/^my genes$|^pet genes$/.test(said)) { const pet = petNow(); return pet === null || pet.genes === undefined ? 'no genes to show yet - hatch or breed a pet.' : pet.name + ': ' + petGeneLine(pet) + '.'; }
-  if (/^(hunting|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
+  if (/^(hunting|hunt|hunt pets?|expeditions?|go hunting|send my pet hunting)$/.test(said)) return openHuntPanel();
   if (/^(pet garden|the garden|garden)$/.test(said)) return openPetGarden();
   if (/^collect (?:my )?(?:hunt|loot)$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : huntCollect(pet); }
   if (/^how old is my pet$/.test(said)) { const pet = petNow(); return pet === null ? 'adopt a pet first.' : pet.name + ' is ' + petAgeDays(pet) + ' days old (' + petStage(pet) + ', level ' + pet.level + ').'; }
@@ -2339,7 +2348,7 @@ function offlineAnswer(question) {
   if (said === 'enable automation' || said === 'my macros') return 'automation and macros need the phone app and its permissions: in the app say "permissions" to grant them, then "enable automation" or "my macros". in the browser there is no automation host.';
   if (said === 'install') return 'the app is at massai-itu.ca/install - download the APK or add the mind to your home screen. it bundles this page, so it works offline.';
   if (said === 'sign in' || said === 'account' || said === 'security' || said === 'personalise' || said === 'my user id') return 'the account door is at massai-itu.ca/account; sign in with Google, then "account", "security" or "personalise" work in the mind. guests can still use everything on this device.';
-  if (said === 'guide') return 'the guide: start with "what can you do", then "everything you can do" for the full list, "run a self test" to check the machinery, "what works offline" for the truth about the line.';
+  if (said === 'guide' || said === 'the guide') return 'the guide: start with "what can you do", then "everything you can do" for the full list, "run a self test" to check the machinery, "what works offline" for the truth about the line.';
   if (said === 'map') return 'the map: two menus (uses and settings), the games room, the notes room, reminders, the school, the market desk, the toolbox, the coding brain, the workshop and the library. say "everything you can do".';
   if (said === 'limits') return 'limits: the big mind needs the line or a local unit; vision, Spotify streaming, maps and live prices need the line; a phone-sized model writes files, not whole codebases; the scans were stale on 2026-11-18 until the scanner runs again. the self test checks the offline machinery.';
   if (said === 'feedback') return 'feedback: say what worked and what did not in plain words; in the app it goes to the operator. bugs with a screenshot of the page are the most useful.';
@@ -15401,7 +15410,7 @@ function reminderIntent(said) {
   if (/^(craftside|minecraft|minecraft workshop|minecraft mode)$/.test(text)) return openCraftside();
   if (/^big build$|^schematics?$|^castle gate$|^lighthouse$|^treehouse$|^arena$/.test(text)) return openCraftside('schematics');
   if (/^command packs?$|^packs$|^starter kit$/.test(text)) return openCraftside('packs');
-  if (/^minecraft redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
+  if (/^minecraft redstone$|^redstone$|^redstone help$|^redstone school$/.test(text)) return openCraftside('redstone');
   if (/^minecraft quiz$|^craftside quiz$/.test(text)) return openCraftside('quiz');
   if (/^give me (a )?minecraft command$|^minecraft give$/.test(text)) return openCraftside('give');
   if (/^(build me a (house|tower|pyramid|wall|bridge|fountain) in )?minecraft builds?$|^build something in minecraft$|^build me a house in minecraft$/.test(text)) return openCraftside('build');
@@ -20826,13 +20835,13 @@ const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
   { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
-  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'solitaire'], ['Leaderboards', 'leaderboards']] },
+  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
   { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
-  { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'the shelves'], ['Dictionary', 'dictionary'], ['Thesaurus', 'thesaurus'], ['Poetry', 'poetry'], ['Classics', 'classics']] },
+  { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
   { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
 ];
 function kodiStatusLine() {
@@ -20904,6 +20913,8 @@ function openKodiMode(modeId) {
     button.addEventListener('click', function () {
       const phrase = button.getAttribute('data-go');
       panel.remove();
+      // A menu tap is a command, never an answer to "who is there?".
+      try { doorPromptUntil = 0 } catch (error) { void error }
       try { obey(phrase); } catch (error) { void error }
     });
   });
