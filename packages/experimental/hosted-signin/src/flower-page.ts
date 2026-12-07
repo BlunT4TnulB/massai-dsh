@@ -1772,6 +1772,9 @@ function obey(raw) {
     if (on) uiHaptic([12, 40, 12]);
     return reply(on ? 'haptic taps on.' : 'haptic taps off.');
   }
+  if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(text)) {
+    return openStorybook();
+  }
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2247,6 +2250,7 @@ function offlineAnswer(question) {
     return on ? 'haptic taps on.' : 'haptic taps off.';
   }
   if (/^(family leaderboard|the board)$/.test(said)) return openFamilyBoard();
+  if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(said)) return openStorybook();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -20970,7 +20974,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
@@ -23293,6 +23297,328 @@ function openGameNight() {
 }
 
 // --- the family photo album: offline photos with captions, favourites and a slideshow -------------
+
+// --- the family storybook: a book the household writes together ------------------------------
+// Everything here is local: the words are woven from the device's own pools, the illustrations
+// come from the family album, and the book exports as one file anyone can open.
+const STORY_KEY = 'massai_storybook';
+const STORY_PLACES = [
+  { id: 'meadow', label: 'Meadowbrook', line: 'Meadowbrook, where the grass remembers everyone who walked on it' },
+  { id: 'ember', label: 'Emberhollow', line: 'Emberhollow, a town built around warm stones and warmer forges' },
+  { id: 'tide', label: 'Tidewatch', line: 'Tidewatch, where the sea knocks twice before it comes in' },
+  { id: 'market', label: 'the night market', line: 'the night market, lit by lanterns that never agree on the hour' },
+  { id: 'forest', label: 'the glass forest', line: 'the glass forest, where every leaf rings when the wind finds it' },
+  { id: 'library', label: 'the old library', line: 'the old library, whose shelves rearrange themselves when nobody is looking' },
+];
+const STORY_TWISTS = [
+  { id: 'key', line: 'a brass key that opens more than doors' },
+  { id: 'storm', line: 'a storm that arrives whenever someone tells the truth' },
+  { id: 'map', line: 'a map drawn by the youngest person in the family' },
+  { id: 'beast', line: 'a friendly beast who has been waiting a long time' },
+  { id: 'sleep', line: 'a week when nobody in the house can sleep' },
+  { id: 'letter', line: 'a letter addressed to the family, dated next year' },
+];
+const STORY_COMPANIONS = [
+  'a small round robot named Pip',
+  'the family dog, who understands more than she lets on',
+  'a paper bird that lands only on open hands',
+  'the neighbour\'s cat, who has opinions',
+  'a lantern with a stubborn flame',
+  'a cousin who arrived with a map and no luggage',
+];
+const STORY_OBJECTS = [
+  'brass key with no teeth',
+  'jar of morning light',
+  'compass that points at people instead of places',
+  'notebook that finishes sentences',
+  'smooth stone that hums when it is right',
+  'bell the size of a coin',
+];
+const STORY_OPEN = [
+  'It began on {time}, which is how all the true stories begin.',
+  'Nobody in {place} expected anything to happen that day, and that was the first mistake.',
+  '{hero} found it before breakfast, half-hidden where the floor met the wall.',
+  'The house was quiet in the way houses are quiet when they are listening.',
+  'There was a knock at the door, and then a second knock from the other side.',
+  '{place} was the first to notice, though it would never say so.',
+];
+const STORY_MIDDLE = [
+  'The {object} turned out to be the least strange thing about the morning.',
+  'Together they followed {companion}, past the last lamp and into the oldest part of {place}.',
+  'It was {twist}, and it did not seem to want anything except to be noticed.',
+  '{companion} said nothing for a long while, which was how {hero} knew it mattered.',
+  'The {object} grew warm, then warmer, until it was almost a word in their hand.',
+  'Every door in {place} was open that night, and not one of them led where it had led before.',
+  'They made a plan, then a better one, then the one they actually used.',
+  'By the second day, even the neighbours had stopped pretending not to watch.',
+];
+const STORY_CLOSE = [
+  'By morning, {place} had changed its mind about being ordinary, and the family let it.',
+  '{hero} kept the {object} on the windowsill, where it still hums when the right person passes.',
+  'Nobody tells the story the same way twice, which is how a family knows a story is theirs.',
+  'The door was gone by breakfast, but the way through it stayed.',
+  'And {companion} went to sleep first, satisfied that the day had been worth it.',
+  'They agreed to say nothing to the neighbours. They told them anyway, in whispers, the good kind.',
+];
+
+function storyEsc(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function storyPick(pool) { return pool[Math.floor(Math.random() * pool.length)]; }
+function storyPickTwo(pool) {
+  if (pool.length < 2) return [storyPick(pool), storyPick(pool)];
+  const first = Math.floor(Math.random() * pool.length);
+  let second = Math.floor(Math.random() * pool.length);
+  while (second === first) second = Math.floor(Math.random() * pool.length);
+  return [pool[first], pool[second]];
+}
+function storyLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(STORY_KEY) || 'null');
+    if (saved !== null && Array.isArray(saved.books)) return saved;
+  } catch (error) { void error }
+  return { books: [], active: '' };
+}
+function storySave(state) {
+  try { window.localStorage.setItem(STORY_KEY, JSON.stringify(state)); } catch (error) { void error }
+}
+function storyCap(text) {
+  const line = String(text);
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+function storyFill(template, hero, place, placeLine, twistLine, companion, object) {
+  return storyCap(String(template)
+    .replace(/\{hero\}/g, hero)
+    .replace(/\{placeLine\}/g, storyCap(placeLine))
+    .replace(/\{place\}/g, place)
+    .replace(/\{twist\}/g, twistLine)
+    .replace(/\{companion\}/g, companion)
+    .replace(/\{object\}/g, object)
+    .replace(/\{time\}/g, ['a Tuesday', 'a school morning', 'the first warm day', 'a rainy afternoon', 'a night with too many stars'][Math.floor(Math.random() * 5)]));
+}
+const STORY_CHAPTER_TITLES = ['The thing before breakfast', 'A door that was not there', 'The long way around', 'What the house was listening for', 'The morning after'];
+function storyWeave(hero, placeId, twistId) {
+  const place = STORY_PLACES.find(function (entry) { return entry.id === placeId; }) || STORY_PLACES[0];
+  const twist = STORY_TWISTS.find(function (entry) { return entry.id === twistId; }) || STORY_TWISTS[0];
+  const companion = storyPick(STORY_COMPANIONS);
+  const object = storyPick(STORY_OBJECTS);
+  const chapters = [];
+  for (let index = 0; index < 5; index += 1) {
+    const sentences = [];
+    if (index === 0) sentences.push(storyFill(storyPick(STORY_OPEN), hero, place.label, place.line, twist.line, companion, object));
+    if (index === 1) { const pair = storyPickTwo(STORY_MIDDLE); sentences.push(storyFill(storyPick(STORY_OPEN), hero, place.label, place.line, twist.line, companion, object)); sentences.push(storyFill(pair[0], hero, place.label, place.line, twist.line, companion, object)); }
+    if (index === 2) { const pair = storyPickTwo(STORY_MIDDLE); sentences.push(storyFill(pair[0], hero, place.label, place.line, twist.line, companion, object)); sentences.push(storyFill(pair[1], hero, place.label, place.line, twist.line, companion, object)); }
+    if (index === 3) { const pair = storyPickTwo(STORY_MIDDLE); sentences.push(storyFill(pair[0], hero, place.label, place.line, twist.line, companion, object)); sentences.push(storyFill(storyPick(STORY_CLOSE), hero, place.label, place.line, twist.line, companion, object)); }
+    if (index === 4) { const pair = storyPickTwo(STORY_CLOSE); sentences.push(storyFill(pair[0], hero, place.label, place.line, twist.line, companion, object)); sentences.push(storyFill(pair[1], hero, place.label, place.line, twist.line, companion, object)); }
+    if (sentences.length === 0) sentences.push(storyFill(storyPick(STORY_MIDDLE), hero, place.label, place.line, twist.line, companion, object));
+    chapters.push({ title: STORY_CHAPTER_TITLES[index], text: sentences.join(' '), photo: '' });
+  }
+  return { chapters: chapters, place: place.label, twist: twist.line };
+}
+function storyRead(text) {
+  const line = String(text || '').trim();
+  if (line === '') return;
+  try {
+    if ('speechSynthesis' in window) {
+      const voice = new SpeechSynthesisUtterance(line);
+      voice.rate = 0.95;
+      voice.pitch = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(voice);
+      return;
+    }
+  } catch (error) { void error }
+  say(line);
+}
+function storyHtmlBook(book) {
+  const chapters = book.chapters.map(function (chapter, index) {
+    return '<section><h2>' + (index + 1) + '. ' + storyEsc(chapter.title) + '</h2>'
+      + (chapter.photo ? '<img src="' + chapter.photo + '" alt="illustration">' : '')
+      + '<p>' + storyEsc(chapter.text) + '</p></section>';
+  }).join('');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + storyEsc(book.title) + '</title>'
+    + '<style>body{max-width:40rem;margin:2rem auto;padding:0 1rem;font:18px/1.7 Georgia,serif;color:#201c16;background:#f6efe2}'
+    + 'h1{font-size:2rem}h2{font-size:1.15rem;margin-top:2rem;color:#6b4f2a}img{max-width:100%;border-radius:8px;margin:1rem 0}'
+    + '.byline{color:#6b604e;font-size:.9rem}</style></head><body>'
+    + '<h1>' + storyEsc(book.title) + '</h1>'
+    + '<p class="byline">A family storybook, made with Massai. ' + storyEsc(book.place) + ' · ' + storyEsc(book.twist) + '</p>'
+    + chapters + '</body></html>';
+}
+function storyDownload(book) {
+  try {
+    const html = storyHtmlBook(book);
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = String(book.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'family-storybook';
+    link.download += '.html';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    return link.download;
+  } catch (error) { return '' }
+}
+function storyBookById(id) {
+  const state = storyLoad();
+  return state.books.find(function (book) { return book.id === id; }) || null;
+}
+window.__massaiStorybook = function () {
+  const state = storyLoad();
+  const book = state.books.find(function (entry) { return entry.id === state.active; }) || null;
+  const panel = document.getElementById('mindStorybook');
+  return {
+    books: state.books.length,
+    active: book === null ? '' : book.title,
+    hero: book === null ? '' : book.hero,
+    chapters: book === null ? 0 : book.chapters.length,
+    words: book === null ? 0 : book.chapters.reduce(function (total, chapter) { return total + String(chapter.text).split(/\s+/).length; }, 0),
+    panelOpen: panel !== null,
+  };
+};
+function openStorybook() {
+  const old = document.getElementById('mindStorybook');
+  if (old !== null) { old.remove(); return 'storybook closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindStorybook';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  const state = storyLoad();
+  const active = state.books.find(function (book) { return book.id === state.active; }) || null;
+  panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY STORYBOOK</b><span id="sbStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="sbClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="sbBody" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px"></div>'
+    + '</div>';
+  document.body.appendChild(panel);
+  const body = document.getElementById('sbBody');
+  const status = function (line) { document.getElementById('sbStatus').textContent = line; };
+  const drawForm = function () {
+    body.innerHTML = '<p style="margin:0;color:#8a7c62;font-size:11px;line-height:1.6">Pick a hero, a place and a twist. Massai weaves five chapters from this device\'s own words, then you can illustrate each chapter from the family album, read it aloud, and download it as one shareable page.</p>'
+      + '<label style="display:flex;gap:8px;align-items:center"><span style="width:4.6rem;color:#9a8f7c">hero</span><input id="sbHero" value="' + storyEsc(active === null ? (familyLoad() && familyLoad().name ? familyLoad().name : '') : '') + '" placeholder="a name in the family" style="flex:1;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:6px 8px"></label>'
+      + '<label style="display:flex;gap:8px;align-items:center"><span style="width:4.6rem;color:#9a8f7c">title</span><input id="sbTitle" placeholder="The book of..." style="flex:1;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:6px 8px"></label>'
+      + '<label style="display:flex;gap:8px;align-items:center"><span style="width:4.6rem;color:#9a8f7c">place</span><select id="sbPlace" style="flex:1;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:6px">' + STORY_PLACES.map(function (place) { return '<option value="' + place.id + '">' + storyEsc(place.label) + '</option>'; }).join('') + '</select></label>'
+      + '<label style="display:flex;gap:8px;align-items:center"><span style="width:4.6rem;color:#9a8f7c">twist</span><select id="sbTwist" style="flex:1;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:6px">' + STORY_TWISTS.map(function (twist) { return '<option value="' + twist.id + '">' + storyEsc(twist.line) + '</option>'; }).join('') + '</select></label>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="sbWeave" style="padding:8px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">weave the book</button>'
+      + (state.books.length > 0 ? '<button id="sbList" style="padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">my books (' + state.books.length + ')</button>' : '')
+      + '</div>';
+    document.getElementById('sbWeave').addEventListener('click', function () {
+      const hero = String(document.getElementById('sbHero').value || '').trim().slice(0, 24) || 'Someone in the family';
+      const placeId = document.getElementById('sbPlace').value;
+      const twistId = document.getElementById('sbTwist').value;
+      const customTitle = String(document.getElementById('sbTitle').value || '').trim().slice(0, 60);
+      const woven = storyWeave(hero, placeId, twistId);
+      const book = { id: 'b' + Date.now(), title: customTitle || ('The Book of ' + hero), hero: hero, place: woven.place, twist: woven.twist, chapters: woven.chapters, created: Date.now(), updated: Date.now() };
+      const next = storyLoad();
+      next.books.unshift(book);
+      next.active = book.id;
+      storySave(next);
+      uiBeep('win');
+      drawBook(book.id);
+    });
+    const listButton = document.getElementById('sbList');
+    if (listButton !== null) listButton.addEventListener('click', function () { drawList() });
+    const closeButton = document.getElementById('sbClose'); closeButton.addEventListener('click', function () { panel.remove() });
+    panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+    closeOnEscape(panel);
+  };
+  const findBook = function (id) { const latest = storyLoad(); return latest.books.find(function (book) { return book.id === id; }) || null; };
+  const drawList = function () {
+    const latest = storyLoad();
+    body.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#EFDCA4">my books</b><button id="sbBack" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new book</button></div>'
+      + (latest.books.length === 0 ? '<p style="color:#8a7c62">no books yet.</p>' : latest.books.map(function (book) { return '<button data-book="' + book.id + '" style="text-align:left;padding:9px 10px;border-radius:10px;border:1px solid #241f19;background:#11100d;color:#EDE7DA;cursor:pointer"><div style="color:#EFDCA4">' + storyEsc(book.title) + '</div><div style="color:#8a7c62;font-size:10px;margin-top:1px">' + book.chapters.length + ' chapters · ' + storyEsc(book.hero) + ' · ' + storyEsc(book.place) + '</div></button>'; }).join(''));
+    body.querySelectorAll('[data-book]').forEach(function (button) { button.addEventListener('click', function () { drawBook(button.getAttribute('data-book')); }); });
+    document.getElementById('sbBack').addEventListener('click', function () { drawForm() });
+  };
+  const drawBook = function (id) {
+    const book = findBook(id);
+    if (book === null) { drawForm(); return }
+    const latest = storyLoad(); latest.active = id; storySave(latest);
+    const photos = photoLoad();
+    body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="color:#EFDCA4;font-size:15px">' + storyEsc(book.title) + '</b><span style="color:#8a7c62;flex:1"></span>'
+      + '<button id="sbReadAll" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read aloud</button>'
+      + '<button id="sbDownload" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">download</button>'
+      + '<button id="sbCopy" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">copy</button>'
+      + '<button id="sbDelete" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(226,126,126,.4);background:transparent;color:#E28A8A;cursor:pointer">delete</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px">' + storyEsc(book.hero) + ' · ' + storyEsc(book.place) + ' · ' + storyEsc(book.twist) + '</div>'
+      + '<div data-chapter-count="' + book.chapters.length + '">' + book.chapters.map(function (chapter, index) {
+        return '<article data-chapter="' + index + '" style="margin-top:8px;padding:10px;border:1px solid #241f19;border-radius:10px;background:#11100d">'
+          + '<div style="color:#EFDCA4;font-size:12px;letter-spacing:.06em">' + (index + 1) + '. ' + storyEsc(chapter.title) + '</div>'
+          + (chapter.photo !== '' ? '<img data-chapter-photo="' + index + '" src="' + chapter.photo + '" alt="illustration" style="max-width:100%;border-radius:8px;margin:6px 0">' : '')
+          + '<p data-chapter-text="' + index + '" style="margin:6px 0;line-height:1.6;color:#DCD3C2">' + storyEsc(chapter.text) + '</p>'
+          + '<div style="display:flex;gap:6px"><button data-read-chapter="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">read</button>'
+          + '<button data-illustrate="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">illustrate</button>'
+          + (chapter.photo !== '' ? '<button data-removephoto="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove picture</button>' : '')
+          + '</div><div data-picker="' + index + '"></div></article>';
+      }).join('') + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:10px"><button id="sbNew" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">new book</button>'
+      + '<button id="sbBack" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">my books</button></div>';
+    const rebook = function (next) { storySave(next); drawBook(id); };
+    const updateChapter = function (index, change) {
+      const next = storyLoad();
+      const target = next.books.find(function (entry) { return entry.id === id; });
+      if (target === undefined) return;
+      change(target.chapters[index]);
+      target.updated = Date.now();
+      rebook(next);
+    };
+    document.getElementById('sbReadAll').addEventListener('click', function () {
+      storyRead(book.chapters.map(function (chapter, index) { return 'Chapter ' + (index + 1) + '. ' + chapter.title + '. ' + chapter.text; }).join(' '));
+      status('reading aloud - turn the volume up.');
+    });
+    document.getElementById('sbDownload').addEventListener('click', function () {
+      const name = storyDownload(book);
+      status(name === '' ? 'the download could not start.' : 'downloaded ' + name + '.');
+    });
+    document.getElementById('sbCopy').addEventListener('click', function () {
+      const text = book.chapters.map(function (chapter, index) { return (index + 1) + '. ' + chapter.title + '\n' + chapter.text; }).join('\n\n');
+      const whole = book.title + '\n\n' + text;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) { void navigator.clipboard.writeText(whole); status('copied the whole book.'); }
+        else throw new Error('no clipboard');
+      } catch (error) { storyRead(whole); status('reading it instead.'); }
+    });
+    document.getElementById('sbDelete').addEventListener('click', function () {
+      const next = storyLoad();
+      next.books = next.books.filter(function (entry) { return entry.id !== id; });
+      next.active = next.books.length > 0 ? next.books[0].id : '';
+      storySave(next);
+      drawList();
+    });
+    body.querySelectorAll('[data-read-chapter]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const index = Number(button.getAttribute('data-read-chapter'));
+        storyRead(book.chapters[index].title + '. ' + book.chapters[index].text);
+      });
+    });
+    body.querySelectorAll('[data-illustrate]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const index = Number(button.getAttribute('data-illustrate'));
+        const holder = body.querySelector('[data-picker="' + index + '"]');
+        if (holder === null) return;
+        const album = photoLoad();
+        holder.innerHTML = album.length === 0
+          ? '<p style="color:#8a7c62;font-size:10px;margin:6px 0 0">the family album is empty - add photos there first.</p>'
+          : '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + album.map(function (photo) { return '<button data-photo-pick="' + photo.id + '" style="padding:2px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;cursor:pointer"><img src="' + photo.data + '" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px"></button>'; }).join('') + '</div>';
+        holder.querySelectorAll('[data-photo-pick]').forEach(function (pick) {
+          pick.addEventListener('click', function () {
+            const photo = photoLoad().find(function (entry) { return entry.id === pick.getAttribute('data-photo-pick'); });
+            if (photo !== undefined) updateChapter(index, function (chapter) { chapter.photo = photo.data; });
+          });
+        });
+      });
+    });
+    body.querySelectorAll('[data-removephoto]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        updateChapter(Number(button.getAttribute('data-removephoto')), function (chapter) { chapter.photo = ''; });
+      });
+    });
+    document.getElementById('sbNew').addEventListener('click', function () { drawForm() });
+    document.getElementById('sbBack').addEventListener('click', function () { drawList() });
+    status(book.chapters.length + ' chapters · saved on this device');
+  };
+  if (state.books.length > 0 && state.active !== '') drawBook(state.active); else drawForm();
+  return 'the family storybook. pick a hero, a place and a twist.';
+}
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
 function photoLoad() {

@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.7'
+const ASSIST_VERSION = '8.8'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.7'
+const ASSIST_CACHE_KEY = '8.8'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.7 wakes the fourth-tier bosses</b>: from floor 60 the dungeon bosses carry shrine powers of their own - abyss howl, phase shift and void grasp - and two new deep titles wait at floor 75 and 100. Say "the dungeon". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 8.6 or lower you are holding the old build.</p>
+<p class="note"><b>Version 8.8 opens the family storybook</b>: pick a hero, a place and a twist, and Massai weaves five chapters from the device's own words - then illustrate chapters from the family album, hear it read aloud, and download the whole book as one page anyone can open. Say "family storybook". Check the version in Settings \u2192 Apps \u2192 Massai; if it says 8.7 or lower you are holding the old build.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
