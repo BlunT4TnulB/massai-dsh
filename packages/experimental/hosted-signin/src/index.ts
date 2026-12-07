@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.10'
+const ASSIST_VERSION = '8.11'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.10'
+const ASSIST_CACHE_KEY = '8.11'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.10 opens the family story shelf</b>: every book in the house in one place with its cover, one tap to read any of them aloud, and a share button that puts a book on the family room shelf - queued when the line is away, delivered when the family is linked. Say "story shelf" or "family storybook".</p>
+<p class="note"><b>Version 8.11 fixes the last dead menu line</b>: "Rebuild a link" no longer goes silent - asking for a link answers with exactly how to give one ("look at https://..."), then reads the page and drafts the rebuild brief. Everything else stays: story shelf, storybook, sounds, deep bosses, navigation and the 18,872-topic brain.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

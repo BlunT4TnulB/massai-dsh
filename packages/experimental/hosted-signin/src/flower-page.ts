@@ -3059,6 +3059,9 @@ function offlineAnswer(question) {
   }
 
   // Look at a link and make it better: the host reads the page, and the sealed brief is drafted here.
+  if (/^(look at|read|check|review)( a| the)?( ?(link|url|page|site))?$/.test(said) || /^look at https?:\/\/$/.test(said)) {
+    return 'give me the link first - "look at https://..." - then i can read it and make it better.';
+  }
   let LAST_READ_LINK = window.__massaiLastLink || '';
   const urlSaid = /(https?:\/\/[^\s]+)/.exec(said);
   if (urlSaid !== null && /(look at|read|check|review|improve|better|rebuild|make|steal|borrow|copy)/.test(said)) {
