@@ -1783,6 +1783,7 @@ function obey(raw) {
   }
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
+  if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2263,6 +2264,7 @@ function offlineAnswer(question) {
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(said)) return openFamilyWall();
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
+  if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -20985,7 +20987,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -24352,6 +24354,106 @@ function openBudget() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
   draw();
   return 'the family budget: what comes in and what goes out this month, with monthly bills.';
+}
+
+// --- the school report card room: the record, readable ---------------------------------------
+function reportCardData() {
+  const state = schoolLoad();
+  const meta = state.meta || { streak: 0, date: '' };
+  const topics = Object.keys(state).filter(function (name) { return name !== 'cards' && name !== 'meta' && TEACH[name] !== undefined; }).map(function (name) {
+    const row = state[name] || {};
+    const asked = Number(row.asked) || 0;
+    const correct = Number(row.correct) || 0;
+    return { name: name, title: TEACH[name].title, taught: Number(row.taught) || 0, asked: asked, correct: correct, accuracy: asked > 0 ? Math.round(correct / asked * 100) : -1 };
+  });
+  const other = Object.keys(state).filter(function (name) { return name !== 'cards' && name !== 'meta' && TEACH[name] === undefined; }).map(function (name) {
+    const row = state[name] || {};
+    return { title: name, taught: Number(row.taught) || 0, asked: Number(row.asked) || 0, correct: Number(row.correct) || 0, accuracy: Number(row.asked) > 0 ? Math.round(Number(row.correct) / Number(row.asked) * 100) : -1 };
+  });
+  const cards = Object.keys(state.cards || {});
+  const today = new Date().toISOString().slice(0, 10);
+  const due = cards.filter(function (id) { return String(state.cards[id].due) <= today; }).length;
+  const weak = topics.concat(other).filter(function (row) { return row.accuracy >= 0 && row.accuracy < 60; });
+  const untouched = Object.keys(TEACH).filter(function (name) { return state[name] === undefined; });
+  const totalAsked = topics.concat(other).reduce(function (total, row) { return total + row.asked; }, 0);
+  const totalCorrect = topics.concat(other).reduce(function (total, row) { return total + row.correct; }, 0);
+  return { state: state, meta: meta, topics: topics, other: other, cards: cards.length, due: due, weak: weak, untouched: untouched, totalAsked: totalAsked, totalCorrect: totalCorrect };
+}
+function reportCardHtml() {
+  const data = reportCardData();
+  const rows = data.topics.concat(data.other).map(function (row) {
+    return '<tr><td>' + storyEsc(row.title) + '</td><td>' + row.taught + '</td><td>' + row.asked + '</td><td>' + (row.accuracy < 0 ? '—' : row.accuracy + '%') + '</td></tr>';
+  }).join('');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>School report card</title>'
+    + '<style>body{max-width:42rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 Georgia,serif;color:#201c16;background:#fbf7ee}'
+    + 'h1{font-size:1.7rem;margin-bottom:0}.meta{color:#6b604e;margin:.2rem 0 1rem}'
+    + 'table{width:100%;border-collapse:collapse;margin:1rem 0}th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid #d9d0bd}'
+    + 'th{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:#6b604e}'
+    + '.note{background:#f2ecdf;border-left:4px solid #b08a4a;padding:.7rem .9rem;margin:1rem 0;font-size:.95rem}'
+    + '@media print{body{background:#fff}}</style></head><body>'
+    + '<h1>School report card</h1><p class="meta">Massai · ' + new Date().toDateString() + ' · streak ' + (data.meta.streak || 0) + ' day(s)</p>'
+    + '<table><thead><tr><th>subject</th><th>taught</th><th>questions</th><th>accuracy</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">no topics started yet</td></tr>') + '</tbody></table>'
+    + '<p>Flashcards: ' + data.cards + ' card(s), ' + data.due + ' due now.</p>'
+    + (data.weak.length > 0 ? '<div class="note"><b>Needs practice:</b> ' + data.weak.map(function (row) { return storyEsc(row.title) + ' (' + row.accuracy + '%)'; }).join(', ') + '</div>' : '')
+    + (data.untouched.length > 0 ? '<div class="note"><b>Next steps:</b> start ' + data.untouched.slice(0, 3).map(function (name) { return storyEsc(TEACH[name].title); }).join(', ') + '.</div>' : '')
+    + '<p class="meta">Teacher notes: short sessions, retrieval practice, and end by having the learner teach one idea back.</p>'
+    + '</body></html>';
+}
+function openReportCardPanel() {
+  const old = document.getElementById('mindReportCard');
+  if (old !== null) { old.remove(); return 'the report card closed.' }
+  const data = reportCardData();
+  const panel = document.createElement('div');
+  panel.id = 'mindReportCard';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  const rows = data.topics.concat(data.other);
+  const accuracyOverall = data.totalAsked > 0 ? Math.round(data.totalCorrect / data.totalAsked * 100) : -1;
+  panel.innerHTML = '<div style="width:min(40rem,97vw);height:min(46rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SCHOOL REPORT CARD</b><span id="rcStatus" style="color:#8a7c62;font-size:10px;flex:1">' + new Date().toDateString() + '</span>'
+    + '<button id="rcDownload" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">download</button>'
+    + '<button id="rcClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+    + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">'
+    + '<div style="border:1px solid #241f19;border-radius:10px;padding:7px;background:#11100d"><div style="color:#8a7c62;font-size:9px">STREAK</div><div style="color:#EFDCA4;font-size:15px">' + (data.meta.streak || 0) + 'd</div></div>'
+    + '<div style="border:1px solid #241f19;border-radius:10px;padding:7px;background:#11100d"><div style="color:#8a7c62;font-size:9px">QUESTIONS</div><div style="color:#EFDCA4;font-size:15px">' + data.totalAsked + '</div></div>'
+    + '<div style="border:1px solid #241f19;border-radius:10px;padding:7px;background:#11100d"><div style="color:#8a7c62;font-size:9px">ACCURACY</div><div style="color:' + (accuracyOverall >= 60 || accuracyOverall < 0 ? '#7EE2A8' : '#E28A8A') + ';font-size:15px">' + (accuracyOverall < 0 ? '—' : accuracyOverall + '%') + '</div></div>'
+    + '<div style="border:1px solid #241f19;border-radius:10px;padding:7px;background:#11100d"><div style="color:#8a7c62;font-size:9px">CARDS DUE</div><div style="color:' + (data.due > 0 ? '#E7C77C' : '#8a7c62') + ';font-size:15px">' + data.due + '</div></div></div>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">BY SUBJECT</div>'
+    + (rows.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">nothing taught yet - say "teach me fractions" to start.</p>' : rows.map(function (row) {
+      const width = row.accuracy < 0 ? 3 : Math.max(4, row.accuracy);
+      return '<div style="margin:5px 0"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#DCD3C2">' + storyEsc(row.title) + '</span><span style="color:#8a7c62">taught ' + row.taught + ' · ' + (row.accuracy < 0 ? 'no quiz yet' : row.accuracy + '% (' + row.correct + '/' + row.asked + ')') + '</span></div>'
+        + '<div style="height:6px;border-radius:3px;background:#1a1714;margin-top:2px"><div style="height:6px;border-radius:3px;width:' + width + '%;background:' + (row.accuracy < 0 ? '#3a332a' : row.accuracy >= 60 ? 'linear-gradient(90deg,#7EE2A8,#E7C77C)' : 'linear-gradient(90deg,#E7C77C,#E28A8A)') + '"></div></div></div>';
+    }).join('')) + '</section>'
+    + (data.weak.length > 0 ? '<section style="border:1px solid rgba(226,126,126,.35);border-radius:12px;padding:9px;background:#11100d"><div style="color:#E28A8A;font-size:10px;letter-spacing:.06em;margin-bottom:3px">NEEDS PRACTICE</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0">' + data.weak.map(function (row) { return storyEsc(row.title) + ' (' + row.accuracy + '%)'; }).join(' · ') + '. try "quiz me on ' + storyEsc(data.weak[0].title.toLowerCase()) + '".</p></section>' : '')
+    + (data.untouched.length > 0 ? '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">NOT STARTED YET</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0">' + data.untouched.slice(0, 4).map(function (name) { return storyEsc(TEACH[name].title); }).join(' · ') + (data.untouched.length > 4 ? ' · and ' + (data.untouched.length - 4) + ' more' : '') + '.</p></section>' : '')
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">TEACHER NOTES</div><p style="color:#DCD3C2;font-size:11px;margin:2px 0;line-height:1.55">Short sessions, retrieval practice, and end by having the learner teach one idea back. ' + (data.weak.length > 0 ? 'Spend a little extra time on ' + storyEsc(data.weak[0].title.toLowerCase()) + ' this week.' : 'Accuracy is holding - move to the next topic.') + '</p></section>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rcWorkbook" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">daily workbook</button>'
+    + '<button id="rcParent" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">parent report</button>'
+    + '<button id="rcSchool" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">the school</button></div>'
+    + '</div></div>';
+  document.body.appendChild(panel);
+  document.getElementById('rcClose').addEventListener('click', function () { panel.remove() });
+  document.getElementById('rcDownload').addEventListener('click', function () {
+    try {
+      const blob = new Blob([reportCardHtml()], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = 'massai-report-card-' + new Date().toISOString().slice(0, 10) + '.html';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+      document.getElementById('rcStatus').textContent = 'downloaded ' + link.download + '.';
+    } catch (error) { document.getElementById('rcStatus').textContent = 'the download could not start.'; }
+  });
+  document.getElementById('rcWorkbook').addEventListener('click', function () { panel.remove(); try { window.__massaiOffline('daily workbook') } catch (error) { void error } });
+  document.getElementById('rcParent').addEventListener('click', function () {
+    const text = parentReport();
+    try { if (navigator.clipboard && navigator.clipboard.writeText) void navigator.clipboard.writeText(text); } catch (error) { void error }
+    document.getElementById('rcStatus').textContent = 'parent report copied to the clipboard.';
+  });
+  document.getElementById('rcSchool').addEventListener('click', function () { panel.remove(); try { window.__massaiOffline('the school') } catch (error) { void error } });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+  closeOnEscape(panel);
+  return 'the school report card: ' + rows.length + ' subject(s), streak ' + (data.meta.streak || 0) + ' day(s).';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
