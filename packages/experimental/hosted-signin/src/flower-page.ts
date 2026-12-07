@@ -1782,6 +1782,7 @@ function obey(raw) {
     return openFamilyWall();
   }
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
+  if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2261,6 +2262,7 @@ function offlineAnswer(question) {
   if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(said)) return openStoryShelf();
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(said)) return openFamilyWall();
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
+  if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -20987,7 +20989,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Family budget', 'family budget'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
@@ -24157,6 +24159,118 @@ function openConnectFour() {
   };
   paint();
   return 'connect four. tap a column to drop.';
+}
+
+// --- the family budget room: what comes in, what goes out, on the device ---------------------
+const BUDGET_KEY = 'massai_budget';
+const BUDGET_CATEGORIES = ['home', 'food', 'transport', 'school', 'health', 'fun', 'debt', 'savings', 'other'];
+function budgetLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(BUDGET_KEY) || 'null'); if (saved !== null && Array.isArray(saved.entries)) return saved } catch (error) { void error }
+  return { entries: [] };
+}
+function budgetSave(state) {
+  try { window.localStorage.setItem(BUDGET_KEY, JSON.stringify(state)) } catch (error) { void error }
+}
+function budgetMonthKey(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+}
+function budgetThisMonth() { return budgetMonthKey(new Date().toISOString()); }
+function budgetMoney(value) {
+  const amount = Number(value) || 0;
+  return '$' + amount.toFixed(2);
+}
+function budgetSummary(state, month) {
+  const entries = state.entries.filter(function (entry) { return budgetMonthKey(entry.at) === month; });
+  const income = entries.filter(function (entry) { return entry.kind === 'income'; }).reduce(function (total, entry) { return total + (Number(entry.amount) || 0); }, 0);
+  const spent = entries.filter(function (entry) { return entry.kind !== 'income'; }).reduce(function (total, entry) { return total + (Number(entry.amount) || 0); }, 0);
+  const byCategory = {};
+  for (const category of BUDGET_CATEGORIES) byCategory[category] = 0;
+  for (const entry of entries.filter(function (item) { return item.kind !== 'income'; })) byCategory[String(entry.category || 'other')] = (byCategory[String(entry.category || 'other')] || 0) + (Number(entry.amount) || 0);
+  return { entries: entries, income: income, spent: spent, left: income - spent, byCategory: byCategory };
+}
+function budgetCsv(state) {
+  const rows = ['date,kind,category,label,amount'];
+  for (const entry of state.entries) {
+    const label = String(entry.label || '').replace(/"/g, '""');
+    rows.push('"' + String(entry.at || '').slice(0, 10) + '","' + (entry.kind === 'income' ? 'income' : 'expense') + '","' + String(entry.category || 'other') + '","' + label + '",' + (Number(entry.amount) || 0).toFixed(2));
+  }
+  return rows.join('\n') + '\n';
+}
+function openBudget() {
+  const old = document.getElementById('mindBudget');
+  if (old !== null) { old.remove(); return 'the budget closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindBudget';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  const draw = function () {
+    const state = budgetLoad();
+    const month = budgetThisMonth();
+    const summary = budgetSummary(state, month);
+    const top = BUDGET_CATEGORIES.map(function (category) { return [category, summary.byCategory[category] || 0]; }).sort(function (a, b) { return b[1] - a[1]; }).filter(function (pair) { return pair[1] > 0; });
+    const biggest = top.length > 0 ? top[0][1] : 0;
+    panel.innerHTML = '<div style="width:min(38rem,97vw);height:min(46rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+      + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY BUDGET</b><span id="bdStatus" style="color:#8a7c62;font-size:10px;flex:1">' + month + ' · on this device</span><button id="bdClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'
+      + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">in this month</div><div style="color:#7EE2A8;font-size:16px">' + budgetMoney(summary.income) + '</div></div>'
+      + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">out this month</div><div style="color:#E28A8A;font-size:16px">' + budgetMoney(summary.spent) + '</div></div>'
+      + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">left</div><div style="color:' + (summary.left < 0 ? '#E28A8A' : '#EFDCA4') + ';font-size:16px">' + budgetMoney(summary.left) + '</div></div></div>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">ADD AN ENTRY</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="bdKind" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px"><option value="expense">expense</option><option value="income">income</option></select>'
+      + '<input id="bdLabel" placeholder="what for" style="flex:1;min-width:7rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
+      + '<input id="bdAmount" type="number" step="0.01" min="0" placeholder="amount" style="width:5.5rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
+      + '<select id="bdCategory" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px">' + BUDGET_CATEGORIES.map(function (category) { return '<option value="' + category + '">' + category + '</option>'; }).join('') + '</select>'
+      + '<button id="bdAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">add</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">BY CATEGORY</div>'
+      + (top.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">no expenses this month yet.</p>' : top.map(function (pair) {
+        const width = biggest > 0 ? Math.max(4, Math.round(pair[1] / biggest * 100)) : 4;
+        return '<div style="margin:4px 0"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#DCD3C2">' + pair[0] + '</span><span style="color:#8a7c62">' + budgetMoney(pair[1]) + '</span></div><div style="height:6px;border-radius:3px;background:#1a1714;margin-top:2px"><div style="height:6px;border-radius:3px;width:' + width + '%;background:linear-gradient(90deg,#E7C77C,#E28A8A)"></div></div></div>';
+      }).join('')) + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">THIS MONTH</span><button id="bdCsv" style="padding:3px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C;cursor:pointer">csv</button></div>'
+      + (summary.entries.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">nothing yet.</p>' : summary.entries.slice().reverse().map(function (entry) {
+        return '<div style="display:flex;gap:7px;align-items:center;font-size:11px;margin-top:4px"><span style="color:#8a7c62;width:4.6rem;flex:none">' + String(entry.at || '').slice(5, 10) + '</span><span style="flex:1;color:#DCD3C2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(entry.label || entry.category || 'entry') + '</span><span style="color:' + (entry.kind === 'income' ? '#7EE2A8' : '#E28A8A') + '">' + (entry.kind === 'income' ? '+' : '-') + budgetMoney(entry.amount) + '</span><button data-bd-del="' + entry.id + '" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>';
+      }).join('')) + '</section>'
+      + '</div></div>';
+    document.getElementById('bdClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('bdAdd').addEventListener('click', function () {
+      const label = String(document.getElementById('bdLabel').value || '').trim().slice(0, 60);
+      const amount = Math.abs(Number(document.getElementById('bdAmount').value) || 0);
+      const kind = document.getElementById('bdKind').value === 'income' ? 'income' : 'expense';
+      const category = document.getElementById('bdCategory').value;
+      if (label === '' || amount <= 0) { document.getElementById('bdStatus').textContent = 'a label and an amount, please.'; return }
+      const next = budgetLoad();
+      next.entries.push({ id: 'e' + Date.now() + '-' + Math.floor(Math.random() * 999), kind: kind, label: label, amount: Math.round(amount * 100) / 100, category: category, at: new Date().toISOString() });
+      budgetSave(next);
+      uiBeep('confirm'); uiHaptic(8);
+      draw();
+    });
+    document.getElementById('bdCsv').addEventListener('click', function () {
+      try {
+        const blob = new Blob([budgetCsv(budgetLoad())], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = 'massai-budget-' + month + '.csv';
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+        document.getElementById('bdStatus').textContent = 'downloaded ' + link.download + '.';
+      } catch (error) { document.getElementById('bdStatus').textContent = 'the download could not start.'; }
+    });
+    panel.querySelectorAll('[data-bd-del]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = budgetLoad();
+        next.entries = next.entries.filter(function (entry) { return String(entry.id) !== String(button.getAttribute('data-bd-del')); });
+        budgetSave(next);
+        draw();
+      });
+    });
+    closeOnEscape(panel);
+  };
+  document.body.appendChild(panel);
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+  draw();
+  return 'the family budget: what comes in and what goes out this month.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
