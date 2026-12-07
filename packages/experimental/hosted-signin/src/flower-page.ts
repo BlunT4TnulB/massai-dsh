@@ -1778,6 +1778,9 @@ function obey(raw) {
   if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(text)) {
     return openStoryShelf();
   }
+  if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(text)) {
+    return openFamilyWall();
+  }
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2255,6 +2258,7 @@ function offlineAnswer(question) {
   if (/^(family leaderboard|the board)$/.test(said)) return openFamilyBoard();
   if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(said)) return openStorybook();
   if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(said)) return openStoryShelf();
+  if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(said)) return openFamilyWall();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -20981,7 +20985,7 @@ const MASS_MODES = [
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
-  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
+  { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
@@ -21013,7 +21017,9 @@ function openKodiHome() {
       return '<button data-mode="' + mode.id + '" style="text-align:left;padding:10px;border-radius:12px;border:1px solid rgba(247,205,140,.22);background:linear-gradient(180deg,#141210,#0f0e0c);color:#EDE7DA;cursor:pointer">'
         + '<div style="font-size:1.7rem;line-height:1.1">' + mode.emoji + '</div>'
         + '<div style="font-weight:700;margin-top:2px;color:#EFDCA4">' + mode.name + '</div>'
-        + '<div style="font-size:10px;color:#8a7c62;margin-top:1px">' + mode.desc + '</div></button>';
+        + '<div style="font-size:10px;color:#8a7c62;margin-top:1px">' + mode.desc + '</div>'
+        + (mode.id === 'family' && storyUnseenCount() > 0 ? '<div style="display:inline-block;margin-top:4px;padding:1px 7px;border-radius:999px;background:rgba(231,199,124,.16);border:1px solid rgba(231,199,124,.5);color:#E7C77C;font-size:9px">' + storyUnseenCount() + ' new stor' + (storyUnseenCount() === 1 ? 'y' : 'ies') + '</div>' : '')
+        + '</button>';
     }).join('')
     + '</div>'
     + '<div style="display:flex;justify-content:space-between;margin-top:9px"><span style="color:#6f6553;font-size:10px">' + MASS_MODES.length + ' modes · settings live inside each one</span><button id="homeOld" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62;cursor:pointer">old list</button></div></div>';
@@ -23913,6 +23919,117 @@ function openStoryShelf() {
   draw();
   const count = storyLoad().books.length;
   return 'the family story shelf: ' + count + ' book' + (count === 1 ? '' : 's') + ' in this house.';
+}
+
+// --- the family room wall: the household in one page -----------------------------------------
+const STORY_SEEN_KEY = 'massai_story_seen';
+function storySeenLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(STORY_SEEN_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+}
+function storySeenSave(ids) {
+  try { window.localStorage.setItem(STORY_SEEN_KEY, JSON.stringify(ids.slice(-200))) } catch (error) { void error }
+}
+function storyUnseenCount() {
+  const hidden = storyHiddenLoad();
+  const seen = storySeenLoad();
+  return storySharedLoad().filter(function (entry) { return hidden.indexOf(entry.id) < 0 && seen.indexOf(entry.id) < 0; }).length;
+}
+function storyMarkSeen() {
+  const seen = storySeenLoad();
+  let changed = false;
+  for (const entry of storySharedLoad()) { if (seen.indexOf(entry.id) < 0) { seen.push(entry.id); changed = true; } }
+  if (changed) storySeenSave(seen);
+}
+function wallWhen(value) {
+  const text = String(value || '').trim();
+  if (text === '') return 'someday';
+  const date = new Date(text.length <= 10 ? text + 'T12:00:00' : text);
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function openFamilyWall() {
+  const old = document.getElementById('mindFamilyWall');
+  if (old !== null) { old.remove(); return 'the wall closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindFamilyWall';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  const shared = storySharedLoad().filter(function (entry) { return storyHiddenLoad().indexOf(entry.id) < 0; });
+  const latestStory = shared.length > 0 ? shared[shared.length - 1] : null;
+  const photos = photoLoad();
+  const stats = leaderboardLocalStats(playerName());
+  const events = eventLoad().filter(function (event) { return event !== null && typeof event === 'object'; })
+    .filter(function (event) { const raw = String(event.when || ''); if (raw === '') return false; const at = new Date(raw.length <= 10 ? raw + 'T12:00:00' : raw); return !Number.isNaN(at.getTime()) && at.getTime() >= Date.now() - 864e5; })
+    .sort(function (a, b) { return String(a.when).localeCompare(String(b.when)); }).slice(0, 3);
+  const chores = choreLoad().filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).slice(0, 4);
+  const shopping = shopLoad().filter(function (item) { return item.done !== true; }).slice(0, 4);
+  const cover = latestStory !== null && latestStory.cover ? '<img src="' + latestStory.cover + '" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:10px">' : '<div style="width:74px;height:74px;border-radius:10px;background:#1a1714;display:flex;align-items:center;justify-content:center;font-size:28px">📖</div>';
+  panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY ROOM WALL</b><span id="wallStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="wallClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+    + '<div id="wallBody" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;gap:9px;align-items:center">' + cover
+    + '<div style="flex:1;min-width:0"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LATEST STORY ON THE SHELF</div>'
+    + (latestStory === null ? '<div style="color:#8a7c62;margin-top:3px">no shared stories yet - open the storybook and weave one.</div>' : '<div style="color:#EFDCA4;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(latestStory.title) + '</div><div style="color:#8a7c62;font-size:10px">' + (latestStory.chapters ? latestStory.chapters.length : 0) + ' chapters</div>')
+    + '</div>'
+    + (latestStory === null ? '' : '<button id="wallReadStory" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read</button>')
+    + '<button id="wallShelf" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">shelf</button></div></section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">PHOTOS</span><button id="wallAlbum" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">album</button></div>'
+    + (photos.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">the album is empty - add a photo from the family menu.</p>' : '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">' + photos.slice(-5).reverse().map(function (photo) { return '<img src="' + photo.data + '" alt="" style="width:58px;height:58px;object-fit:cover;border-radius:8px">'; }).join('') + '</div>')
+    + '</section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">THE BOARD</span><button id="wallBoard" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">full board</button></div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;font-size:11px">'
+    + '<div>dungeon: <b style="color:#EFDCA4">' + stats.dungeon + '</b></div><div>gyms: <b style="color:#EFDCA4">' + stats.gyms + '</b></div>'
+    + '<div>beasts: <b style="color:#EFDCA4">' + stats.pets + '</b></div><div>coins: <b style="color:#EFDCA4">' + stats.coins + '</b></div></div></section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">NEXT ON THE CALENDAR</span><button id="wallCalendar" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">calendar</button></div>'
+    + (events.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">nothing ahead - add an event from the family calendar.</p>' : events.map(function (event) { return '<div style="display:flex;gap:8px;margin-top:5px;font-size:11px"><span style="color:#8a7c62;width:5.4rem;flex:none">' + storyEsc(wallWhen(event.when)) + '</span><span style="color:#DCD3C2">' + storyEsc(event.title || 'event') + '</span></div>'; }).join(''))
+    + '</section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">CHORES WAITING</span><button id="wallChores" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">chores</button></div>'
+    + (chores.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">no chores waiting - the house is ahead of itself.</p>' : chores.map(function (chore) { return '<div style="display:flex;justify-content:space-between;margin-top:5px;font-size:11px"><span style="color:#DCD3C2">' + storyEsc(chore.text || 'chore') + '</span><span style="color:#8a7c62">' + (Number(chore.points) || 5) + ' pts</span></div>'; }).join(''))
+    + '</section>'
+    + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">SHOPPING</span><button id="wallShopping" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">full list</button></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input id="wallShopInput" placeholder="add to the shopping list" style="flex:1;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:8px;padding:6px 8px;font-size:12px"><button id="wallShopAdd" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">add</button></div>'
+    + (shopping.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">nothing needed yet.</p>' : '<div style="margin-top:5px">' + shopping.map(function (item) { return '<div style="font-size:11px;color:#DCD3C2;margin-top:3px">· ' + storyEsc(item.text || 'item') + '</div>'; }).join('') + '</div>')
+    + '</section>'
+    + '</div></div>';
+  document.body.appendChild(panel);
+  const status = function (line) { const el = document.getElementById('wallStatus'); if (el !== null) el.textContent = line; };
+  const go = function (phrase) { panel.remove(); try { window.__massaiOffline(phrase) } catch (error) { void error } };
+  document.getElementById('wallClose').addEventListener('click', function () { panel.remove() });
+  document.getElementById('wallShelf').addEventListener('click', function () { go('story shelf'); });
+  document.getElementById('wallAlbum').addEventListener('click', function () { go('photo album'); });
+  document.getElementById('wallBoard').addEventListener('click', function () { go('family leaderboard'); });
+  document.getElementById('wallCalendar').addEventListener('click', function () { go('family calendar'); });
+  document.getElementById('wallChores').addEventListener('click', function () { go('chore chart'); });
+  document.getElementById('wallShopping').addEventListener('click', function () { go('shopping list'); });
+  if (latestStory !== null) {
+    document.getElementById('wallReadStory').addEventListener('click', function () {
+      storyRead((latestStory.chapters || []).map(function (chapter, index) { return 'Chapter ' + (index + 1) + '. ' + (chapter.title || '') + '. ' + (chapter.text || ''); }).join(' '));
+      status('reading "' + latestStory.title + '" aloud.');
+    });
+  }
+  document.getElementById('wallShopAdd').addEventListener('click', function () {
+    const input = document.getElementById('wallShopInput');
+    const line = String(input.value || '').trim();
+    if (line === '') return;
+    const result = shopAdd(line, 'family wall');
+    input.value = '';
+    status(result);
+    const fresh = shopLoad().filter(function (item) { return item.done !== true; });
+    const listTail = fresh.slice(-1)[0];
+    const holder = document.getElementById('wallShopAdd').parentElement.parentElement;
+    if (listTail !== undefined && holder !== null) {
+      const existing = holder.querySelector('[data-wall-shop]');
+      if (existing === null) {
+        const line1 = document.createElement('div'); line1.setAttribute('data-wall-shop', '1');
+        line1.style.cssText = 'font-size:11px;color:#DCD3C2;margin-top:5px';
+        line1.textContent = '· ' + listTail.text;
+        holder.appendChild(line1);
+      }
+    }
+  });
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+  closeOnEscape(panel);
+  storyMarkSeen();
+  return 'the family room wall: stories, photos, the board, the calendar, chores and the shopping list in one page.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;

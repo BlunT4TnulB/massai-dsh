@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.12'
+const ASSIST_VERSION = '8.13'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.12'
+const ASSIST_CACHE_KEY = '8.13'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.12 makes the family shelf work offline</b>: shared stories are kept on the device with a compressed cover, so the shelf reads with no line at all; any shared story can be hidden from your shelf, and a book you share is readable right away. Say "story shelf".</p>
+<p class="note"><b>Version 8.13 opens the family room wall</b>: one page for the household - the latest shared story with a read button, the photo strip, the board, the next three calendar events, chores waiting and a shopping quick-add that writes straight to the list. A "new story" badge appears on the Family mode when something fresh is on the shelf. Say "family wall".</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
