@@ -23249,7 +23249,9 @@ function openGameNight() {
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><button data-gn="trivia" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">trivia</button>'
       + '<button data-gn="math" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">quick maths</button>'
       + '<button data-gn="dice" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">dice duel</button>'
-      + '<button data-gn="flip" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(201,160,255,.5);background:transparent;color:#C9A0FF">coin flip</button></div>'
+      + '<button data-gn="flip" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(201,160,255,.5);background:transparent;color:#C9A0FF">coin flip</button>'
+      + '<button data-gn="connectfour" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(226,126,126,.5);background:transparent;color:#E28A8A">connect four</button>'
+      + '<button data-gn="backgammon" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">backgammon</button></div>'
       + '<div id="gnStage" style="margin-top:8px;color:#cfc4ae;font-size:12px">' + (message !== undefined ? message : '') + '</div>'
       + '<div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><input id="gnNewPlayer" placeholder="add a player" style="flex:1;min-width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<button id="gnAdd" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">add</button>'
@@ -23266,9 +23268,39 @@ function openGameNight() {
       gameNightSave(state);
       render(text);
     };
+    const scoreFor = function (index, points, text) {
+      const player = state.players[index];
+      if (player === undefined) return;
+      player.score += points;
+      state.history = (state.history || []).concat([{ at: new Date().toISOString(), player: player.name, points: points, text: text }]).slice(-30);
+      state.turn = (state.turn + 1) % Math.max(1, state.players.length);
+      if (state.turn === 0) state.round += 1;
+      gameNightSave(state);
+      uiBeep('win'); uiHaptic([8, 30, 8]);
+      render(text);
+    };
+    const boardRound = function (kind) {
+      const title = kind === 'connectfour' ? 'connect four' : 'backgammon';
+      stage().innerHTML = '<div style="color:#EFDCA4;margin-bottom:6px">' + title + ' - play it on the board, then say who won.</div>'
+        + '<div style="display:flex;gap:5px;flex-wrap:wrap">'
+        + state.players.map(function (player, index) { return '<button data-gnwin="' + index + '" data-gnkind="' + kind + '" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8">' + player.name + ' won</button>'; }).join('')
+        + '<button data-gnlaunch="' + kind + '" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA">open the board</button></div>';
+      stage().querySelectorAll('[data-gnwin]').forEach(function (winnerButton) {
+        winnerButton.addEventListener('click', function () {
+          const index = Number(winnerButton.getAttribute('data-gnwin'));
+          scoreFor(index, 1, title + ': ' + state.players[index].name + ' takes the point.');
+        });
+      });
+      stage().querySelectorAll('[data-gnlaunch]').forEach(function (launchButton) {
+        launchButton.addEventListener('click', function () {
+          if (launchButton.getAttribute('data-gnlaunch') === 'connectfour') openConnectFour(); else openBackgammon();
+        });
+      });
+    };
     panel.querySelectorAll('[data-gn]').forEach(function (button) {
       button.addEventListener('click', function () {
         const kind = button.getAttribute('data-gn');
+        if (kind === 'connectfour' || kind === 'backgammon') { boardRound(kind); return; }
         if (kind === 'dice') {
           const mine = 1 + Math.floor(Math.random() * 6) + Math.floor(Math.random() * 6);
           const rival = 1 + Math.floor(Math.random() * 6) + Math.floor(Math.random() * 6);
