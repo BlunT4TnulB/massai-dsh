@@ -1784,6 +1784,7 @@ function obey(raw) {
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
+  if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
     togglePanel();
     return reply('the dials.');
@@ -2265,6 +2266,7 @@ function offlineAnswer(question) {
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
+  if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
   if (/^(run )?(a )?self test$|^system check$|^run diagnostics$/.test(said)) return runSelfTest();
   if (kidsIsOn()) {
@@ -15712,7 +15714,7 @@ function commandList() {
     ['Game', 'play mario game'], ['Game', 'play pacman'], ['Game', 'play monster duel'], ['Game', 'play tetris'],
     ['Game', 'play snake'], ['Game', 'play solitaire'], ['Game', 'play pinball'], ['Game', 'play breakout'],
     ['Game', 'play asteroids'], ['Game', 'play flappy'], ['Game', 'play simon'], ['Game', 'play lights out'],
-    ['Game', 'play connect four'], ['Game', 'play reversi'], ['Game', 'play darts'],
+    ['Game', 'play backgammon'], ['Game', 'play connect four'], ['Game', 'play reversi'], ['Game', 'play darts'],
     ['Market', 'how is the market doing today'], ['Market', 'any good buys'], ['Market', 'pull up AAPL'],
     ['Data', 'what does my scanner show'], ['Data', 'check my repos'], ['Data', 'what works offline'],
     ['Tool', 'convert 5 miles to km'], ['Tool', 'set a timer for 10 minutes'], ['Tool', 'flip a coin'],
@@ -20988,7 +20990,7 @@ const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
   { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
-  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
+  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
   { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Family budget', 'family budget'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
@@ -24454,6 +24456,217 @@ function openReportCardPanel() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
   closeOnEscape(panel);
   return 'the school report card: ' + rows.length + ' subject(s), streak ' + (data.meta.streak || 0) + ' day(s).';
+}
+
+// --- backgammon: the oldest cabinet game, two players or one ---------------------------------
+const BACKGAMMON_KEY = 'massai_backgammon';
+function bgLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(BACKGAMMON_KEY) || 'null'); return saved !== null && typeof saved === 'object' ? saved : { wins: 0, losses: 0, games: 0 } } catch (error) { return { wins: 0, losses: 0, games: 0 } }
+}
+function bgSave(state) { try { window.localStorage.setItem(BACKGAMMON_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function bgInitial() {
+  // points 1..24 are indices 0..23; positive = white, negative = black.
+  const points = new Array(24).fill(0);
+  points[23] = 2; points[12] = 5; points[7] = 3; points[5] = 5;
+  points[0] = -2; points[11] = -5; points[16] = -3; points[18] = -5;
+  return { points: points, bar: { W: 0, B: 0 }, off: { W: 0, B: 0 }, turn: 'W', dice: [], rolled: false, over: false };
+}
+function bgSign(player) { return player === 'W' ? 1 : -1; }
+function bgCount(state, index, player) {
+  const sign = bgSign(player);
+  const value = state.points[index] || 0;
+  return value * sign > 0 ? Math.abs(value) : 0;
+}
+function bgBlocked(state, index, player) {
+  return bgCount(state, index, player === 'W' ? 'B' : 'W') >= 2;
+}
+function bgAllHome(state, player) {
+  if (state.bar[player] > 0) return false;
+  if (player === 'W') {
+    for (let index = 6; index < 24; index += 1) if (bgCount(state, index, 'W') > 0) return false;
+    return true;
+  }
+  for (let index = 0; index < 18; index += 1) if (bgCount(state, index, 'B') > 0) return false;
+  return true;
+}
+function bgMoves(state) {
+  const player = state.turn;
+  const moves = [];
+  const dice = state.dice.slice();
+  if (dice.length === 0) return moves;
+  const seen = {};
+  for (const die of dice) {
+    if (seen[die] === true) continue;
+    seen[die] = true;
+    if (state.bar[player] > 0) {
+      let target = -1;
+      if (player === 'W') target = die - 1; else target = 24 - die;
+      if (target >= 0 && target < 24 && !bgBlocked(state, target, player)) {
+        moves.push({ from: 'bar', to: target, die: die, hit: bgCount(state, target, player === 'W' ? 'B' : 'W') === 1, off: false, label: 'bar→' + (target + 1) + ' (' + die + ')' });
+      }
+      continue;
+    }
+    for (let index = 0; index < 24; index += 1) {
+      if (bgCount(state, index, player) <= 0) continue;
+      let target = -1;
+      if (player === 'W') target = index - die; else target = index + die;
+      if (target >= 0 && target < 24 && !bgBlocked(state, target, player)) {
+        moves.push({ from: index, to: target, die: die, hit: bgCount(state, target, player === 'W' ? 'B' : 'W') === 1, off: false, label: (index + 1) + '→' + (target + 1) + ' (' + die + ')' });
+      }
+      if (bgAllHome(state, player)) {
+        const distance = player === 'W' ? index + 1 : 24 - index;
+        let canOff = distance === die;
+        if (!canOff && die > distance) {
+          let higher = false;
+          if (player === 'W') { for (let other = index + 1; other <= 5; other += 1) if (bgCount(state, other, 'W') > 0) higher = true; }
+          else { for (let other = 18; other < index; other += 1) if (bgCount(state, other, 'B') > 0) higher = true; }
+          canOff = !higher;
+        }
+        if (canOff) moves.push({ from: index, to: 'off', die: die, hit: false, off: true, label: (index + 1) + '→off (' + die + ')' });
+      }
+    }
+  }
+  return moves;
+}
+function bgApply(state, move) {
+  const player = state.turn;
+  const sign = bgSign(player);
+  if (move.from === 'bar') state.bar[player] -= 1;
+  else state.points[move.from] -= sign;
+  if (move.to === 'off') { state.off[player] += 1; }
+  else {
+    const opponent = player === 'W' ? 'B' : 'W';
+    if (bgCount(state, move.to, opponent) === 1) {
+      state.points[move.to] = 0;
+      state.bar[opponent] += 1;
+    }
+    state.points[move.to] = (state.points[move.to] || 0) + sign;
+  }
+  const at = state.dice.indexOf(move.die);
+  if (at >= 0) state.dice.splice(at, 1);
+}
+function bgEndTurn(state) { state.turn = state.turn === 'W' ? 'B' : 'W'; state.dice = []; state.rolled = false; }
+function bgAiPick(state) {
+  const moves = bgMoves(state);
+  if (moves.length === 0) return null;
+  let best = null;
+  let bestScore = -1e9;
+  for (const move of moves) {
+    let score = Math.random() * 0.3;
+    if (move.off) score += 12;
+    if (move.hit) score += 7;
+    if (move.from === 'bar') score += 5;
+    if (state.turn === 'B') score += (move.to - move.from) * 0.15; else score += (move.from - move.to) * 0.15;
+    if (score > bestScore) { bestScore = score; best = move; }
+  }
+  return best;
+}
+function openBackgammon() {
+  const old = document.getElementById('mindBackgammon');
+  if (old !== null) { old.remove(); return 'backgammon closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindBackgammon';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:81;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.18),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let game = bgInitial();
+  let vsAi = true;
+  let message = 'white to roll.';
+  const score = bgLoad();
+  window.__massaiBackgammon = function () { return { points: game.points.slice(), bar: Object.assign({}, game.bar), off: Object.assign({}, game.off), turn: game.turn, dice: game.dice.slice(), rolled: game.rolled, over: game.over, moves: bgMoves(game).length } };
+  const finish = function (winner) {
+    game.over = true;
+    const state = bgLoad();
+    state.games += 1;
+    if (winner === 'W') state.wins += 1; else state.losses += 1;
+    bgSave(state);
+    message = (winner === 'W' ? 'white' : 'black') + ' wins the game. new game?';
+    uiBeep('win'); uiHaptic([12, 40, 12]);
+  };
+  const aiTurn = function () {
+    if (game.over || game.turn !== 'B') return;
+    game.rolled = false;
+    game.dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+    if (game.dice[0] === game.dice[1]) game.dice = [game.dice[0], game.dice[0], game.dice[0], game.dice[0]];
+    game.rolled = true;
+    message = 'black rolled ' + game.dice.join(' ') + '.';
+    const step = function () {
+      if (game.over || game.turn !== 'B') return;
+      const pick = bgAiPick(game);
+      if (pick === null) { bgEndTurn(game); message = 'white to roll.'; draw(); return; }
+      bgApply(game, pick);
+      if (game.off.B >= 15) { finish('B'); draw(); return; }
+      draw();
+      setTimeout(step, 320);
+    };
+    draw();
+    setTimeout(step, 420);
+  };
+  const draw = function () {
+    const cells = game.points.map(function (value, index) {
+      const white = value > 0 ? value : 0;
+      const black = value < 0 ? -value : 0;
+      const mark = white > 0 ? ('<span style="color:#EDE7DA">' + '●'.repeat(Math.min(5, white)) + (white > 5 ? ' +' + (white - 5) : '') + '</span>') : black > 0 ? ('<span style="color:#E2574C">' + '●'.repeat(Math.min(5, black)) + (black > 5 ? ' +' + (black - 5) : '') + '</span>') : '<span style="color:#2a241d">·</span>';
+      const top = index >= 12;
+      return '<div data-point="' + index + '" style="display:flex;flex-direction:' + (top ? 'column-reverse' : 'column') + ';align-items:center;gap:1px;padding:4px 0;border-left:1px solid #1b1712;min-height:4.2rem;justify-content:flex-start"><span style="font-size:8px;color:#6f6553">' + (index + 1) + '</span>' + mark + '</div>';
+    }).join('');
+    const moves = bgMoves(game);
+    const moveButtons = moves.map(function (move, index) {
+      return '<button data-bgmove="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + (move.hit ? 'rgba(226,126,126,.6)' : '#3a332a') + ';background:#1a1714;color:' + (move.hit ? '#E28A8A' : '#EDE7DA') + ';cursor:pointer">' + move.label + '</button>';
+    }).join('');
+    const dice = game.rolled ? game.dice.map(function (die) { return '<span style="display:inline-block;min-width:1.5rem;text-align:center;padding:2px 5px;border-radius:7px;background:#1a1714;border:1px solid #3a332a;color:#EFDCA4">' + die + '</span>'; }).join(' ') : '<span style="color:#8a7c62">—</span>';
+    panel.innerHTML = '<div style="width:min(40rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">BACKGAMMON</b><span id="bgStatus" style="flex:1;color:#8a7c62;font-size:11px">' + message + '</span>'
+      + '<button id="bgMode" style="padding:4px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">' + (vsAi ? 'vs Massai' : 'two players') + '</button>'
+      + '<button id="bgNew" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">new game</button>'
+      + '<button id="bgClose" style="padding:4px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;justify-content:space-between;color:#8a7c62;font-size:10px;margin-bottom:3px"><span>black home 19-24</span><span>white home 1-6</span></div>'
+      + '<div data-board="1" style="display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:auto;background:#0d0c0a;border:1px solid #241f19;border-radius:10px;padding:4px;gap:0">' + cells + '</div>'
+      + '<div style="display:flex;justify-content:space-between;margin-top:5px;color:#8a7c62;font-size:10px"><span>bar W ' + game.bar.W + ' · B ' + game.bar.B + '</span><span>off W ' + game.off.W + ' · B ' + game.off.B + '</span><span>wins ' + bgLoad().wins + ' · losses ' + bgLoad().losses + '</span></div>'
+      + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="color:#8a7c62;font-size:11px">dice</span>' + dice
+      + '<button id="bgRoll" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">' + (game.turn === 'W' || !vsAi ? 'roll' : 'Massai rolls') + '</button>'
+      + '<button id="bgEnd" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#E4D6B8;cursor:pointer">end turn</button></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + (moveButtons || '<span style="color:#8a7c62;font-size:11px">' + (game.rolled ? 'no legal moves - end turn.' : 'roll the dice to move.') + '</span>') + '</div></div>';
+    document.getElementById('bgClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('bgNew').addEventListener('click', function () { game = bgInitial(); message = 'white to roll.'; draw(); });
+    document.getElementById('bgMode').addEventListener('click', function () { vsAi = !vsAi; game = bgInitial(); message = vsAi ? 'you are white - Massai is black.' : 'two players - white starts.'; draw(); });
+    document.getElementById('bgRoll').addEventListener('click', function () {
+      if (game.over || game.rolled) return;
+      if (game.turn === 'B') { aiTurn(); return; }
+      game.dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+      if (game.dice[0] === game.dice[1]) game.dice = [game.dice[0], game.dice[0], game.dice[0], game.dice[0]];
+      game.rolled = true;
+      message = 'white rolled ' + game.dice.join(' ') + '.';
+      draw();
+    });
+    document.getElementById('bgEnd').addEventListener('click', function () {
+      if (game.over) return;
+      bgEndTurn(game);
+      if (game.turn === 'B' && vsAi) { aiTurn(); return; }
+      message = (game.turn === 'W' ? 'white' : 'black') + ' to roll.';
+      draw();
+    });
+    panel.querySelectorAll('[data-bgmove]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        if (game.over) return;
+        const moves = bgMoves(game);
+        const move = moves[Number(button.getAttribute('data-bgmove'))];
+        if (move === undefined) return;
+        bgApply(game, move);
+        if (game.off.W >= 15) { finish('W'); draw(); return; }
+        if (game.off.B >= 15) { finish('B'); draw(); return; }
+        if (bgMoves(game).length === 0) {
+          bgEndTurn(game);
+          if (game.turn === 'B' && vsAi) { aiTurn(); return; }
+          message = (game.turn === 'W' ? 'white' : 'black') + ' to roll.';
+        }
+        draw();
+      });
+    });
+    closeOnEscape(panel);
+  };
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
+  draw();
+  return 'backgammon. white and black, two players or against Massai.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
