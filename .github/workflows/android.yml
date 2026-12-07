@@ -127,12 +127,24 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/android.keystore"
 
       - name: Bundle the mind for offline use
+        # Build the page from this checkout instead of fetching the public domain: the
+        # offline bundle must never depend on DNS, proxies or a parked domain. The same
+        # flowerPageHtml(false, true) call the /mind route uses is the source of truth.
         run: |
           mkdir -p android/assist/app/src/main/assets
-          if curl -fsS -m 60 https://massai-itu.ca/mind -o android/assist/app/src/main/assets/mind.html; then
-            echo "bundled the live mind ($(wc -c < android/assist/app/src/main/assets/mind.html) bytes)"
-          else
-            echo "could not fetch the mind; shipping a quiet placeholder"
+          set +e
+          npx --yes esbuild@0.25.10 packages/experimental/hosted-signin/src/flower-page.ts --bundle --format=esm --platform=node --outfile="$RUNNER_TEMP/flower.mjs" >/dev/null 2>&1
+          cat > "$RUNNER_TEMP/render-mind.mjs" <<'JS'
+import { writeFileSync } from 'node:fs'
+const mod = await import(process.env.RUNNER_TEMP + '/flower.mjs')
+const html = mod.flowerPageHtml(false, true)
+writeFileSync('android/assist/app/src/main/assets/mind.html', html)
+console.log('bundled the built mind (' + Buffer.byteLength(html) + ' bytes)')
+JS
+          node "$RUNNER_TEMP/render-mind.mjs"
+          BYTES=$(wc -c < android/assist/app/src/main/assets/mind.html 2>/dev/null || echo 0)
+          if [ "$BYTES" -lt 2000000 ]; then
+            echo "built mind too small ($BYTES bytes); shipping a quiet placeholder"
             printf '%s' '<!doctype html><meta charset="utf-8"><title>Massai</title><body style="margin:0;background:#0b0a09"></body>' > android/assist/app/src/main/assets/mind.html
           fi
 
