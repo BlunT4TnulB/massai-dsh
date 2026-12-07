@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.20'
+const ASSIST_VERSION = '8.21'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.20'
+const ASSIST_CACHE_KEY = '8.21'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.20 puts the new board games on the cabinet ladder</b>: connect four and backgammon wins now show in the local records table alongside tetris, snake and the rest - and a win writes straight to the ladder. Say "leaderboards".</p>
+<p class="note"><b>Version 8.21 makes the budget pace the week</b>: set a weekly amount and see what this week has spent and what is left; monthly bills also drop into the family calendar on their day (once per month, no duplicates). Say "family budget".</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

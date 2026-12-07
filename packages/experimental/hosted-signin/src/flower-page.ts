@@ -24241,6 +24241,35 @@ function budgetMonthOffset(offset) {
   date.setMonth(date.getMonth() + offset);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 }
+function budgetWeekStart() {
+  const date = new Date();
+  const offset = (date.getDay() + 6) % 7;
+  date.setDate(date.getDate() - offset);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+function budgetWeeklySpent(state) {
+  const start = budgetWeekStart().getTime();
+  return state.entries.filter(function (entry) { return entry.kind !== 'income' && new Date(entry.at).getTime() >= start; }).reduce(function (total, entry) { return total + (Number(entry.amount) || 0); }, 0);
+}
+/** Put this month's active bills on the family calendar, once each. */
+function budgetSyncBillEvents(state) {
+  if (!Array.isArray(state.recurring)) return;
+  const month = budgetThisMonth();
+  const events = eventLoad();
+  let changed = false;
+  for (const bill of state.recurring) {
+    if (bill.active === false) continue;
+    const amount = Math.abs(Number(bill.amount) || 0);
+    if (amount <= 0) continue;
+    const already = events.some(function (event) { return event.billId === bill.id && String(event.when || '').indexOf(month) === 0; });
+    if (already) continue;
+    const day = String(Math.max(1, Math.min(28, Number(bill.day) || 1))).padStart(2, '0');
+    events.push({ id: 'bille' + Date.now() + '-' + Math.floor(Math.random() * 999), title: 'bill: ' + String(bill.label || 'bill') + ' ($' + amount.toFixed(2) + ')', when: month + '-' + day, by: 'budget', kind: '', at: new Date().toISOString(), billId: bill.id });
+    changed = true;
+  }
+  if (changed) eventSave(events);
+}
 function budgetPrevMonth(month) {
   const parts = String(month).split('-');
   const date = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
@@ -24277,7 +24306,9 @@ function openBudget() {
     const month = budgetMonthOffset(monthOffset);
     if (monthOffset === 0) {
       const posted = budgetPostRecurring(state, month);
-      if (posted > 0) budgetSave(state);
+      if (posted > 0) { budgetSave(state); }
+      if (typeof state.weekly !== 'number') state.weekly = 0;
+      budgetSyncBillEvents(state);
     }
     const summary = budgetSummary(state, month);
     const previous = budgetSummary(state, budgetPrevMonth(month));
@@ -24294,13 +24325,14 @@ function openBudget() {
       + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">out this month</div><div style="color:#E28A8A;font-size:16px">' + budgetMoney(summary.spent) + '</div></div>'
       + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px">left</div><div style="color:' + (summary.left < 0 ? '#E28A8A' : '#EFDCA4') + ';font-size:16px">' + budgetMoney(summary.left) + '</div></div></div>'
       + '<div style="color:#8a7c62;font-size:10px">' + comparison + '</div>'
+      + '<div style="border:1px solid #241f19;border-radius:10px;padding:8px;background:#11100d"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#8a7c62">this week</span><span style="color:#EFDCA4">' + budgetMoney(budgetWeeklySpent(state)) + (Number(state.weekly) > 0 ? ' of ' + budgetMoney(state.weekly) + ' · ' + budgetMoney(Math.max(0, Number(state.weekly) - budgetWeeklySpent(state))) + ' left' : '') + '</span></div>'      + '<div style="display:flex;gap:5px;margin-top:5px;align-items:center"><input id="bdWeekly" type="number" step="0.01" min="0" placeholder="weekly budget" value="' + (Number(state.weekly) > 0 ? String(Number(state.weekly)) : '') + '" style="flex:1;min-width:6rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px;font-size:11px"><button id="bdWeeklySave" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7C77C;cursor:pointer">set weekly</button></div></div>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">ADD AN ENTRY</div>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><select id="bdKind" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px"><option value="expense">expense</option><option value="income">income</option></select>'
       + '<input id="bdLabel" placeholder="what for" style="flex:1;min-width:7rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<input id="bdAmount" type="number" step="0.01" min="0" placeholder="amount" style="width:5.5rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<select id="bdCategory" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px">' + BUDGET_CATEGORIES.map(function (category) { return '<option value="' + category + '">' + category + '</option>'; }).join('') + '</select>'
       + '<button id="bdAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">add</button></div></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">MONTHLY BILLS (post themselves once a month)</div>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">MONTHLY BILLS (post themselves once a month · they also appear in the family calendar)</div>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="bdRecLabel" placeholder="bill name" style="flex:1;min-width:6rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<input id="bdRecAmount" type="number" step="0.01" min="0" placeholder="amount" style="width:5rem;background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px 7px">'
       + '<select id="bdRecCategory" style="background:#141210;color:#E7DCC6;border:1px solid #3a332a;border-radius:7px;padding:5px">' + BUDGET_CATEGORIES.map(function (category) { return '<option value="' + category + '">' + category + '</option>'; }).join('') + '</select>'
@@ -24343,6 +24375,12 @@ function openBudget() {
       const next = budgetLoad();
       if (!Array.isArray(next.recurring)) next.recurring = [];
       next.recurring.push({ id: 'bill' + Date.now() + '-' + Math.floor(Math.random() * 999), label: label, amount: Math.round(amount * 100) / 100, category: document.getElementById('bdRecCategory').value, day: Math.max(1, Math.min(28, Number(document.getElementById('bdRecDay').value) || 1)), active: true });
+      budgetSave(next);
+      draw();
+    });
+    document.getElementById('bdWeeklySave').addEventListener('click', function () {
+      const next = budgetLoad();
+      next.weekly = Math.max(0, Math.round((Number(document.getElementById('bdWeekly').value) || 0) * 100) / 100);
       budgetSave(next);
       draw();
     });
