@@ -1786,6 +1786,7 @@ function obey(raw) {
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(text)) return openReadingCorner();
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(text)) return openMathFacts();
+  if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(text)) return openSpellingBee();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2271,6 +2272,7 @@ function offlineAnswer(question) {
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(said)) return openReadingCorner();
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(said)) return openMathFacts();
+  if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(said)) return openSpellingBee();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21004,7 +21006,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25272,6 +25274,122 @@ function openMathFacts() {
   document.addEventListener('keydown', onKey);
   draw();
   return 'the math facts trainer: add, subtract, times tables and divide.';
+}
+
+// --- spelling bee: hear the word, spell it, earn stars ---------------------------------------
+const SPELLING_KEY = 'massai_spelling';
+const SPELLING_LEVELS = [
+  { id: 'k2', label: 'first words', words: WB_SPELLING.k2 },
+  { id: '34', label: 'years 3-4', words: WB_SPELLING['34'] },
+  { id: '56', label: 'years 5-6', words: WB_SPELLING['56'] },
+  { id: '78', label: 'years 7-8', words: WB_SPELLING['78'] },
+];
+function spellingLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SPELLING_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (typeof saved.best !== 'number') saved.best = 0;
+      if (typeof saved.asked !== 'number') saved.asked = 0;
+      if (saved.known === undefined || saved.known === null) saved.known = {};
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, best: 0, asked: 0, streak: 0, known: {} };
+}
+function spellingSave(state) { try { window.localStorage.setItem(SPELLING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openSpellingBee() {
+  const old = document.getElementById('mindSpellingBee');
+  if (old !== null) { old.remove(); return 'the spelling bee closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindSpellingBee';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let levelIndex = 0;
+  let word = '';
+  let message = 'listen to the word, then spell it.';
+  let hintShown = '';
+  const nextWord = function () {
+    const level = SPELLING_LEVELS[levelIndex];
+    word = level.words[Math.floor(Math.random() * level.words.length)];
+    hintShown = '';
+  };
+  nextWord();
+  window.__massaiSpelling = function () {
+    const state = spellingLoad();
+    return { word: word, level: SPELLING_LEVELS[levelIndex].id, stars: state.stars, asked: state.asked, best: state.best, streak: state.streak || 0, message: message, hint: hintShown };
+  };
+  const speakWord = function (extra) {
+    const level = SPELLING_LEVELS[levelIndex];
+    storyRead((extra ? extra + '. ' : '') + 'spell ' + word.split('').join(', ') + '. ' + word + '.');
+  };
+  const check = function () {
+    const state = spellingLoad();
+    const level = SPELLING_LEVELS[levelIndex];
+    const input = document.getElementById('sbSpellInput');
+    const typed = String((input === null ? '' : input.value) || '').trim().toLowerCase();
+    if (typed === '') { message = 'type the word first.'; draw(); return; }
+    state.asked += 1;
+    if (typed === word.toLowerCase()) {
+      state.stars += 1;
+      state.streak = (state.streak || 0) + 1;
+      state.best = Math.max(state.best, state.streak);
+      state.known[level.id] = state.known[level.id] || [];
+      if (state.known[level.id].indexOf(word) < 0) state.known[level.id].push(word);
+      spellingSave(state);
+      message = 'correct! +1 star' + (state.streak >= 3 ? ' · ' + state.streak + ' in a row!' : '.');
+      uiBeep('win'); uiHaptic([8, 30, 8]);
+      nextWord();
+      draw();
+    } else {
+      state.streak = 0;
+      spellingSave(state);
+      message = 'the word was "' + word + '". listen again and try the next one.';
+      uiBeep('error'); uiHaptic(18);
+      nextWord();
+      draw();
+    }
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = spellingLoad();
+    const level = SPELLING_LEVELS[levelIndex];
+    const known = (state.known[level.id] || []).filter(function (item) { return level.words.indexOf(item) >= 0; }).length;
+    panel.innerHTML = '<div style="width:min(34rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SPELLING BEE</b><span id="sbStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · best streak ' + state.best + ' · ' + known + ' / ' + level.words.length + ' known</span><button id="sbClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:5px;margin-bottom:8px">' + SPELLING_LEVELS.map(function (entry, index) {
+        return '<button data-level="' + index + '" style="flex:1;padding:6px 4px;border-radius:8px;border:1px solid ' + (index === levelIndex ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (index === levelIndex ? '#1d1810' : '#14110e') + ';color:' + (index === levelIndex ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer">' + entry.label + '</button>';
+      }).join('') + '</div>'
+      + '<div style="text-align:center;padding:14px 8px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="font-size:11px;color:#8a7c62">listen, then spell</div><div style="font-size:15px;color:#DCD3C2;margin-top:4px">' + (hintShown === '' ? 'press "say the word"' : 'hint: ' + storyEsc(hintShown) + '…') + '</div></div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:center"><button id="sbSay" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">say the word</button>'
+      + '<button id="sbHint" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#E7C77C;cursor:pointer">hint</button></div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px"><input id="sbSpellInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type the spelling" style="flex:1;padding:9px 11px;border-radius:10px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:15px">'
+      + '<button id="sbCheck" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">check</button></div>'
+      + '<div style="text-align:center;color:' + (message.indexOf('correct') === 0 ? '#7EE2A8' : message.indexOf('the word was') === 0 ? '#E28A8A' : '#8a7c62') + ';font-size:11px;margin-top:7px;min-height:1.2rem">' + storyEsc(message) + '</div>'
+      + '<div style="display:flex;justify-content:flex-end;margin-top:6px"><button id="sbReset" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">reset stars</button></div></div>';
+    document.getElementById('sbClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-level]').forEach(function (button) {
+      button.addEventListener('click', function () { levelIndex = Number(button.getAttribute('data-level')); message = 'listen to the word, then spell it.'; nextWord(); draw(); });
+    });
+    document.getElementById('sbSay').addEventListener('click', function () { speakWord(''); message = 'say it again if you need to.'; draw(); });
+    document.getElementById('sbHint').addEventListener('click', function () {
+      hintShown = word.slice(0, Math.max(1, Math.min(2, word.length - 1)));
+      message = 'hint: it starts with "' + hintShown + '".';
+      draw();
+    });
+    document.getElementById('sbCheck').addEventListener('click', function () { check(); });
+    const input = document.getElementById('sbSpellInput');
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { check(); event.preventDefault(); }
+      event.stopPropagation();
+    });
+    document.getElementById('sbReset').addEventListener('click', function () {
+      spellingSave({ stars: 0, best: 0, asked: 0, streak: 0, known: {} });
+      message = 'fresh start.'; nextWord(); draw();
+    });
+  };
+  draw();
+  return 'the spelling bee: hear the word, spell it, earn stars.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
