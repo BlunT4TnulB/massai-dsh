@@ -1790,6 +1790,7 @@ function obey(raw) {
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(text)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(text)) return openLearningWall();
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(text)) return openLearningReport();
+  if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
@@ -2280,6 +2281,7 @@ function offlineAnswer(question) {
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(said)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(said)) return openLearningWall();
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(said)) return openLearningReport();
+  if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
@@ -21014,7 +21016,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -26008,6 +26010,157 @@ function openScienceCorner() {
   };
   draw();
   return 'the science corner: life cycles, safe experiments and a nature journal.';
+}
+
+// --- speed rounds: 60 seconds, as many right answers as you can ----------------------------
+const SPEED_KEY = 'massai_speed';
+function speedLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SPEED_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.bestMath !== 'number') saved.bestMath = 0;
+      if (typeof saved.bestSpelling !== 'number') saved.bestSpelling = 0;
+      if (typeof saved.rounds !== 'number') saved.rounds = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { bestMath: 0, bestSpelling: 0, rounds: 0 };
+}
+function speedSave(state) { try { window.localStorage.setItem(SPEED_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function speedSpellingQuestion() {
+  const words = WB_SPELLING.k2.concat(WB_SPELLING['34']).filter(function (word) { return word.length > 3 && /^[a-z]+$/.test(word); });
+  const word = words[Math.floor(Math.random() * words.length)];
+  const corrupt = function (source) {
+    const index = 1 + Math.floor(Math.random() * Math.max(1, source.length - 2));
+    const swap = source.slice(0, index) + source.charAt(index + 1) + source.charAt(index) + source.slice(index + 2);
+    return swap === source ? source.slice(0, -1) : swap;
+  };
+  const options = [word, corrupt(word), corrupt(word), corrupt(word)];
+  for (let index = options.length - 1; index > 0; index -= 1) { const swap = Math.floor(Math.random() * (index + 1)); const temp = options[index]; options[index] = options[swap]; options[swap] = temp; }
+  return { word: word, options: options, answer: options.indexOf(word), spoken: word };
+}
+function openSpeedRounds() {
+  const old = document.getElementById('mindSpeedRounds');
+  if (old !== null) { old.remove(); return 'the speed rounds closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindSpeedRounds';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let mode = 'math';
+  let running = false;
+  let finished = false;
+  let score = 0;
+  let streak = 0;
+  let bestStreak = 0;
+  let timeLeft = 60;
+  let timer = null;
+  let question = null;
+  let message = 'sixty seconds - as many right answers as you can.';
+  const newQuestion = function () {
+    if (mode === 'math') {
+      const ops = ['+', '-', 'x', '/'];
+      const op = ops[Math.floor(Math.random() * ops.length)];
+      const base = mathFactsQuestion(op);
+      if (op === 'x') base.answer = base.a * base.b;
+      if (op === '+') base.answer = base.a + base.b;
+      const options = [base.answer];
+      while (options.length < 4) {
+        const wrongValue = base.answer + (Math.floor(Math.random() * 9) - 4);
+        if (wrongValue >= 0 && options.indexOf(wrongValue) < 0) options.push(wrongValue);
+      }
+      for (let index = options.length - 1; index > 0; index -= 1) { const swap = Math.floor(Math.random() * (index + 1)); const temp = options[index]; options[index] = options[swap]; options[swap] = temp; }
+      question = { a: base.a, b: base.b, op: op, answer: base.answer, options: options.map(String), answerIndex: options.indexOf(base.answer) };
+    } else {
+      const built = speedSpellingQuestion();
+      question = { prompt: 'which spelling is right?', options: built.options, answerIndex: built.answer, answer: built.word, spoken: built.word };
+    }
+  };
+  const finish = function () {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    running = false;
+    finished = true;
+    const state = speedLoad();
+    state.rounds += 1;
+    if (mode === 'math') state.bestMath = Math.max(state.bestMath, score);
+    else state.bestSpelling = Math.max(state.bestSpelling, score);
+    speedSave(state);
+    uiBeep('win'); uiHaptic([8, 30, 8]);
+    message = score === 0 ? 'good try - give it another go!' : 'great sprint!';
+    draw();
+  };
+  const tick = function () {
+    if (!running) return;
+    timeLeft -= 1;
+    if (timeLeft <= 0) { timeLeft = 0; finish(); return; }
+    if (timeLeft <= 5) uiBeep('tap');
+    drawTimer();
+    timer = setTimeout(tick, 1000);
+  };
+  const drawTimer = function () {
+    const holder = document.getElementById('srTime');
+    if (holder !== null) holder.textContent = timeLeft + 's';
+    const scoreHolder = document.getElementById('srScore');
+    if (scoreHolder !== null) scoreHolder.textContent = '⭐ ' + score;
+  };
+  const start = function () {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    running = true; finished = false; score = 0; streak = 0; bestStreak = 0; timeLeft = 60;
+    newQuestion();
+    draw();
+    timer = setTimeout(tick, 1000);
+  };
+  window.__massaiSpeed = function () {
+    return { mode: mode, running: running, finished: finished, timeLeft: timeLeft, score: score, bestMath: speedLoad().bestMath, bestSpelling: speedLoad().bestSpelling, answerIndex: question === null ? -1 : question.answerIndex, options: question === null ? [] : question.options, prompt: question === null ? '' : (question.op === undefined ? question.prompt : question.a + ' ' + question.op + ' ' + question.b), streak: streak, bestStreak: bestStreak, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = speedLoad();
+    const best = mode === 'math' ? state.bestMath : state.bestSpelling;
+    panel.innerHTML = '<div style="width:min(34rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SPEED ROUNDS</b><span id="srScore" style="color:#E7C77C">⭐ ' + score + '</span><span id="srTime" style="color:#8a7c62;margin-left:auto">' + (running ? timeLeft + 's' : '60s') + '</span><button id="srClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:5px;margin-bottom:8px">' + [['math', 'math sprint'], ['spelling', 'spelling sprint']].map(function (pair) {
+        return '<button data-srmode="' + pair[0] + '" style="flex:1;padding:6px;border-radius:8px;border:1px solid ' + (mode === pair[0] ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (mode === pair[0] ? '#1d1810' : '#14110e') + ';color:' + (mode === pair[0] ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer">' + pair[1] + '</button>';
+      }).join('') + '</div>'
+      + (running && question !== null
+        ? (mode === 'math'
+          ? '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19;font-size:26px;color:#EFDCA4">' + question.a + ' ' + (question.op === 'x' ? '×' : question.op === '/' ? '÷' : question.op) + ' ' + question.b + ' = ?</div>'
+          : '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px">listen, then pick the right spelling</div><div id="srSay" style="color:#EFDCA4;font-size:20px;cursor:pointer">🔊 hear the word</div></div>')
+          + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px">' + question.options.map(function (option, index) {
+            return '<button data-sranswer="' + index + '" style="padding:14px 6px;border-radius:12px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;font-size:' + (mode === 'spelling' ? '16px' : '20px') + ';cursor:pointer">' + storyEsc(String(option)) + '</button>';
+          }).join('') + '</div>'
+          + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:center"><button id="srSkip" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">skip</button><button id="srFinish" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">finish now</button></div>'
+        : finished
+          ? '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px;letter-spacing:.1em">ROUND OVER</div><div style="font-size:34px;color:#EFDCA4">' + score + '</div><div style="color:#8a7c62;font-size:11px">points · best ' + best + ' · ' + message + '</div></div>'
+            + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:center"><button id="srStart" style="padding:7px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">play again</button><button id="srFinish2" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">close-ish</button></div>'
+          : '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px;letter-spacing:.1em">60 SECONDS</div><div style="font-size:30px">⭐ best ' + best + '</div><div style="color:#8a7c62;font-size:11px;margin-top:3px">' + message + '</div></div>'
+            + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:center"><button id="srStart" style="padding:8px 18px;border-radius:10px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">start the sprint</button></div>')
+      + '<div style="display:flex;justify-content:space-between;margin-top:8px"><span style="color:#8a7c62;font-size:10px">streak ' + streak + (bestStreak > 0 ? ' · best ' + bestStreak : '') + ' · rounds ' + state.rounds + '</span><span style="color:#6f6553;font-size:9px">scores save on the device</span></div></div>';
+    document.getElementById('srClose').addEventListener('click', function () { if (timer !== null) { clearTimeout(timer); timer = null; } panel.remove() });
+    panel.querySelectorAll('[data-srmode]').forEach(function (button) {
+      button.addEventListener('click', function () { if (timer !== null) { clearTimeout(timer); timer = null; } mode = button.getAttribute('data-srmode'); running = false; finished = false; score = 0; message = 'sixty seconds - as many right answers as you can.'; question = null; draw(); });
+    });
+    const startButton = document.getElementById('srStart');
+    if (startButton !== null) startButton.addEventListener('click', function () { start(); });
+    const finish2 = document.getElementById('srFinish2');
+    if (finish2 !== null) finish2.addEventListener('click', function () { panel.remove() });
+    const finishButton = document.getElementById('srFinish');
+    if (finishButton !== null) finishButton.addEventListener('click', function () { finish(); });
+    const skip = document.getElementById('srSkip');
+    if (skip !== null) skip.addEventListener('click', function () { streak = 0; newQuestion(); draw(); });
+    const say = document.getElementById('srSay');
+    if (say !== null) say.addEventListener('click', function () { if (question !== null && question.spoken !== undefined) { storyRead(question.spoken); } });
+    panel.querySelectorAll('[data-sranswer]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const picked = Number(button.getAttribute('data-sranswer'));
+        if (picked === question.answerIndex) { score += 1; streak += 1; bestStreak = Math.max(bestStreak, streak); uiBeep('win'); uiHaptic(8); }
+        else { streak = 0; uiBeep('error'); uiHaptic(18); message = 'the right one was "' + String(question.options[question.answerIndex]) + '".'; }
+        newQuestion();
+        draw();
+      });
+    });
+  };
+  draw();
+  return 'speed rounds: sixty seconds of math or spelling.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
