@@ -23612,6 +23612,7 @@ function openStorybook() {
   panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
   const state = storyLoad();
   const active = state.books.find(function (book) { return book.id === state.active; }) || null;
+  let readPage = -1;
   panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
     + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY STORYBOOK</b><span id="sbStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="sbClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<div id="sbBody" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px"></div>'
@@ -23668,6 +23669,11 @@ const drawBook = function (id, editing) {
       ? '<div style="margin:6px 0"><img data-cover-photo src="' + book.cover + '" alt="cover" style="max-width:100%;max-height:12rem;border-radius:10px;display:block;margin:0 auto"><div style="display:flex;gap:6px;justify-content:center;margin-top:4px"><button data-cover-picture="1" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">change cover</button><button data-cover-remove="1" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove cover</button></div></div>'
       : '<div style="margin:6px 0;display:flex;gap:6px;justify-content:center"><button data-cover-picture="1" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer">add a cover picture</button></div>';
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="color:#EFDCA4;font-size:15px">' + storyEsc(book.title) + '</b><span style="color:#8a7c62;flex:1"></span>'
+      + (readPage >= 0
+        ? '<span style="color:#9CCBFF;font-size:10px;align-self:center">page ' + (readPage + 1) + ' of ' + book.chapters.length + '</span>'
+          + '<button id="sbNextPage" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">next page</button>'
+          + '<button id="sbStopRead" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">stop</button>'
+        : '<button id="sbReadToMe" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read to me</button>')
       + '<button id="sbReadAll" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read aloud</button>'
       + '<button id="sbDownload" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">download</button>'
       + '<button id="sbShare" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:transparent;color:#7EE2A8;cursor:pointer">share</button>'
@@ -23682,7 +23688,7 @@ const drawBook = function (id, editing) {
       + [0.8, 0.95, 1.1].map(function (rate) { return '<option value="' + rate + '"' + (Number(settings.rate) === rate ? ' selected' : '') + '>' + rate + '×</option>'; }).join('') + '</select></div>'
       + '<div data-chapter-count="' + book.chapters.length + '">' + book.chapters.map(function (chapter, index) {
         const isEditing = index === editing;
-        return '<article data-chapter="' + index + '" style="margin-top:8px;padding:10px;border:1px solid ' + (isEditing ? 'rgba(231,199,124,.5)' : '#241f19') + ';border-radius:10px;background:#11100d">'
+        return '<article data-chapter="' + index + '" style="margin-top:8px;padding:10px;border:1px solid ' + (isEditing ? 'rgba(231,199,124,.5)' : (index === readPage ? 'rgba(156,203,255,.7)' : '#241f19')) + ';border-radius:10px;background:' + (index === readPage ? '#101720' : '#11100d') + '">'
           + '<div style="color:#EFDCA4;font-size:12px;letter-spacing:.06em">' + (index + 1) + '. ' + storyEsc(chapter.title) + '</div>'
           + (chapter.photo !== '' ? '<img data-chapter-photo="' + index + '" src="' + chapter.photo + '" alt="illustration" style="max-width:100%;border-radius:8px;margin:6px 0">' : '')
           + (isEditing
@@ -23729,6 +23735,28 @@ const drawBook = function (id, editing) {
         });
       });
     };
+    const readPageNow = function (index) {
+      const latest = storyLoad();
+      const live = latest.books.find(function (entry) { return entry.id === id; });
+      if (live === null || live === undefined) return;
+      const chapter = live.chapters[index];
+      if (chapter === undefined) return;
+      uiBeep('tap');
+      storyRead('Page ' + (index + 1) + ' of ' + live.chapters.length + '. ' + (chapter.title || '') + '. ' + (chapter.text || ''));
+      status('page ' + (index + 1) + ' of ' + live.chapters.length + (index >= live.chapters.length - 1 ? ' · that is the whole book.' : ' · tap next page when ready.'));
+    };
+    const readToMeButton = document.getElementById('sbReadToMe');
+    if (readToMeButton !== null) readToMeButton.addEventListener('click', function () { readPage = 0; drawBook(id, -1); readPageNow(0); });
+    const nextPageButton = document.getElementById('sbNextPage');
+    if (nextPageButton !== null) nextPageButton.addEventListener('click', function () {
+      const latest = storyLoad();
+      const live = latest.books.find(function (entry) { return entry.id === id; });
+      if (live === null || live === undefined) return;
+      if (readPage < live.chapters.length - 1) { readPage += 1; drawBook(id, -1); readPageNow(readPage); }
+      else { readPage = -1; drawBook(id, -1); status('that was the whole book.'); }
+    });
+    const stopReadButton = document.getElementById('sbStopRead');
+    if (stopReadButton !== null) stopReadButton.addEventListener('click', function () { readPage = -1; drawBook(id, -1); status('stopped reading.'); });
     document.getElementById('sbReadAll').addEventListener('click', function () {
       storyRead(book.chapters.map(function (chapter, index) { return 'Chapter ' + (index + 1) + '. ' + chapter.title + '. ' + chapter.text; }).join(' '));
       status('reading aloud - turn the volume up.');
