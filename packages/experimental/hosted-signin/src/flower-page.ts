@@ -25068,6 +25068,66 @@ function openReadingCorner() {
   let wordIndex = 0;
   let storyIndex = 0;
   let storyQuestion = 0;
+  let readAlong = { active: false, words: [], index: -1, timer: null };
+  const raStatus = function (line) { const el = document.getElementById('rdStatus'); if (el !== null) el.textContent = line; };
+  const raHighlight = function () {
+    panel.querySelectorAll('[data-ra-word]').forEach(function (node) { node.style.background = ''; node.style.color = ''; });
+    if (!readAlong.active || readAlong.index < 0) return;
+    const node = panel.querySelector('[data-ra-word="' + readAlong.index + '"]');
+    if (node !== null) { node.style.background = 'rgba(156,203,255,.35)'; node.style.color = '#0b0a08'; }
+  };
+  const raStop = function () {
+    readAlong.active = false;
+    readAlong.index = -1;
+    if (readAlong.timer !== null) { clearTimeout(readAlong.timer); readAlong.timer = null; }
+    try { window.speechSynthesis.cancel(); } catch (error) { void error }
+    raHighlight();
+  };
+  const raComplete = function () {
+    readAlong.active = false;
+    readAlong.index = -1;
+    if (readAlong.timer !== null) { clearTimeout(readAlong.timer); readAlong.timer = null; }
+    raHighlight();
+    raStatus('all done - lovely reading!');
+  };
+  const raStart = function (story) {
+    raStop();
+    readAlong.words = [];
+    story.lines.forEach(function (line) {
+      String(line).split(/\s+/).forEach(function (word) { if (word !== '') readAlong.words.push({ text: word, line: readAlong.words.length }); });
+    });
+    readAlong.active = true;
+    readAlong.index = 0;
+    raHighlight();
+    uiBeep('tap');
+    raStatus('read along: follow the blue word.');
+    try {
+      const utterance = new SpeechSynthesisUtterance(story.lines.join(' '));
+      utterance.rate = 0.92;
+      utterance.onend = function () { if (readAlong.active) raComplete(); };
+      utterance.onboundary = function (event) {
+        if (!readAlong.active) return;
+        const charIndex = Number(event.charIndex) || 0;
+        const text = story.lines.join(' ');
+        let words = 0;
+        for (let index = 0; index < text.length && index < charIndex; index += 1) { if (text.charAt(index) === ' ') words += 1; }
+        if (words >= readAlong.index) { readAlong.index = Math.min(words, readAlong.words.length - 1); raHighlight(); }
+      };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (error) { void error }
+    const tick = function () {
+      if (!readAlong.active) return;
+      readAlong.index += 1;
+      if (readAlong.index >= readAlong.words.length) { raComplete(); return; }
+      raHighlight();
+      readAlong.timer = setTimeout(tick, 320);
+    };
+    readAlong.timer = setTimeout(tick, 320);
+  };
+  window.__massaiReadAlong = function () {
+    return { active: readAlong.active, index: readAlong.index, total: readAlong.words.length };
+  };
   const draw = function () {
     const state = readingLoad();
     const word = SIGHT_WORDS[wordIndex % SIGHT_WORDS.length];
@@ -25093,12 +25153,14 @@ function openReadingCorner() {
       + READING_STORIES.map(function (entry, index) { return '<button data-story="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid ' + (index === storyIndex ? 'rgba(231,199,124,.6)' : '#3a332a') + ';background:#1a1714;color:' + (index === storyIndex ? '#E7C77C' : '#8a7c62') + ';cursor:pointer">' + (index + 1) + '</button>'; }).join('')
       + '</span></div>'
       + '<div style="color:#EFDCA4;font-size:15px;margin-bottom:4px">' + storyScene(story.title) + '</div>'
-      + '<div style="font-size:15px;line-height:1.9;letter-spacing:.02em">' + story.lines.map(function (line, index) { return '<div data-readline="' + index + '" style="cursor:pointer;padding:1px 4px;border-radius:6px">' + storyEsc(line) + '</div>'; }).join('') + '</div>'
-      + '<div style="display:flex;gap:6px;margin-top:6px"><button id="rdReadStory" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it to me</button>'
+      + '<div style="font-size:15px;line-height:1.9;letter-spacing:.02em">' + (function () { let wordNumber = 0; return story.lines.map(function (line, index) { return '<div data-readline="' + index + '" style="cursor:pointer;padding:1px 4px;border-radius:6px">' + line.split(/\s+/).filter(function (part) { return part !== ''; }).map(function (part) { const id = wordNumber; wordNumber += 1; return '<span data-ra-word="' + id + '" style="padding:1px 2px;border-radius:4px;cursor:pointer">' + storyEsc(part) + '</span>'; }).join(' ') + '</div>'; }).join('') })() + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button id="rdReadStory" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it to me</button>'
+      + '<button id="rdReadAlong" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.55);background:#0c1810;color:#7EE2A8;cursor:pointer">read along</button>'
+      + '<button id="rdStopAlong" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">stop</button>'
       + '<button id="rdNextStory" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">next story</button></div>'
       + (question === null ? '<p style="color:#7EE2A8;font-size:11px;margin:8px 0 0">well done - you answered all the questions for this story. try the next one.</p>' : '<div style="margin-top:9px;border-top:1px solid #1f1b16;padding-top:7px"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">A QUESTION</div><div style="font-size:13px;color:#DCD3C2;margin:3px 0 5px">' + storyEsc(question.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + question.options.map(function (option, index) { return '<button data-answer="' + index + '" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div></div>')
       + '</section></div></div>';
-    document.getElementById('rdClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('rdClose').addEventListener('click', function () { raStop(); panel.remove() });
     const status = function (line) { const el = document.getElementById('rdStatus'); if (el !== null) el.textContent = line; };
     const speak = function (text) { storyRead(text); };
     panel.querySelectorAll('[data-letter]').forEach(function (button) {
@@ -25128,16 +25190,29 @@ function openReadingCorner() {
     });
     document.getElementById('rdNextWord').addEventListener('click', function () { wordIndex = (wordIndex + 1) % SIGHT_WORDS.length; draw(); });
     panel.querySelectorAll('[data-story]').forEach(function (button) {
-      button.addEventListener('click', function () { storyIndex = Number(button.getAttribute('data-story')); storyQuestion = 0; draw(); });
+      button.addEventListener('click', function () { raStop(); storyIndex = Number(button.getAttribute('data-story')); storyQuestion = 0; draw(); });
     });
-    document.getElementById('rdNextStory').addEventListener('click', function () { storyIndex = (storyIndex + 1) % READING_STORIES.length; storyQuestion = 0; draw(); });
+    document.getElementById('rdNextStory').addEventListener('click', function () { raStop(); storyIndex = (storyIndex + 1) % READING_STORIES.length; storyQuestion = 0; draw(); });
     document.getElementById('rdReadStory').addEventListener('click', function () {
+      raStop();
       uiBeep('tap');
       storyRead(story.lines.join(' '));
       status('reading "' + story.title + '" to you.');
     });
+    document.getElementById('rdReadAlong').addEventListener('click', function () { raStart(story); });
+    document.getElementById('rdStopAlong').addEventListener('click', function () { raStop(); raStatus('stopped - tap read along any time.'); });
+    panel.querySelectorAll('[data-ra-word]').forEach(function (node) {
+      node.addEventListener('click', function (event) {
+        event.stopPropagation();
+        raStop();
+        const text = String(node.textContent || '');
+        speak(text);
+        raStatus('reading: ' + text + '.');
+      });
+    });
     panel.querySelectorAll('[data-readline]').forEach(function (line) {
       line.addEventListener('click', function () {
+        raStop();
         const index = Number(line.getAttribute('data-readline'));
         speak(story.lines[index]);
         panel.querySelectorAll('[data-readline]').forEach(function (element) { element.style.background = ''; });
