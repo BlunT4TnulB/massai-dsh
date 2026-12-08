@@ -535,7 +535,8 @@ const MIND_DEFAULTS = {
   haptics: true,     // a short pulse when the phone can do it
   // the world
   feed: 'auto',      // 'auto' | 'real' | 'simulated'
-  keepAwake: false   // hold the screen awake (a visualiser on a monitor)
+  keepAwake: false,  // hold the screen awake (a visualiser on a monitor)
+  quiet: false       // calmer mode: dimmer screen, no interface ticks or haptics
 };
 
 /** Read the saved instrument settings, falling back to the defaults. */
@@ -578,6 +579,39 @@ function applyMind(persist) {
   }
 }
 
+
+/** Quiet mode: a dimmer, calmer interface with the small sounds hushed. */
+function quietApply() {
+  const on = MIND.quiet === true;
+  try {
+    const root = document.documentElement;
+    if (root !== null) root.style.filter = on ? 'brightness(.72) saturate(.7) sepia(.18)' : '';
+    let badge = document.getElementById('quietBadge');
+    if (on) {
+      if (badge === null) {
+        badge = document.createElement('div');
+        badge.id = 'quietBadge';
+        badge.textContent = '🌙 quiet';
+        badge.title = 'tap to leave quiet mode';
+        badge.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:99999;padding:4px 9px;border-radius:999px;border:1px solid rgba(231,199,124,.35);background:rgba(12,11,10,.92);color:#E7C77C;font:11px system-ui;cursor:pointer';
+        badge.addEventListener('click', function () { quietSet(false); });
+        document.body.appendChild(badge);
+      }
+    } else if (badge !== null) badge.remove();
+  } catch (error) { void error }
+}
+function quietSet(on) {
+  MIND.quiet = on === true;
+  applyMind(true);
+  quietApply();
+  return on === true ? 'quiet mode on - dimmer and calmer, with the small sounds off.' : 'quiet mode off - sounds back on.';
+}
+function quietToggle() { return quietSet(MIND.quiet !== true); }
+window.__massaiQuiet = function () {
+  return { active: MIND.quiet === true, filtered: (document.documentElement !== null && document.documentElement.style.filter !== ''), badge: document.getElementById('quietBadge') !== null, sounds: uiSoundsOn(), haptics: uiHapticsOn() };
+};
+if (document.body !== null) quietApply(); else window.addEventListener('DOMContentLoaded', quietApply);
+
 /** The small sounds of the interface: synthesised, length-of-a-blink, never assets. */
 let uiAudio = null;
 function uiAudioReady() {
@@ -591,8 +625,8 @@ function uiAudioReady() {
     return uiAudio;
   } catch (error) { return null }
 }
-function uiSoundsOn() { return MIND.sounds !== false }
-function uiHapticsOn() { return MIND.haptics !== false }
+function uiSoundsOn() { return MIND.sounds !== false && MIND.quiet !== true }
+function uiHapticsOn() { return MIND.haptics !== false && MIND.quiet !== true }
 function uiTone(freq, when, length, type, level) {
   const ctx = uiAudioReady();
   if (ctx === null) return;
@@ -1758,8 +1792,10 @@ function obey(raw) {
   // workshop — the same rule the rest of the site follows.
   // Only a session or the operator may reach the workshop; the guest door may not.
   const signedIn = VIEWER === 'owner' || VIEWER === 'signed';
-  if (/^(sound|sounds|interface sounds) (on|off)$/.test(text) || /^mute$|^quiet mode$/.test(text)) {
-    const on = /on$/.test(text) && !/mute|quiet/.test(text);
+  if (/^quiet mode$/.test(text)) return reply(quietSet(true));
+  if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(text)) return reply(quietSet(false));
+  if (/^(sound|sounds|interface sounds) (on|off)$/.test(text) || /^mute$/.test(text)) {
+    const on = /on$/.test(text) && !/mute/.test(text);
     MIND.sounds = on;
     applyMind(true);
     if (on) uiBeep('confirm');
@@ -1793,6 +1829,8 @@ function obey(raw) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(text)) return openBedtimeStory(null);
   if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(text)) return openParentNote();
+  if (/^(quiet mode|calm mode|quiet on)$/.test(text)) return quietSet(true);
+  if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(text)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(text)) return openWeeklyChallenge();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
@@ -2258,8 +2296,10 @@ function offlineAnswer(question) {
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return flashAnswer(said);
   }
-  if (/^(sound|sounds|interface sounds) (on|off)$/.test(said) || /^mute$|^quiet mode$/.test(said)) {
-    const on = /on$/.test(said) && !/mute|quiet/.test(said);
+  if (/^quiet mode$/.test(said)) return quietSet(true);
+  if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(said)) return quietSet(false);
+  if (/^(sound|sounds|interface sounds) (on|off)$/.test(said) || /^mute$/.test(said)) {
+    const on = /on$/.test(said) && !/mute/.test(said);
     MIND.sounds = on;
     applyMind(true);
     if (on) uiBeep('confirm');
@@ -2288,6 +2328,8 @@ function offlineAnswer(question) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(said)) return openBedtimeStory(null);
   if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(said)) return openParentNote();
+  if (/^(quiet mode|calm mode|quiet on)$/.test(said)) return quietSet(true);
+  if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(said)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
@@ -21032,7 +21074,7 @@ const MASS_MODES = [
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
-  { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
+  { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Quiet mode', 'quiet mode'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
 ];
 function kodiStatusLine() {
   try {
@@ -26347,6 +26389,8 @@ function openBedtimeStory(story) {
   const old = document.getElementById('mindBedtime');
   if (old !== null) { old.remove(); return 'bedtime story closed.' }
   const chosen = story === undefined || story === null ? BEDTIME_STORIES[0] : story;
+  const wasQuiet = MIND.quiet === true;
+  if (!wasQuiet) quietSet(true);
   const panel = document.createElement('div');
   panel.id = 'mindBedtime';
   panel.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:#05030a;color:#D8C9A8;font:15px Georgia,serif;padding:12px;transition:opacity .6s';
@@ -26376,10 +26420,11 @@ function openBedtimeStory(story) {
       + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:10px;justify-content:center"><button id="btAgain" style="padding:6px 12px;border-radius:9px;border:1px solid #2a241c;background:#12100d;color:#D8C9A8;cursor:pointer">read again</button>'
       + '<button id="btGoodnight" style="padding:6px 14px;border-radius:9px;border:1px solid rgba(231,199,124,.4);background:#15110b;color:#E7C77C;cursor:pointer">goodnight</button></div></div>';
-    document.getElementById('btClose').addEventListener('click', function () { stop(); panel.remove() });
+    document.getElementById('btClose').addEventListener('click', function () { stop(); panel.remove(); if (!wasQuiet) quietSet(false); });
     document.getElementById('btAgain').addEventListener('click', function () { start(); });
     document.getElementById('btGoodnight').addEventListener('click', function () {
       stop(); finished = true; uiBeep('tap'); uiHaptic([6, 60, 6]);
+      if (!wasQuiet) quietSet(false);
       const body = document.getElementById('btBody');
       if (body !== null) { body.innerHTML = body.innerHTML + '<div style="margin-top:18px;text-align:center;color:#E7C77C;font-size:17px">🌙 goodnight. sweet dreams.</div>'; }
       const status = document.getElementById('btStatus');
