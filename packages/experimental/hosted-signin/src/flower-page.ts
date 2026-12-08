@@ -1784,6 +1784,7 @@ function obey(raw) {
   if (/^(read me the wall|read (me )?today|what('s| is) today|daily digest)$/.test(text)) return dailyDigestText();
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
+  if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(text)) return openReadingCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2267,6 +2268,7 @@ function offlineAnswer(question) {
   if (/^(read me the wall|read (me )?today|what('s| is) today|daily digest)$/.test(said)) return dailyDigestText();
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
+  if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(said)) return openReadingCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21000,7 +21002,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -24997,6 +24999,164 @@ function openBackgammon() {
   panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove() });
   draw();
   return 'backgammon. white and black, two players or against Massai.';
+}
+function storyScene(title) { return String(title); }
+
+// --- the reading corner: letters, sight words and first stories -------------------------------
+const READING_KEY = 'massai_reading';
+const PHONICS = [
+  ['a', 'apple'], ['b', 'ball'], ['c', 'cat'], ['d', 'dog'], ['e', 'egg'], ['f', 'fish'], ['g', 'goat'], ['h', 'hat'],
+  ['i', 'igloo'], ['j', 'jam'], ['k', 'kite'], ['l', 'lion'], ['m', 'moon'], ['n', 'nest'], ['o', 'octopus'], ['p', 'pig'],
+  ['q', 'queen'], ['r', 'rabbit'], ['s', 'sun'], ['t', 'tiger'], ['u', 'umbrella'], ['v', 'van'], ['w', 'water'], ['x', 'box'],
+  ['y', 'yak'], ['z', 'zebra'],
+];
+const BLENDS = [['sh', 'ship'], ['ch', 'chair'], ['th', 'thumb'], ['ee', 'tree'], ['oo', 'moon'], ['ai', 'rain'], ['oa', 'boat'], ['igh', 'light']];
+const SIGHT_WORDS = ['a', 'and', 'away', 'big', 'blue', 'can', 'come', 'down', 'find', 'for', 'funny', 'go', 'help', 'here', 'I', 'in', 'is', 'it', 'jump', 'little', 'look', 'make', 'me', 'my', 'not', 'one', 'play', 'red', 'run', 'said', 'see', 'the', 'three', 'to', 'two', 'up', 'we', 'where', 'yellow', 'you'];
+const READING_STORIES = [
+  {
+    id: 'cat', title: 'Sam the Cat', lines: ['Sam is a cat.', 'Sam has a red hat.', 'Sam sat on the mat.', 'The hat is big.', 'Sam is a happy cat.'],
+    questions: [
+      { q: "What colour is Sam's hat?", options: ['red', 'blue', 'green'], answer: 0 },
+      { q: 'Where did Sam sit?', options: ['on the mat', 'in the box', 'on the bed'], answer: 0 },
+    ],
+  },
+  {
+    id: 'ship', title: 'The Big Ship', lines: ['The ship is big.', 'It can sail.', 'The sun is hot.', 'We see a fish.', 'The fish can swim.'],
+    questions: [
+      { q: 'What is big?', options: ['the ship', 'the fish', 'the sun'], answer: 0 },
+      { q: 'What can the fish do?', options: ['swim', 'fly', 'sing'], answer: 0 },
+    ],
+  },
+  {
+    id: 'pip', title: 'Pip and the Pin', lines: ['Pip has a pin.', 'The pin is red.', 'Pip puts it in.', 'The pin is in the box.', 'Pip is glad.'],
+    questions: [
+      { q: 'What does Pip have?', options: ['a pin', 'a cat', 'a ship'], answer: 0 },
+      { q: 'Where does Pip put the pin?', options: ['in the box', 'on the mat', 'in the hat'], answer: 0 },
+    ],
+  },
+];
+function readingLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(READING_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (!Array.isArray(saved.known)) saved.known = [];
+      if (!Array.isArray(saved.stories)) saved.stories = [];
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { known: [], stars: 0, stories: [] };
+}
+function readingSave(state) { try { window.localStorage.setItem(READING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openReadingCorner() {
+  const old = document.getElementById('mindReading');
+  if (old !== null) { old.remove(); return 'the reading corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindReading';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let wordIndex = 0;
+  let storyIndex = 0;
+  let storyQuestion = 0;
+  const draw = function () {
+    const state = readingLoad();
+    const word = SIGHT_WORDS[wordIndex % SIGHT_WORDS.length];
+    const story = READING_STORIES[storyIndex];
+    const question = storyQuestion < story.questions.length ? story.questions[storyQuestion] : null;
+    const knownCount = state.known.filter(function (item) { return SIGHT_WORDS.indexOf(item) >= 0; }).length;
+    panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
+      + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">READING CORNER</b><span id="rdStatus" style="color:#8a7c62;font-size:10px;flex:1">&#11088; ' + state.stars + ' stars · ' + knownCount + ' / ' + SIGHT_WORDS.length + ' sight words</span><button id="rdClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:6px">LETTERS AND SOUNDS</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px">' + PHONICS.map(function (pair) {
+        return '<button data-letter="' + pair[0] + '" data-word="' + pair[1] + '" style="padding:7px 0;border-radius:9px;border:1px solid #2c2620;background:#14110e;color:#EFDCA4;font-size:15px;cursor:pointer">' + pair[0] + '<div style="font-size:8px;color:#8a7c62;margin-top:1px">' + pair[1] + '</div></button>';
+      }).join('') + '</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">' + BLENDS.map(function (pair) {
+        return '<button data-blend="' + pair[0] + '" data-word="' + pair[1] + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.35);background:#11100d;color:#9CCBFF;cursor:pointer">' + pair[0] + ' <span style="color:#8a7c62;font-size:9px">' + pair[1] + '</span></button>';
+      }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:6px">SIGHT WORDS</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;justify-content:center;padding:10px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><span id="rdWord" style="font-size:34px;color:#EFDCA4;letter-spacing:.04em">' + word + '</span></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:7px"><button id="rdSayWord" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it</button>'
+      + '<button id="rdKnow" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">I know this word</button>'
+      + '<button id="rdNextWord" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">next word</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">FIRST STORIES</span><span style="display:flex;gap:4px">'
+      + READING_STORIES.map(function (entry, index) { return '<button data-story="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid ' + (index === storyIndex ? 'rgba(231,199,124,.6)' : '#3a332a') + ';background:#1a1714;color:' + (index === storyIndex ? '#E7C77C' : '#8a7c62') + ';cursor:pointer">' + (index + 1) + '</button>'; }).join('')
+      + '</span></div>'
+      + '<div style="color:#EFDCA4;font-size:15px;margin-bottom:4px">' + storyScene(story.title) + '</div>'
+      + '<div style="font-size:15px;line-height:1.9;letter-spacing:.02em">' + story.lines.map(function (line, index) { return '<div data-readline="' + index + '" style="cursor:pointer;padding:1px 4px;border-radius:6px">' + storyEsc(line) + '</div>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:6px"><button id="rdReadStory" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it to me</button>'
+      + '<button id="rdNextStory" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">next story</button></div>'
+      + (question === null ? '<p style="color:#7EE2A8;font-size:11px;margin:8px 0 0">well done - you answered all the questions for this story. try the next one.</p>' : '<div style="margin-top:9px;border-top:1px solid #1f1b16;padding-top:7px"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">A QUESTION</div><div style="font-size:13px;color:#DCD3C2;margin:3px 0 5px">' + storyEsc(question.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + question.options.map(function (option, index) { return '<button data-answer="' + index + '" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div></div>')
+      + '</section></div></div>';
+    document.getElementById('rdClose').addEventListener('click', function () { panel.remove() });
+    const status = function (line) { const el = document.getElementById('rdStatus'); if (el !== null) el.textContent = line; };
+    const speak = function (text) { storyRead(text); };
+    panel.querySelectorAll('[data-letter]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const letter = button.getAttribute('data-letter');
+        const word = button.getAttribute('data-word');
+        speak(letter + '. ' + letter + ' is for ' + word + '. ' + word + '.');
+        status('the letter ' + letter + ', as in ' + word + '.');
+      });
+    });
+    panel.querySelectorAll('[data-blend]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const blend = button.getAttribute('data-blend');
+        const word = button.getAttribute('data-word');
+        speak(blend + '. ' + blend + ' as in ' + word + '.');
+        status('the sound ' + blend + ', as in ' + word + '.');
+      });
+    });
+    document.getElementById('rdSayWord').addEventListener('click', function () { speak(word); status('reading: ' + word + '.') });
+    document.getElementById('rdKnow').addEventListener('click', function () {
+      const next = readingLoad();
+      if (next.known.indexOf(word) < 0) { next.known.push(word); next.stars += 1; }
+      readingSave(next);
+      wordIndex = (wordIndex + 1) % SIGHT_WORDS.length;
+      uiBeep('confirm'); uiHaptic(8);
+      draw();
+    });
+    document.getElementById('rdNextWord').addEventListener('click', function () { wordIndex = (wordIndex + 1) % SIGHT_WORDS.length; draw(); });
+    panel.querySelectorAll('[data-story]').forEach(function (button) {
+      button.addEventListener('click', function () { storyIndex = Number(button.getAttribute('data-story')); storyQuestion = 0; draw(); });
+    });
+    document.getElementById('rdNextStory').addEventListener('click', function () { storyIndex = (storyIndex + 1) % READING_STORIES.length; storyQuestion = 0; draw(); });
+    document.getElementById('rdReadStory').addEventListener('click', function () {
+      uiBeep('tap');
+      storyRead(story.lines.join(' '));
+      status('reading "' + story.title + '" to you.');
+    });
+    panel.querySelectorAll('[data-readline]').forEach(function (line) {
+      line.addEventListener('click', function () {
+        const index = Number(line.getAttribute('data-readline'));
+        speak(story.lines[index]);
+        panel.querySelectorAll('[data-readline]').forEach(function (element) { element.style.background = ''; });
+        line.style.background = 'rgba(156,203,255,.14)';
+        status('reading line ' + (index + 1) + '.');
+      });
+    });
+    panel.querySelectorAll('[data-answer]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const picked = Number(button.getAttribute('data-answer'));
+        const next = readingLoad();
+        if (picked === question.answer) {
+          next.stars += 2;
+          if (next.stories.indexOf(story.id) < 0) { next.stories.push(story.id); next.stars += 1; }
+          readingSave(next);
+          storyQuestion += 1;
+          uiBeep('win'); uiHaptic([8, 30, 8]);
+          status('right! +2 stars.');
+          draw();
+        } else {
+          uiBeep('error'); uiHaptic(18);
+          status('not quite - try again.');
+          draw();
+        }
+      });
+    });
+  };
+  draw();
+  return 'the reading corner: letters, sight words and first stories.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
