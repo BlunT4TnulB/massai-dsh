@@ -607,6 +607,34 @@ function quietSet(on) {
   return on === true ? 'quiet mode on - dimmer and calmer, with the small sounds off.' : 'quiet mode off - sounds back on.';
 }
 function quietToggle() { return quietSet(MIND.quiet !== true); }
+/** A little burst of celebration - skipped when quiet or when motion is reduced. */
+function celebrate() {
+  try {
+    if (MIND.quiet === true) return false;
+    if (window.matchMedia !== undefined && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    const old = document.getElementById('mindConfetti');
+    if (old !== null) old.remove();
+    const layer = document.createElement('div');
+    layer.id = 'mindConfetti';
+    layer.className = 'mm-confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    const colors = ['#E7C77C', '#EFDCA4', '#7EE2A8', '#9CCBFF', '#E28A8A', '#F3DFAE'];
+    for (let index = 0; index < 30; index += 1) {
+      const piece = document.createElement('span');
+      piece.style.left = Math.round(Math.random() * 100) + '%';
+      piece.style.background = colors[index % colors.length];
+      piece.style.animationDelay = (Math.random() * 0.45).toFixed(2) + 's';
+      piece.style.animationDuration = (1.3 + Math.random() * 0.9).toFixed(2) + 's';
+      piece.style.width = (5 + Math.round(Math.random() * 6)) + 'px';
+      piece.style.height = (10 + Math.round(Math.random() * 10)) + 'px';
+      layer.appendChild(piece);
+    }
+    document.body.appendChild(layer);
+    setTimeout(function () { try { layer.remove(); } catch (error) { void error } }, 2600);
+    return true;
+  } catch (error) { return false; }
+}
+window.__massaiCelebrate = function () { return document.querySelectorAll('#mindConfetti span').length; };
 window.__massaiQuiet = function () {
   return { active: MIND.quiet === true, filtered: (document.documentElement !== null && document.documentElement.style.filter !== ''), badge: document.getElementById('quietBadge') !== null, sounds: uiSoundsOn(), haptics: uiHapticsOn() };
 };
@@ -26115,6 +26143,7 @@ function openWeeklyChallenge() {
       challengeSave(state);
       challengeRecordWin(state, stars);
       uiBeep('win'); uiHaptic([8, 30, 8, 30, 8]);
+      celebrate();
       message = '🎉 challenge complete - what a week!';
     }
     const history = challengeHistoryLoad();
@@ -26320,8 +26349,9 @@ function openTrophyRoom() {
         return '<div style="border:1px solid #241f19;border-radius:12px;padding:8px 9px;background:#11100d"><div style="display:flex;align-items:center;gap:6px"><span style="font-size:17px">' + card.emoji + '</span><span style="color:#8a7c62;font-size:9px;letter-spacing:.06em">' + card.title.toUpperCase() + '</span></div><div style="color:#EFDCA4;font-size:24px;margin-top:2px">' + card.value + '</div><div style="color:#6f6553;font-size:9px;line-height:1.4">' + storyEsc(card.detail) + '</div></div>';
       }).join('')
       + '</div>'
-      + '<div style="display:flex;gap:6px;margin-top:8px"><button id="trRead" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read our trophies</button><span style="color:#6f6553;font-size:9px;align-self:center">trophies grow as the family plays and learns.</span></div></div>';
+      + '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button id="trRead" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read our trophies</button><button id="trCelebrate" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">celebrate 🎉</button><span style="color:#6f6553;font-size:9px;align-self:center">trophies grow as the family plays and learns.</span></div></div>';
     document.getElementById('trClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('trCelebrate').addEventListener('click', function () { celebrate(); message = 'hooray for the family!'; draw(); });
     document.getElementById('trRead').addEventListener('click', function () {
       const data = trophyRoomData();
       storyRead('Our family trophy room. ' + data.challengeWins + ' challenge win' + (data.challengeWins === 1 ? '' : 's') + '. ' + data.mvps + ' game-night MVP' + (data.mvps === 1 ? '' : 's') + '. Sprint records: math ' + data.familyMath + ', spelling ' + data.familySpelling + '. ' + data.weekStars + ' stars this week. ' + data.books + ' stories made, ' + data.journal + ' journal finds, ' + data.coins + ' quest coins.');
@@ -26640,9 +26670,11 @@ function openSpeedRounds() {
     finished = true;
     const state = speedLoad();
     state.rounds += 1;
+    const previousBest = mode === 'math' ? state.bestMath : state.bestSpelling;
     if (mode === 'math') state.bestMath = Math.max(state.bestMath, score);
     else state.bestSpelling = Math.max(state.bestSpelling, score);
     speedSave(state);
+    if (score > previousBest) celebrate();
     uiBeep('win'); uiHaptic([8, 30, 8]);
     message = score === 0 ? 'good try - give it another go!' : 'great sprint!';
     draw();
@@ -28642,6 +28674,9 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 .mm-w-row button:hover{background:rgba(247,205,140,.12)}
 .mm-w-skip{margin-top:.25rem;padding:.3rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;font:11px system-ui,sans-serif;cursor:pointer}
 :focus-visible{outline:2px solid #E7C77C;outline-offset:2px}
+.mm-confetti{position:fixed;inset:0;z-index:99998;pointer-events:none;overflow:hidden}
+.mm-confetti span{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;animation:mm-fall 1.7s linear forwards}
+@keyframes mm-fall{0%{transform:translateY(-20px) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:.85}}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style>
 <script>
