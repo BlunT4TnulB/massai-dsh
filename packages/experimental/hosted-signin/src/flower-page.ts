@@ -19314,7 +19314,15 @@ function choreClaim(id) {
   const choreStars = Math.max(1, Math.round((Number(item.points) || 5) / 2));
   learningLogStars('chores', choreStars);
   try { trophyNote('chore'); } catch (error) { void error }
-  return 'paid: +' + item.points + ' coins and +' + choreStars + ' star' + (choreStars === 1 ? '' : 's') + ' for the weekly challenge for "' + item.text + '".';
+  return 'paid: +' + item.points + ' coins and +' + choreStars + ' star' + (choreStars === 1 ? '' : 's') + ' for the weekly challenge for "' + item.text + '"' + (item.photo ? ' (photo proof saved)' : '') + '.';
+}
+function chorePhoto(id, photo) {
+  const items = choreLoad();
+  const item = items.find(function (entry) { return String(entry.id) === String(id); });
+  if (item === undefined) return 'no such chore.';
+  item.photo = String(photo || '').slice(0, 400000);
+  choreSave(items);
+  return item.photo === '' ? 'photo removed.' : 'photo attached to "' + item.text + '".';
 }
 function choreRemove(id) {
   choreSave(choreLoad().filter(function (entry) { return String(entry.id) !== String(id); }));
@@ -19374,13 +19382,60 @@ function openChoreChart() {
     list.innerHTML = items.length === 0 ? '<p style="color:#8a7c62">no chores yet. add the first one.</p>'
       : items.slice().reverse().map(function (item) {
         return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="flex:1;font-size:12px;color:' + (item.claimed ? '#6f6553' : choreOverdue(item) ? '#E28A8A' : '#EDE7DA') + ';text-decoration:' + (item.claimed ? 'line-through' : 'none') + '">' + String(item.text).replace(/[<>&]/g, '') + ' <span style="color:#E7C77C;font-size:10px">' + item.points + '¢</span>' + (choreOverdue(item) ? ' <span style="color:#E28A8A;font-size:9px">overdue ' + String(item.due) + '</span>' : item.due ? ' <span style="color:#8a7c62;font-size:9px">due ' + String(item.due) + '</span>' : '') + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span>'
-          + (item.claimed ? '<span style="color:#7EE2A8;font-size:10px">paid ✓</span>' : '<button data-claim="' + item.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">claim</button><button data-drop="' + item.id + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">✕</button>') + '</div>';
+          + (item.photo ? '<img src="' + item.photo + '" alt="" style="width:30px;height:30px;object-fit:cover;border-radius:6px;flex:none">' : '')
+          + (item.claimed ? '<span style="color:#7EE2A8;font-size:10px">paid ✓</span>' : '<button data-proof="' + item.id + '" title="photo proof" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:transparent;color:#9CCBFF;cursor:pointer">📷</button><button data-claim="' + item.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">claim</button><button data-drop="' + item.id + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">✕</button>') + '</div>';
       }).join('');
     list.querySelectorAll('[data-claim]').forEach(function (button) {
       button.addEventListener('click', function () { msg.textContent = choreClaim(button.getAttribute('data-claim')); render(); });
     });
     list.querySelectorAll('[data-drop]').forEach(function (button) {
       button.addEventListener('click', function () { choreRemove(button.getAttribute('data-drop')); render(); });
+    });
+    list.querySelectorAll('[data-proof]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const id = button.getAttribute('data-proof');
+        const oldPicker = document.getElementById('chorePhotoPicker');
+        if (oldPicker !== null) oldPicker.remove();
+        const photos = photoLoad();
+        const picker = document.createElement('div');
+        picker.id = 'chorePhotoPicker';
+        picker.style.cssText = 'margin-top:6px;padding:8px;border-radius:10px;border:1px solid rgba(156,203,255,.35);background:#0d0c0a';
+        picker.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><span style="color:#9CCBFF;font-size:10px">choose photo proof from the family album</span><button id="choreProofClose" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">cancel</button></div>'
+          + (photos.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">the family album is empty - add photos in the album first.</p>' : '<div style="display:flex;gap:5px;flex-wrap:wrap">' + photos.slice(-12).map(function (photo, index) {
+            return '<button data-proofpick="' + index + '" style="padding:0;border:1px solid #3a332a;border-radius:8px;overflow:hidden;background:transparent;cursor:pointer"><img src="' + String(photo.data || photo) + '" alt="" style="width:56px;height:56px;object-fit:cover;display:block"></button>';
+          }).join('') + '</div>')
+          + '<div style="display:flex;gap:6px;margin-top:6px;align-items:center"><button id="choreProofRemove" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">remove photo</button><span style="color:#6f6553;font-size:9px">photos are shrunk before saving.</span></div>';
+        list.appendChild(picker);
+        document.getElementById('choreProofClose').addEventListener('click', function () { picker.remove() });
+        document.getElementById('choreProofRemove').addEventListener('click', function () { msg.textContent = chorePhoto(id, ''); picker.remove(); render(); });
+        picker.querySelectorAll('[data-proofpick]').forEach(function (photoButton) {
+          photoButton.addEventListener('click', function () {
+            const photo = photos[Number(photoButton.getAttribute('data-proofpick'))];
+            const src = String(photo.data || photo);
+            const shrink = function (source) {
+              return new Promise(function (resolve) {
+                try {
+                  const image = new Image();
+                  image.onload = function () {
+                    const scale = Math.min(1, 320 / Math.max(image.width || 320, image.height || 320));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round((image.width || 320) * scale));
+                    canvas.height = Math.max(1, Math.round((image.height || 320) * scale));
+                    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.72));
+                  };
+                  image.onerror = function () { resolve(source); };
+                  image.src = source;
+                } catch (error) { resolve(source); void error }
+              });
+            };
+            shrink(src).then(function (small) {
+              msg.textContent = chorePhoto(id, small);
+              render();
+            });
+          });
+        });
+      });
     });
   };
   document.getElementById('choreAdd').addEventListener('click', function () {
