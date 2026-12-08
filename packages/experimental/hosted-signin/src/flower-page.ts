@@ -23238,6 +23238,29 @@ function gameNightMath() {
   if (useMultiply) { const value = a * b; return { question: a + ' × ' + b + ' = ?', options: [String(value), String(value + a), String(Math.max(1, value - b)), String(value + 7)], answer: 0 }; }
   const value = a + b; return { question: a + ' + ' + b + ' = ?', options: [String(value), String(value + 2), String(Math.max(1, value - 3)), String(value + 5)], answer: 0 };
 }
+/** All-time season awards: points, wins and improvement across archived seasons. */
+function gameNightAwards(state) {
+  const seasons = Array.isArray(state.seasons) ? state.seasons : [];
+  if (seasons.length === 0) return null;
+  const totals = {};
+  for (const season of seasons) {
+    for (const player of season.players || []) {
+      const name = String(player.name || 'player');
+      if (totals[name] === undefined) totals[name] = { name: name, points: 0, wins: 0, first: null, last: 0 };
+      const row = totals[name];
+      row.points += Number(player.score) || 0;
+      row.wins += Number(player.wins) || 0;
+      if (row.first === null) row.first = Number(player.score) || 0;
+      row.last = Number(player.score) || 0;
+    }
+  }
+  const list = Object.keys(totals).map(function (name) { return totals[name]; }).sort(function (a, b) { return b.points - a.points; });
+  if (list.length === 0) return null;
+  const bestPoints = list.slice().sort(function (a, b) { return b.points - a.points; })[0];
+  const bestWins = list.slice().sort(function (a, b) { return b.wins - a.wins; })[0];
+  const improved = list.filter(function (row) { return seasons.length >= 2; }).map(function (row) { return { name: row.name, delta: row.last - row.first }; }).sort(function (a, b) { return b.delta - a.delta; })[0];
+  return { totals: list, bestPoints: bestPoints, bestWins: bestWins, improved: improved !== undefined && improved.delta > 0 ? improved : null, seasons: seasons.length };
+}
 function openGameNight() {
   const old = document.getElementById('mindGameNight');
   if (old !== null) { old.remove(); return 'game night closed.'; }
@@ -23264,6 +23287,17 @@ function openGameNight() {
         const mvp = season.mvp !== undefined && season.mvp !== '' ? season.mvp : (season.players.slice().sort(function (a, b) { return b.score - a.score; })[0] || {}).name;
         return '<div style="font-size:10px;color:#DCD3C2;margin-top:2px"><b style="color:#E7C77C">season ' + season.season + '</b> · ' + season.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + (mvp ? ' · 🏅 ' + storyEsc(mvp) : '') + '</div>';
       }).join('') + '</div>')
+      + (function () {
+        const awards = gameNightAwards(state);
+        if (awards === null) return '';
+        return '<div style="margin-top:8px;border-top:1px solid #1f1b16;padding-top:6px"><div style="color:#8a7c62;font-size:9px;letter-spacing:.14em;margin-bottom:3px">ALL-TIME · ' + awards.seasons + ' SEASON' + (awards.seasons === 1 ? '' : 'S') + '</div>'
+          + awards.totals.slice(0, 3).map(function (row, index) { return '<div style="display:flex;justify-content:space-between;font-size:10px;color:#DCD3C2;margin-top:2px"><span>' + (index + 1) + '. ' + storyEsc(row.name) + '</span><span style="color:#8a7c62">' + row.points + ' pts · ' + row.wins + ' wins</span></div>'; }).join('')
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;font-size:10px">'
+          + '<span style="padding:2px 7px;border-radius:999px;border:1px solid rgba(231,199,124,.45);color:#E7C77C">🏆 most points: ' + storyEsc(awards.bestPoints.name) + '</span>'
+          + '<span style="padding:2px 7px;border-radius:999px;border:1px solid rgba(156,203,255,.4);color:#9CCBFF">🎯 most wins: ' + storyEsc(awards.bestWins.name) + '</span>'
+          + (awards.improved === null ? '' : '<span style="padding:2px 7px;border-radius:999px;border:1px solid rgba(126,226,168,.45);color:#7EE2A8">🚀 most improved: ' + storyEsc(awards.improved.name) + ' (+' + awards.improved.delta + ')</span>')
+          + '</div></div>';
+      })()
       + '<div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><input id="gnNewPlayer" placeholder="add a player" style="flex:1;min-width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<button id="gnAdd" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">add</button>'
       + '<button id="gnReset" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(255,138,122,.5);background:transparent;color:#ff8a7a">reset scores</button></div></div>';
