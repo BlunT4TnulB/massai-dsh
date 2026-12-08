@@ -24074,15 +24074,32 @@ function openFamilyWall() {
     return Object.keys(cards).filter(function (id) { return String(cards[id].due) <= today; }).length;
   })();
   const wallUnseen = storyUnseenCount();
+  const wallToday = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const wallFirstBill = wallBillsDue.length > 0 ? wallBillsDue[0] : null;
+  const wallSuggestion = wallFirstBill !== null
+    ? { label: 'pay ' + String(wallFirstBill.label || 'the bill'), room: 'family budget' }
+    : wallChoresWaiting > 0
+      ? { label: 'do a chore', room: 'chore chart' }
+      : wallCardsDue > 0
+        ? { label: 'clear the flashcards', room: 'my report card' }
+        : wallShoppingOpen > 0
+          ? { label: 'check the shopping list', room: 'shopping list' }
+          : { label: 'all clear', room: '' };
   const events = eventLoad().filter(function (event) { return event !== null && typeof event === 'object'; })
     .filter(function (event) { const raw = String(event.when || ''); if (raw === '') return false; const at = new Date(raw.length <= 10 ? raw + 'T12:00:00' : raw); return !Number.isNaN(at.getTime()) && at.getTime() >= Date.now() - 864e5; })
     .sort(function (a, b) { return String(a.when).localeCompare(String(b.when)); }).slice(0, 3);
+  const wallNextEvent = events.length > 0 ? events[0] : null;
   const chores = choreLoad().filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).slice(0, 4);
   const shopping = shopLoad().filter(function (item) { return item.done !== true; }).slice(0, 4);
   const cover = latestStory !== null && latestStory.cover ? '<img src="' + latestStory.cover + '" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:10px">' : '<div style="width:74px;height:74px;border-radius:10px;background:#1a1714;display:flex;align-items:center;justify-content:center;font-size:28px">📖</div>';
   panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
     + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY ROOM WALL</b><span id="wallStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="wallClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<div id="wallBody" style="flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px">'
+    + '<section style="border:1px solid rgba(247,205,140,.28);border-radius:12px;padding:9px;background:linear-gradient(180deg,#151210,#0f0e0c)"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em">TODAY</div>'
+    + '<div style="color:#EFDCA4;font-size:15px;margin-top:1px">' + storyEsc(wallToday) + '</div>'
+    + '<div style="color:#8a7c62;font-size:11px;margin-top:3px">' + (wallNextEvent === null ? 'nothing on the calendar today.' : 'next: ' + storyEsc(wallNextEvent.title || 'event') + ' · ' + storyEsc(wallWhen(wallNextEvent.when))) + '</div>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px"><span style="color:#DCD3C2;font-size:11px">one thing: ' + storyEsc(wallSuggestion.label) + '</span>'
+    + (wallSuggestion.room === '' ? '<span style="color:#7EE2A8;font-size:10px">nothing waiting</span>' : '<button data-wallgo="' + wallSuggestion.room + '" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">do it</button>') + '</div></section>'
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;gap:9px;align-items:center">' + cover
     + '<div style="flex:1;min-width:0"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LATEST STORY ON THE SHELF</div>'
     + (latestStory === null ? '<div style="color:#8a7c62;margin-top:3px">no shared stories yet - open the storybook and weave one.</div>' : '<div style="color:#EFDCA4;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(latestStory.title) + '</div><div style="color:#8a7c62;font-size:10px">' + (latestStory.chapters ? latestStory.chapters.length : 0) + ' chapters</div>')
