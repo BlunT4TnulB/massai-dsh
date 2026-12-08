@@ -24237,6 +24237,24 @@ function openFamilyWall() {
   const chores = choreLoad().filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).slice(0, 4);
   const shopping = shopLoad().filter(function (item) { return item.done !== true; }).slice(0, 4);
   const latestParentNote = (function () { const notes = parentNotesLoad(); return notes.length === 0 ? null : notes[notes.length - 1]; })();
+  const wallProfileState = profilesLoad();
+  const wallProfileRows = Object.keys(wallProfileState.profiles).map(function (id) {
+    const child = wallProfileState.profiles[id] || { name: 'this device', data: {} };
+    const active = id === wallProfileState.active;
+    let days = {};
+    try {
+      const raw = active ? window.localStorage.getItem('massai_learning_days') : child.data['massai_learning_days'];
+      days = JSON.parse(raw || '{}') || {};
+    } catch (error) { days = {} }
+    let stars = 0;
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = new Date();
+      date.setDate(date.getDate() - offset);
+      const entry = days[date.toISOString().slice(0, 10)] || {};
+      Object.keys(entry).forEach(function (room) { stars += Number(entry[room]) || 0; });
+    }
+    return { id: id, name: child.name, stars: stars, active: active };
+  });
   const cover = latestStory !== null && latestStory.cover ? '<img src="' + latestStory.cover + '" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:10px">' : '<div style="width:74px;height:74px;border-radius:10px;background:#1a1714;display:flex;align-items:center;justify-content:center;font-size:28px">📖</div>';
   panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
     + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY ROOM WALL</b><span id="wallStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="wallClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
@@ -24246,6 +24264,9 @@ function openFamilyWall() {
     + '<div style="color:#8a7c62;font-size:11px;margin-top:3px">' + (wallNextEvent === null ? 'nothing on the calendar today.' : 'next: ' + storyEsc(wallNextEvent.title || 'event') + ' · ' + storyEsc(wallWhen(wallNextEvent.when))) + '</div>'
     + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px"><span style="color:#DCD3C2;font-size:11px;flex:1">one thing: ' + storyEsc(wallSuggestion.label) + '</span><button id="wallRead" style="padding:3px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">read today</button>'
     + (wallSuggestion.room === '' ? '<span style="color:#7EE2A8;font-size:10px">nothing waiting</span>' : '<button data-wallgo="' + wallSuggestion.room + '" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">do it</button>') + '</div></section>'
+    + (wallProfileRows.length <= 1 ? '' : '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em;margin-bottom:5px">CHILDREN · WEEK STARS</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + wallProfileRows.map(function (child) {
+        return '<button data-wallprofile="' + child.id + '" style="padding:5px 9px;border-radius:9px;border:1px solid ' + (child.active ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (child.active ? '#1d1810' : '#14110e') + ';color:' + (child.active ? '#EFDCA4' : '#DCD3C2') + ';cursor:pointer">' + storyEsc(child.name) + ' ⭐' + child.stars + '</button>';
+      }).join('') + '</div><p style="color:#6f6553;font-size:9px;margin:5px 0 0">tap a child to switch their progress everywhere in the app.</p></section>')
     + (latestParentNote === null ? '' : '<section style="border:1px solid rgba(231,199,124,.3);border-radius:12px;padding:9px;background:linear-gradient(180deg,#15120c,#0f0e0b)"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em">NOTE FOR THE FAMILY</div><div style="color:#DCD3C2;font-size:11px;line-height:1.5;margin-top:3px">' + storyEsc(String(latestParentNote.text || '').slice(0, 220)) + (String(latestParentNote.text || '').length > 220 ? '…' : '') + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px">' + storyEsc(String(latestParentNote.at || '').slice(0, 10)) + (latestParentNote.profile ? ' · ' + storyEsc(latestParentNote.profile) : '') + '</div></section>')
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;gap:9px;align-items:center">' + cover
     + '<div style="flex:1;min-width:0"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LATEST STORY ON THE SHELF</div>'
@@ -24304,6 +24325,16 @@ function openFamilyWall() {
     storyRead(digest);
     const status = document.getElementById('wallStatus');
     if (status !== null) status.textContent = 'reading today aloud.';
+  });
+  panel.querySelectorAll('[data-wallprofile]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const id = button.getAttribute('data-wallprofile');
+      const next = profilesLoad();
+      if (id === next.active) return;
+      profileSwitch(next, id);
+      panel.remove();
+      openFamilyWall();
+    });
   });
   panel.querySelectorAll('[data-wallgo]').forEach(function (button) { button.addEventListener('click', function () { go(button.getAttribute('data-wallgo')); }); });
   document.getElementById('wallGameNight').addEventListener('click', function () { go('game night'); });
