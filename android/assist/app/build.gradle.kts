@@ -11,8 +11,8 @@ android {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 177
-    versionName = "8.27"
+    versionCode = 178
+    versionName = "8.28"
     // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
     ndk {
       abiFilters += listOf("arm64-v8a")

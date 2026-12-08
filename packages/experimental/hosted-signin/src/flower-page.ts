@@ -23261,7 +23261,8 @@ function openGameNight() {
       + '<button data-gn="backgammon" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C">backgammon</button></div>'
       + '<div id="gnStage" style="margin-top:8px;color:#cfc4ae;font-size:12px">' + (message !== undefined ? message : '') + '</div>'
       + ((state.seasons || []).length === 0 ? '' : '<div style="margin-top:8px;border-top:1px solid #1f1b16;padding-top:6px"><div style="color:#8a7c62;font-size:9px;letter-spacing:.14em;margin-bottom:3px">PAST SEASONS</div>' + state.seasons.slice(-3).reverse().map(function (season) {
-        return '<div style="font-size:10px;color:#DCD3C2;margin-top:2px"><b style="color:#E7C77C">season ' + season.season + '</b> · ' + season.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + '</div>';
+        const mvp = season.mvp !== undefined && season.mvp !== '' ? season.mvp : (season.players.slice().sort(function (a, b) { return b.score - a.score; })[0] || {}).name;
+        return '<div style="font-size:10px;color:#DCD3C2;margin-top:2px"><b style="color:#E7C77C">season ' + season.season + '</b> · ' + season.players.map(function (player) { return storyEsc(player.name) + ' ' + player.score; }).join(' · ') + (mvp ? ' · 🏅 ' + storyEsc(mvp) : '') + '</div>';
       }).join('') + '</div>')
       + '<div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><input id="gnNewPlayer" placeholder="add a player" style="flex:1;min-width:6rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<button id="gnAdd" style="padding:6px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF">add</button>'
@@ -23349,7 +23350,8 @@ function openGameNight() {
     });
     document.getElementById('gnReset').addEventListener('click', function () {
       if (state.players.some(function (player) { return player.score > 0; })) {
-        state.seasons = (state.seasons || []).concat([{ season: Number(state.season) || 1, at: new Date().toISOString(), players: state.players.map(function (player) { return { name: player.name, score: player.score, wins: Number(player.wins) || 0 }; }) }]).slice(-20);
+        const seasonMvp = state.players.slice().sort(function (a, b) { return b.score - a.score; })[0];
+        state.seasons = (state.seasons || []).concat([{ season: Number(state.season) || 1, at: new Date().toISOString(), mvp: seasonMvp !== undefined ? seasonMvp.name : '', players: state.players.map(function (player) { return { name: player.name, score: player.score, wins: Number(player.wins) || 0 }; }) }]).slice(-20);
         state.season = (Number(state.season) || 1) + 1;
       }
       for (const player of state.players) { player.score = 0; player.wins = 0; }
@@ -24065,11 +24067,11 @@ function openFamilyWall() {
     + '<button id="wallGameNight" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">game night</button></div></section>'
     + '<section style="border:1px solid ' + (wallBillsDue.length + wallChoresWaiting + wallCardsDue > 0 ? 'rgba(231,199,124,.4)' : '#241f19') + ';border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">NEEDS ATTENTION</div>'
     + (wallBillsDue.length + wallChoresWaiting + wallCardsDue + wallUnseen + wallShoppingOpen === 0 ? '<p style="color:#7EE2A8;font-size:11px;margin:2px 0">all clear - nothing waiting.</p>' : '<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px">'
-      + (wallBillsDue.length > 0 ? '<span style="padding:2px 8px;border-radius:999px;border:1px solid rgba(231,199,124,.5);color:#E7C77C">' + wallBillsDue.length + ' bill' + (wallBillsDue.length === 1 ? '' : 's') + ' due</span>' : '')
-      + (wallChoresWaiting > 0 ? '<span style="padding:2px 8px;border-radius:999px;border:1px solid rgba(156,203,255,.4);color:#9CCBFF">' + wallChoresWaiting + ' chore' + (wallChoresWaiting === 1 ? '' : 's') + ' waiting</span>' : '')
-      + (wallCardsDue > 0 ? '<span style="padding:2px 8px;border-radius:999px;border:1px solid rgba(201,160,255,.4);color:#C9A0FF">' + wallCardsDue + ' flashcard' + (wallCardsDue === 1 ? '' : 's') + ' due</span>' : '')
-      + (wallShoppingOpen > 0 ? '<span style="padding:2px 8px;border-radius:999px;border:1px solid #3a332a;color:#DCD3C2">' + wallShoppingOpen + ' on the list</span>' : '')
-      + (wallUnseen > 0 ? '<span style="padding:2px 8px;border-radius:999px;border:1px solid rgba(126,226,168,.45);color:#7EE2A8">' + wallUnseen + ' new stor' + (wallUnseen === 1 ? 'y' : 'ies') + '</span>' : '')
+      + (wallBillsDue.length > 0 ? '<button data-wallgo="family budget" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">' + wallBillsDue.length + ' bill' + (wallBillsDue.length === 1 ? '' : 's') + ' due</button>' : '')
+      + (wallChoresWaiting > 0 ? '<button data-wallgo="chore chart" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">' + wallChoresWaiting + ' chore' + (wallChoresWaiting === 1 ? '' : 's') + ' waiting</button>' : '')
+      + (wallCardsDue > 0 ? '<button data-wallgo="my report card" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(201,160,255,.4);background:transparent;color:#C9A0FF;cursor:pointer">' + wallCardsDue + ' flashcard' + (wallCardsDue === 1 ? '' : 's') + ' due</button>' : '')
+      + (wallShoppingOpen > 0 ? '<button data-wallgo="shopping list" style="padding:2px 8px;border-radius:999px;border:1px solid #3a332a;background:transparent;color:#DCD3C2;cursor:pointer">' + wallShoppingOpen + ' on the list</button>' : '')
+      + (wallUnseen > 0 ? '<button data-wallgo="story shelf" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">' + wallUnseen + ' new stor' + (wallUnseen === 1 ? 'y' : 'ies') + '</button>' : '')
       + '</div>') + '</section>'
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">PHOTOS</span><button id="wallAlbum" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">album</button></div>'
     + (photos.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">the album is empty - add a photo from the family menu.</p>' : '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">' + photos.slice(-5).reverse().map(function (photo) { return '<img src="' + photo.data + '" alt="" style="width:58px;height:58px;object-fit:cover;border-radius:8px">'; }).join('') + '</div>')
@@ -24098,6 +24100,7 @@ function openFamilyWall() {
   document.getElementById('wallBoard').addEventListener('click', function () { go('family leaderboard'); });
   document.getElementById('wallCalendar').addEventListener('click', function () { go('family calendar'); });
   document.getElementById('wallBudget').addEventListener('click', function () { go('family budget'); });
+  panel.querySelectorAll('[data-wallgo]').forEach(function (button) { button.addEventListener('click', function () { go(button.getAttribute('data-wallgo')); }); });
   document.getElementById('wallGameNight').addEventListener('click', function () { go('game night'); });
   panel.querySelectorAll('[data-wallpay]').forEach(function (button) {
     button.addEventListener('click', function () {
