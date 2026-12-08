@@ -1781,6 +1781,7 @@ function obey(raw) {
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(text)) {
     return openFamilyWall();
   }
+  if (/^(read me the wall|read (me )?today|what('s| is) today|daily digest)$/.test(text)) return dailyDigestText();
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
@@ -2263,6 +2264,7 @@ function offlineAnswer(question) {
   if (/^(family )?story ?book$|^tell the (family )?story$|^write a story$|^make a storybook$/.test(said)) return openStorybook();
   if (/^(family )?(story|book) ?shelf$|^(the )?story ?shelf$|^storybook shelf$/.test(said)) return openStoryShelf();
   if (/^(the )?family (room )?wall$|^house wall$|^family room$/.test(said)) return openFamilyWall();
+  if (/^(read me the wall|read (me )?today|what('s| is) today|daily digest)$/.test(said)) return dailyDigestText();
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
@@ -24048,6 +24050,40 @@ function wallWhen(value) {
   if (Number.isNaN(date.getTime())) return text;
   return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
+/** One spoken line for today: date, next event, bills, chores, cards, list, stories. */
+function dailyDigestText() {
+  const now = new Date();
+  const month = budgetThisMonth();
+  const budget = budgetLoad();
+  const billsDue = (budget.recurring || []).filter(function (bill) {
+    if (bill.active === false) return false;
+    if (budget.entries.some(function (entry) { return entry.recurrenceId === bill.id && budgetMonthKey(entry.at) === month; })) return false;
+    const day = Math.max(1, Math.min(28, Number(bill.day) || 1));
+    const due = new Date(now.getFullYear(), now.getMonth(), day, 12);
+    const diff = (due.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0).getTime()) / 864e5;
+    return diff >= 0 && diff <= 7;
+  });
+  const chores = choreLoad();
+  const overdue = chores.filter(function (chore) { return choreOverdue(chore); }).length;
+  const waiting = chores.filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).length;
+  const cards = (schoolLoad() || {}).cards || {};
+  const todayKey = now.toISOString().slice(0, 10);
+  const cardsDue = Object.keys(cards).filter(function (id) { return String(cards[id].due) <= todayKey; }).length;
+  const shopping = shopLoad().filter(function (item) { return item.done !== true; }).length;
+  const events = eventLoad().filter(function (event) { return typeof event.when === 'string' && event.when >= todayKey; }).sort(function (a, b) { return String(a.when).localeCompare(String(b.when)); });
+  const lines = [];
+  lines.push('today is ' + now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '.');
+  lines.push(events.length > 0 ? 'next on the calendar: ' + String(events[0].title || 'an event') + ' on ' + String(events[0].when).slice(0, 10) + '.' : 'nothing on the calendar.');
+  if (billsDue.length > 0) lines.push(billsDue.length + ' bill' + (billsDue.length === 1 ? '' : 's') + ' due soon: ' + billsDue.map(function (bill) { return String(bill.label || 'bill') + ' ' + budgetMoney(bill.amount); }).join(', ') + '.');
+  if (overdue > 0) lines.push(overdue + ' overdue chore' + (overdue === 1 ? '' : 's') + '.');
+  if (waiting > 0) lines.push(waiting + ' chore' + (waiting === 1 ? '' : 's') + ' waiting on the chart.');
+  if (cardsDue > 0) lines.push(cardsDue + ' flashcard' + (cardsDue === 1 ? '' : 's') + ' due.');
+  if (shopping > 0) lines.push(shopping + ' thing' + (shopping === 1 ? '' : 's') + ' on the shopping list.');
+  if (lines.length === 2) lines.push('everything else is clear.');
+  const unseen = storyUnseenCount();
+  if (unseen > 0) lines.push(unseen + ' new stor' + (unseen === 1 ? 'y' : 'ies') + ' on the family shelf.');
+  return lines.join(' ');
+}
 function openFamilyWall() {
   const old = document.getElementById('mindFamilyWall');
   if (old !== null) { old.remove(); return 'the wall closed.' }
@@ -24111,7 +24147,7 @@ function openFamilyWall() {
     + '<section style="border:1px solid rgba(247,205,140,.28);border-radius:12px;padding:9px;background:linear-gradient(180deg,#151210,#0f0e0c)"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em">TODAY</div>'
     + '<div style="color:#EFDCA4;font-size:15px;margin-top:1px">' + storyEsc(wallToday) + '</div>'
     + '<div style="color:#8a7c62;font-size:11px;margin-top:3px">' + (wallNextEvent === null ? 'nothing on the calendar today.' : 'next: ' + storyEsc(wallNextEvent.title || 'event') + ' · ' + storyEsc(wallWhen(wallNextEvent.when))) + '</div>'
-    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px"><span style="color:#DCD3C2;font-size:11px">one thing: ' + storyEsc(wallSuggestion.label) + '</span>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px"><span style="color:#DCD3C2;font-size:11px;flex:1">one thing: ' + storyEsc(wallSuggestion.label) + '</span><button id="wallRead" style="padding:3px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">read today</button>'
     + (wallSuggestion.room === '' ? '<span style="color:#7EE2A8;font-size:10px">nothing waiting</span>' : '<button data-wallgo="' + wallSuggestion.room + '" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">do it</button>') + '</div></section>'
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;gap:9px;align-items:center">' + cover
     + '<div style="flex:1;min-width:0"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LATEST STORY ON THE SHELF</div>'
@@ -24165,6 +24201,12 @@ function openFamilyWall() {
   document.getElementById('wallBoard').addEventListener('click', function () { go('family leaderboard'); });
   document.getElementById('wallCalendar').addEventListener('click', function () { go('family calendar'); });
   document.getElementById('wallBudget').addEventListener('click', function () { go('family budget'); });
+  document.getElementById('wallRead').addEventListener('click', function () {
+    const digest = dailyDigestText();
+    storyRead(digest);
+    const status = document.getElementById('wallStatus');
+    if (status !== null) status.textContent = 'reading today aloud.';
+  });
   panel.querySelectorAll('[data-wallgo]').forEach(function (button) { button.addEventListener('click', function () { go(button.getAttribute('data-wallgo')); }); });
   document.getElementById('wallGameNight').addEventListener('click', function () { go('game night'); });
   panel.querySelectorAll('[data-wallpay]').forEach(function (button) {
@@ -24286,6 +24328,7 @@ function openConnectFour() {
   let over = false;
   let message = 'red to move - tap a column.';
   const paint = function () {
+    if (!document.body.contains(panel)) return;
     const cells = board.map(function (mark, index) {
       const colour = mark === 'R' ? '#E2574C' : mark === 'Y' ? '#F2C94C' : '#141210';
       return '<div data-cell="' + index + '" style="width:100%;padding-top:100%;background:' + colour + ';border-radius:50%;border:1px solid #2a241d;box-shadow:inset 0 -2px 5px rgba(0,0,0,.45)"></div>';
@@ -24860,6 +24903,7 @@ function openBackgammon() {
     setTimeout(step, 420);
   };
   const draw = function () {
+    if (!document.body.contains(panel)) return;
     const cells = game.points.map(function (value, index) {
       const white = value > 0 ? value : 0;
       const black = value < 0 ? -value : 0;
