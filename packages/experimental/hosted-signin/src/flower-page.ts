@@ -1832,6 +1832,7 @@ function obey(raw) {
   if (/^(quiet mode|calm mode|quiet on)$/.test(text)) return quietSet(true);
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(text)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(text)) return openWeeklyChallenge();
+  if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(text)) { const panel = openWeeklyChallenge(); return panel; }
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(text)) return openSpeedLadder();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
@@ -2332,6 +2333,7 @@ function offlineAnswer(question) {
   if (/^(quiet mode|calm mode|quiet on)$/.test(said)) return quietSet(true);
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(said)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(said)) return openWeeklyChallenge();
+  if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(said)) return openSpeedLadder();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
@@ -21070,7 +21072,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Weekly challenge', 'weekly challenge'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25983,6 +25985,18 @@ function challengeLoad() {
   return saved;
 }
 function challengeSave(state) { try { window.localStorage.setItem(CHALLENGE_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function challengeHistoryLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem('massai_challenge_history') || 'null'); if (Array.isArray(saved)) return saved; } catch (error) { void error }
+  return [];
+}
+function challengeHistorySave(history) { try { window.localStorage.setItem('massai_challenge_history', JSON.stringify(history.slice(-26))) } catch (error) { void error } }
+function challengeRecordWin(state, stars) {
+  if (state.celebrated !== true) return;
+  const history = challengeHistoryLoad();
+  if (history.some(function (entry) { return entry.week === state.week })) return;
+  history.push({ week: state.week, goal: state.goal, stars: stars, at: new Date().toISOString() });
+  challengeHistorySave(history);
+}
 function challengeWeekStars() {
   let days = {};
   try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
@@ -26012,17 +26026,24 @@ function openWeeklyChallenge() {
     if (complete && !state.celebrated) {
       state.celebrated = true;
       challengeSave(state);
+      challengeRecordWin(state, stars);
       uiBeep('win'); uiHaptic([8, 30, 8, 30, 8]);
       message = '🎉 challenge complete - what a week!';
     }
-    window.__massaiChallenge = function () { return { goal: state.goal, week: state.week, progress: stars, pct: pct, celebrated: state.celebrated, complete: complete, message: message }; };
+    const history = challengeHistoryLoad();
+    window.__massaiChallenge = function () { return { goal: state.goal, week: state.week, progress: stars, pct: pct, celebrated: state.celebrated, complete: complete, wins: history.length, history: history.slice(-5), message: message }; };
     panel.innerHTML = '<div style="width:min(34rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">WEEKLY CHALLENGE</b><span id="chStatus" style="flex:1;color:#8a7c62;font-size:10px">week of ' + state.week.slice(5) + '</span><button id="chClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px;letter-spacing:.12em">THIS WEEK</div><div style="color:#EFDCA4;font-size:32px">⭐ ' + stars + ' <span style="color:#8a7c62;font-size:14px">/ ' + state.goal + '</span></div><div style="color:' + (complete ? '#7EE2A8' : '#DCD3C2') + ';font-size:12px;margin-top:2px">' + storyEsc(message) + '</div></div>'
       + '<div style="height:12px;border-radius:7px;background:#1a1714;overflow:hidden;margin-top:9px"><div style="height:100%;width:' + pct + '%;background:' + (complete ? 'linear-gradient(90deg,#7EE2A8,#B9F5CE)' : 'linear-gradient(90deg,#E7C77C,#EFDCA4)') + ';transition:width .4s"></div></div>'
       + '<div style="display:flex;justify-content:space-between;color:#6f6553;font-size:10px;margin-top:4px"><span>' + pct + '% of the goal</span><span>' + Math.max(0, state.goal - stars) + ' to go</span></div>'
       + '<div style="display:flex;gap:6px;align-items:center;margin-top:10px"><span style="color:#8a7c62;font-size:11px">goal</span><input id="chGoal" type="number" min="5" max="500" value="' + state.goal + '" style="width:5rem;padding:6px 8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><button id="chSet" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">set the goal</button><button id="chCheer" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#E7C77C;cursor:pointer">cheer</button></div>'
-      + '<div style="color:#6f6553;font-size:9px;margin-top:8px">the goal resets each Monday; stars come from reading, math, spelling, writing and science.</div></div>';
+      + (history.length === 0 ? '<div style="color:#6f6553;font-size:9px;margin-top:8px">the goal resets each Monday; stars come from reading, math, spelling, writing, science and chores.</div>'
+        : '<div style="margin-top:9px;border-top:1px solid #1f1b16;padding-top:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">PAST WEEKS · ' + history.length + ' WIN' + (history.length === 1 ? '' : 'S') + '</span><button id="chReadWins" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#9CCBFF;cursor:pointer;font-size:10px">read my wins</button></div>'
+          + history.slice(-6).reverse().map(function (entry) {
+            return '<div style="display:flex;gap:7px;align-items:center;margin-top:4px;font-size:10px"><span style="color:#7EE2A8;flex:none">✓</span><span style="color:#8a7c62;width:4.4rem;flex:none">week ' + String(entry.week || '').slice(5) + '</span><span style="color:#DCD3C2;flex:1">' + (entry.goal || 0) + '-star goal</span><span style="color:#E7C77C">⭐ ' + (entry.stars || 0) + '</span></div>';
+          }).join('') + '</div>')
+      + '<div style="color:#6f6553;font-size:9px;margin-top:8px">the goal resets each Monday; stars come from reading, math, spelling, writing, science and chores.</div></div>';
     document.getElementById('chClose').addEventListener('click', function () { panel.remove() });
     document.getElementById('chSet').addEventListener('click', function () {
       const input = document.getElementById('chGoal');
@@ -26032,6 +26053,12 @@ function openWeeklyChallenge() {
       next.celebrated = false;
       challengeSave(next);
       message = 'goal set - ' + goal + ' stars this week.';
+      draw();
+    });
+    const readWins = document.getElementById('chReadWins');
+    if (readWins !== null) readWins.addEventListener('click', function () {
+      storyRead('You have won the weekly challenge ' + history.length + ' time' + (history.length === 1 ? '' : 's') + '. ' + history.slice(-6).map(function (entry) { return 'Week of ' + String(entry.week || '').slice(5) + ': ' + (entry.stars || 0) + ' stars, goal ' + (entry.goal || 0) + '.'; }).join(' '));
+      message = 'wins read aloud.';
       draw();
     });
     document.getElementById('chCheer').addEventListener('click', function () {
