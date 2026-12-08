@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.37'
+const ASSIST_VERSION = '8.38'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.37'
+const ASSIST_CACHE_KEY = '8.38'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.37 teaches writing on the glass</b>: trace capital and small letters or numbers with a finger on a guided canvas, hear the letter sound, clear and try again, and earn a star for each traced glyph. Say "learn to write" or "tracing".</p>
+<p class="note"><b>Version 8.38 adds the learning wall</b>: every star from reading, math facts, spelling and writing in one place, and a profile per child - add a name, switch between children, and each keeps their own progress. Say "learning wall" or "kids progress".</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

@@ -1788,6 +1788,7 @@ function obey(raw) {
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(text)) return openMathFacts();
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(text)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(text)) return openTracing();
+  if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(text)) return openLearningWall();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2275,6 +2276,7 @@ function offlineAnswer(question) {
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(said)) return openMathFacts();
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(said)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(said)) return openTracing();
+  if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(said)) return openLearningWall();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21008,7 +21010,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25539,6 +25541,137 @@ function openTracing() {
   };
   draw();
   return 'learn to write: trace letters and numbers with your finger.';
+}
+
+// --- the learning wall: one place for every star, and a profile for each child --------------
+const PROFILES_KEY = 'massai_learning_profiles';
+const LEARNING_STATE_KEYS = ['massai_reading', 'massai_mathfacts', 'massai_spelling', 'massai_tracing'];
+const LEARNING_ROOMS = [
+  { key: 'massai_reading', label: 'reading corner', phrase: 'reading corner', emoji: '📖' },
+  { key: 'massai_mathfacts', label: 'math facts', phrase: 'math facts', emoji: '🎯' },
+  { key: 'massai_spelling', label: 'spelling bee', phrase: 'spelling bee', emoji: '🐝' },
+  { key: 'massai_tracing', label: 'writing practice', phrase: 'learn to write', emoji: '✍️' },
+];
+function profilesLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PROFILES_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object' && saved.profiles !== undefined) {
+      if (typeof saved.active !== 'string') saved.active = '__device';
+      if (saved.profiles['__device'] === undefined) saved.profiles['__device'] = { name: 'this device', data: {} };
+      return saved;
+    }
+  } catch (error) { void error }
+  return { active: '__device', profiles: { '__device': { name: 'this device', data: {} } } };
+}
+function profilesSave(state) { try { window.localStorage.setItem(PROFILES_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function profileSnapshotCurrent() {
+  const data = {};
+  for (const key of LEARNING_STATE_KEYS) {
+    const value = window.localStorage.getItem(key);
+    if (value !== null && value !== '') data[key] = value;
+  }
+  return data;
+}
+function profileApply(data) {
+  for (const key of LEARNING_STATE_KEYS) {
+    try {
+      if (data[key] === undefined) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, data[key]);
+    } catch (error) { void error }
+  }
+}
+function profileSwitch(state, id) {
+  if (state.profiles[id] === undefined) return;
+  state.profiles[state.active] = state.profiles[state.active] || { name: 'this device', data: {} };
+  state.profiles[state.active].data = profileSnapshotCurrent();
+  state.active = id;
+  profilesSave(state);
+  profileApply(state.profiles[id].data || {});
+}
+function learningTotals() {
+  const reading = (function () { try { return JSON.parse(window.localStorage.getItem('massai_reading') || '{}') } catch (error) { return {} } })();
+  const math = (function () { try { return JSON.parse(window.localStorage.getItem('massai_mathfacts') || '{}') } catch (error) { return {} } })();
+  const spelling = (function () { try { return JSON.parse(window.localStorage.getItem('massai_spelling') || '{}') } catch (error) { return {} } })();
+  const tracing = (function () { try { return JSON.parse(window.localStorage.getItem('massai_tracing') || '{}') } catch (error) { return {} } })();
+  const rows = [
+    { emoji: '📖', label: 'reading corner', stars: Number(reading.stars) || 0, detail: (Array.isArray(reading.known) ? reading.known.length : 0) + ' words known · ' + (Array.isArray(reading.stories) ? reading.stories.length : 0) + ' stories' },
+    { emoji: '🎯', label: 'math facts', stars: Number(math.stars) || 0, detail: (Number(math.total) || 0) + ' answered · best streak ' + (Number(math.best) || 0) },
+    { emoji: '🐝', label: 'spelling bee', stars: Number(spelling.stars) || 0, detail: (Number(spelling.asked) || 0) + ' words tried · best streak ' + (Number(spelling.best) || 0) },
+    { emoji: '✍️', label: 'writing practice', stars: Number(tracing.stars) || 0, detail: (Array.isArray(tracing.done) ? tracing.done.length : 0) + ' glyphs traced' },
+  ];
+  return { rows: rows, total: rows.reduce(function (sum, row) { return sum + row.stars; }, 0) };
+}
+function openLearningWall() {
+  const old = document.getElementById('mindLearningWall');
+  if (old !== null) { old.remove(); return 'the learning wall closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindLearningWall';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  const profileId = function (name) { return 'p' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) + '-' + Math.floor(Math.random() * 9999); };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = profilesLoad();
+    const active = state.profiles[state.active] || state.profiles['__device'];
+    const totals = learningTotals();
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">LEARNING WALL</b><span id="lwStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(active.name) + ' · ⭐ ' + totals.total + ' stars</span><button id="lwClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px;letter-spacing:.12em">TOTAL STARS</div><div style="color:#EFDCA4;font-size:34px">⭐ ' + totals.total + '</div><div style="color:#8a7c62;font-size:10px">' + storyEsc(active.name) + '</div></div>'
+      + totals.rows.map(function (row) {
+        return '<div style="display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;background:#11100d;border:1px solid #241f19"><span style="font-size:20px">' + row.emoji + '</span><div style="flex:1;min-width:0"><div style="color:#EFDCA4;font-size:12px">' + row.label + '</div><div style="color:#8a7c62;font-size:10px">' + storyEsc(row.detail) + '</div></div><span style="color:#E7C77C;font-size:13px">⭐ ' + row.stars + '</span></div>';
+      }).join('')
+      + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">CHILDREN ON THIS DEVICE</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + Object.keys(state.profiles).map(function (id) {
+        const child = state.profiles[id];
+        return '<button data-profile="' + id + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + (id === state.active ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (id === state.active ? '#1d1810' : '#14110e') + ';color:' + (id === state.active ? '#EFDCA4' : '#DCD3C2') + ';cursor:pointer">' + storyEsc(child.name) + ' ⭐' + (function () {
+          let stars = 0;
+          for (const key of LEARNING_STATE_KEYS) {
+            try { const data = JSON.parse(child.data[key] || '{}'); stars += Number(data.stars) || 0; } catch (error) { void error }
+          }
+          return stars;
+        })() + '</button>';
+      }).join('') + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:6px"><input id="lwName" placeholder="add a child" style="flex:1;padding:6px 8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:12px">'
+      + '<button id="lwAdd" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">add</button></div>'
+      + '<p style="color:#6f6553;font-size:9px;margin:5px 0 0">each child keeps their own stars and progress; switching saves the current child first.</p></div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + LEARNING_ROOMS.map(function (room) {
+        return '<button data-room="' + room.phrase + '" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">' + room.emoji + ' ' + room.label + '</button>';
+      }).join('') + '</div></div></div>';
+    document.getElementById('lwClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-profile]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = profilesLoad();
+        if (next.active === button.getAttribute('data-profile')) return;
+        profileSwitch(next, button.getAttribute('data-profile'));
+        draw();
+      });
+    });
+    document.getElementById('lwAdd').addEventListener('click', function () {
+      const input = document.getElementById('lwName');
+      const name = String(input.value || '').trim().slice(0, 20);
+      if (name === '') return;
+      const next = profilesLoad();
+      next.profiles[next.active] = next.profiles[next.active] || { name: 'this device', data: {} };
+      next.profiles[next.active].data = profileSnapshotCurrent();
+      const id = profileId(name);
+      next.profiles[id] = { name: name, data: {} };
+      next.active = id;
+      profilesSave(next);
+      profileApply({});
+      uiBeep('confirm'); uiHaptic(8);
+      draw();
+    });
+    panel.querySelectorAll('[data-room]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const phrase = button.getAttribute('data-room');
+        panel.remove();
+        try { window.__massaiOffline(phrase); } catch (error) { void error }
+      });
+    });
+  };
+  draw();
+  return 'the learning wall: every star on this device, one profile per child.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
