@@ -1789,6 +1789,7 @@ function obey(raw) {
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(text)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(text)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(text)) return openLearningWall();
+  if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2277,6 +2278,7 @@ function offlineAnswer(question) {
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(said)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(said)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(said)) return openLearningWall();
+  if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21010,7 +21012,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25672,6 +25674,159 @@ function openLearningWall() {
   };
   draw();
   return 'the learning wall: every star on this device, one profile per child.';
+}
+
+// --- the science corner: life cycles, safe experiments and a nature journal -----------------
+const SCIENCE_KEY = 'massai_science';
+const LIFE_CYCLES = [
+  { id: 'butterfly', title: 'Butterfly', stages: [
+    { emoji: '🥚', name: 'egg', text: 'A tiny egg is laid on a leaf.' },
+    { emoji: '🐛', name: 'caterpillar', text: 'The egg hatches into a hungry caterpillar that eats leaves.' },
+    { emoji: '🟤', name: 'chrysalis', text: 'The caterpillar hangs itself up and becomes a hard chrysalis.' },
+    { emoji: '🦋', name: 'butterfly', text: 'A butterfly comes out, dries its wings and flies.' },
+  ] },
+  { id: 'frog', title: 'Frog', stages: [
+    { emoji: '🥚', name: 'egg', text: 'Frog eggs float in a pond in a jelly-like cluster.' },
+    { emoji: '🐟', name: 'tadpole', text: 'The egg becomes a tadpole with a tail and gills, living in the water.' },
+    { emoji: '🐸', name: 'froglet', text: 'It grows legs and lungs, and climbs out of the water.' },
+    { emoji: '🐸', name: 'frog', text: 'The tadpole tail fades - now it is a frog ready to hop.' },
+  ] },
+  { id: 'plant', title: 'Bean plant', stages: [
+    { emoji: '🌰', name: 'seed', text: 'A bean seed waits in the soil, warm and damp.' },
+    { emoji: '🌱', name: 'sprout', text: 'A root grows down and a tiny shoot grows up towards the light.' },
+    { emoji: '🌿', name: 'seedling', text: 'Leaves open and make food from sunlight.' },
+    { emoji: '🌻', name: 'flower', text: 'The plant grows tall, flowers, and makes new seeds.' },
+  ] },
+];
+const EXPERIMENTS = [
+  { id: 'float', title: 'Float or sink?', materials: ['a bowl of water', 'a coin', 'a cork', 'an apple', 'a spoon'], steps: ['Fill the bowl with water.', 'Predict which will float.', 'Drop each thing in and watch.'], why: 'Things float when they are less dense than water - an apple and a cork float, a coin sinks.' },
+  { id: 'milk', title: 'Rainbow milk', materials: ['a shallow dish of milk', 'food colouring', 'a cotton bud', 'wash-up liquid'], steps: ['Put drops of colour in the milk.', 'Dip the cotton bud in wash-up liquid.', 'Touch the milk and watch the colours race.'], why: 'The soap breaks the fat in the milk, and the colours move as the surface changes.' },
+  { id: 'raisins', title: 'Dancing raisins', materials: ['a glass of fizzy lemonade', 'a few raisins'], steps: ['Pour the lemonade into the glass.', 'Drop in the raisins.', 'Watch them rise and fall.'], why: 'Bubbles stick to the raisins, lift them up, then pop at the top so they sink again.' },
+  { id: 'static', title: 'Static balloon', materials: ['a balloon', 'a wool jumper', 'tiny paper squares'], steps: ['Rub the balloon on the jumper.', 'Hold it over the paper.', 'Watch the paper jump up.'], why: 'Rubbing moves tiny electric charges onto the balloon, and they pull the light paper towards it.' },
+  { id: 'bean', title: 'Bean in a jar', materials: ['a bean', 'a damp cotton wool ball', 'a clear jar'], steps: ['Put the cotton wool in the jar.', 'Tuck the bean between the wool and the glass.', 'Keep it damp and watch for a week.'], why: 'The bean swells, a root appears first, then a shoot - you are watching germination.' },
+];
+const SCIENCE_QUIZ = [
+  { q: 'What comes right after the egg in a butterfly life cycle?', options: ['caterpillar', 'butterfly', 'chrysalis'], answer: 0 },
+  { q: 'Where do frog eggs live?', options: ['in a pond', 'in a tree', 'in a desert'], answer: 0 },
+  { q: 'What does a seed need to sprout?', options: ['warmth and water', 'darkness and salt', 'ice and wind'], answer: 0 },
+  { q: 'Why do the raisins dance in fizzy drink?', options: ['bubbles lift them', 'they are magic', 'the glass shakes'], answer: 0 },
+];
+function scienceLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SCIENCE_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (!Array.isArray(saved.experiments)) saved.experiments = [];
+      if (!Array.isArray(saved.journal)) saved.journal = [];
+      if (typeof saved.quiz !== 'number') saved.quiz = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, experiments: [], journal: [], quiz: 0 };
+}
+function scienceSave(state) { try { window.localStorage.setItem(SCIENCE_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openScienceCorner() {
+  const old = document.getElementById('mindScienceCorner');
+  if (old !== null) { old.remove(); return 'the science corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindScienceCorner';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let cycleIndex = 0;
+  let experimentIndex = -1;
+  let quizIndex = 0;
+  let message = 'pick a life cycle, an experiment or write in the journal.';
+  let journalPhoto = '';
+  window.__massaiScience = function () {
+    const state = scienceLoad();
+    return { stars: state.stars, experiments: state.experiments.length, journal: state.journal.length, quiz: state.quiz, cycle: LIFE_CYCLES[cycleIndex].id, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = scienceLoad();
+    const cycle = LIFE_CYCLES[cycleIndex];
+    const experiment = experimentIndex >= 0 ? EXPERIMENTS[experimentIndex] : null;
+    const quiz = quizIndex < SCIENCE_QUIZ.length ? SCIENCE_QUIZ[quizIndex] : null;
+    const photos = photoLoad();
+    panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SCIENCE CORNER</b><span id="scStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.experiments.length + ' experiments · ' + state.journal.length + ' journal</span><button id="scClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LIFE CYCLES</span><span style="display:flex;gap:4px">' + LIFE_CYCLES.map(function (entry, index) { return '<button data-cycle="' + index + '" style="padding:3px 8px;border-radius:7px;border:1px solid ' + (index === cycleIndex ? 'rgba(231,199,124,.6)' : '#3a332a') + ';background:#1a1714;color:' + (index === cycleIndex ? '#E7C77C' : '#8a7c62') + ';cursor:pointer">' + entry.title + '</button>'; }).join('') + '</span></div>'
+      + '<div style="display:flex;gap:5px">' + cycle.stages.map(function (stage, index) { return '<button data-stage="' + index + '" style="flex:1;padding:8px 3px;border-radius:10px;border:1px solid #241f19;background:#0d0c0a;color:#DCD3C2;cursor:pointer"><div style="font-size:22px">' + stage.emoji + '</div><div style="font-size:9px;color:#8a7c62">' + stage.name + '</div></button>'; }).join('') + '</div>'
+      + '<div id="scStageText" style="color:#DCD3C2;font-size:11px;margin-top:6px;line-height:1.5">tap a stage to hear what happens.</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">EXPERIMENTS</div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap">' + EXPERIMENTS.map(function (entry, index) {
+        const done = state.experiments.indexOf(entry.id) >= 0;
+        return '<button data-exp="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + (index === experimentIndex ? 'rgba(231,199,124,.6)' : '#3a332a') + ';background:#14110e;color:' + (done ? '#7EE2A8' : '#DCD3C2') + ';cursor:pointer">' + (done ? '✓ ' : '') + entry.title + '</button>';
+      }).join('') + '</div>'
+      + (experiment === null ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">choose an experiment to see materials, steps and the why.</p>' : '<div style="margin-top:6px"><div style="color:#EFDCA4;font-size:13px">' + storyEsc(experiment.title) + '</div><div style="color:#8a7c62;font-size:10px;margin-top:3px">you need: ' + experiment.materials.map(function (item) { return storyEsc(item); }).join(', ') + '</div><ol style="margin:4px 0 4px 1.1rem;font-size:11px;color:#DCD3C2;line-height:1.5">' + experiment.steps.map(function (step) { return '<li>' + storyEsc(step) + '</li>'; }).join('') + '</ol><div style="color:#9CCBFF;font-size:11px;line-height:1.5">why: ' + storyEsc(experiment.why) + '</div><div style="display:flex;gap:6px;margin-top:6px"><button id="scReadExp" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">read it</button><button id="scDidExp" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">I did it ⭐</button></div></div>')
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">NATURE JOURNAL</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="scObsTitle" placeholder="what did you see?" style="flex:1;min-width:8rem;padding:6px 8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:12px">'
+      + '<button id="scObsPhoto" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">' + (journalPhoto === '' ? 'add photo' : 'photo ✓') + '</button>'
+      + '<button id="scObsAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">save</button></div>'
+      + (journalPhoto === '' ? '' : '<div style="margin-top:5px"><img src="' + journalPhoto + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:8px"></div>')
+      + (state.journal.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">nothing in the journal yet.</p>' : '<div style="margin-top:6px">' + state.journal.slice(-5).reverse().map(function (entry) { return '<div style="display:flex;gap:7px;align-items:center;margin-top:4px;font-size:11px"><span style="color:#8a7c62;width:3.8rem;flex:none">' + String(entry.at || '').slice(5, 10) + '</span>' + (entry.photo ? '<img src="' + entry.photo + '" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:5px">' : '') + '<span style="flex:1;color:#DCD3C2">' + storyEsc(entry.title) + '</span><button data-jdel="' + entry.id + '" style="padding:2px 6px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>'; }).join('') + '</div>')
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A SCIENCE QUESTION</div>'
+      + (quiz === null ? '<p style="color:#7EE2A8;font-size:11px;margin:2px 0">all questions answered - well done, scientist!</p>' : '<div style="color:#DCD3C2;font-size:12px;margin-bottom:5px">' + storyEsc(quiz.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + quiz.options.map(function (option, index) { return '<button data-scianswer="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div>')
+      + '</section></div></div>';
+    document.getElementById('scClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-cycle]').forEach(function (button) { button.addEventListener('click', function () { cycleIndex = Number(button.getAttribute('data-cycle')); message = LIFE_CYCLES[cycleIndex].title + ' life cycle.'; draw(); }); });
+    panel.querySelectorAll('[data-stage]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const stage = cycle.stages[Number(button.getAttribute('data-stage'))];
+        const text = storyEsc(stage.text);
+        const holder = document.getElementById('scStageText');
+        if (holder !== null) holder.textContent = stage.emoji + ' ' + stage.name + '. ' + stage.text;
+        storyRead(stage.name + '. ' + stage.text);
+        message = stage.name + ' - ' + text;
+      });
+    });
+    panel.querySelectorAll('[data-exp]').forEach(function (button) { button.addEventListener('click', function () { experimentIndex = Number(button.getAttribute('data-exp')); message = EXPERIMENTS[experimentIndex].title + '.'; draw(); }); });
+    const readExp = document.getElementById('scReadExp');
+    if (readExp !== null) readExp.addEventListener('click', function () { storyRead(experiment.title + '. You need: ' + experiment.materials.join(', ') + '. Steps: ' + experiment.steps.join(' ') + '. Why: ' + experiment.why); });
+    const didExp = document.getElementById('scDidExp');
+    if (didExp !== null) didExp.addEventListener('click', function () {
+      const next = scienceLoad();
+      if (next.experiments.indexOf(experiment.id) < 0) { next.experiments.push(experiment.id); next.stars += 1; scienceSave(next); uiBeep('win'); uiHaptic([8, 30, 8]); message = 'well done - +1 star for trying it!'; }
+      experimentIndex = -1;
+      draw();
+    });
+    document.getElementById('scObsPhoto').addEventListener('click', function () {
+      if (photos.length === 0) { message = 'the family album is empty - add a photo there first.'; draw(); return; }
+      journalPhoto = photos[photos.length - 1].data;
+      message = 'photo added from the album.';
+      draw();
+    });
+    document.getElementById('scObsAdd').addEventListener('click', function () {
+      const title = String(document.getElementById('scObsTitle').value || '').trim().slice(0, 80);
+      if (title === '') { message = 'write what you saw first.'; draw(); return; }
+      const next = scienceLoad();
+      next.journal.push({ id: 'j' + Date.now(), title: title, photo: journalPhoto, at: new Date().toISOString() });
+      next.stars += 1;
+      scienceSave(next);
+      journalPhoto = '';
+      uiBeep('confirm'); uiHaptic(8);
+      message = 'added to the nature journal - +1 star.';
+      draw();
+    });
+    panel.querySelectorAll('[data-jdel]').forEach(function (button) { button.addEventListener('click', function () { const next = scienceLoad(); next.journal = next.journal.filter(function (entry) { return String(entry.id) !== String(button.getAttribute('data-jdel')); }); scienceSave(next); draw(); }); });
+    panel.querySelectorAll('[data-scianswer]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const picked = Number(button.getAttribute('data-scianswer'));
+        const next = scienceLoad();
+        if (picked === quiz.answer) { next.stars += 2; next.quiz += 1; uiBeep('win'); uiHaptic([8, 30, 8]); message = 'right! +2 stars.'; }
+        else { uiBeep('error'); message = 'not quite - try again.'; }
+        if (picked === quiz.answer) quizIndex += 1;
+        scienceSave(next);
+        draw();
+      });
+    });
+  };
+  draw();
+  return 'the science corner: life cycles, safe experiments and a nature journal.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
