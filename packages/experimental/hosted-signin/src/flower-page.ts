@@ -1869,6 +1869,7 @@ function obey(raw) {
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(text)) return openWorldCorner();
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(text)) return openBodyCorner();
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(text)) return openPrintableMaker();
+  if (/^(the )?(attendance|records room|school records|attendance record)$/.test(text)) return openAttendance();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2375,6 +2376,7 @@ function offlineAnswer(question) {
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(said)) return openWorldCorner();
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(said)) return openBodyCorner();
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(said)) return openPrintableMaker();
+  if (/^(the )?(attendance|records room|school records|attendance record)$/.test(said)) return openAttendance();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21176,7 +21178,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27485,6 +27487,150 @@ function openPrintableMaker() {
   window.__massaiPrintableState = function () { const data = window.__massaiPrintable === undefined ? {} : window.__massaiPrintable(); return Object.assign({ type: state.type, answers: state.answers, rendered: panel.querySelectorAll('#pwSheet .pw-answer-key').length > 0 }, data); };
   draw();
   return 'the worksheet maker: maths, spelling, handwriting and word problems.';
+}
+
+// --- attendance and records: the paper trail a homeschool actually needs ---------------------
+const ATTENDANCE_KEY = 'massai_attendance';
+const ATTENDANCE_STATUSES = [
+  { id: 'school', label: 'school day', emoji: '✅', color: '#7EE2A8', counts: 1 },
+  { id: 'half', label: 'half day', emoji: '◐', color: '#E7C77C', counts: 0.5 },
+  { id: 'trip', label: 'field trip', emoji: '🚌', color: '#9CCBFF', counts: 1 },
+  { id: 'sick', label: 'sick', emoji: '🤒', color: '#E28A8A', counts: 0 },
+  { id: 'holiday', label: 'holiday', emoji: '🎉', color: '#DCD3C2', counts: 0 },
+];
+function attendanceLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(ATTENDANCE_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object' && saved.days !== undefined) return saved;
+  } catch (error) { void error }
+  return { days: {}, notes: {} };
+}
+function attendanceSave(state) { try { window.localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function attendanceTodayKey() { const now = new Date(); return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'); }
+function attendanceMonthKey(year, month) { return year + '-' + String(month + 1).padStart(2, '0'); }
+function attendanceCounts(state, prefix) {
+  const counts = { school: 0, half: 0, trip: 0, sick: 0, holiday: 0, total: 0 };
+  Object.keys(state.days || {}).forEach(function (day) {
+    if (prefix !== '' && day.indexOf(prefix) !== 0) return;
+    const status = state.days[day];
+    if (counts[status] !== undefined) counts[status] += 1;
+    const entry = ATTENDANCE_STATUSES.find(function (item) { return item.id === status; });
+    if (entry !== undefined) counts.total += entry.counts;
+  });
+  return counts;
+}
+function attendancePrint(html) {
+  try {
+    const area = document.createElement('div');
+    area.id = 'pwPrintArea';
+    area.innerHTML = '<div style="background:#fff;color:#111;padding:20px;font-family:Georgia,serif">' + html + '</div>';
+    document.body.appendChild(area);
+    window.print();
+    setTimeout(function () { try { area.remove(); } catch (error) { void error } }, 900);
+    return 'print dialog opened.';
+  } catch (error) { return 'this device would not open the print dialog.'; }
+}
+function openAttendance() {
+  const old = document.getElementById('mindAttendance');
+  if (old !== null) { old.remove(); return 'attendance closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindAttendance';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  const now = new Date();
+  let year = now.getFullYear();
+  let month = now.getMonth();
+  let message = 'tap a status to mark today, or print the record.';
+  window.__massaiAttendance = function () {
+    const state = attendanceLoad();
+    return { today: attendanceTodayKey(), todayStatus: state.days[attendanceTodayKey()] || '', year: year, month: month + 1, monthCounts: attendanceCounts(state, attendanceMonthKey(year, month)), yearCounts: attendanceCounts(state, String(year)), me: (profilesLoad().profiles[profilesLoad().active] || { name: 'this device' }).name, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = attendanceLoad();
+    const monthCounts = attendanceCounts(state, attendanceMonthKey(year, month));
+    const yearCounts = attendanceCounts(state, String(year));
+    const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const startOffset = firstDay.getDay();
+    const monthName = firstDay.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const cells = [];
+    for (let blank = 0; blank < startOffset; blank += 1) cells.push('<span></span>');
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const key = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      const status = state.days[key];
+      const entry = ATTENDANCE_STATUSES.find(function (item) { return item.id === status; });
+      const isToday = key === attendanceTodayKey();
+      cells.push('<button data-day="' + day + '" title="' + (entry === undefined ? 'not marked' : entry.label) + '" style="height:30px;border-radius:7px;border:1px solid ' + (isToday ? 'rgba(231,199,124,.8)' : '#2a2620') + ';background:' + (entry === undefined ? '#11100d' : entry.color + '22') + ';color:' + (entry === undefined ? '#6f6553' : entry.color) + ';font-size:11px;cursor:pointer">' + (entry === undefined ? day : entry.emoji) + '</button>');
+    }
+    window.__massaiAttendancePrint = function (kind) {
+      const safeName = String((profilesLoad().profiles[profilesLoad().active] || { name: 'student' }).name).replace(/[<>&]/g, '');
+      if (kind === 'portfolio') {
+        const data = learningWeekSummaryText();
+        const html = '<h2 style="margin:0 0 4px">Homeschool record</h2><p style="margin:0 0 10px;font-size:12px;color:#555">' + safeName + ' · printed ' + new Date().toISOString().slice(0, 10) + '</p>'
+          + '<h3 style="margin:12px 0 4px;font-size:14px">Attendance ' + year + '</h3><p style="font-size:13px">School days: ' + yearCounts.school + ' · half days: ' + yearCounts.half + ' · field trips: ' + yearCounts.trip + ' · sick days: ' + yearCounts.sick + ' · holidays: ' + yearCounts.holiday + ' · total days: ' + yearCounts.total + '</p>'
+          + '<h3 style="margin:12px 0 4px;font-size:14px">Learning this week</h3><p style="font-size:13px">' + storyEsc(data.text) + '</p>'
+          + '<p style="margin-top:18px;font-size:11px;color:#555">parent signature: ______________________________</p>';
+        message = attendancePrint(html);
+      } else {
+        const rows = [];
+        for (let day = 1; day <= daysInMonth; day += 1) {
+          const key = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+          const status = state.days[key];
+          const entry = ATTENDANCE_STATUSES.find(function (item) { return item.id === status; });
+          rows.push('<tr><td style="border:1px solid #ccc;padding:4px 6px">' + key + '</td><td style="border:1px solid #ccc;padding:4px 6px">' + (entry === undefined ? '' : entry.label) + '</td></tr>');
+        }
+        const html = '<h2 style="margin:0 0 4px">Attendance · ' + monthName + '</h2><p style="margin:0 0 10px;font-size:12px;color:#555">' + safeName + '</p><table style="border-collapse:collapse;font-size:12px"><tr><th style="border:1px solid #ccc;padding:4px 6px;text-align:left">date</th><th style="border:1px solid #ccc;padding:4px 6px;text-align:left">status</th></tr>' + rows.join('') + '</table><p style="margin-top:10px;font-size:12px">total school days this month: ' + monthCounts.total + '</p>';
+        message = attendancePrint(html);
+      }
+      draw();
+    };
+    panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">ATTENDANCE &amp; RECORDS</b><span id="atStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(message) + '</span><button id="atClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">MARK TODAY</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + ATTENDANCE_STATUSES.map(function (entry) { return '<button data-mark="' + entry.id + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + entry.color + '44;background:' + entry.color + '18;color:' + entry.color + ';cursor:pointer">' + entry.emoji + ' ' + entry.label + '</button>'; }).join('')
+      + '<button id="atClear" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer">clear today</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><button id="atPrev" style="padding:2px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">‹</button><span style="color:#DCD3C2;font-size:11px">' + monthName + '</span><button id="atNext" style="padding:2px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">›</button></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;color:#6f6553;font-size:9px;margin-bottom:3px"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">' + cells.join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"><span style="color:#7EE2A8">✅ ' + monthCounts.school + ' school</span><span style="color:#E7C77C">◐ ' + monthCounts.half + ' half</span><span style="color:#9CCBFF">🚌 ' + monthCounts.trip + ' trips</span><span style="color:#8a7c62">· ' + monthCounts.total + ' days this month</span><span style="color:#DCD3C2;width:100%">year: ' + yearCounts.total + ' days · ' + yearCounts.school + ' school days</span></section>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="atPrintMonth" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">print the month</button><button id="atPrintPortfolio" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">print the record</button></div></div></div>';
+    document.getElementById('atClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-mark]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const next = attendanceLoad();
+        next.days[attendanceTodayKey()] = button.getAttribute('data-mark');
+        attendanceSave(next);
+        const entry = ATTENDANCE_STATUSES.find(function (item) { return item.id === button.getAttribute('data-mark'); });
+        message = 'today marked: ' + (entry === undefined ? 'school day' : entry.label) + '.';
+        uiBeep('confirm'); draw();
+      });
+    });
+    document.getElementById('atClear').addEventListener('click', function () { const next = attendanceLoad(); delete next.days[attendanceTodayKey()]; attendanceSave(next); message = 'today cleared.'; draw(); });
+    panel.querySelectorAll('[data-day]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const day = Number(button.getAttribute('data-day'));
+        const key = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+        const next = attendanceLoad();
+        if (next.days[key] === undefined) next.days[key] = 'school';
+        else {
+          const order = ATTENDANCE_STATUSES.map(function (item) { return item.id; });
+          const position = order.indexOf(next.days[key]);
+          if (position === order.length - 1) delete next.days[key];
+          else next.days[key] = order[position + 1];
+        }
+        attendanceSave(next);
+        message = 'day ' + day + ' updated.';
+        draw();
+      });
+    });
+    document.getElementById('atPrev').addEventListener('click', function () { month -= 1; if (month < 0) { month = 11; year -= 1; } draw(); });
+    document.getElementById('atNext').addEventListener('click', function () { month += 1; if (month > 11) { month = 0; year += 1; } draw(); });
+    document.getElementById('atPrintMonth').addEventListener('click', function () { window.__massaiAttendancePrint('month'); });
+    document.getElementById('atPrintPortfolio').addEventListener('click', function () { window.__massaiAttendancePrint('portfolio'); });
+  };
+  draw();
+  return 'attendance and records: mark days, see totals, print the paper trail.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
