@@ -19303,8 +19303,10 @@ function choreClaim(id) {
   quest.xp += item.points * 2;
   questSave(quest);
   choreSave(items);
+  const choreStars = Math.max(1, Math.round((Number(item.points) || 5) / 2));
+  learningLogStars('chores', choreStars);
   try { trophyNote('chore'); } catch (error) { void error }
-  return 'paid: +' + item.points + ' coins for "' + item.text + '".';
+  return 'paid: +' + item.points + ' coins and +' + choreStars + ' star' + (choreStars === 1 ? '' : 's') + ' for the weekly challenge for "' + item.text + '".';
 }
 function choreRemove(id) {
   choreSave(choreLoad().filter(function (entry) { return String(entry.id) !== String(id); }));
@@ -25752,6 +25754,17 @@ function profileSwitch(state, id) {
   profilesSave(state);
   profileApply(state.profiles[id].data || {});
 }
+function learningWeekChoreStars() {
+  let days = {};
+  try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
+  let total = 0;
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    total += Number((days[date.toISOString().slice(0, 10)] || {}).chores) || 0;
+  }
+  return total;
+}
 function learningTotals() {
   const reading = (function () { try { return JSON.parse(window.localStorage.getItem('massai_reading') || '{}') } catch (error) { return {} } })();
   const math = (function () { try { return JSON.parse(window.localStorage.getItem('massai_mathfacts') || '{}') } catch (error) { return {} } })();
@@ -25762,6 +25775,7 @@ function learningTotals() {
     { emoji: '🎯', label: 'math facts', stars: Number(math.stars) || 0, detail: (Number(math.total) || 0) + ' answered · best streak ' + (Number(math.best) || 0) },
     { emoji: '🐝', label: 'spelling bee', stars: Number(spelling.stars) || 0, detail: (Number(spelling.asked) || 0) + ' words tried · best streak ' + (Number(spelling.best) || 0) },
     { emoji: '✍️', label: 'writing practice', stars: Number(tracing.stars) || 0, detail: (Array.isArray(tracing.done) ? tracing.done.length : 0) + ' glyphs traced' },
+    { emoji: '🧹', label: 'chores this week', stars: learningWeekChoreStars(), detail: 'paid chores feed the weekly challenge' },
   ];
   return { rows: rows, total: rows.reduce(function (sum, row) { return sum + row.stars; }, 0) };
 }
@@ -25786,11 +25800,11 @@ function openLearningReport() {
       date.setDate(date.getDate() - offset);
       dayKeys.push(date.toISOString().slice(0, 10));
     }
-    const rooms = ['reading', 'math', 'spelling', 'writing', 'science'];
+    const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'];
     const rows = dayKeys.map(function (key) {
       const entry = days[key] || {};
       const total = rooms.reduce(function (sum, room) { return sum + (Number(entry[room]) || 0); }, 0);
-      return { key: key, total: total, reading: Number(entry.reading) || 0, math: Number(entry.math) || 0, spelling: Number(entry.spelling) || 0, writing: Number(entry.writing) || 0, science: Number(entry.science) || 0 };
+      return { key: key, total: total, reading: Number(entry.reading) || 0, math: Number(entry.math) || 0, spelling: Number(entry.spelling) || 0, writing: Number(entry.writing) || 0, science: Number(entry.science) || 0, chores: Number(entry.chores) || 0 };
     });
     const week = rows.reduce(function (sum, row) { return sum + row.total; }, 0);
     const today = rows[rows.length - 1];
@@ -25809,7 +25823,7 @@ function openLearningReport() {
     const data = reportData();
     const maxDay = Math.max(1, data.best.total);
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const roomLabel = { reading: '📖 reading', math: '🎯 math', spelling: '🐝 spelling', writing: '✍️ writing', science: '🔬 science' };
+    const roomLabel = { reading: '📖 reading', math: '🎯 math', spelling: '🐝 spelling', writing: '✍️ writing', science: '🔬 science', chores: '🧹 chores' };
     const summary = data.profile + ' earned ' + data.week + ' stars this week. Today: ' + data.today + '. Best day: ' + data.best.total + ' stars. ' + data.byRoom.filter(function (entry) { return entry.total > 0; }).map(function (entry) { return roomLabel[entry.room] + ' ' + entry.total; }).join(', ') + '.';
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">LEARNING REPORT</b><span id="lrStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(data.profile) + ' · week ⭐ ' + data.week + '</span><button id="lrClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
@@ -25822,7 +25836,7 @@ function openLearningReport() {
         const date = new Date(row.key + 'T12:00:00');
         const name = dayNames[date.getDay()] + ' ' + row.key.slice(5).replace('-', '/');
         const width = Math.round((row.total / maxDay) * 100);
-        const chips = ['reading', 'math', 'spelling', 'writing', 'science'].filter(function (room) { return row[room] > 0; }).map(function (room) { return roomLabel[room].split(' ')[0] + row[room]; }).join(' ');
+        const chips = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'].filter(function (room) { return row[room] > 0; }).map(function (room) { return roomLabel[room].split(' ')[0] + row[room]; }).join(' ');
         return '<div style="display:flex;align-items:center;gap:7px;margin-top:5px;font-size:10px"><span style="width:4.6rem;flex:none;color:#8a7c62">' + name + '</span><div style="flex:1;height:8px;border-radius:5px;background:#1a1714;overflow:hidden"><div style="height:100%;width:' + width + '%;background:linear-gradient(90deg,#E7C77C,#EFDCA4)"></div></div><span style="width:2.6rem;text-align:right;color:#EFDCA4">' + row.total + '</span><span style="flex:0 0 7rem;color:#6f6553;white-space:nowrap;overflow:hidden">' + (chips || '·') + '</span></div>';
       }).join('') + '</div>'
       + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">BY ROOM THIS WEEK</div>'
@@ -25853,8 +25867,8 @@ function learningWeekSummaryText() {
   const active = profiles.profiles[profiles.active] || profiles.profiles['__device'];
   let days = {};
   try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
-  const rooms = ['reading', 'math', 'spelling', 'writing', 'science'];
-  const roomLabel = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science' };
+  const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'];
+  const roomLabel = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science', chores: 'chores' };
   const keys = [];
   for (let offset = 6; offset >= 0; offset -= 1) { const date = new Date(); date.setDate(date.getDate() - offset); keys.push(date.toISOString().slice(0, 10)); }
   let week = 0;
