@@ -1789,6 +1789,7 @@ function obey(raw) {
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(text)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(text)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(text)) return openLearningWall();
+  if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(text)) return openLearningReport();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
@@ -2278,6 +2279,7 @@ function offlineAnswer(question) {
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(said)) return openSpellingBee();
   if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(said)) return openTracing();
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(said)) return openLearningWall();
+  if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(said)) return openLearningReport();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
@@ -21012,7 +21014,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25057,7 +25059,24 @@ function readingLoad() {
   } catch (error) { void error }
   return { known: [], stars: 0, stories: [] };
 }
-function readingSave(state) { try { window.localStorage.setItem(READING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function learningStarsOf(key) {
+  try { const saved = JSON.parse(window.localStorage.getItem(key) || '{}'); return Number(saved.stars) || 0; } catch (error) { return 0 }
+}
+function learningLogStars(room, delta) {
+  if (delta <= 0) return;
+  try {
+    const days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}');
+    const today = new Date().toISOString().slice(0, 10);
+    days[today] = days[today] || {};
+    days[today][room] = (days[today][room] || 0) + delta;
+    window.localStorage.setItem('massai_learning_days', JSON.stringify(days));
+  } catch (error) { void error }
+}
+function readingSave(state) {
+  const previous = learningStarsOf(READING_KEY);
+  try { window.localStorage.setItem(READING_KEY, JSON.stringify(state)) } catch (error) { void error }
+  learningLogStars('reading', (Number(state.stars) || 0) - previous);
+}
 function openReadingCorner() {
   const old = document.getElementById('mindReading');
   if (old !== null) { old.remove(); return 'the reading corner closed.' }
@@ -25259,7 +25278,11 @@ function mathFactsLoad() {
   } catch (error) { void error }
   return { stars: 0, best: 0, total: 0, byOp: { '+': 0, '-': 0, 'x': 0, '/': 0 } };
 }
-function mathFactsSave(state) { try { window.localStorage.setItem(MATHFACTS_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function mathFactsSave(state) {
+  const previous = learningStarsOf(MATHFACTS_KEY);
+  try { window.localStorage.setItem(MATHFACTS_KEY, JSON.stringify(state)) } catch (error) { void error }
+  learningLogStars('math', (Number(state.stars) || 0) - previous);
+}
 function mathFactsQuestion(op) {
   const pick = function (max) { return 1 + Math.floor(Math.random() * max); };
   if (op === '-') { const a = pick(10) + 9; const b = 1 + Math.floor(Math.random() * a); return { a: a, b: b, op: op, answer: a - b }; }
@@ -25378,7 +25401,11 @@ function spellingLoad() {
   } catch (error) { void error }
   return { stars: 0, best: 0, asked: 0, streak: 0, known: {} };
 }
-function spellingSave(state) { try { window.localStorage.setItem(SPELLING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function spellingSave(state) {
+  const previous = learningStarsOf(SPELLING_KEY);
+  try { window.localStorage.setItem(SPELLING_KEY, JSON.stringify(state)) } catch (error) { void error }
+  learningLogStars('spelling', (Number(state.stars) || 0) - previous);
+}
 function openSpellingBee() {
   const old = document.getElementById('mindSpellingBee');
   if (old !== null) { old.remove(); return 'the spelling bee closed.' }
@@ -25488,7 +25515,11 @@ function tracingLoad() {
   } catch (error) { void error }
   return { stars: 0, done: [] };
 }
-function tracingSave(state) { try { window.localStorage.setItem(TRACING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function tracingSave(state) {
+  const previous = learningStarsOf(TRACING_KEY);
+  try { window.localStorage.setItem(TRACING_KEY, JSON.stringify(state)) } catch (error) { void error }
+  learningLogStars('writing', (Number(state.stars) || 0) - previous);
+}
 function openTracing() {
   const old = document.getElementById('mindTracing');
   if (old !== null) { old.remove(); return 'the writing practice closed.' }
@@ -25622,7 +25653,7 @@ function openTracing() {
 
 // --- the learning wall: one place for every star, and a profile for each child --------------
 const PROFILES_KEY = 'massai_learning_profiles';
-const LEARNING_STATE_KEYS = ['massai_reading', 'massai_mathfacts', 'massai_spelling', 'massai_tracing'];
+const LEARNING_STATE_KEYS = ['massai_reading', 'massai_mathfacts', 'massai_spelling', 'massai_tracing', 'massai_learning_days'];
 const LEARNING_ROOMS = [
   { key: 'massai_reading', label: 'reading corner', phrase: 'reading corner', emoji: '📖' },
   { key: 'massai_mathfacts', label: 'math facts', phrase: 'math facts', emoji: '🎯' },
@@ -25677,6 +25708,77 @@ function learningTotals() {
     { emoji: '✍️', label: 'writing practice', stars: Number(tracing.stars) || 0, detail: (Array.isArray(tracing.done) ? tracing.done.length : 0) + ' glyphs traced' },
   ];
   return { rows: rows, total: rows.reduce(function (sum, row) { return sum + row.stars; }, 0) };
+}
+
+// --- weekly learning report: stars per day and per room, summarised for a parent -----------
+function openLearningReport() {
+  const old = document.getElementById('mindLearningReport');
+  if (old !== null) { old.remove(); return 'the learning report closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindLearningReport';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'the last seven days at a glance.';
+  const reportData = function () {
+    const profiles = profilesLoad();
+    const active = profiles.profiles[profiles.active] || profiles.profiles['__device'];
+    let days = {};
+    try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
+    const dayKeys = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const date = new Date();
+      date.setDate(date.getDate() - offset);
+      dayKeys.push(date.toISOString().slice(0, 10));
+    }
+    const rooms = ['reading', 'math', 'spelling', 'writing', 'science'];
+    const rows = dayKeys.map(function (key) {
+      const entry = days[key] || {};
+      const total = rooms.reduce(function (sum, room) { return sum + (Number(entry[room]) || 0); }, 0);
+      return { key: key, total: total, reading: Number(entry.reading) || 0, math: Number(entry.math) || 0, spelling: Number(entry.spelling) || 0, writing: Number(entry.writing) || 0, science: Number(entry.science) || 0 };
+    });
+    const week = rows.reduce(function (sum, row) { return sum + row.total; }, 0);
+    const today = rows[rows.length - 1];
+    const best = rows.reduce(function (top, row) { return row.total > top.total ? row : top; }, rows[0]);
+    const byRoom = rooms.map(function (room) {
+      return { room: room, total: rows.reduce(function (sum, row) { return sum + (row[room] || 0); }, 0) };
+    });
+    return { profile: active.name, rows: rows, week: week, today: today.total, best: best, byRoom: byRoom };
+  };
+  window.__massaiLearningReport = function () {
+    const data = reportData();
+    return { profile: data.profile, week: data.week, today: data.today, best: data.best.total, days: data.rows.length, byRoom: data.byRoom };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const data = reportData();
+    const maxDay = Math.max(1, data.best.total);
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const roomLabel = { reading: '📖 reading', math: '🎯 math', spelling: '🐝 spelling', writing: '✍️ writing', science: '🔬 science' };
+    const summary = data.profile + ' earned ' + data.week + ' stars this week. Today: ' + data.today + '. Best day: ' + data.best.total + ' stars. ' + data.byRoom.filter(function (entry) { return entry.total > 0; }).map(function (entry) { return roomLabel[entry.room] + ' ' + entry.total; }).join(', ') + '.';
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">LEARNING REPORT</b><span id="lrStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(data.profile) + ' · week ⭐ ' + data.week + '</span><button id="lrClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">'
+      + '<div style="display:flex;gap:6px"><div style="flex:2;text-align:center;padding:10px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:9px;letter-spacing:.12em">THIS WEEK</div><div style="color:#EFDCA4;font-size:28px">⭐ ' + data.week + '</div></div>'
+      + '<div style="flex:1;text-align:center;padding:10px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:9px;letter-spacing:.12em">TODAY</div><div style="color:#7EE2A8;font-size:22px">' + data.today + '</div></div>'
+      + '<div style="flex:1;text-align:center;padding:10px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:9px;letter-spacing:.12em">BEST DAY</div><div style="color:#E7C77C;font-size:22px">' + data.best.total + '</div><div style="color:#6f6553;font-size:9px">' + data.best.key.slice(5) + '</div></div></div>'
+      + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">EACH DAY</div>'
+      + data.rows.map(function (row) {
+        const date = new Date(row.key + 'T12:00:00');
+        const name = dayNames[date.getDay()] + ' ' + row.key.slice(5).replace('-', '/');
+        const width = Math.round((row.total / maxDay) * 100);
+        const chips = ['reading', 'math', 'spelling', 'writing', 'science'].filter(function (room) { return row[room] > 0; }).map(function (room) { return roomLabel[room].split(' ')[0] + row[room]; }).join(' ');
+        return '<div style="display:flex;align-items:center;gap:7px;margin-top:5px;font-size:10px"><span style="width:4.6rem;flex:none;color:#8a7c62">' + name + '</span><div style="flex:1;height:8px;border-radius:5px;background:#1a1714;overflow:hidden"><div style="height:100%;width:' + width + '%;background:linear-gradient(90deg,#E7C77C,#EFDCA4)"></div></div><span style="width:2.6rem;text-align:right;color:#EFDCA4">' + row.total + '</span><span style="flex:0 0 7rem;color:#6f6553;white-space:nowrap;overflow:hidden">' + (chips || '·') + '</span></div>';
+      }).join('') + '</div>'
+      + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">BY ROOM THIS WEEK</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + data.byRoom.map(function (entry) { return '<span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:' + (entry.total > 0 ? '#EFDCA4' : '#6f6553') + ';font-size:11px">' + roomLabel[entry.room] + ' ' + entry.total + '</span>'; }).join('') + '</div></div>'
+      + '<div id="lrSummary" style="color:#DCD3C2;font-size:11px;line-height:1.5">' + storyEsc(summary) + '</div>'
+      + '<div style="display:flex;gap:6px"><button id="lrRead" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read the report</button>'
+      + '<span style="color:#6f6553;font-size:10px;align-self:center">' + storyEsc(message) + '</span></div></div></div>';
+    document.getElementById('lrClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('lrRead').addEventListener('click', function () { storyRead(summary); message = 'report read aloud.'; draw(); });
+  };
+  draw();
+  return 'the learning report: the last seven days, summarised.';
 }
 function openLearningWall() {
   const old = document.getElementById('mindLearningWall');
@@ -25799,7 +25901,11 @@ function scienceLoad() {
   } catch (error) { void error }
   return { stars: 0, experiments: [], journal: [], quiz: 0 };
 }
-function scienceSave(state) { try { window.localStorage.setItem(SCIENCE_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function scienceSave(state) {
+  const previous = learningStarsOf(SCIENCE_KEY);
+  try { window.localStorage.setItem(SCIENCE_KEY, JSON.stringify(state)) } catch (error) { void error }
+  learningLogStars('science', (Number(state.stars) || 0) - previous);
+}
 function openScienceCorner() {
   const old = document.getElementById('mindScienceCorner');
   if (old !== null) { old.remove(); return 'the science corner closed.' }
