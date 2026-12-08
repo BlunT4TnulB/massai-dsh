@@ -1867,6 +1867,7 @@ function obey(raw) {
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(text)) return openWorldCorner();
+  if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(text)) return openBodyCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2371,6 +2372,7 @@ function offlineAnswer(question) {
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(said)) return openWorldCorner();
+  if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(said)) return openBodyCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21172,7 +21174,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['World corner', 'world corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -26980,27 +26982,106 @@ const WORLD_COUNTRIES = [
   { name: 'Canada', capital: 'Ottawa', flag: '🇨🇦', continent: 'North America' },
   { name: 'United States', capital: 'Washington, D.C.', flag: '🇺🇸', continent: 'North America' },
   { name: 'Mexico', capital: 'Mexico City', flag: '🇲🇽', continent: 'North America' },
+  { name: 'Cuba', capital: 'Havana', flag: '🇨🇺', continent: 'North America' },
+  { name: 'Jamaica', capital: 'Kingston', flag: '🇯🇲', continent: 'North America' },
+  { name: 'Costa Rica', capital: 'San José', flag: '🇨🇷', continent: 'North America' },
+  { name: 'Panama', capital: 'Panama City', flag: '🇵🇦', continent: 'North America' },
   { name: 'Brazil', capital: 'Brasília', flag: '🇧🇷', continent: 'South America' },
   { name: 'Argentina', capital: 'Buenos Aires', flag: '🇦🇷', continent: 'South America' },
+  { name: 'Chile', capital: 'Santiago', flag: '🇨🇱', continent: 'South America' },
   { name: 'Peru', capital: 'Lima', flag: '🇵🇪', continent: 'South America' },
+  { name: 'Colombia', capital: 'Bogotá', flag: '🇨🇴', continent: 'South America' },
+  { name: 'Venezuela', capital: 'Caracas', flag: '🇻🇪', continent: 'South America' },
+  { name: 'Ecuador', capital: 'Quito', flag: '🇪🇨', continent: 'South America' },
+  { name: 'Bolivia', capital: 'Sucre', flag: '🇧🇴', continent: 'South America' },
+  { name: 'Paraguay', capital: 'Asunción', flag: '🇵🇾', continent: 'South America' },
+  { name: 'Uruguay', capital: 'Montevideo', flag: '🇺🇾', continent: 'South America' },
   { name: 'United Kingdom', capital: 'London', flag: '🇬🇧', continent: 'Europe' },
+  { name: 'Ireland', capital: 'Dublin', flag: '🇮🇪', continent: 'Europe' },
   { name: 'France', capital: 'Paris', flag: '🇫🇷', continent: 'Europe' },
   { name: 'Germany', capital: 'Berlin', flag: '🇩🇪', continent: 'Europe' },
   { name: 'Italy', capital: 'Rome', flag: '🇮🇹', continent: 'Europe' },
   { name: 'Spain', capital: 'Madrid', flag: '🇪🇸', continent: 'Europe' },
+  { name: 'Portugal', capital: 'Lisbon', flag: '🇵🇹', continent: 'Europe' },
+  { name: 'Netherlands', capital: 'Amsterdam', flag: '🇳🇱', continent: 'Europe' },
+  { name: 'Belgium', capital: 'Brussels', flag: '🇧🇪', continent: 'Europe' },
+  { name: 'Switzerland', capital: 'Bern', flag: '🇨🇭', continent: 'Europe' },
+  { name: 'Austria', capital: 'Vienna', flag: '🇦🇹', continent: 'Europe' },
+  { name: 'Poland', capital: 'Warsaw', flag: '🇵🇱', continent: 'Europe' },
+  { name: 'Czechia', capital: 'Prague', flag: '🇨🇿', continent: 'Europe' },
+  { name: 'Slovakia', capital: 'Bratislava', flag: '🇸🇰', continent: 'Europe' },
+  { name: 'Hungary', capital: 'Budapest', flag: '🇭🇺', continent: 'Europe' },
+  { name: 'Romania', capital: 'Bucharest', flag: '🇷🇴', continent: 'Europe' },
+  { name: 'Bulgaria', capital: 'Sofia', flag: '🇧🇬', continent: 'Europe' },
+  { name: 'Greece', capital: 'Athens', flag: '🇬🇷', continent: 'Europe' },
+  { name: 'Croatia', capital: 'Zagreb', flag: '🇭🇷', continent: 'Europe' },
+  { name: 'Serbia', capital: 'Belgrade', flag: '🇷🇸', continent: 'Europe' },
+  { name: 'Slovenia', capital: 'Ljubljana', flag: '🇸🇮', continent: 'Europe' },
+  { name: 'Denmark', capital: 'Copenhagen', flag: '🇩🇰', continent: 'Europe' },
+  { name: 'Sweden', capital: 'Stockholm', flag: '🇸🇪', continent: 'Europe' },
   { name: 'Norway', capital: 'Oslo', flag: '🇳🇴', continent: 'Europe' },
+  { name: 'Finland', capital: 'Helsinki', flag: '🇫🇮', continent: 'Europe' },
+  { name: 'Iceland', capital: 'Reykjavík', flag: '🇮🇸', continent: 'Europe' },
+  { name: 'Estonia', capital: 'Tallinn', flag: '🇪🇪', continent: 'Europe' },
+  { name: 'Latvia', capital: 'Riga', flag: '🇱🇻', continent: 'Europe' },
+  { name: 'Lithuania', capital: 'Vilnius', flag: '🇱🇹', continent: 'Europe' },
+  { name: 'Ukraine', capital: 'Kyiv', flag: '🇺🇦', continent: 'Europe' },
+  { name: 'Russia', capital: 'Moscow', flag: '🇷🇺', continent: 'Europe and Asia' },
+  { name: 'Malta', capital: 'Valletta', flag: '🇲🇹', continent: 'Europe' },
+  { name: 'Luxembourg', capital: 'Luxembourg', flag: '🇱🇺', continent: 'Europe' },
   { name: 'Egypt', capital: 'Cairo', flag: '🇪🇬', continent: 'Africa' },
   { name: 'Nigeria', capital: 'Abuja', flag: '🇳🇬', continent: 'Africa' },
   { name: 'Kenya', capital: 'Nairobi', flag: '🇰🇪', continent: 'Africa' },
   { name: 'South Africa', capital: 'Pretoria', flag: '🇿🇦', continent: 'Africa' },
+  { name: 'Ethiopia', capital: 'Addis Ababa', flag: '🇪🇹', continent: 'Africa' },
+  { name: 'Ghana', capital: 'Accra', flag: '🇬🇭', continent: 'Africa' },
+  { name: 'Morocco', capital: 'Rabat', flag: '🇲🇦', continent: 'Africa' },
+  { name: 'Algeria', capital: 'Algiers', flag: '🇩🇿', continent: 'Africa' },
+  { name: 'Tunisia', capital: 'Tunis', flag: '🇹🇳', continent: 'Africa' },
+  { name: 'Libya', capital: 'Tripoli', flag: '🇱🇾', continent: 'Africa' },
+  { name: 'Senegal', capital: 'Dakar', flag: '🇸🇳', continent: 'Africa' },
+  { name: 'Tanzania', capital: 'Dodoma', flag: '🇹🇿', continent: 'Africa' },
+  { name: 'Uganda', capital: 'Kampala', flag: '🇺🇬', continent: 'Africa' },
+  { name: 'Rwanda', capital: 'Kigali', flag: '🇷🇼', continent: 'Africa' },
+  { name: 'Zimbabwe', capital: 'Harare', flag: '🇿🇼', continent: 'Africa' },
+  { name: 'Zambia', capital: 'Lusaka', flag: '🇿🇲', continent: 'Africa' },
+  { name: 'Botswana', capital: 'Gaborone', flag: '🇧🇼', continent: 'Africa' },
+  { name: 'Namibia', capital: 'Windhoek', flag: '🇳🇦', continent: 'Africa' },
+  { name: 'Mozambique', capital: 'Maputo', flag: '🇲🇿', continent: 'Africa' },
+  { name: 'Madagascar', capital: 'Antananarivo', flag: '🇲🇬', continent: 'Africa' },
   { name: 'India', capital: 'New Delhi', flag: '🇮🇳', continent: 'Asia' },
   { name: 'China', capital: 'Beijing', flag: '🇨🇳', continent: 'Asia' },
   { name: 'Japan', capital: 'Tokyo', flag: '🇯🇵', continent: 'Asia' },
   { name: 'South Korea', capital: 'Seoul', flag: '🇰🇷', continent: 'Asia' },
+  { name: 'North Korea', capital: 'Pyongyang', flag: '🇰🇵', continent: 'Asia' },
+  { name: 'Mongolia', capital: 'Ulaanbaatar', flag: '🇲🇳', continent: 'Asia' },
+  { name: 'Vietnam', capital: 'Hanoi', flag: '🇻🇳', continent: 'Asia' },
+  { name: 'Thailand', capital: 'Bangkok', flag: '🇹🇭', continent: 'Asia' },
+  { name: 'Cambodia', capital: 'Phnom Penh', flag: '🇰🇭', continent: 'Asia' },
+  { name: 'Laos', capital: 'Vientiane', flag: '🇱🇦', continent: 'Asia' },
+  { name: 'Myanmar', capital: 'Naypyidaw', flag: '🇲🇲', continent: 'Asia' },
+  { name: 'Malaysia', capital: 'Kuala Lumpur', flag: '🇲🇾', continent: 'Asia' },
+  { name: 'Singapore', capital: 'Singapore', flag: '🇸🇬', continent: 'Asia' },
+  { name: 'Indonesia', capital: 'Jakarta', flag: '🇮🇩', continent: 'Asia' },
+  { name: 'Philippines', capital: 'Manila', flag: '🇵🇭', continent: 'Asia' },
+  { name: 'Bangladesh', capital: 'Dhaka', flag: '🇧🇩', continent: 'Asia' },
+  { name: 'Pakistan', capital: 'Islamabad', flag: '🇵🇰', continent: 'Asia' },
+  { name: 'Nepal', capital: 'Kathmandu', flag: '🇳🇵', continent: 'Asia' },
+  { name: 'Sri Lanka', capital: 'Sri Jayawardenepura Kotte', flag: '🇱🇰', continent: 'Asia' },
+  { name: 'Afghanistan', capital: 'Kabul', flag: '🇦🇫', continent: 'Asia' },
+  { name: 'Iran', capital: 'Tehran', flag: '🇮🇷', continent: 'Asia' },
+  { name: 'Iraq', capital: 'Baghdad', flag: '🇮🇶', continent: 'Asia' },
   { name: 'Saudi Arabia', capital: 'Riyadh', flag: '🇸🇦', continent: 'Asia' },
   { name: 'Turkey', capital: 'Ankara', flag: '🇹🇷', continent: 'Asia and Europe' },
+  { name: 'Israel', capital: 'Jerusalem', flag: '🇮🇱', continent: 'Asia' },
+  { name: 'United Arab Emirates', capital: 'Abu Dhabi', flag: '🇦🇪', continent: 'Asia' },
+  { name: 'Qatar', capital: 'Doha', flag: '🇶🇦', continent: 'Asia' },
+  { name: 'Kazakhstan', capital: 'Astana', flag: '🇰🇿', continent: 'Asia' },
   { name: 'Australia', capital: 'Canberra', flag: '🇦🇺', continent: 'Australia' },
   { name: 'New Zealand', capital: 'Wellington', flag: '🇳🇿', continent: 'Australia' },
+  { name: 'Fiji', capital: 'Suva', flag: '🇫🇯', continent: 'Australia' },
+  { name: 'Papua New Guinea', capital: 'Port Moresby', flag: '🇵🇬', continent: 'Australia' },
+  { name: 'Samoa', capital: 'Apia', flag: '🇼🇸', continent: 'Australia' },
 ];
 const WORLD_CANADA = [
   ['British Columbia', 'Victoria'], ['Alberta', 'Edmonton'], ['Saskatchewan', 'Regina'], ['Manitoba', 'Winnipeg'],
@@ -27019,6 +27100,20 @@ const WORLD_TIMELINE = [
   { year: '1903', what: 'The Wright brothers make the first powered aeroplane flight.' },
   { year: '1969', what: 'Apollo 11 lands people on the Moon.' },
   { year: '1989', what: 'The Berlin Wall comes down.' },
+];
+const WORLD_INVENTIONS = [
+  { year: '3500 BCE', what: 'The wheel is invented in Mesopotamia.' },
+  { year: '1440', what: 'Gutenberg’s printing press makes books affordable.' },
+  { year: '1712', what: 'Newcomen builds a practical steam engine.' },
+  { year: '1796', what: 'Jenner develops the first vaccine (smallpox).' },
+  { year: '1821', what: 'Faraday builds an electric motor.' },
+  { year: '1876', what: 'Bell patents the telephone.' },
+  { year: '1879', what: 'Edison makes a long-lasting light bulb.' },
+  { year: '1886', what: 'Benz builds the first petrol car.' },
+  { year: '1903', what: 'The Wright brothers fly a powered aeroplane.' },
+  { year: '1947', what: 'The transistor is invented - the seed of computers.' },
+  { year: '1969', what: 'ARPANET, the ancestor of the internet, sends its first message.' },
+  { year: '2007', what: 'The first modern smartphone is released.' },
 ];
 function worldLoad() {
   try {
@@ -27076,6 +27171,8 @@ function openWorldCorner() {
       + WORLD_CANADA.map(function (pair) { return '<button data-province="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #241f19;background:#0d0c0a;color:#DCD3C2;cursor:pointer;font-size:10px">🇨🇦 ' + pair[0] + ' <span style="color:#6f6553">· ' + pair[1] + '</span></button>'; }).join('') + '</div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A TIMELINE OF THE WORLD</div>'
       + WORLD_TIMELINE.map(function (entry) { return '<button data-timeline="' + entry.year + '" style="display:block;width:100%;text-align:left;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:#DCD3C2;cursor:pointer;font-size:11px"><span style="color:#E7C77C;display:inline-block;width:4.8rem">' + entry.year + '</span>' + storyEsc(entry.what) + '</button>'; }).join('') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">INVENTIONS THAT CHANGED THE WORLD</div>'
+      + WORLD_INVENTIONS.map(function (entry) { return '<button data-invention="' + entry.year + '" style="display:block;width:100%;text-align:left;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:#DCD3C2;cursor:pointer;font-size:11px"><span style="color:#7EE2A8;display:inline-block;width:4.8rem">' + entry.year + '</span>' + storyEsc(entry.what) + '</button>'; }).join('') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A WORLD QUESTION</div>'
       + (quiz === null ? '<p style="color:#8a7c62;font-size:11px">no question right now.</p>' : '<div style="color:#DCD3C2;font-size:12px;margin-bottom:5px">' + storyEsc(quiz.question) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + quiz.options.map(function (option, index) { return '<button data-wanswer="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div><button id="wcNext" style="margin-top:6px;padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#9CCBFF;cursor:pointer">another question</button>')
       + '</section></div></div>';
@@ -27115,6 +27212,13 @@ function openWorldCorner() {
         if (entry) { storyRead('In ' + entry.year + ', ' + entry.what); message = entry.year + ' - ' + entry.what; draw(); }
       });
     });
+    panel.querySelectorAll('[data-invention]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const year = button.getAttribute('data-invention');
+        const entry = WORLD_INVENTIONS.find(function (item) { return item.year === year; });
+        if (entry) { storyRead('In ' + entry.year + ', ' + entry.what); message = entry.year + ' - ' + entry.what; draw(); }
+      });
+    });
     const next = document.getElementById('wcNext');
     if (next !== null) next.addEventListener('click', function () { newQuiz(); message = 'a new question.'; draw(); });
     panel.querySelectorAll('[data-wanswer]').forEach(function (button) {
@@ -27131,6 +27235,104 @@ function openWorldCorner() {
   };
   draw();
   return 'the world corner: continents, countries, Canada and a timeline.';
+}
+
+// --- the human body corner: systems, organs, healthy habits and a quiz -----------------------
+const BODY_KEY = 'massai_body';
+const BODY_SYSTEMS = [
+  { id: 'circulatory', emoji: '❤️', name: 'Circulatory system', organs: 'heart, blood vessels, blood', fact: 'The heart is a muscle about the size of your fist. It pumps blood all around your body, carrying oxygen and food to every cell.' },
+  { id: 'respiratory', emoji: '🫁', name: 'Respiratory system', organs: 'nose, windpipe, lungs, diaphragm', fact: 'You breathe about 20,000 times a day. Your lungs take oxygen out of the air and put carbon dioxide back out.' },
+  { id: 'digestive', emoji: '🍎', name: 'Digestive system', organs: 'mouth, oesophagus, stomach, intestines', fact: 'Food takes about a day to travel through you. The small intestine is about 6 metres long - longer than a bus!' },
+  { id: 'skeletal', emoji: '🦴', name: 'Skeletal system', organs: 'bones, joints, cartilage', fact: 'An adult has 206 bones. They hold you up, protect organs and make blood cells inside the marrow.' },
+  { id: 'muscular', emoji: '💪', name: 'Muscular system', organs: 'muscles and tendons', fact: 'You have more than 600 muscles. The strongest one for its size is the masseter, the muscle you chew with.' },
+  { id: 'nervous', emoji: '🧠', name: 'Nervous system', organs: 'brain, spinal cord, nerves', fact: 'Your brain has about 86 billion neurons. Messages can travel along nerves at over 100 metres per second.' },
+  { id: 'immune', emoji: '🛡️', name: 'Immune system', organs: 'white blood cells, lymph nodes, skin', fact: 'Your body is defended by an army of white blood cells. Skin and tears are part of the first line of defence.' },
+  { id: 'senses', emoji: '👀', name: 'Senses', organs: 'eyes, ears, skin, tongue, nose', fact: 'You have more than five senses - balance, temperature, pain and body position are senses too.' },
+];
+const BODY_HABITS = [
+  ['sleep', 'Children need 9-12 hours of sleep - that is when the body repairs itself.'],
+  ['water', 'Drink water through the day; your body is about 60% water.'],
+  ['teeth', 'Brush your teeth twice a day for two minutes.'],
+  ['hands', 'Wash your hands with soap for 20 seconds before eating.'],
+  ['move', 'Move your body for about an hour every day.'],
+  ['screens', 'Take a break from screens every 20 minutes and look far away.'],
+  ['food', 'Eat a rainbow of fruit and vegetables for vitamins.'],
+  ['safety', 'Wear a helmet and a seatbelt - your brain and body are precious.'],
+];
+const BODY_QUIZ = [
+  { q: 'Which organ pumps blood around your body?', options: ['heart', 'lungs', 'liver'], answer: 0 },
+  { q: 'Which organs take oxygen out of the air?', options: ['lungs', 'kidneys', 'stomach'], answer: 0 },
+  { q: 'How many bones does an adult have?', options: ['206', '92', '500'], answer: 0 },
+  { q: 'Which system carries messages around your body?', options: ['nervous system', 'digestive system', 'skeletal system'], answer: 0 },
+  { q: 'What protects your brain?', options: ['the skull', 'the ribs', 'the spine'], answer: 0 },
+  { q: 'Where does most food go after the stomach?', options: ['small intestine', 'lungs', 'heart'], answer: 0 },
+];
+function bodyLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(BODY_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (typeof saved.asked !== 'number') saved.asked = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, asked: 0 };
+}
+function bodySave(state) { try { window.localStorage.setItem(BODY_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openBodyCorner() {
+  const old = document.getElementById('mindBodyCorner');
+  if (old !== null) { old.remove(); return 'the body corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindBodyCorner';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:83;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(226,138,138,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'wonderful machine - pick a system, a habit or a question.';
+  let quizIndex = 0;
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = bodyLoad();
+    const quiz = quizIndex < BODY_QUIZ.length ? BODY_QUIZ[quizIndex] : null;
+    window.__massaiBody = function () { return { stars: state.stars, asked: state.asked, systems: BODY_SYSTEMS.length, habits: BODY_HABITS.length, quizIndex: quizIndex, quiz: quiz, message: message }; };
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">BODY CORNER</b><span id="bcStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.asked + ' answered</span><button id="bcClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">SYSTEMS AND ORGANS</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + BODY_SYSTEMS.map(function (system) { return '<button data-body="' + system.id + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + system.emoji + ' ' + system.name + '</button>'; }).join('')
+      + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">HEALTHY HABITS</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + BODY_HABITS.map(function (habit) { return '<button data-habit="' + habit[0] + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.35);background:#14110e;color:#7EE2A8;cursor:pointer">' + habit[0] + '</button>'; }).join('')
+      + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A BODY QUESTION</div>'
+      + (quiz === null ? '<p style="color:#7EE2A8;font-size:11px;margin:2px 0">all questions answered - you know your body!</p>' : '<div style="color:#DCD3C2;font-size:12px;margin-bottom:5px">' + storyEsc(quiz.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + quiz.options.map(function (option, index) { return '<button data-banswer="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div>')
+      + '</section></div></div>';
+    document.getElementById('bcClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-body]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const system = BODY_SYSTEMS.find(function (entry) { return entry.id === button.getAttribute('data-body'); });
+        if (system) { storyRead(system.name + '. It is made of ' + system.organs + '. ' + system.fact); message = system.name + ' - ' + system.fact; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-habit]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const habit = BODY_HABITS.find(function (entry) { return entry[0] === button.getAttribute('data-habit'); });
+        if (habit) { storyRead(habit[0] + '. ' + habit[1]); message = habit[1]; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-banswer]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const picked = Number(button.getAttribute('data-banswer'));
+        const state = bodyLoad();
+        state.asked += 1;
+        if (quiz !== null && picked === quiz.answer) { state.stars += 2; quizIndex += 1; uiBeep('win'); uiHaptic([8, 30, 8]); message = 'right! +2 stars.'; }
+        else { uiBeep('error'); message = 'not quite - the answer is ' + (quiz === null ? '' : quiz.options[quiz.answer]) + '.'; }
+        bodySave(state);
+        draw();
+      });
+    });
+  };
+  draw();
+  return 'the body corner: systems, habits and a quiz.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
