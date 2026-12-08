@@ -1866,6 +1866,7 @@ function obey(raw) {
   if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(text)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
+  if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(text)) return openWorldCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2369,6 +2370,7 @@ function offlineAnswer(question) {
   if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(said)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
+  if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(said)) return openWorldCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21170,7 +21172,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['World corner', 'world corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25235,6 +25237,48 @@ const READING_STORIES = [
       { q: 'Where does Pip put the pin?', options: ['in the box', 'on the mat', 'in the hat'], answer: 0 },
     ],
   },
+  {
+    id: 'fox', title: 'The Red Fox', lines: ['A red fox ran fast.', 'It saw a hen.', 'The hen went up.', 'The fox did not get it.', 'Off it ran.'],
+    questions: [
+      { q: 'What colour was the fox?', options: ['red', 'blue', 'black'], answer: 0 },
+      { q: 'Where did the hen go?', options: ['up', 'down', 'in a box'], answer: 0 },
+    ],
+  },
+  {
+    id: 'mud', title: 'Mud and Puddles', lines: ['It was wet.', 'Pip went out.', 'Pip got mud on her boots.', 'Mum said, "take them off."', 'Pip had a warm bath.'],
+    questions: [
+      { q: 'What was the weather like?', options: ['wet', 'hot', 'snowy'], answer: 0 },
+      { q: 'Where did the mud go?', options: ['on her boots', 'on the cat', 'in the bath'], answer: 0 },
+    ],
+  },
+  {
+    id: 'sock', title: 'The Lost Sock', lines: ['The sock was lost.', 'Kim looked in the box.', 'She looked in the bag.', 'The sock was under the bed.', 'Kim was glad.'],
+    questions: [
+      { q: 'What was lost?', options: ['a sock', 'a hat', 'a book'], answer: 0 },
+      { q: 'Where was the sock?', options: ['under the bed', 'in the box', 'on the mat'], answer: 0 },
+    ],
+  },
+  {
+    id: 'kite', title: 'Kite Day', lines: ['The wind was up.', 'Ben had a kite.', 'The kite went up, up, up.', 'It jumped in the sky.', 'Ben held the string.'],
+    questions: [
+      { q: 'What did Ben have?', options: ['a kite', 'a ball', 'a bike'], answer: 0 },
+      { q: 'What did the kite do?', options: ['went up', 'got wet', 'went to sleep'], answer: 0 },
+    ],
+  },
+  {
+    id: 'owl', title: 'The Owl at Night', lines: ['The sun set.', 'An owl sat in the tree.', 'Its eyes were big.', 'It said, "hoo hoo."', 'The moon was bright.'],
+    questions: [
+      { q: 'When did the owl sit in the tree?', options: ['at night', 'at noon', 'in the rain'], answer: 0 },
+      { q: 'What sound did the owl make?', options: ['hoo hoo', 'moo', 'chirp'], answer: 0 },
+    ],
+  },
+  {
+    id: 'lemonade', title: 'Lemonade Stand', lines: ['Sam had a stand.', 'He sold cold lemonade.', 'One cup was ten cents.', 'Two friends came.', 'Sam was proud.'],
+    questions: [
+      { q: 'What did Sam sell?', options: ['lemonade', 'apples', 'toys'], answer: 0 },
+      { q: 'How much was one cup?', options: ['ten cents', 'one dollar', 'five cents'], answer: 0 },
+    ],
+  },
 ];
 function readingLoad() {
   try {
@@ -26462,6 +26506,24 @@ const LIFE_CYCLES = [
     { emoji: '🌿', name: 'seedling', text: 'Leaves open and make food from sunlight.' },
     { emoji: '🌻', name: 'flower', text: 'The plant grows tall, flowers, and makes new seeds.' },
   ] },
+  { id: 'chicken', title: 'Chicken', stages: [
+    { emoji: '🥚', name: 'egg', text: 'A hen sits on her eggs to keep them warm for about three weeks.' },
+    { emoji: '🐣', name: 'chick', text: 'A chick pecks its way out of the shell, wet and wobbly.' },
+    { emoji: '🐤', name: 'young chicken', text: 'The chick grows feathers and learns to find food.' },
+    { emoji: '🐔', name: 'hen', text: 'The grown hen can lay eggs of her own - the cycle starts again.' },
+  ] },
+  { id: 'sunflower', title: 'Sunflower', stages: [
+    { emoji: '🌰', name: 'seed', text: 'A sunflower seed waits in the soil.' },
+    { emoji: '🌱', name: 'sprout', text: 'Warmth and water wake it; roots and a shoot appear.' },
+    { emoji: '🌿', name: 'growing stem', text: 'The stem climbs, leaves spread, and the whole plant turns to follow the sun.' },
+    { emoji: '🌻', name: 'sunflower', text: 'A huge flower opens and makes seeds for next year.' },
+  ] },
+  { id: 'salmon', title: 'Salmon', stages: [
+    { emoji: '🥚', name: 'eggs in the gravel', text: 'A salmon lays eggs in a river bed, covered in gravel.' },
+    { emoji: '🐟', name: 'alevin', text: 'The eggs hatch into tiny fish with a food sac attached.' },
+    { emoji: '🐟', name: 'fry', text: 'The young salmon swim downstream to the sea and grow at sea.' },
+    { emoji: '🐟', name: 'salmon', text: 'As adults they swim all the way home upstream to lay new eggs.' },
+  ] },
 ];
 const EXPERIMENTS = [
   { id: 'float', title: 'Float or sink?', materials: ['a bowl of water', 'a coin', 'a cork', 'an apple', 'a spoon'], steps: ['Fill the bowl with water.', 'Predict which will float.', 'Drop each thing in and watch.'], why: 'Things float when they are less dense than water - an apple and a cork float, a coin sinks.' },
@@ -26469,6 +26531,10 @@ const EXPERIMENTS = [
   { id: 'raisins', title: 'Dancing raisins', materials: ['a glass of fizzy lemonade', 'a few raisins'], steps: ['Pour the lemonade into the glass.', 'Drop in the raisins.', 'Watch them rise and fall.'], why: 'Bubbles stick to the raisins, lift them up, then pop at the top so they sink again.' },
   { id: 'static', title: 'Static balloon', materials: ['a balloon', 'a wool jumper', 'tiny paper squares'], steps: ['Rub the balloon on the jumper.', 'Hold it over the paper.', 'Watch the paper jump up.'], why: 'Rubbing moves tiny electric charges onto the balloon, and they pull the light paper towards it.' },
   { id: 'bean', title: 'Bean in a jar', materials: ['a bean', 'a damp cotton wool ball', 'a clear jar'], steps: ['Put the cotton wool in the jar.', 'Tuck the bean between the wool and the glass.', 'Keep it damp and watch for a week.'], why: 'The bean swells, a root appears first, then a shoot - you are watching germination.' },
+  { id: 'volcano', title: 'Baking-soda volcano', materials: ['a small cup', 'baking soda', 'vinegar', 'food colouring', 'a tray'], steps: ['Put the cup on the tray and add 2 spoons of baking soda and a drop of colour.', 'Pour in vinegar.', 'Stand back and watch the fizz.'], why: 'Vinegar is an acid and baking soda is a base; together they make carbon dioxide gas that pushes the foam up.' },
+  { id: 'shadow', title: 'Shadow clock', materials: ['a sunny spot', 'a stick or pencil', 'chalk', 'a clock'], steps: ['Push the stick into the ground.', 'Mark the tip of its shadow every hour.', 'Compare the marks with the clock.'], why: 'The sun moves across the sky during the day, so shadow length and direction change - that is how sundials tell time.' },
+  { id: 'iceberg', title: 'Iceberg melt race', materials: ['two ice cubes', 'two plates', 'salt'], steps: ['Put one ice cube on each plate.', 'Sprinkle salt over one.', 'Watch which melts first.'], why: 'Salt lowers the freezing point of water, so the salted ice melts faster.' },
+  { id: 'leaves', title: 'Leaf colours', materials: ['green leaves', 'a jar', 'rubbing alcohol', 'a coffee filter', 'a spoon'], steps: ['Tear the leaves into the jar.', 'Add rubbing alcohol so the leaves are covered.', 'Wait an hour, then dip the filter in - colours climb the paper.'], why: 'Leaves hold several pigments; alcohol pulls them out and the paper separates the greens, yellows and oranges.' },
 ];
 const SCIENCE_QUIZ = [
   { q: 'What comes right after the egg in a butterfly life cycle?', options: ['caterpillar', 'butterfly', 'chrysalis'], answer: 0 },
@@ -26890,6 +26956,181 @@ function openNatureJournal() {
   };
   draw();
   return 'the nature journal: every observation in season order.';
+}
+
+// --- the world corner: continents, countries, Canada and a simple timeline -------------------
+const WORLD_KEY = 'massai_world';
+const WORLD_CONTINENTS = [
+  { name: 'Africa', emoji: '🌍', fact: 'Africa has 54 countries and the Sahara, the largest hot desert on Earth.' },
+  { name: 'Asia', emoji: '🌏', fact: 'Asia is the biggest continent and has the highest mountain, Mount Everest.' },
+  { name: 'Europe', emoji: '🌍', fact: 'Europe has many small countries and 24 official languages in the EU alone.' },
+  { name: 'North America', emoji: '🌎', fact: 'North America has the Great Lakes and the Rocky Mountains.' },
+  { name: 'South America', emoji: '🌎', fact: 'South America has the Amazon rainforest, the largest rainforest on Earth.' },
+  { name: 'Australia', emoji: '🌏', fact: 'Australia is both a country and a continent, with animals found nowhere else.' },
+  { name: 'Antarctica', emoji: '🧊', fact: 'Antarctica is the coldest continent; no countries own it and almost nobody lives there.' },
+];
+const WORLD_OCEANS = [
+  { name: 'Pacific Ocean', fact: 'The Pacific is the deepest and largest ocean.' },
+  { name: 'Atlantic Ocean', fact: 'The Atlantic sits between the Americas and Europe and Africa.' },
+  { name: 'Indian Ocean', fact: 'The Indian Ocean is the warmest ocean.' },
+  { name: 'Southern Ocean', fact: 'The Southern Ocean circles Antarctica.' },
+  { name: 'Arctic Ocean', fact: 'The Arctic is the smallest and coldest ocean.' },
+];
+const WORLD_COUNTRIES = [
+  { name: 'Canada', capital: 'Ottawa', flag: '🇨🇦', continent: 'North America' },
+  { name: 'United States', capital: 'Washington, D.C.', flag: '🇺🇸', continent: 'North America' },
+  { name: 'Mexico', capital: 'Mexico City', flag: '🇲🇽', continent: 'North America' },
+  { name: 'Brazil', capital: 'Brasília', flag: '🇧🇷', continent: 'South America' },
+  { name: 'Argentina', capital: 'Buenos Aires', flag: '🇦🇷', continent: 'South America' },
+  { name: 'Peru', capital: 'Lima', flag: '🇵🇪', continent: 'South America' },
+  { name: 'United Kingdom', capital: 'London', flag: '🇬🇧', continent: 'Europe' },
+  { name: 'France', capital: 'Paris', flag: '🇫🇷', continent: 'Europe' },
+  { name: 'Germany', capital: 'Berlin', flag: '🇩🇪', continent: 'Europe' },
+  { name: 'Italy', capital: 'Rome', flag: '🇮🇹', continent: 'Europe' },
+  { name: 'Spain', capital: 'Madrid', flag: '🇪🇸', continent: 'Europe' },
+  { name: 'Norway', capital: 'Oslo', flag: '🇳🇴', continent: 'Europe' },
+  { name: 'Egypt', capital: 'Cairo', flag: '🇪🇬', continent: 'Africa' },
+  { name: 'Nigeria', capital: 'Abuja', flag: '🇳🇬', continent: 'Africa' },
+  { name: 'Kenya', capital: 'Nairobi', flag: '🇰🇪', continent: 'Africa' },
+  { name: 'South Africa', capital: 'Pretoria', flag: '🇿🇦', continent: 'Africa' },
+  { name: 'India', capital: 'New Delhi', flag: '🇮🇳', continent: 'Asia' },
+  { name: 'China', capital: 'Beijing', flag: '🇨🇳', continent: 'Asia' },
+  { name: 'Japan', capital: 'Tokyo', flag: '🇯🇵', continent: 'Asia' },
+  { name: 'South Korea', capital: 'Seoul', flag: '🇰🇷', continent: 'Asia' },
+  { name: 'Saudi Arabia', capital: 'Riyadh', flag: '🇸🇦', continent: 'Asia' },
+  { name: 'Turkey', capital: 'Ankara', flag: '🇹🇷', continent: 'Asia and Europe' },
+  { name: 'Australia', capital: 'Canberra', flag: '🇦🇺', continent: 'Australia' },
+  { name: 'New Zealand', capital: 'Wellington', flag: '🇳🇿', continent: 'Australia' },
+];
+const WORLD_CANADA = [
+  ['British Columbia', 'Victoria'], ['Alberta', 'Edmonton'], ['Saskatchewan', 'Regina'], ['Manitoba', 'Winnipeg'],
+  ['Ontario', 'Toronto'], ['Quebec', 'Quebec City'], ['New Brunswick', 'Fredericton'], ['Nova Scotia', 'Halifax'],
+  ['Prince Edward Island', 'Charlottetown'], ['Newfoundland and Labrador', 'St. John\'s'],
+  ['Yukon', 'Whitehorse'], ['Northwest Territories', 'Yellowknife'], ['Nunavut', 'Iqaluit'],
+];
+const WORLD_TIMELINE = [
+  { year: '3000 BCE', what: 'People in Mesopotamia begin writing with wedge-shaped marks.' },
+  { year: '2560 BCE', what: 'The Great Pyramid of Giza is built in Egypt.' },
+  { year: '776 BCE', what: 'The first Olympic Games are held in Greece.' },
+  { year: '476 CE', what: 'The Western Roman Empire falls.' },
+  { year: '1215', what: 'King John signs the Magna Carta in England.' },
+  { year: '1440', what: 'Gutenberg builds a printing press with moveable type.' },
+  { year: '1867', what: 'Canada becomes a country on July 1.' },
+  { year: '1903', what: 'The Wright brothers make the first powered aeroplane flight.' },
+  { year: '1969', what: 'Apollo 11 lands people on the Moon.' },
+  { year: '1989', what: 'The Berlin Wall comes down.' },
+];
+function worldLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(WORLD_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (typeof saved.asked !== 'number') saved.asked = 0;
+      if (!Array.isArray(saved.known)) saved.known = [];
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, asked: 0, known: [] };
+}
+function worldSave(state) { try { window.localStorage.setItem(WORLD_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openWorldCorner() {
+  const old = document.getElementById('mindWorldCorner');
+  if (old !== null) { old.remove(); return 'the world corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindWorldCorner';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:83;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(156,203,255,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'pick a continent, a country or a year.';
+  let quiz = null;
+  const newQuiz = function () {
+    const pool = WORLD_COUNTRIES.concat(WORLD_CANADA.map(function (pair) { return { name: pair[0], capital: pair[1], flag: '🇨🇦' }; }));
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    const others = pool.filter(function (entry) { return entry.capital !== target.capital; });
+    const options = [target.capital];
+    while (options.length < 3 && others.length > 0) {
+      const pick = others[Math.floor(Math.random() * others.length)];
+      if (options.indexOf(pick.capital) < 0) options.push(pick.capital);
+    }
+    for (let index = options.length - 1; index > 0; index -= 1) { const swap = Math.floor(Math.random() * (index + 1)); const temp = options[index]; options[index] = options[swap]; options[swap] = temp; }
+    quiz = { question: 'What is the capital of ' + target.name + '?', options: options, answer: options.indexOf(target.capital), name: target.name };
+  };
+  newQuiz();
+  window.__massaiWorld = function () {
+    const state = worldLoad();
+    return { stars: state.stars, asked: state.asked, quiz: quiz === null ? null : { question: quiz.question, options: quiz.options, answer: quiz.answer }, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = worldLoad();
+    panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">WORLD CORNER</b><span id="wcStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.asked + ' answered</span><button id="wcClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">CONTINENTS</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + WORLD_CONTINENTS.map(function (entry) { return '<button data-cont="' + entry.name + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + entry.emoji + ' ' + entry.name + '</button>'; }).join('')
+      + '</div><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin:7px 0 5px">OCEANS</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + WORLD_OCEANS.map(function (entry) { return '<button data-ocean="' + entry.name + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.3);background:#14110e;color:#9CCBFF;cursor:pointer">' + entry.name + '</button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">COUNTRIES AND CAPITALS · ' + WORLD_COUNTRIES.length + '</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">'
+      + WORLD_COUNTRIES.map(function (entry) { return '<button data-country="' + entry.name + '" style="text-align:left;padding:5px 8px;border-radius:8px;border:1px solid #241f19;background:#0d0c0a;color:#DCD3C2;cursor:pointer;font-size:10px">' + entry.flag + ' ' + entry.name + '<div style="color:#6f6553;font-size:9px">' + entry.capital + '</div></button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">CANADA · PROVINCES AND TERRITORIES</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + WORLD_CANADA.map(function (pair) { return '<button data-province="' + pair[0] + '" style="padding:5px 8px;border-radius:8px;border:1px solid #241f19;background:#0d0c0a;color:#DCD3C2;cursor:pointer;font-size:10px">🇨🇦 ' + pair[0] + ' <span style="color:#6f6553">· ' + pair[1] + '</span></button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A TIMELINE OF THE WORLD</div>'
+      + WORLD_TIMELINE.map(function (entry) { return '<button data-timeline="' + entry.year + '" style="display:block;width:100%;text-align:left;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:#DCD3C2;cursor:pointer;font-size:11px"><span style="color:#E7C77C;display:inline-block;width:4.8rem">' + entry.year + '</span>' + storyEsc(entry.what) + '</button>'; }).join('') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A WORLD QUESTION</div>'
+      + (quiz === null ? '<p style="color:#8a7c62;font-size:11px">no question right now.</p>' : '<div style="color:#DCD3C2;font-size:12px;margin-bottom:5px">' + storyEsc(quiz.question) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + quiz.options.map(function (option, index) { return '<button data-wanswer="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div><button id="wcNext" style="margin-top:6px;padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#9CCBFF;cursor:pointer">another question</button>')
+      + '</section></div></div>';
+    document.getElementById('wcClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-cont]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const name = button.getAttribute('data-cont');
+        const entry = WORLD_CONTINENTS.find(function (item) { return item.name === name; });
+        if (entry) { storyRead(entry.name + '. ' + entry.fact); message = entry.name + ' - ' + entry.fact; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-ocean]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const name = button.getAttribute('data-ocean');
+        const entry = WORLD_OCEANS.find(function (item) { return item.name === name; });
+        if (entry) { storyRead(entry.name + '. ' + entry.fact); message = entry.fact; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-country]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const name = button.getAttribute('data-country');
+        const entry = WORLD_COUNTRIES.find(function (item) { return item.name === name; });
+        if (entry) { storyRead(entry.name + '. The capital is ' + entry.capital + '. It is in ' + entry.continent + '.'); message = entry.name + ' - the capital is ' + entry.capital + '.'; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-province]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const name = button.getAttribute('data-province');
+        const pair = WORLD_CANADA.find(function (item) { return item[0] === name; });
+        if (pair) { storyRead(pair[0] + '. The capital is ' + pair[1] + '.'); message = pair[0] + ' - the capital is ' + pair[1] + '.'; draw(); }
+      });
+    });
+    panel.querySelectorAll('[data-timeline]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const year = button.getAttribute('data-timeline');
+        const entry = WORLD_TIMELINE.find(function (item) { return item.year === year; });
+        if (entry) { storyRead('In ' + entry.year + ', ' + entry.what); message = entry.year + ' - ' + entry.what; draw(); }
+      });
+    });
+    const next = document.getElementById('wcNext');
+    if (next !== null) next.addEventListener('click', function () { newQuiz(); message = 'a new question.'; draw(); });
+    panel.querySelectorAll('[data-wanswer]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const picked = Number(button.getAttribute('data-wanswer'));
+        const state = worldLoad();
+        state.asked += 1;
+        if (quiz !== null && picked === quiz.answer) { state.stars += 2; uiBeep('win'); uiHaptic([8, 30, 8]); message = 'right! +2 stars.'; newQuiz(); }
+        else { uiBeep('error'); message = 'not quite - the answer is ' + (quiz === null ? '' : quiz.options[quiz.answer]) + '.'; }
+        worldSave(state);
+        draw();
+      });
+    });
+  };
+  draw();
+  return 'the world corner: continents, countries, Canada and a timeline.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
