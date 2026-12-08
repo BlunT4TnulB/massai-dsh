@@ -19206,14 +19206,22 @@ function choreLoad() {
   try { const saved = JSON.parse(window.localStorage.getItem(CHORES_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch (error) { return [] }
 }
 function choreSave(items) { try { window.localStorage.setItem(CHORES_KEY, JSON.stringify(items.slice(-200))); } catch (error) { void error } }
-function choreAdd(text, points) {
+function choreAdd(text, points, due) {
   const line = String(text).trim();
   if (line === '') return 'say what the chore is.';
   const value = Math.max(1, Math.min(100, Number(points) || 5));
+  const dueText = String(due || '').trim().slice(0, 10);
   const items = choreLoad();
-  items.push({ id: Date.now(), text: line, points: value, done: false, claimed: false, at: new Date().toISOString() });
+  items.push({ id: Date.now(), text: line, points: value, done: false, claimed: false, at: new Date().toISOString(), due: /^\d{4}-\d{2}-\d{2}$/.test(dueText) ? dueText : '' });
   choreSave(items);
-  return 'chore added: ' + line + ' (' + value + ' points).';
+  return 'chore added: ' + line + ' (' + value + ' points)' + (dueText === '' ? '.' : ', due ' + dueText + '.');
+}
+/** True when a chore has a due date that has already passed and is not finished. */
+function choreOverdue(item) {
+  const due = String((item && item.due) || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return false;
+  if (item.claimed === true || item.done === true) return false;
+  return due < new Date().toISOString().slice(0, 10);
 }
 function choreClaim(id) {
   const items = choreLoad();
@@ -19275,8 +19283,9 @@ function openChoreChart() {
     + '<button id="choreClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></span></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">jobs pay quest coins. add one with points, do it, then claim it - the family chart syncs the same way the shopping list does.</p>'
     + '<div id="choreItems" style="margin:4px 0"></div>'
-    + '<div style="display:flex;gap:6px"><input id="choreText" placeholder="chore, e.g. wash the dishes" style="flex:1;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
-    + '<input id="chorePoints" type="number" min="1" max="100" value="5" style="width:4.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="choreText" placeholder="chore, e.g. wash the dishes" style="flex:1;min-width:7rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="chorePoints" type="number" min="1" max="100" value="5" title="points" style="width:4.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+    + '<input id="choreDue" type="date" title="due date (optional)" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
     + '<button id="choreAdd" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C">add</button></div>'
     + '<div id="choreMsg" style="color:#8a7c62;font-size:10px;margin-top:4px"></div></div>';
   document.body.appendChild(panel);
@@ -19286,7 +19295,7 @@ function openChoreChart() {
     const list = document.getElementById('choreItems');
     list.innerHTML = items.length === 0 ? '<p style="color:#8a7c62">no chores yet. add the first one.</p>'
       : items.slice().reverse().map(function (item) {
-        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="flex:1;font-size:12px;color:' + (item.claimed ? '#6f6553' : '#EDE7DA') + ';text-decoration:' + (item.claimed ? 'line-through' : 'none') + '">' + String(item.text).replace(/[<>&]/g, '') + ' <span style="color:#E7C77C;font-size:10px">' + item.points + '¢</span>' + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span>'
+        return '<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #241f19"><span style="flex:1;font-size:12px;color:' + (item.claimed ? '#6f6553' : choreOverdue(item) ? '#E28A8A' : '#EDE7DA') + ';text-decoration:' + (item.claimed ? 'line-through' : 'none') + '">' + String(item.text).replace(/[<>&]/g, '') + ' <span style="color:#E7C77C;font-size:10px">' + item.points + '¢</span>' + (choreOverdue(item) ? ' <span style="color:#E28A8A;font-size:9px">overdue ' + String(item.due) + '</span>' : item.due ? ' <span style="color:#8a7c62;font-size:9px">due ' + String(item.due) + '</span>' : '') + (item.by ? ' <span style="color:#8a7c62;font-size:9px">· ' + String(item.by).replace(/[<>&]/g, '') + '</span>' : '') + '</span>'
           + (item.claimed ? '<span style="color:#7EE2A8;font-size:10px">paid ✓</span>' : '<button data-claim="' + item.id + '" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">claim</button><button data-drop="' + item.id + '" style="padding:4px 7px;border-radius:7px;border:1px solid #3a332a;background:#141210;color:#8a7c62">✕</button>') + '</div>';
       }).join('');
     list.querySelectorAll('[data-claim]').forEach(function (button) {
@@ -19297,7 +19306,7 @@ function openChoreChart() {
     });
   };
   document.getElementById('choreAdd').addEventListener('click', function () {
-    msg.textContent = choreAdd(document.getElementById('choreText').value, document.getElementById('chorePoints').value);
+    msg.textContent = choreAdd(document.getElementById('choreText').value, document.getElementById('chorePoints').value, document.getElementById('choreDue').value);
     document.getElementById('choreText').value = '';
     render();
   });
@@ -24066,7 +24075,9 @@ function openFamilyWall() {
     return diff >= 0 && diff <= 7;
   });
   const wallNight = gameNightLoad();
-  const wallChoresWaiting = choreLoad().filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).length;
+  const wallChoreList = choreLoad();
+  const wallChoresWaiting = wallChoreList.filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).length;
+  const wallChoresOverdue = wallChoreList.filter(function (chore) { return choreOverdue(chore); }).length;
   const wallShoppingOpen = shopLoad().filter(function (item) { return item.done !== true; }).length;
   const wallCardsDue = (function () {
     const cards = (schoolLoad() || {}).cards || {};
@@ -24078,8 +24089,10 @@ function openFamilyWall() {
   const wallFirstBill = wallBillsDue.length > 0 ? wallBillsDue[0] : null;
   const wallSuggestion = wallFirstBill !== null
     ? { label: 'pay ' + String(wallFirstBill.label || 'the bill'), room: 'family budget' }
-    : wallChoresWaiting > 0
-      ? { label: 'do a chore', room: 'chore chart' }
+    : wallChoresOverdue > 0
+      ? { label: 'catch up ' + wallChoresOverdue + ' overdue chore' + (wallChoresOverdue === 1 ? '' : 's'), room: 'chore chart' }
+      : wallChoresWaiting > 0
+        ? { label: 'do a chore', room: 'chore chart' }
       : wallCardsDue > 0
         ? { label: 'clear the flashcards', room: 'my report card' }
         : wallShoppingOpen > 0
@@ -24119,6 +24132,7 @@ function openFamilyWall() {
     + '<section style="border:1px solid ' + (wallBillsDue.length + wallChoresWaiting + wallCardsDue > 0 ? 'rgba(231,199,124,.4)' : '#241f19') + ';border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">NEEDS ATTENTION</div>'
     + (wallBillsDue.length + wallChoresWaiting + wallCardsDue + wallUnseen + wallShoppingOpen === 0 ? '<p style="color:#7EE2A8;font-size:11px;margin:2px 0">all clear - nothing waiting.</p>' : '<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px">'
       + (wallBillsDue.length > 0 ? '<button data-wallgo="family budget" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">' + wallBillsDue.length + ' bill' + (wallBillsDue.length === 1 ? '' : 's') + ' due</button>' : '')
+      + (wallChoresOverdue > 0 ? '<button data-wallgo="chore chart" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(226,126,126,.5);background:transparent;color:#E28A8A;cursor:pointer">' + wallChoresOverdue + ' overdue chore' + (wallChoresOverdue === 1 ? '' : 's') + '</button>' : '')
       + (wallChoresWaiting > 0 ? '<button data-wallgo="chore chart" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">' + wallChoresWaiting + ' chore' + (wallChoresWaiting === 1 ? '' : 's') + ' waiting</button>' : '')
       + (wallCardsDue > 0 ? '<button data-wallgo="my report card" style="padding:2px 8px;border-radius:999px;border:1px solid rgba(201,160,255,.4);background:transparent;color:#C9A0FF;cursor:pointer">' + wallCardsDue + ' flashcard' + (wallCardsDue === 1 ? '' : 's') + ' due</button>' : '')
       + (wallShoppingOpen > 0 ? '<button data-wallgo="shopping list" style="padding:2px 8px;border-radius:999px;border:1px solid #3a332a;background:transparent;color:#DCD3C2;cursor:pointer">' + wallShoppingOpen + ' on the list</button>' : '')
