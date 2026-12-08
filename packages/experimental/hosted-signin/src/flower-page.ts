@@ -1834,6 +1834,7 @@ function obey(raw) {
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(text)) return openWeeklyChallenge();
   if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(text)) { const panel = openWeeklyChallenge(); return panel; }
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(text)) return openSpeedLadder();
+  if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(text)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
@@ -2335,6 +2336,7 @@ function offlineAnswer(question) {
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(said)) return openSpeedLadder();
+  if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(said)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
@@ -21072,7 +21074,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -26140,6 +26142,99 @@ function openSpeedLadder() {
   };
   draw();
   return 'the speed ladder: every child, side by side.';
+}
+
+// --- the trophy room: every family win in one cabinet -----------------------------------------
+function trophyRoomData() {
+  const challengeWins = challengeHistoryLoad();
+  const gameNight = gameNightLoad();
+  const seasons = Array.isArray(gameNight.seasons) ? gameNight.seasons : [];
+  const mvps = seasons.filter(function (season) { return season && season.mvp; });
+  const sprintRows = speedLadderRows();
+  let books = 0;
+  try { books = (JSON.parse(window.localStorage.getItem('massai_storybook') || '{}').books || []).length; } catch (error) { books = 0 }
+  let journal = 0;
+  try { journal = (JSON.parse(window.localStorage.getItem(SCIENCE_KEY) || '{}').journal || []).length; } catch (error) { journal = 0 }
+  let coins = 0;
+  try { coins = Number(JSON.parse(window.localStorage.getItem('massai_quest') || '{}').coins) || 0; } catch (error) { coins = 0 }
+  let readingStars = 0;
+  [READING_KEY, MATHFACTS_KEY, SPELLING_KEY, TRACING_KEY].forEach(function (key) {
+    try { readingStars += Number(JSON.parse(window.localStorage.getItem(key) || '{}').stars) || 0; } catch (error) { void error }
+  });
+  return {
+    challengeWins: challengeWins.length,
+    latestChallenge: challengeWins.length > 0 ? challengeWins[challengeWins.length - 1] : null,
+    seasons: seasons.length,
+    mvps: mvps.length,
+    latestMvp: mvps.length > 0 ? mvps[mvps.length - 1] : null,
+    sprintPoints: sprintRows.reduce(function (sum, row) { return sum + row.math + row.spelling; }, 0),
+    familyMath: sprintRows.reduce(function (top, row) { return Math.max(top, row.math); }, 0),
+    familySpelling: sprintRows.reduce(function (top, row) { return Math.max(top, row.spelling); }, 0),
+    weekStars: challengeWeekStars(),
+    books: books,
+    journal: journal,
+    coins: coins,
+    learningStars: readingStars,
+  };
+}
+function openTrophyRoom() {
+  const old = document.getElementById('mindTrophyRoom');
+  if (old !== null) { old.remove(); return 'the trophy room closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindTrophyRoom';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(247,205,140,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'every win, kept.';
+  const cards = function (data) {
+    return [
+      { emoji: '🏆', title: 'challenge wins', value: data.challengeWins, detail: data.latestChallenge === null ? 'win a weekly challenge' : 'latest: week ' + String(data.latestChallenge.week || '').slice(5) + ' · ' + (data.latestChallenge.stars || 0) + ' stars' },
+      { emoji: '🎯', title: 'game-night MVPs', value: data.mvps, detail: data.latestMvp === null ? 'finish a game-night season' : 'latest: ' + String(data.latestMvp.mvp || 'a player') },
+      { emoji: '⚡', title: 'sprint records', value: data.sprintPoints, detail: 'math ' + data.familyMath + ' · spelling ' + data.familySpelling },
+      { emoji: '⭐', title: 'stars this week', value: data.weekStars, detail: 'reading, math, spelling, writing, science, chores' },
+      { emoji: '📖', title: 'stories made', value: data.books, detail: 'on the family shelf' },
+      { emoji: '🔬', title: 'journal finds', value: data.journal, detail: 'nature observations' },
+      { emoji: '🪙', title: 'quest coins', value: data.coins, detail: 'earned from chores' },
+      { emoji: '🌟', title: 'learning stars', value: data.learningStars, detail: 'across the practice rooms' },
+    ];
+  };
+  window.__massaiTrophyRoom = function () {
+    const data = trophyRoomData();
+    return {
+      challengeWins: data.challengeWins,
+      seasons: data.seasons,
+      mvps: data.mvps,
+      familyMath: data.familyMath,
+      familySpelling: data.familySpelling,
+      weekStars: data.weekStars,
+      books: data.books,
+      journal: data.journal,
+      coins: data.coins,
+      learningStars: data.learningStars,
+      cards: cards(data).length,
+      message: message,
+    };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const data = trophyRoomData();
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY TROPHY ROOM</b><span id="trStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(message) + '</span><button id="trClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px">'
+      + cards(data).map(function (card) {
+        return '<div style="border:1px solid #241f19;border-radius:12px;padding:8px 9px;background:#11100d"><div style="display:flex;align-items:center;gap:6px"><span style="font-size:17px">' + card.emoji + '</span><span style="color:#8a7c62;font-size:9px;letter-spacing:.06em">' + card.title.toUpperCase() + '</span></div><div style="color:#EFDCA4;font-size:24px;margin-top:2px">' + card.value + '</div><div style="color:#6f6553;font-size:9px;line-height:1.4">' + storyEsc(card.detail) + '</div></div>';
+      }).join('')
+      + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px"><button id="trRead" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read our trophies</button><span style="color:#6f6553;font-size:9px;align-self:center">trophies grow as the family plays and learns.</span></div></div>';
+    document.getElementById('trClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('trRead').addEventListener('click', function () {
+      const data = trophyRoomData();
+      storyRead('Our family trophy room. ' + data.challengeWins + ' challenge win' + (data.challengeWins === 1 ? '' : 's') + '. ' + data.mvps + ' game-night MVP' + (data.mvps === 1 ? '' : 's') + '. Sprint records: math ' + data.familyMath + ', spelling ' + data.familySpelling + '. ' + data.weekStars + ' stars this week. ' + data.books + ' stories made, ' + data.journal + ' journal finds, ' + data.coins + ' quest coins.');
+      message = 'trophies read aloud.';
+      draw();
+    });
+  };
+  draw();
+  return 'the family trophy room: every win in one cabinet.';
 }
 function openLearningWall() {
   const old = document.getElementById('mindLearningWall');
