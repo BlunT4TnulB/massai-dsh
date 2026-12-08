@@ -1833,6 +1833,7 @@ function obey(raw) {
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(text)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(text)) return openWeeklyChallenge();
   if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(text)) { const panel = openWeeklyChallenge(); return panel; }
+  if (/^(auto goal|suggest a goal|smart goal)$/.test(text)) { openWeeklyChallenge(); return 'the weekly challenge: try the auto goal.'; }
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(text)) return openSpeedLadder();
   if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(text)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
@@ -2335,6 +2336,7 @@ function offlineAnswer(question) {
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(said)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?challenge history$|^weekly wins$|^goal history$/.test(said)) return openWeeklyChallenge();
+  if (/^(auto goal|suggest a goal|smart goal)$/.test(said)) return openWeeklyChallenge();
   if (/^(the )?speed ladder$|^speed leaderboard$|^sprint boards?$|^speed boards?$/.test(said)) return openSpeedLadder();
   if (/^(the )?trophy room$|^trophy cabinet$|^family trophies$|^our trophies$/.test(said)) return openTrophyRoom();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
@@ -26011,6 +26013,23 @@ function challengeWeekStars() {
   }
   return total;
 }
+function challengeSuggestion() {
+  let days = {};
+  try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
+  let previous = 0;
+  for (let offset = 7; offset < 14; offset += 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    const entry = days[date.toISOString().slice(0, 10)] || {};
+    Object.keys(entry).forEach(function (room) { previous += Number(entry[room]) || 0; });
+  }
+  if (previous <= 0) {
+    const history = challengeHistoryLoad();
+    if (history.length > 0) previous = Number(history[history.length - 1].stars) || 0;
+  }
+  const suggestion = Math.max(10, Math.min(200, Math.round(previous > 0 ? previous * 1.1 : 50)));
+  return { suggestion: suggestion, previous: previous };
+}
 function openWeeklyChallenge() {
   const old = document.getElementById('mindChallenge');
   if (old !== null) { old.remove(); return 'the weekly challenge closed.' }
@@ -26033,13 +26052,15 @@ function openWeeklyChallenge() {
       message = '🎉 challenge complete - what a week!';
     }
     const history = challengeHistoryLoad();
-    window.__massaiChallenge = function () { return { goal: state.goal, week: state.week, progress: stars, pct: pct, celebrated: state.celebrated, complete: complete, wins: history.length, history: history.slice(-5), message: message }; };
+    const suggestion = challengeSuggestion();
+    window.__massaiChallenge = function () { return { goal: state.goal, week: state.week, progress: stars, pct: pct, celebrated: state.celebrated, complete: complete, wins: history.length, history: history.slice(-5), suggestion: suggestion.suggestion, lastWeek: suggestion.previous, message: message }; };
     panel.innerHTML = '<div style="width:min(34rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">WEEKLY CHALLENGE</b><span id="chStatus" style="flex:1;color:#8a7c62;font-size:10px">week of ' + state.week.slice(5) + '</span><button id="chClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="text-align:center;padding:12px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#8a7c62;font-size:10px;letter-spacing:.12em">THIS WEEK</div><div style="color:#EFDCA4;font-size:32px">⭐ ' + stars + ' <span style="color:#8a7c62;font-size:14px">/ ' + state.goal + '</span></div><div style="color:' + (complete ? '#7EE2A8' : '#DCD3C2') + ';font-size:12px;margin-top:2px">' + storyEsc(message) + '</div></div>'
       + '<div style="height:12px;border-radius:7px;background:#1a1714;overflow:hidden;margin-top:9px"><div style="height:100%;width:' + pct + '%;background:' + (complete ? 'linear-gradient(90deg,#7EE2A8,#B9F5CE)' : 'linear-gradient(90deg,#E7C77C,#EFDCA4)') + ';transition:width .4s"></div></div>'
       + '<div style="display:flex;justify-content:space-between;color:#6f6553;font-size:10px;margin-top:4px"><span>' + pct + '% of the goal</span><span>' + Math.max(0, state.goal - stars) + ' to go</span></div>'
-      + '<div style="display:flex;gap:6px;align-items:center;margin-top:10px"><span style="color:#8a7c62;font-size:11px">goal</span><input id="chGoal" type="number" min="5" max="500" value="' + state.goal + '" style="width:5rem;padding:6px 8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><button id="chSet" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">set the goal</button><button id="chCheer" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#E7C77C;cursor:pointer">cheer</button></div>'
+      + '<div style="display:flex;gap:6px;align-items:center;margin-top:10px"><span style="color:#8a7c62;font-size:11px">goal</span><input id="chGoal" type="number" min="5" max="500" value="' + state.goal + '" style="width:5rem;padding:6px 8px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><button id="chSet" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">set the goal</button><button id="chAuto" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">auto goal</button><button id="chCheer" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#E7C77C;cursor:pointer">cheer</button></div>'
+      + (suggestion.previous > 0 ? '<div style="color:#6f6553;font-size:9px;margin-top:4px">auto suggests ' + suggestion.suggestion + ' stars - last week the family earned ' + suggestion.previous + '.</div>' : '<div style="color:#6f6553;font-size:9px;margin-top:4px">auto goal appears once there is a week of stars to learn from.</div>')
       + (history.length === 0 ? '<div style="color:#6f6553;font-size:9px;margin-top:8px">the goal resets each Monday; stars come from reading, math, spelling, writing, science and chores.</div>'
         : '<div style="margin-top:9px;border-top:1px solid #1f1b16;padding-top:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">PAST WEEKS · ' + history.length + ' WIN' + (history.length === 1 ? '' : 'S') + '</span><button id="chReadWins" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#9CCBFF;cursor:pointer;font-size:10px">read my wins</button></div>'
           + history.slice(-6).reverse().map(function (entry) {
@@ -26055,6 +26076,15 @@ function openWeeklyChallenge() {
       next.celebrated = false;
       challengeSave(next);
       message = 'goal set - ' + goal + ' stars this week.';
+      draw();
+    });
+    document.getElementById('chAuto').addEventListener('click', function () {
+      const next = challengeLoad();
+      const smart = challengeSuggestion();
+      next.goal = smart.suggestion;
+      next.celebrated = false;
+      challengeSave(next);
+      message = 'goal set to ' + smart.suggestion + ' stars - a gentle stretch from last week.';
       draw();
     });
     const readWins = document.getElementById('chReadWins');

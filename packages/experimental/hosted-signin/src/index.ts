@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.52'
+const ASSIST_VERSION = '8.53'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.52'
+const ASSIST_CACHE_KEY = '8.53'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4691,7 +4691,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.52 opens the family trophy room</b>: challenge wins, game-night MVPs, sprint records, stars this week, stories made, journal finds, quest coins and learning stars in one cabinet - with "read our trophies". Say "trophy room".</p>
+<p class="note"><b>Version 8.53 sets a smart weekly goal</b>: one tap of "auto goal" reads last week's stars and suggests a gentle stretch - 10% more, clamped sensibly - so the weekly challenge always fits the family. Say "auto goal".</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
