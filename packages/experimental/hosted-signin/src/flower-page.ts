@@ -1787,6 +1787,7 @@ function obey(raw) {
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(text)) return openReadingCorner();
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(text)) return openMathFacts();
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(text)) return openSpellingBee();
+  if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(text)) return openTracing();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2273,6 +2274,7 @@ function offlineAnswer(question) {
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(said)) return openReadingCorner();
   if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(said)) return openMathFacts();
   if (/^(the )?spelling bee$|^spelling room$|^spell words$|^spelling practice$/.test(said)) return openSpellingBee();
+  if (/^(the )?(writing practice|learn to write|tracing|letter tracing)$/.test(said)) return openTracing();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21006,7 +21008,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25390,6 +25392,153 @@ function openSpellingBee() {
   };
   draw();
   return 'the spelling bee: hear the word, spell it, earn stars.';
+}
+
+// --- learn to write: trace letters and numbers on the glass --------------------------------
+const TRACING_KEY = 'massai_tracing';
+const TRACE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const TRACE_NUMBERS = '0123456789';
+function tracingLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(TRACING_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (!Array.isArray(saved.done)) saved.done = [];
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, done: [] };
+}
+function tracingSave(state) { try { window.localStorage.setItem(TRACING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openTracing() {
+  const old = document.getElementById('mindTracing');
+  if (old !== null) { old.remove(); return 'the writing practice closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindTracing';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let mode = 'letters';
+  let upper = true;
+  let index = 0;
+  let strokes = 0;
+  let message = 'trace the letter with your finger.';
+  let canvas = null;
+  let ctx = null;
+  const glyph = function () {
+    if (mode === 'numbers') return TRACE_NUMBERS[index % TRACE_NUMBERS.length];
+    const letter = TRACE_LETTERS[index % TRACE_LETTERS.length];
+    return upper ? letter : letter.toLowerCase();
+  };
+  const glyphWord = function () {
+    const g = glyph();
+    const pair = PHONICS.find(function (entry) { return entry[0] === g.toLowerCase(); });
+    return pair === undefined ? g : pair[1];
+  };
+  window.__massaiTracing = function () {
+    const state = tracingLoad();
+    return { glyph: glyph(), mode: mode, upper: upper, stars: state.stars, done: state.done.length, strokes: strokes };
+  };
+  const paintGuide = function () {
+    if (canvas === null || ctx === null) return;
+    const width = canvas.width;
+    const height = canvas.height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#0d0c0a';
+    ctx.fillRect(0, 0, width, height);
+    // guides: a big faint glyph plus the four writing lines
+    ctx.strokeStyle = 'rgba(247,205,140,.12)';
+    ctx.lineWidth = 2;
+    for (const fraction of [0.2, 0.45, 0.72, 0.9]) {
+      ctx.beginPath();
+      ctx.moveTo(12, height * fraction);
+      ctx.lineTo(width - 12, height * fraction);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(247,205,140,.20)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold ' + Math.round(height * 0.62) + 'px system-ui, sans-serif';
+    ctx.fillText(glyph(), width / 2, height * 0.52);
+    ctx.fillStyle = 'rgba(126,226,168,.9)';
+    ctx.beginPath();
+    ctx.arc(width / 2, height * 0.12, 5, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = tracingLoad();
+    panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:96vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">WRITE WITH ME</b><span id="twStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.done.length + ' traced</span><button id="twClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:5px;margin-bottom:6px">' + [['letters', 'letters'], ['numbers', 'numbers']].map(function (pair) {
+        return '<button data-mode="' + pair[0] + '" style="flex:1;padding:6px;border-radius:8px;border:1px solid ' + (mode === pair[0] ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (mode === pair[0] ? '#1d1810' : '#14110e') + ';color:' + (mode === pair[0] ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer">' + pair[1] + '</button>';
+      }).join('') + (mode === 'letters' ? '<button id="twCase" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + (upper ? 'ABC' : 'abc') + '</button>' : '') + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;font-size:11px;color:#8a7c62"><span>big letter: <b style="color:#EFDCA4;font-size:15px">' + glyph() + '</b>' + (mode === 'letters' ? ' · as in ' + glyphWord() : '') + '</span><span id="twMsg" style="color:#DCD3C2">' + storyEsc(message) + '</span></div>'
+      + '<canvas id="twCanvas" width="640" height="560" style="width:100%;height:auto;border-radius:12px;border:1px solid #241f19;background:#0d0c0a;touch-action:none;cursor:crosshair"></canvas>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"><button id="twSay" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">say it</button>'
+      + '<button id="twClear" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">clear</button>'
+      + '<button id="twPrev" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">‹</button>'
+      + '<button id="twDone" style="padding:6px 14px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">done ⭐</button>'
+      + '<button id="twNext" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">›</button></div></div>';
+    canvas = document.getElementById('twCanvas');
+    ctx = canvas.getContext('2d');
+    paintGuide();
+    canvas.addEventListener('pointerdown', function (event) {
+      if (ctx === null) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      ctx.strokeStyle = '#EFDCA4';
+      ctx.lineWidth = 16;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo((event.clientX - rect.left) * scaleX, (event.clientY - rect.top) * scaleY);
+      canvas.setPointerCapture(event.pointerId);
+      strokes += 1;
+      canvas.__drawing = true;
+    });
+    canvas.addEventListener('pointermove', function (event) {
+      if (canvas.__drawing !== true || ctx === null) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      ctx.lineTo((event.clientX - rect.left) * scaleX, (event.clientY - rect.top) * scaleY);
+      ctx.stroke();
+    });
+    const endStroke = function () { if (canvas !== null) canvas.__drawing = false };
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+    canvas.addEventListener('pointerleave', endStroke);
+    document.getElementById('twClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('twSay').addEventListener('click', function () {
+      storyRead(mode === 'numbers' ? ('the number ' + glyph() + '.') : (glyph() + '. ' + glyph() + ' is for ' + glyphWord() + '. trace the ' + (upper ? 'capital' : 'small') + ' ' + glyph() + '.'));
+      message = 'now trace it.';
+      draw();
+    });
+    panel.querySelectorAll('[data-mode]').forEach(function (button) {
+      button.addEventListener('click', function () { mode = button.getAttribute('data-mode'); index = 0; strokes = 0; message = 'trace the ' + mode.slice(0, -1) + '.'; draw(); });
+    });
+    const caseButton = document.getElementById('twCase');
+    if (caseButton !== null) caseButton.addEventListener('click', function () { upper = !upper; strokes = 0; message = 'capital or small? your choice.'; draw(); });
+    document.getElementById('twClear').addEventListener('click', function () { strokes = 0; message = 'clean slate - trace it again.'; draw(); });
+    document.getElementById('twPrev').addEventListener('click', function () { index = (index - 1 + (mode === 'letters' ? 26 : 10)) % (mode === 'letters' ? 26 : 10); strokes = 0; message = 'trace the ' + (mode === 'letters' ? 'letter' : 'number') + '.'; draw(); });
+    document.getElementById('twNext').addEventListener('click', function () { index = (index + 1) % (mode === 'letters' ? 26 : 10); strokes = 0; message = 'trace the ' + (mode === 'letters' ? 'letter' : 'number') + '.'; draw(); });
+    document.getElementById('twDone').addEventListener('click', function () {
+      const state = tracingLoad();
+      if (strokes === 0) { message = 'trace it first, then tap done.'; draw(); return; }
+      state.stars += 1;
+      const entry = (mode === 'numbers' ? 'num:' : 'abc:') + glyph();
+      if (state.done.indexOf(entry) < 0) state.done.push(entry);
+      tracingSave(state);
+      uiBeep('win'); uiHaptic([8, 30, 8]);
+      index = (index + 1) % (mode === 'letters' ? 26 : 10);
+      strokes = 0;
+      message = 'beautifully done! +1 star. next one?';
+      draw();
+    });
+  };
+  draw();
+  return 'learn to write: trace letters and numbers with your finger.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
