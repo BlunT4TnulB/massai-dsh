@@ -1792,6 +1792,7 @@ function obey(raw) {
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(text)) return openLearningReport();
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(text)) return openBedtimeStory(null);
+  if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(text)) return openParentNote();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
@@ -2285,6 +2286,7 @@ function offlineAnswer(question) {
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(said)) return openLearningReport();
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(said)) return openBedtimeStory(null);
+  if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(said)) return openParentNote();
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
@@ -21020,7 +21022,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -24188,6 +24190,7 @@ function openFamilyWall() {
   const wallNextEvent = events.length > 0 ? events[0] : null;
   const chores = choreLoad().filter(function (chore) { return chore.done !== true && chore.claimed !== true; }).slice(0, 4);
   const shopping = shopLoad().filter(function (item) { return item.done !== true; }).slice(0, 4);
+  const latestParentNote = (function () { const notes = parentNotesLoad(); return notes.length === 0 ? null : notes[notes.length - 1]; })();
   const cover = latestStory !== null && latestStory.cover ? '<img src="' + latestStory.cover + '" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:10px">' : '<div style="width:74px;height:74px;border-radius:10px;background:#1a1714;display:flex;align-items:center;justify-content:center;font-size:28px">📖</div>';
   panel.innerHTML = '<div style="width:min(42rem,97vw);height:min(48rem,95vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0e0c0a,#0a0908);color:#EDE7DA;font:13px system-ui;overflow:hidden">'
     + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #241f19"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">FAMILY ROOM WALL</b><span id="wallStatus" style="color:#8a7c62;font-size:10px;flex:1"></span><button id="wallClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
@@ -24197,6 +24200,7 @@ function openFamilyWall() {
     + '<div style="color:#8a7c62;font-size:11px;margin-top:3px">' + (wallNextEvent === null ? 'nothing on the calendar today.' : 'next: ' + storyEsc(wallNextEvent.title || 'event') + ' · ' + storyEsc(wallWhen(wallNextEvent.when))) + '</div>'
     + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px"><span style="color:#DCD3C2;font-size:11px;flex:1">one thing: ' + storyEsc(wallSuggestion.label) + '</span><button id="wallRead" style="padding:3px 8px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">read today</button>'
     + (wallSuggestion.room === '' ? '<span style="color:#7EE2A8;font-size:10px">nothing waiting</span>' : '<button data-wallgo="' + wallSuggestion.room + '" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.45);background:transparent;color:#7EE2A8;cursor:pointer">do it</button>') + '</div></section>'
+    + (latestParentNote === null ? '' : '<section style="border:1px solid rgba(231,199,124,.3);border-radius:12px;padding:9px;background:linear-gradient(180deg,#15120c,#0f0e0b)"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em">NOTE FOR THE FAMILY</div><div style="color:#DCD3C2;font-size:11px;line-height:1.5;margin-top:3px">' + storyEsc(String(latestParentNote.text || '').slice(0, 220)) + (String(latestParentNote.text || '').length > 220 ? '…' : '') + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px">' + storyEsc(String(latestParentNote.at || '').slice(0, 10)) + (latestParentNote.profile ? ' · ' + storyEsc(latestParentNote.profile) : '') + '</div></section>')
     + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;gap:9px;align-items:center">' + cover
     + '<div style="flex:1;min-width:0"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">LATEST STORY ON THE SHELF</div>'
     + (latestStory === null ? '<div style="color:#8a7c62;margin-top:3px">no shared stories yet - open the storybook and weave one.</div>' : '<div style="color:#EFDCA4;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + storyEsc(latestStory.title) + '</div><div style="color:#8a7c62;font-size:10px">' + (latestStory.chapters ? latestStory.chapters.length : 0) + ' chapters</div>')
@@ -25780,13 +25784,92 @@ function openLearningReport() {
       + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">BY ROOM THIS WEEK</div>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + data.byRoom.map(function (entry) { return '<span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:' + (entry.total > 0 ? '#EFDCA4' : '#6f6553') + ';font-size:11px">' + roomLabel[entry.room] + ' ' + entry.total + '</span>'; }).join('') + '</div></div>'
       + '<div id="lrSummary" style="color:#DCD3C2;font-size:11px;line-height:1.5">' + storyEsc(summary) + '</div>'
-      + '<div style="display:flex;gap:6px"><button id="lrRead" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read the report</button>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="lrRead" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read the report</button>'
+      + '<button id="lrNote" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">write a parent note</button>'
       + '<span style="color:#6f6553;font-size:10px;align-self:center">' + storyEsc(message) + '</span></div></div></div>';
     document.getElementById('lrClose').addEventListener('click', function () { panel.remove() });
     document.getElementById('lrRead').addEventListener('click', function () { storyRead(summary); message = 'report read aloud.'; draw(); });
+    document.getElementById('lrNote').addEventListener('click', function () { openParentNote(); });
   };
   draw();
   return 'the learning report: the last seven days, summarised.';
+}
+
+// --- parent note: a plain-language week summary for the family wall --------------------------
+const PARENT_NOTES_KEY = 'massai_parent_notes';
+function parentNotesLoad() {
+  try { const saved = JSON.parse(window.localStorage.getItem(PARENT_NOTES_KEY) || 'null'); if (Array.isArray(saved)) return saved; } catch (error) { void error }
+  return [];
+}
+function parentNotesSave(notes) { try { window.localStorage.setItem(PARENT_NOTES_KEY, JSON.stringify(notes.slice(-20))) } catch (error) { void error } }
+function learningWeekSummaryText() {
+  const profiles = profilesLoad();
+  const active = profiles.profiles[profiles.active] || profiles.profiles['__device'];
+  let days = {};
+  try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
+  const rooms = ['reading', 'math', 'spelling', 'writing', 'science'];
+  const roomLabel = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science' };
+  const keys = [];
+  for (let offset = 6; offset >= 0; offset -= 1) { const date = new Date(); date.setDate(date.getDate() - offset); keys.push(date.toISOString().slice(0, 10)); }
+  let week = 0;
+  let bestKey = '';
+  let best = 0;
+  const byRoom = {};
+  keys.forEach(function (key) {
+    const entry = days[key] || {};
+    const total = rooms.reduce(function (sum, room) { return sum + (Number(entry[room]) || 0); }, 0);
+    week += total;
+    if (total > best) { best = total; bestKey = key; }
+    rooms.forEach(function (room) { byRoom[room] = (byRoom[room] || 0) + (Number(entry[room]) || 0); });
+  });
+  const todayKey = keys[keys.length - 1];
+  const today = rooms.reduce(function (sum, room) { return sum + (Number((days[todayKey] || {})[room]) || 0); }, 0);
+  const parts = rooms.filter(function (room) { return byRoom[room] > 0; }).map(function (room) { return roomLabel[room] + ' ' + byRoom[room]; });
+  const thisWeek = 'Week summary for ' + active.name + ': ' + week + ' star' + (week === 1 ? '' : 's') + ' over the last seven days. Today: ' + today + '. Best day: ' + (best > 0 ? bestKey.slice(5) + ' with ' + best : 'not yet') + '. ' + (parts.length > 0 ? 'By room: ' + parts.join(', ') + '.' : 'No practice logged yet this week.') + ' Keep going!';
+  return { text: thisWeek, profile: active.name, week: week, today: today };
+}
+function openParentNote() {
+  const old = document.getElementById('mindParentNote');
+  if (old !== null) { old.remove(); return 'the parent note closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindParentNote';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:86;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'edit it, copy it, or post it to the family wall.';
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const summary = learningWeekSummaryText();
+    const notes = parentNotesLoad();
+    panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">PARENT NOTE</b><span id="pnStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(message) + '</span><button id="pnClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">a plain-text note about this week - edit before sharing.</div>'
+      + '<textarea id="pnText" spellcheck="false" style="width:100%;box-sizing:border-box;min-height:9.5rem;resize:vertical;padding:9px;border-radius:10px;border:1px solid #3a332a;background:#0d0c0a;color:#DCD3C2;font:12px/1.6 system-ui">' + storyEsc(summary.text) + '</textarea>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"><button id="pnCopy" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">copy note</button>'
+      + '<button id="pnPost" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">post to the family wall</button>'
+      + '<button id="pnRefresh" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">refresh from progress</button></div>'
+      + (notes.length === 0 ? '<p style="color:#6f6553;font-size:11px;margin:8px 0 0">no notes posted yet.</p>' : '<div style="margin-top:8px;border-top:1px solid #1f1b16;padding-top:6px"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">POSTED NOTES</div>' + notes.slice().reverse().slice(0, 4).map(function (note) { return '<div style="display:flex;gap:6px;font-size:10px;margin-top:3px"><span style="color:#6f6553;flex:none">' + String(note.at || '').slice(5, 10) + '</span><span style="color:#DCD3C2;flex:1">' + storyEsc(String(note.text || '').slice(0, 140)) + (String(note.text || '').length > 140 ? '…' : '') + '</span></div>'; }).join('') + '</div>')
+      + '</div>';
+    document.getElementById('pnClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('pnCopy').addEventListener('click', function () {
+      const field = document.getElementById('pnText');
+      try { field.focus(); field.select(); if (document.execCommand('copy')) { message = 'note copied to the clipboard.'; } else { message = 'select the text and copy it.'; } } catch (error) { message = 'select the text and copy it.'; }
+      draw();
+    });
+    document.getElementById('pnPost').addEventListener('click', function () {
+      const field = document.getElementById('pnText');
+      const text = String(field.value || '').trim();
+      if (text === '') { message = 'write something first.'; draw(); return; }
+      const notes = parentNotesLoad();
+      notes.push({ id: 'n' + Date.now(), profile: summary.profile, text: text.slice(0, 400), at: new Date().toISOString() });
+      parentNotesSave(notes);
+      uiBeep('confirm'); uiHaptic(8);
+      message = 'note posted to the family wall.';
+      draw();
+    });
+    document.getElementById('pnRefresh').addEventListener('click', function () { message = 'refreshed from progress.'; draw(); });
+  };
+  draw();
+  return 'the parent note: this week in plain words.';
 }
 function openLearningWall() {
   const old = document.getElementById('mindLearningWall');
