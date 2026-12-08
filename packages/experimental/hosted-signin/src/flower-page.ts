@@ -1785,6 +1785,7 @@ function obey(raw) {
   if (/^(play )?connect ?four$|^connect 4$/.test(text)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(text)) return openBudget();
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(text)) return openReadingCorner();
+  if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(text)) return openMathFacts();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2269,6 +2270,7 @@ function offlineAnswer(question) {
   if (/^(play )?connect ?four$|^connect 4$/.test(said)) return openConnectFour();
   if (/^(the )?family budget$|^budget room$|^(the )?budget$/.test(said)) return openBudget();
   if (/^(the )?reading corner$|^learn to read$|^phonics$|^reading room$/.test(said)) return openReadingCorner();
+  if (/^(the )?math facts$|^math trainer$|^mental math$|^(the )?times tables$|^math practice$/.test(said)) return openMathFacts();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21002,7 +21004,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25157,6 +25159,119 @@ function openReadingCorner() {
   };
   draw();
   return 'the reading corner: letters, sight words and first stories.';
+}
+
+// --- math facts trainer: addition, subtraction, tables and division --------------------------
+const MATHFACTS_KEY = 'massai_mathfacts';
+function mathFactsLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(MATHFACTS_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (typeof saved.best !== 'number') saved.best = 0;
+      if (typeof saved.total !== 'number') saved.total = 0;
+      if (saved.byOp === undefined || saved.byOp === null) saved.byOp = { '+': 0, '-': 0, 'x': 0, '/': 0 };
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, best: 0, total: 0, byOp: { '+': 0, '-': 0, 'x': 0, '/': 0 } };
+}
+function mathFactsSave(state) { try { window.localStorage.setItem(MATHFACTS_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function mathFactsQuestion(op) {
+  const pick = function (max) { return 1 + Math.floor(Math.random() * max); };
+  if (op === '-') { const a = pick(10) + 9; const b = 1 + Math.floor(Math.random() * a); return { a: a, b: b, op: op, answer: a - b }; }
+  if (op === 'x') { return { a: pick(12), b: pick(12), op: op, answer: 0 }; }
+  if (op === '/') { const b = pick(10); const answer = pick(10); return { a: b * answer, b: b, op: op, answer: answer }; }
+  return { a: pick(10) + 1, b: pick(10) + 1, op: op, answer: 0 };
+}
+function openMathFacts() {
+  const old = document.getElementById('mindMathFacts');
+  if (old !== null) { old.remove(); return 'the math facts trainer closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindMathFacts';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let op = '+';
+  let question = { a: 2, b: 2, op: '+', answer: 4 };
+  let typed = '';
+  let message = 'tap the numbers, then the tick.';
+  const newQuestion = function () {
+    question = mathFactsQuestion(op);
+    if (question.op === 'x') question.answer = question.a * question.b;
+    else if (question.op === '+') question.answer = question.a + question.b;
+    typed = '';
+  };
+  newQuestion();
+  const check = function () {
+    if (typed === '') { message = 'type a number first.'; draw(); return; }
+    const value = Number(typed);
+    const state = mathFactsLoad();
+    state.total += 1;
+    if (value === question.answer) {
+      state.stars += 1;
+      state.best = Math.max(state.best, state.streak + 1);
+      state.streak = (state.streak || 0) + 1;
+      state.byOp[question.op] = (state.byOp[question.op] || 0) + 1;
+      mathFactsSave(state);
+      message = 'right! +1 star' + (state.streak >= 3 ? ' · ' + state.streak + ' in a row!' : '.');
+      uiBeep('win'); uiHaptic([8, 30, 8]);
+      newQuestion();
+      draw();
+    } else {
+      state.streak = 0;
+      mathFactsSave(state);
+      message = 'not quite - ' + question.a + ' ' + (question.op === 'x' ? '×' : question.op) + ' ' + question.b + ' = ' + question.answer + '.';
+      uiBeep('error'); uiHaptic(18);
+      newQuestion();
+      draw();
+    }
+  };
+  window.__massaiMathFacts = function () {
+    const state = mathFactsLoad();
+    return { a: question.a, b: question.b, op: question.op, answer: question.answer, stars: state.stars, total: state.total, best: state.best, streak: state.streak || 0, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = mathFactsLoad();
+    const symbol = question.op === 'x' ? '×' : question.op === '/' ? '÷' : question.op;
+    panel.innerHTML = '<div style="width:min(34rem,97vw);border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MATH FACTS</b><span id="mfStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · best streak ' + state.best + ' · ' + state.total + ' answered</span><button id="mfClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:5px;margin-bottom:8px">' + [['+', 'add'], ['-', 'subtract'], ['x', 'times tables'], ['/', 'divide']].map(function (pair) {
+        return '<button data-op="' + pair[0] + '" style="flex:1;padding:6px 4px;border-radius:8px;border:1px solid ' + (pair[0] === op ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (pair[0] === op ? '#1d1810' : '#14110e') + ';color:' + (pair[0] === op ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer">' + pair[1] + '</button>';
+      }).join('') + '</div>'
+      + '<div style="text-align:center;padding:14px 8px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19"><span style="font-size:16px;color:#8a7c62">' + question.a + ' ' + symbol + ' ' + question.b + ' = </span><span id="mfAnswer" style="font-size:30px;color:#EFDCA4">' + (typed === '' ? '?' : typed) + '</span></div>'
+      + '<div style="text-align:center;color:' + (message.indexOf('right') === 0 ? '#7EE2A8' : message.indexOf('not quite') === 0 ? '#E28A8A' : '#8a7c62') + ';font-size:11px;margin-top:6px;min-height:1.2rem">' + storyEsc(message) + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">' + ['1','2','3','4','5','6','7','8','9','⌫','0','✓'].map(function (key) {
+        return '<button data-key="' + key + '" style="padding:10px 0;border-radius:10px;border:1px solid ' + (key === '✓' ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (key === '✓' ? '#0c1810' : '#14110e') + ';color:' + (key === '✓' ? '#7EE2A8' : key === '⌫' ? '#8a7c62' : '#EDE7DA') + ';font-size:17px;cursor:pointer">' + key + '</button>';
+      }).join('') + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span style="color:#8a7c62;font-size:10px">+ ' + (state.byOp['+'] || 0) + ' · - ' + (state.byOp['-'] || 0) + ' · × ' + (state.byOp.x || 0) + ' · ÷ ' + (state.byOp['/'] || 0) + '</span><button id="mfReset" style="padding:3px 8px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">reset stars</button></div></div>';
+    document.getElementById('mfClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-op]').forEach(function (button) {
+      button.addEventListener('click', function () { op = button.getAttribute('data-op'); message = 'tap the numbers, then the tick.'; newQuestion(); draw(); });
+    });
+    panel.querySelectorAll('[data-key]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const key = button.getAttribute('data-key');
+        if (key === '⌫') { typed = typed.slice(0, -1); message = ''; draw(); return; }
+        if (key === '✓') { check(); return; }
+        if (typed.length < 4) { typed += key; draw(); }
+      });
+    });
+    document.getElementById('mfReset').addEventListener('click', function () {
+      mathFactsSave({ stars: 0, best: 0, total: 0, streak: 0, byOp: { '+': 0, '-': 0, 'x': 0, '/': 0 } });
+      message = 'fresh start.'; newQuestion(); draw();
+    });
+  };
+  const onKey = function (event) {
+    if (!document.body.contains(panel)) { document.removeEventListener('keydown', onKey); return; }
+    if (/^[0-9]$/.test(event.key)) { if (typed.length < 4) { typed += event.key; draw(); } event.preventDefault(); }
+    else if (event.key === 'Backspace') { typed = typed.slice(0, -1); draw(); event.preventDefault(); }
+    else if (event.key === 'Enter') { check(); event.preventDefault(); }
+    else if (event.key === 'Escape') { panel.remove(); document.removeEventListener('keydown', onKey); }
+  };
+  document.addEventListener('keydown', onKey);
+  draw();
+  return 'the math facts trainer: add, subtract, times tables and divide.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
