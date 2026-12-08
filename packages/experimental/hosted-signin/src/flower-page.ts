@@ -19960,6 +19960,7 @@ function openBackupRoom() {
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;font-size:11px;color:#c9b389">BACKUP &amp; RESTORE</span>'
     + '<button id="bkClose" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
     + '<p style="color:#8a7c62;font-size:10px;margin:0 0 6px">one file with your notes, pets, reminders, lists, chores, calendar, quest and trophies. keep it for a new phone or for peace of mind.</p>'
+    + '<div id="bkMeter" style="margin-bottom:7px"></div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="bkExport" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8">download backup</button>'
     + '<button id="bkText" style="padding:7px 12px;border-radius:8px;border:1px solid #3a332a;background:#141210;color:#E7C77C">show as text</button>'
     + '<label style="padding:7px 12px;border-radius:8px;border:1px solid rgba(156,203,255,.5);color:#9CCBFF;cursor:pointer">restore from file<input id="bkFile" type="file" accept="application/json,.json" style="display:none"></label></div>'
@@ -19970,6 +19971,16 @@ function openBackupRoom() {
   const msg = document.getElementById('bkMsg');
   const area = document.getElementById('bkTextArea');
   document.getElementById('bkCount').textContent = Object.keys(backupCollect()).length + ' local keys.';
+  (function storageMeter() {
+    var bytes = 0;
+    try { for (var index = 0; index < window.localStorage.length; index += 1) { var key = window.localStorage.key(index); if (key !== null && key.indexOf('massai_') === 0) bytes += key.length + String(window.localStorage.getItem(key) || '').length; } } catch (error) { void error }
+    var percent = Math.min(100, Math.round((bytes / (5 * 1024 * 1024)) * 100));
+    var holder = document.getElementById('bkMeter');
+    if (holder === null) return;
+    holder.innerHTML = '<div style="display:flex;justify-content:space-between;font-size:9px;color:#8a7c62"><span>device storage for your data</span><span>' + Math.round(bytes / 1024) + ' KB · ' + percent + '% of about 5 MB</span></div>'
+      + '<div style="height:6px;border-radius:4px;background:#1a1714;overflow:hidden;margin-top:3px"><div style="width:' + percent + '%;height:100%;background:' + (percent > 80 ? '#E28A8A' : percent > 60 ? '#E7C77C' : '#7EE2A8') + '"></div></div>'
+      + (percent > 80 ? '<div style="color:#E28A8A;font-size:9px;margin-top:3px">storage is getting full - export a backup and remove old photos.</div>' : '');
+  })();
   document.getElementById('bkExport').addEventListener('click', function () { msg.textContent = backupDownload(); });
   document.getElementById('bkText').addEventListener('click', function () { area.value = backupShowText(); msg.textContent = 'backup text is in the box - copy it somewhere safe.'; });
   document.getElementById('bkFile').addEventListener('change', function (event) {
@@ -28623,6 +28634,15 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   background:transparent;color:#EDE7DA;font:12px system-ui,sans-serif;cursor:pointer}
 .mm-group button:hover{background:rgba(247,205,140,.10)}
 .mm-foot{margin-top:.8rem;font:11px system-ui,sans-serif;color:#8d8270;text-align:center;max-width:22rem}
+.mm-welcome{width:min(26rem,94vw);margin-bottom:.6rem;padding:.7rem .8rem;border-radius:14px;border:1px solid rgba(247,205,140,.32);background:linear-gradient(180deg,rgba(30,24,17,.96),rgba(18,16,13,.96))}
+.mm-welcome h3{margin:0;font:11px system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#EFDCA4}
+.mm-welcome p{margin:.35rem 0 .1rem;font:11px system-ui,sans-serif;color:#bdb09a;line-height:1.5}
+.mm-w-row{display:flex;gap:.35rem;flex-wrap:wrap;margin:.45rem 0 .1rem}
+.mm-w-row button{padding:.34rem .55rem;border-radius:999px;border:1px solid rgba(247,205,140,.3);background:rgba(10,9,8,.75);color:#EFDCA4;font:11px system-ui,sans-serif;cursor:pointer}
+.mm-w-row button:hover{background:rgba(247,205,140,.12)}
+.mm-w-skip{margin-top:.25rem;padding:.3rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;font:11px system-ui,sans-serif;cursor:pointer}
+:focus-visible{outline:2px solid #E7C77C;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style>
 <script>
 (function () {
@@ -28665,6 +28685,31 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     groups.appendChild(box);
   });
   window.__massaiGroups = GROUPS;
+  (function welcomeCard() {
+    try {
+      if (window.localStorage.getItem('massai_welcome_seen') === '1') return;
+      var card = document.createElement('section');
+      card.className = 'mm-welcome';
+      card.innerHTML = '<h3>welcome to massai</h3><p>your offline school, family wall and story time - all on this device, no line needed.</p>';
+      var row = document.createElement('div');
+      row.className = 'mm-w-row';
+      [['Family wall', 'family wall'], ['Reading corner', 'reading corner'], ['Spelling bee', 'spelling bee'], ['Bedtime story', 'bedtime story']].forEach(function (pair) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = pair[0];
+        button.addEventListener('click', function () { close(); try { obey(pair[1]) } catch (error) { void error } });
+        row.appendChild(button);
+      });
+      var skip = document.createElement('button');
+      skip.type = 'button';
+      skip.className = 'mm-w-skip';
+      skip.textContent = 'got it - explore on my own';
+      skip.addEventListener('click', function () { try { window.localStorage.setItem('massai_welcome_seen', '1') } catch (error) { void error } card.remove(); });
+      card.appendChild(row);
+      card.appendChild(skip);
+      menu.insertBefore(card, groups);
+    } catch (error) { void error }
+  })();
   document.getElementById('mindMenuBtn').addEventListener('click', function () {
     if (typeof openChatWindow === 'function') { openChatWindow(); return; }
     if (typeof openKodiHome === 'function') { openKodiHome(); return; }
