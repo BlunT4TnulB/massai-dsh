@@ -1791,6 +1791,7 @@ function obey(raw) {
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(text)) return openLearningWall();
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(text)) return openLearningReport();
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
+  if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(text)) return openBedtimeStory(null);
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
@@ -2282,6 +2283,7 @@ function offlineAnswer(question) {
   if (/^(the )?learning wall$|^kids progress$|^(the )?children'?s? progress$|^child profiles$/.test(said)) return openLearningWall();
   if (/^(the )?learning report$|^weekly report$|^progress report$|^how is my child doing$/.test(said)) return openLearningReport();
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
+  if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(said)) return openBedtimeStory(null);
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
@@ -21016,7 +21018,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Bedtime story', 'bedtime story'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25177,6 +25179,7 @@ function openReadingCorner() {
       + '<div style="font-size:15px;line-height:1.9;letter-spacing:.02em">' + (function () { let wordNumber = 0; return story.lines.map(function (line, index) { return '<div data-readline="' + index + '" style="cursor:pointer;padding:1px 4px;border-radius:6px">' + line.split(/\s+/).filter(function (part) { return part !== ''; }).map(function (part) { const id = wordNumber; wordNumber += 1; return '<span data-ra-word="' + id + '" style="padding:1px 2px;border-radius:4px;cursor:pointer">' + storyEsc(part) + '</span>'; }).join(' ') + '</div>'; }).join('') })() + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button id="rdReadStory" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it to me</button>'
       + '<button id="rdReadAlong" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.55);background:#0c1810;color:#7EE2A8;cursor:pointer">read along</button>'
+      + '<button id="rdBedtime" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">bedtime</button>'
       + '<button id="rdStopAlong" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">stop</button>'
       + '<button id="rdNextStory" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">next story</button></div>'
       + (question === null ? '<p style="color:#7EE2A8;font-size:11px;margin:8px 0 0">well done - you answered all the questions for this story. try the next one.</p>' : '<div style="margin-top:9px;border-top:1px solid #1f1b16;padding-top:7px"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em">A QUESTION</div><div style="font-size:13px;color:#DCD3C2;margin:3px 0 5px">' + storyEsc(question.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + question.options.map(function (option, index) { return '<button data-answer="' + index + '" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div></div>')
@@ -25221,6 +25224,7 @@ function openReadingCorner() {
       status('reading "' + story.title + '" to you.');
     });
     document.getElementById('rdReadAlong').addEventListener('click', function () { raStart(story); });
+    document.getElementById('rdBedtime').addEventListener('click', function () { openBedtimeStory(story); });
     document.getElementById('rdStopAlong').addEventListener('click', function () { raStop(); raStatus('stopped - tap read along any time.'); });
     panel.querySelectorAll('[data-ra-word]').forEach(function (node) {
       node.addEventListener('click', function (event) {
@@ -26161,6 +26165,84 @@ function openSpeedRounds() {
   };
   draw();
   return 'speed rounds: sixty seconds of math or spelling.';
+}
+
+// --- bedtime story: a dim, slow read-along and a gentle goodnight ---------------------------
+const BEDTIME_STORIES = READING_STORIES;
+function openBedtimeStory(story) {
+  const old = document.getElementById('mindBedtime');
+  if (old !== null) { old.remove(); return 'bedtime story closed.' }
+  const chosen = story === undefined || story === null ? BEDTIME_STORIES[0] : story;
+  const panel = document.createElement('div');
+  panel.id = 'mindBedtime';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:#05030a;color:#D8C9A8;font:15px Georgia,serif;padding:12px;transition:opacity .6s';
+  document.body.appendChild(panel);
+  let words = [];
+  chosen.lines.forEach(function (line) { String(line).split(/\s+/).forEach(function (word) { if (word !== '') words.push(word); }); });
+  let index = -1;
+  let timer = null;
+  let finished = false;
+  let say = null;
+  const highlight = function () {
+    panel.querySelectorAll('[data-bt-word]').forEach(function (node) { node.style.color = '#6b6050'; });
+    if (index >= 0 && index < words.length) {
+      const node = panel.querySelector('[data-bt-word="' + index + '"]');
+      if (node !== null) node.style.color = '#F3DFAE';
+    }
+  };
+  const stop = function () { if (timer !== null) { clearTimeout(timer); timer = null; } try { window.speechSynthesis.cancel(); } catch (error) { void error } };
+  const render = function () {
+    const lineHtml = (function () { let number = 0; return chosen.lines.map(function (line) { return '<div style="margin:6px 0;line-height:2.1;font-size:clamp(17px,4.6vw,23px)">' + line.split(/\s+/).filter(function (part) { return part !== ''; }).map(function (part) { const id = number; number += 1; return '<span data-bt-word="' + id + '" style="transition:color .35s">' + storyEsc(part) + '</span>'; }).join(' ') + '</div>'; }).join('') })();
+    panel.innerHTML = '<div style="width:min(38rem,96vw);max-height:94vh;display:flex;flex-direction:column">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.2em">BEDTIME STORY</span><span id="btStatus" style="flex:1;color:#6b6050;font-size:10px">' + storyEsc(finished ? 'goodnight - sleep tight.' : 'read slowly, follow the warm words.') + '</span><button id="btClose" style="padding:4px 10px;border-radius:8px;border:1px solid #2a241c;background:#12100d;color:#b8ab93;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;padding:14px 16px;border-radius:18px;background:radial-gradient(30rem 20rem at 50% 0%,#12101a,#07050b);border:1px solid #221c14">'
+      + '<h2 style="margin:0 0 10px;font-size:clamp(20px,5.4vw,27px);color:#EFDCA4;font-weight:600">' + storyEsc(chosen.title) + '</h2>'
+      + '<div id="btBody">' + lineHtml + '</div>'
+      + (finished ? '<div style="margin-top:16px;text-align:center;color:#E7C77C;font-size:16px">🌙 goodnight. sweet dreams.</div>' : '')
+      + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:10px;justify-content:center"><button id="btAgain" style="padding:6px 12px;border-radius:9px;border:1px solid #2a241c;background:#12100d;color:#D8C9A8;cursor:pointer">read again</button>'
+      + '<button id="btGoodnight" style="padding:6px 14px;border-radius:9px;border:1px solid rgba(231,199,124,.4);background:#15110b;color:#E7C77C;cursor:pointer">goodnight</button></div></div>';
+    document.getElementById('btClose').addEventListener('click', function () { stop(); panel.remove() });
+    document.getElementById('btAgain').addEventListener('click', function () { start(); });
+    document.getElementById('btGoodnight').addEventListener('click', function () {
+      stop(); finished = true; uiBeep('tap'); uiHaptic([6, 60, 6]);
+      const body = document.getElementById('btBody');
+      if (body !== null) { body.innerHTML = body.innerHTML + '<div style="margin-top:18px;text-align:center;color:#E7C77C;font-size:17px">🌙 goodnight. sweet dreams.</div>'; }
+      const status = document.getElementById('btStatus');
+      if (status !== null) status.textContent = 'goodnight - sleep tight.';
+    });
+  };
+  const start = function () {
+    stop();
+    finished = false;
+    index = 0;
+    say = null;
+    render();
+    try {
+      say = new SpeechSynthesisUtterance(chosen.lines.join(' '));
+      say.rate = 0.82;
+      say.pitch = 0.95;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(say);
+    } catch (error) { void error }
+    highlight();
+    const tick = function () {
+      index += 1;
+      if (index >= words.length) {
+        finished = true;
+        stop();
+        uiBeep('tap');
+        render();
+        return;
+      }
+      highlight();
+      timer = setTimeout(tick, 620);
+    };
+    timer = setTimeout(tick, 620);
+  };
+  window.__massaiBedtime = function () { return { active: timer !== null, index: index, total: words.length, title: chosen.title, finished: finished }; };
+  start();
+  return 'bedtime story: dim the lights and read along.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
