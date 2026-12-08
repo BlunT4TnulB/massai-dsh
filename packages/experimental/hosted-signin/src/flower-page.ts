@@ -1793,6 +1793,7 @@ function obey(raw) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(text)) return openBedtimeStory(null);
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(text)) return openScienceCorner();
+  if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2285,6 +2286,7 @@ function offlineAnswer(question) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(said)) return openBedtimeStory(null);
   if (/^(the )?science corner$|^science room$|^(the )?experiments?$/.test(said)) return openScienceCorner();
+  if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21018,7 +21020,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Bedtime story', 'bedtime story'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Speed rounds', 'speed rounds'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25954,6 +25956,7 @@ function openScienceCorner() {
       + '<button id="scObsPhoto" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">' + (journalPhoto === '' ? 'add photo' : 'photo ✓') + '</button>'
       + '<button id="scObsAdd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.45);background:#0c1810;color:#7EE2A8;cursor:pointer">save</button></div>'
       + (journalPhoto === '' ? '' : '<div style="margin-top:5px"><img src="' + journalPhoto + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:8px"></div>')
+      + '<button id="scTimeline" style="margin-top:6px;padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer">see the timeline</button>'
       + (state.journal.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:6px 0 0">nothing in the journal yet.</p>' : '<div style="margin-top:6px">' + state.journal.slice(-5).reverse().map(function (entry) { return '<div style="display:flex;gap:7px;align-items:center;margin-top:4px;font-size:11px"><span style="color:#8a7c62;width:3.8rem;flex:none">' + String(entry.at || '').slice(5, 10) + '</span>' + (entry.photo ? '<img src="' + entry.photo + '" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:5px">' : '') + '<span style="flex:1;color:#DCD3C2">' + storyEsc(entry.title) + '</span><button data-jdel="' + entry.id + '" style="padding:2px 6px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>'; }).join('') + '</div>')
       + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A SCIENCE QUESTION</div>'
@@ -25981,6 +25984,8 @@ function openScienceCorner() {
       experimentIndex = -1;
       draw();
     });
+    const timelineButton = document.getElementById('scTimeline');
+    if (timelineButton !== null) timelineButton.addEventListener('click', function () { openNatureJournal(); });
     document.getElementById('scObsPhoto').addEventListener('click', function () {
       if (photos.length === 0) { message = 'the family album is empty - add a photo there first.'; draw(); return; }
       journalPhoto = photos[photos.length - 1].data;
@@ -26243,6 +26248,63 @@ function openBedtimeStory(story) {
   window.__massaiBedtime = function () { return { active: timer !== null, index: index, total: words.length, title: chosen.title, finished: finished }; };
   start();
   return 'bedtime story: dim the lights and read along.';
+}
+
+// --- nature journal timeline: observations in season order -----------------------------------
+const JOURNAL_SEASONS = [
+  { id: 'winter', emoji: '❄️', label: 'winter', months: [11, 0, 1] },
+  { id: 'spring', emoji: '🌱', label: 'spring', months: [2, 3, 4] },
+  { id: 'summer', emoji: '☀️', label: 'summer', months: [5, 6, 7] },
+  { id: 'autumn', emoji: '🍂', label: 'autumn', months: [8, 9, 10] },
+];
+function journalSeasonOf(dateText) {
+  const date = new Date(String(dateText || '').slice(0, 10) + 'T12:00:00');
+  const month = isNaN(date.getTime()) ? new Date().getMonth() : date.getMonth();
+  return JOURNAL_SEASONS.find(function (season) { return season.months.indexOf(month) >= 0; });
+}
+function openNatureJournal() {
+  const old = document.getElementById('mindNatureTimeline');
+  if (old !== null) { old.remove(); return 'the nature journal timeline closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindNatureTimeline';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'every observation, oldest to newest.';
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = scienceLoad();
+    const entries = state.journal.slice().sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
+    const groups = JOURNAL_SEASONS.map(function (season) {
+      return { season: season, entries: entries.filter(function (entry) { return journalSeasonOf(entry.at).id === season.id; }) };
+    }).filter(function (group) { return group.entries.length > 0; });
+    const summary = entries.length === 0 ? 'The nature journal is empty. Add an observation in the science corner.' : 'Nature journal: ' + entries.length + ' observation' + (entries.length === 1 ? '.' : 's. ') + entries.map(function (entry) {
+      return String(entry.at || '').slice(0, 10) + ', ' + entry.title + '.';
+    }).join(' ');
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">NATURE JOURNAL</b><span id="njStatus" style="flex:1;color:#8a7c62;font-size:10px">' + entries.length + ' observation' + (entries.length === 1 ? '' : 's') + ' · ' + storyEsc(message) + '</span><button id="njClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + (entries.length === 0 ? '<div style="text-align:center;padding:30px 10px;color:#8a7c62;font-size:12px">🪶<br><br>nothing yet - open the science corner and write down what you saw.<br><br>the first observation starts the timeline.</div>'
+        : groups.map(function (group) {
+          return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px 9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.08em;margin-bottom:4px">' + group.season.emoji + ' ' + group.season.label.toUpperCase() + '</div>'
+            + group.entries.map(function (entry) {
+              return '<div style="display:flex;gap:9px;align-items:center;padding:6px 0;border-top:1px solid #1f1b16"><span style="color:#8a7c62;font-size:10px;width:4.6rem;flex:none">' + String(entry.at || '').slice(0, 10) + '</span>'
+                + (entry.photo ? '<img src="' + entry.photo + '" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px">' : '<span style="width:44px;height:44px;border-radius:8px;background:#0d0c0a;border:1px solid #241f19;display:inline-block"></span>')
+                + '<span style="flex:1;color:#DCD3C2;font-size:12px">' + storyEsc(entry.title) + '</span>'
+                + '<button data-njread="' + entry.id + '" style="padding:3px 7px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer">read</button>'
+                + '<button data-njdel="' + entry.id + '" style="padding:3px 6px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer">x</button></div>';
+            }).join('') + '</section>';
+        }).join(''))
+      + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:7px"><button id="njReadAll" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read the journal</button>'
+      + '<button id="njScience" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">open science corner</button></div></div>';
+    document.getElementById('njClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('njReadAll').addEventListener('click', function () { storyRead(summary); message = 'journal read aloud.'; const status = document.getElementById('njStatus'); if (status !== null) status.textContent = message; });
+    document.getElementById('njScience').addEventListener('click', function () { panel.remove(); try { window.__massaiOffline('science corner'); } catch (error) { void error } });
+    panel.querySelectorAll('[data-njread]').forEach(function (button) { button.addEventListener('click', function () { const entry = scienceLoad().journal.find(function (item) { return String(item.id) === String(button.getAttribute('data-njread')); }); if (entry !== undefined) storyRead(String(entry.at || '').slice(0, 10) + '. ' + entry.title); }); });
+    panel.querySelectorAll('[data-njdel]').forEach(function (button) { button.addEventListener('click', function () { const next = scienceLoad(); next.journal = next.journal.filter(function (item) { return String(item.id) !== String(button.getAttribute('data-njdel')); }); scienceSave(next); draw(); }); });
+  };
+  draw();
+  return 'the nature journal: every observation in season order.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
