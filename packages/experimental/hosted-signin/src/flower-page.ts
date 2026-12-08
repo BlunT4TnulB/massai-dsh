@@ -1868,6 +1868,7 @@ function obey(raw) {
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(text)) return openNatureJournal();
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(text)) return openWorldCorner();
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(text)) return openBodyCorner();
+  if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(text)) return openPrintableMaker();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2373,6 +2374,7 @@ function offlineAnswer(question) {
   if (/^(the )?nature journal$|^journal timeline$|^my journal$/.test(said)) return openNatureJournal();
   if (/^(the )?world corner$|^geography corner$|^countries and capitals$|^(the )?history timeline$/.test(said)) return openWorldCorner();
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(said)) return openBodyCorner();
+  if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(said)) return openPrintableMaker();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21174,7 +21176,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27334,6 +27336,156 @@ function openBodyCorner() {
   draw();
   return 'the body corner: systems, habits and a quiz.';
 }
+
+// --- printable practice sheets: maths, spelling, handwriting and word problems ----------------
+const PRINTABLE_KEY = 'massai_worksheets';
+const PRINTABLE_NAMES = ['Ava', 'Noah', 'Mia', 'Ben', 'Zoe', 'Sam', 'Kim', 'Luca'];
+const PRINTABLE_THINGS = ['apples', 'marbles', 'stickers', 'cookies', 'shells', 'pencils', 'blocks', 'berries'];
+function printableLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PRINTABLE_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') return saved;
+  } catch (error) { void error }
+  return { type: 'math', op: 'mixed', range: 20, count: 20, spellingLevel: 'k2', handwriting: 'A', answers: true };
+}
+function printableSave(state) { try { window.localStorage.setItem(PRINTABLE_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function printableMathSheet(state) {
+  const questions = [];
+  const ops = state.op === 'mixed' ? ['+', '-', 'x', '/'] : [state.op];
+  for (let index = 0; index < state.count; index += 1) {
+    const op = ops[index % ops.length];
+    const max = Math.max(5, Math.min(100, Number(state.range) || 20));
+    let a = 1 + Math.floor(Math.random() * max);
+    let b = 1 + Math.floor(Math.random() * Math.min(max, 12));
+    let answer = 0;
+    if (op === '+') answer = a + b;
+    else if (op === '-') { if (b > a) { const swap = a; a = b; b = swap; } answer = a - b; }
+    else if (op === 'x') { a = 1 + Math.floor(Math.random() * 10); b = 1 + Math.floor(Math.random() * 10); answer = a * b; }
+    else { b = 1 + Math.floor(Math.random() * 10); answer = 1 + Math.floor(Math.random() * 10); a = b * answer; }
+    const symbol = op === 'x' ? '×' : op === '/' ? '÷' : op;
+    questions.push({ text: a + ' ' + symbol + ' ' + b + ' =', answer: answer });
+  }
+  return questions;
+}
+function printableSpellingSheet(state) {
+  const bank = WB_SPELLING[state.spellingLevel] || WB_SPELLING.k2;
+  const words = [];
+  const pool = bank.slice();
+  for (let index = pool.length - 1; index > 0; index -= 1) { const swap = Math.floor(Math.random() * (index + 1)); const temp = pool[index]; pool[index] = pool[swap]; pool[swap] = temp; }
+  for (let index = 0; index < Math.min(12, pool.length); index += 1) words.push(pool[index]);
+  return words;
+}
+function printableWordProblems(state) {
+  const problems = [];
+  for (let index = 0; index < 10; index += 1) {
+    const name = PRINTABLE_NAMES[Math.floor(Math.random() * PRINTABLE_NAMES.length)];
+    const thing = PRINTABLE_THINGS[Math.floor(Math.random() * PRINTABLE_THINGS.length)];
+    const a = 2 + Math.floor(Math.random() * 18);
+    const b = 1 + Math.floor(Math.random() * 9);
+    if (index % 3 === 0) problems.push({ text: name + ' had ' + a + ' ' + thing + ' and found ' + b + ' more. How many ' + thing + ' does ' + name + ' have now?', answer: a + b });
+    else if (index % 3 === 1) problems.push({ text: name + ' had ' + a + ' ' + thing + ' and gave ' + b + ' away. How many ' + thing + ' are left?', answer: a - b });
+    else problems.push({ text: name + ' has ' + a + ' ' + thing + '. How many more does ' + name + ' need to have ' + (a + b) + '?', answer: b });
+  }
+  return problems;
+}
+function printableBuildSheet(state) {
+  const nameLine = '<div style="display:flex;gap:1rem;font-size:12px;color:#444;margin:6px 0 10px"><span>name: ____________________</span><span>date: ______________</span></div>';
+  const title = document.createElement('div');
+  if (state.type === 'math') {
+    const questions = printableMathSheet(state);
+    const cells = questions.map(function (item, index) { return '<div style="font-size:17px;color:#111;padding:6px 2px;border-bottom:1px solid #e2ddd2">' + (index + 1) + '. ' + item.text + ' ______</div>'; }).join('');
+    window.__massaiPrintable = function () { return { type: 'math', count: questions.length, answers: questions.map(function (item) { return item.answer; }), questions: questions.map(function (item) { return item.text; }) }; };
+    return { title: 'Maths practice', html: '<h2 style="margin:0;font-size:20px;color:#111">Maths practice</h2>' + nameLine + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 18px">' + cells + '</div>' + printableAnswerKey(questions.map(function (item, index) { return (index + 1) + '. ' + item.answer; })) };
+  }
+  if (state.type === 'spelling') {
+    const words = printableSpellingSheet(state);
+    window.__massaiPrintable = function () { return { type: 'spelling', count: words.length, words: words }; };
+    const rows = words.map(function (word, index) { return '<div style="margin:9px 0"><span style="color:#111;font-size:14px">' + (index + 1) + '. </span><span style="display:inline-block;border-bottom:1px solid #bbb;width:9rem;margin:0 1rem">&nbsp;</span><span style="display:inline-block;border-bottom:1px solid #bbb;width:9rem">&nbsp;</span></div>'; }).join('');
+    return { title: 'Spelling practice', html: '<h2 style="margin:0;font-size:20px;color:#111">Spelling practice</h2>' + nameLine + '<p style="font-size:11px;color:#555;margin:2px 0 8px">write each word twice. the words are read aloud from the list below.</p>' + rows + printableAnswerKey(words.map(function (word, index) { return (index + 1) + '. ' + word; })) };
+  }
+  if (state.type === 'handwriting') {
+    const letters = state.handwriting === 'numbers' ? '0123456789' : state.handwriting === 'words' ? 'the and cat sun big run' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    const chars = letters.split('').filter(function (part) { return part !== ' '; }).slice(0, 12);
+    window.__massaiPrintable = function () { return { type: 'handwriting', count: chars.length, letters: chars.join('') }; };
+    const rows = chars.map(function (char) { return '<div style="display:flex;align-items:flex-end;border-bottom:1px dashed #c9c2b2;height:64px;margin:2px 0;padding-bottom:4px;font-size:44px;color:#d6d0c2;font-family:Georgia,serif">' + storyEsc(char) + '<span style="font-size:44px;color:#d6d0c2">' + storyEsc(char) + '</span><span style="font-size:44px;color:#d6d0c2">' + storyEsc(char) + '</span></div>'; }).join('');
+    return { title: 'Handwriting practice', html: '<h2 style="margin:0;font-size:20px;color:#111">Handwriting practice</h2>' + nameLine + '<p style="font-size:11px;color:#555;margin:2px 0 6px">trace the grey letters, then write your own beside them.</p>' + rows };
+  }
+  const problems = printableWordProblems(state);
+  window.__massaiPrintable = function () { return { type: 'problems', count: problems.length, answers: problems.map(function (item) { return item.answer; }), questions: problems.map(function (item) { return item.text; }) }; };
+  return { title: 'Word problems', html: '<h2 style="margin:0;font-size:20px;color:#111">Word problems</h2>' + nameLine + problems.map(function (item, index) { return '<div style="margin:9px 0;font-size:13px;color:#111;line-height:1.5"><b>' + (index + 1) + '.</b> ' + storyEsc(item.text) + '<div style="margin-top:5px;color:#777">answer: ____________________________________</div></div>'; }).join('') + printableAnswerKey(problems.map(function (item, index) { return (index + 1) + '. ' + item.answer; })) };
+}
+function printableAnswerKey(lines) {
+  return '<div class="pw-answer-key" style="margin-top:16px;padding-top:8px;border-top:1px solid #ccc"><div style="font-size:12px;color:#555;font-weight:600">answer key</div><div style="font-size:12px;color:#333;margin-top:3px">' + lines.map(function (line) { return storyEsc(line); }).join(' · ') + '</div></div>';
+}
+function openPrintableMaker() {
+  const old = document.getElementById('mindPrintables');
+  if (old !== null) { old.remove(); return 'the worksheet maker closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindPrintables';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.94);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let state = printableLoad();
+  let sheet = null;
+  let message = 'choose a sheet, then generate, print or download it.';
+  const regenerate = function () { sheet = printableBuildSheet(state); printableSave(state); };
+  regenerate();
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const tabs = [['math', 'maths'], ['spelling', 'spelling'], ['handwriting', 'handwriting'], ['problems', 'word problems']];
+    panel.innerHTML = '<div style="width:min(46rem,97vw);height:min(50rem,96vh);display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div class="pw-controls" style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">WORKSHEET MAKER</b><span id="pwStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(message) + '</span><button id="pwClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div class="pw-controls" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + tabs.map(function (pair) { return '<button data-wstype="' + pair[0] + '" style="padding:5px 9px;border-radius:8px;border:1px solid ' + (state.type === pair[0] ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (state.type === pair[0] ? '#1d1810' : '#14110e') + ';color:' + (state.type === pair[0] ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer">' + pair[1] + '</button>'; }).join('') + '</div>'
+      + '<div class="pw-controls" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px">'
+      + (state.type === 'math' ? '<select id="pwOp" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="mixed"' + (state.op === 'mixed' ? ' selected' : '') + '>mixed</option><option value="+"' + (state.op === '+' ? ' selected' : '') + '>add</option><option value="-"' + (state.op === '-' ? ' selected' : '') + '>subtract</option><option value="x"' + (state.op === 'x' ? ' selected' : '') + '>times</option><option value="/"' + (state.op === '/' ? ' selected' : '') + '>divide</option></select><select id="pwRange" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="10"' + (state.range === 10 ? ' selected' : '') + '>within 10</option><option value="20"' + (state.range === 20 ? ' selected' : '') + '>within 20</option><option value="50"' + (state.range === 50 ? ' selected' : '') + '>within 50</option><option value="100"' + (state.range === 100 ? ' selected' : '') + '>within 100</option></select>' : '')
+      + (state.type === 'spelling' ? '<select id="pwLevel" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="k2"' + (state.spellingLevel === 'k2' ? ' selected' : '') + '>first words</option><option value="34"' + (state.spellingLevel === '34' ? ' selected' : '') + '>years 3-4</option><option value="56"' + (state.spellingLevel === '56' ? ' selected' : '') + '>years 5-6</option><option value="78"' + (state.spellingLevel === '78' ? ' selected' : '') + '>years 7-8</option></select>' : '')
+      + (state.type === 'handwriting' ? '<select id="pwHand" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="A"' + (state.handwriting === 'A' ? ' selected' : '') + '>capital letters</option><option value="a"' + (state.handwriting === 'a' ? ' selected' : '') + '>small letters</option><option value="numbers"' + (state.handwriting === 'numbers' ? ' selected' : '') + '>numbers</option><option value="words"' + (state.handwriting === 'words' ? ' selected' : '') + '>simple words</option></select>' : '')
+      + (state.type === 'math' ? '<select id="pwCount" style="padding:5px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="10"' + (state.count === 10 ? ' selected' : '') + '>10 questions</option><option value="20"' + (state.count === 20 ? ' selected' : '') + '>20 questions</option><option value="30"' + (state.count === 30 ? ' selected' : '') + '>30 questions</option></select>' : '')
+      + '<label style="display:flex;gap:4px;align-items:center;color:#DCD3C2;font-size:11px"><input id="pwAnswers" type="checkbox"' + (state.answers ? ' checked' : '') + '> answer key</label>'
+      + '<button id="pwGenerate" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">generate</button>'
+      + '<button id="pwPrint" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">print</button>'
+      + '<button id="pwDownload" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">download</button></div>'
+      + '<div id="pwSheetWrap" style="flex:1;overflow:auto;border-radius:12px;border:1px solid #241f19;background:#0d0c0a;padding:8px"><div id="pwSheet" style="background:#fff;color:#111;padding:18px;border-radius:8px;min-height:100%;font-family:Georgia,serif">' + sheet.html + '</div></div></div>';
+    if (!state.answers) { const key = panel.querySelector('.pw-answer-key'); if (key !== null) key.remove(); }
+    document.getElementById('pwClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-wstype]').forEach(function (button) { button.addEventListener('click', function () { state.type = button.getAttribute('data-wstype'); regenerate(); message = state.type + ' sheet ready.'; draw(); }); });
+    const listen = function (id, key, cast) { const field = document.getElementById(id); if (field !== null) field.addEventListener('change', function () { state[key] = cast(field.value); regenerate(); draw(); }); };
+    listen('pwOp', 'op', String); listen('pwRange', 'range', Number); listen('pwLevel', 'spellingLevel', String);
+    listen('pwHand', 'handwriting', function (value) { return value === 'a' ? 'a' : value; }); listen('pwCount', 'count', Number);
+    const answersBox = document.getElementById('pwAnswers');
+    answersBox.addEventListener('change', function () { state.answers = answersBox.checked; regenerate(); draw(); });
+    document.getElementById('pwGenerate').addEventListener('click', function () { regenerate(); message = 'a fresh sheet, ready to print.'; draw(); });
+    document.getElementById('pwPrint').addEventListener('click', function () {
+      try {
+        const area = document.createElement('div');
+        area.id = 'pwPrintArea';
+        area.innerHTML = '<div style="background:#fff;color:#111;padding:20px;font-family:Georgia,serif">' + sheet.html + '</div>';
+        document.body.appendChild(area);
+        message = 'showing the print dialog...';
+        window.print();
+        setTimeout(function () { try { area.remove(); } catch (error) { void error } }, 800);
+      } catch (error) { message = 'this device would not open the print dialog - try download.'; }
+      draw();
+    });
+    document.getElementById('pwDownload').addEventListener('click', function () {
+      try {
+        const doc = '<!doctype html><html><head><meta charset="utf-8"><title>' + storyEsc(sheet.title) + '</title><style>body{margin:0;padding:24px;background:#fff;color:#111;font-family:Georgia,serif}h2{font-size:20px}</style></head><body>' + sheet.html + '</body></html>';
+        const blob = new Blob([doc], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'massai-' + state.type + '-sheet.html';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(function () { try { link.remove(); URL.revokeObjectURL(url); } catch (error) { void error } }, 1200);
+        message = 'sheet downloaded as a printable html file.';
+      } catch (error) { message = 'download is not available here - try print.'; }
+      draw();
+    });
+  };
+  window.__massaiPrintableState = function () { const data = window.__massaiPrintable === undefined ? {} : window.__massaiPrintable(); return Object.assign({ type: state.type, answers: state.answers, rendered: panel.querySelectorAll('#pwSheet .pw-answer-key').length > 0 }, data); };
+  draw();
+  return 'the worksheet maker: maths, spelling, handwriting and word problems.';
+}
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
 function photoLoad() {
@@ -29143,6 +29295,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
 .mm-w-row button:hover{background:rgba(247,205,140,.12)}
 .mm-w-skip{margin-top:.25rem;padding:.3rem .6rem;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;font:11px system-ui,sans-serif;cursor:pointer}
 :focus-visible{outline:2px solid #E7C77C;outline-offset:2px}
+@media print{body *{visibility:hidden!important}#pwPrintArea,#pwPrintArea *{visibility:visible!important}#pwPrintArea{position:absolute;left:0;top:0;width:100%;background:#fff;color:#111}}
 .mm-confetti{position:fixed;inset:0;z-index:99998;pointer-events:none;overflow:hidden}
 .mm-confetti span{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;animation:mm-fall 1.7s linear forwards}
 @keyframes mm-fall{0%{transform:translateY(-20px) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:.85}}
