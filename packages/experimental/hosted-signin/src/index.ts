@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.56'
+const ASSIST_VERSION = '8.57'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.56'
+const ASSIST_CACHE_KEY = '8.57'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -1477,13 +1477,21 @@ function cacheShape(question: string): string {
       const manifest = {
         name: 'Massai',
         short_name: 'Massai',
-        description: 'Say what should exist. It gets built.',
-        start_url: '/',
+        description: 'The offline family assistant: school, stories, chores, games and a wall for the whole household.',
+        start_url: '/mind',
         scope: '/',
         display: 'standalone',
         orientation: 'any',
         background_color: '#0e0e10',
         theme_color: '#151517',
+        lang: 'en',
+        categories: ['education', 'productivity', 'lifestyle'],
+        shortcuts: [
+          { name: 'Family wall', short_name: 'Wall', url: '/mind#wall' },
+          { name: 'Reading corner', short_name: 'Reading', url: '/mind#reading' },
+          { name: 'Spelling bee', short_name: 'Spelling', url: '/mind#spelling' },
+          { name: 'Bedtime story', short_name: 'Bedtime', url: '/mind#bedtime' },
+        ],
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -4691,7 +4699,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.56 celebrates with you</b>: finishing the weekly challenge, beating a sprint record or tapping celebrate in the trophy room throws a little confetti - and quiet mode or reduced-motion keeps everything calm.</p>
+<p class="note"><b>Version 8.57 makes Massai installable and linkable</b>: the web app manifest now opens straight into the mind with long-press shortcuts for the family wall, reading corner, spelling bee and bedtime story - and <code>/mind#reading</code> style links open a room directly.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

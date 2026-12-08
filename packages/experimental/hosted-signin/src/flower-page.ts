@@ -28395,6 +28395,32 @@ try {
   }
 } catch (error) { void error }
 
+// Deep links: /mind#reading opens a room straight away (PWA shortcuts, shared links).
+(function deepLinks() {
+  const routes = {
+    wall: 'family wall', reading: 'reading corner', spelling: 'spelling bee', bedtime: 'bedtime story',
+    math: 'math facts', report: 'learning report', challenge: 'weekly challenge', trophy: 'trophy room',
+    journal: 'nature journal', chores: 'chore chart', shopping: 'shopping list', calendar: 'family calendar',
+    games: 'games room', backgammon: 'backgammon', connectfour: 'connect four', leaderboard: 'leaderboards',
+    storybook: 'storybook', science: 'science corner', writing: 'learn to write', quest: 'my quest',
+  };
+  const go = function (hash) {
+    const key = String(hash || '').replace(/^#/, '').toLowerCase();
+    if (key === '' || routes[key] === undefined) return false;
+    try { window.__massaiOffline(routes[key]); } catch (error) { return false; }
+    return true;
+  };
+  window.__massaiDeepLink = go;
+  const attempt = function (remaining) {
+    if (go(location.hash)) {
+      try { history.replaceState(null, '', location.pathname); } catch (error) { void error }
+      return;
+    }
+    if (remaining > 0) setTimeout(function () { attempt(remaining - 1) }, 600);
+  };
+  setTimeout(function () { attempt(5) }, 900);
+})();
+
 // Keep the voice visible above the keyboard on phones: when the ask box or any field is
 // focused, or the visual viewport shrinks, lift the spoken line up out of the keyboard.
 (function keyboardAware() {
