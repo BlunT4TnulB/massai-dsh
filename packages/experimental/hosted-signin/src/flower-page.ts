@@ -1872,6 +1872,7 @@ function obey(raw) {
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(text)) return openAttendance();
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(text)) return openTypingTutor();
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(text)) return openPoetryCorner();
+  if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(text)) return openReadingLog();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2381,6 +2382,7 @@ function offlineAnswer(question) {
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(said)) return openAttendance();
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(said)) return openTypingTutor();
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(said)) return openPoetryCorner();
+  if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(said)) return openReadingLog();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21182,7 +21184,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27830,6 +27832,130 @@ function openPoetryCorner() {
   };
   draw();
   return 'poetry and memory work: read, hide, recall, recite.';
+}
+
+// --- reading log: real books, real minutes, a printable weekly record -------------------------
+const READING_LOG_KEY = 'massai_reading_log';
+function readingLogLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(READING_LOG_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object' && Array.isArray(saved.entries)) return saved;
+  } catch (error) { void error }
+  return { entries: [] };
+}
+function readingLogSave(state) { try { window.localStorage.setItem(READING_LOG_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function readingLogDayKey(offset) { const date = new Date(); date.setDate(date.getDate() - (offset || 0)); return date.toISOString().slice(0, 10); }
+function readingLogStats(state) {
+  const entries = Array.isArray(state.entries) ? state.entries : [];
+  const todayKey = readingLogDayKey(0);
+  const todayEntries = entries.filter(function (entry) { return String(entry.date) === todayKey; });
+  const weekEntries = entries.filter(function (entry) { const day = String(entry.date); for (let offset = 0; offset < 7; offset += 1) if (day === readingLogDayKey(offset)) return true; return false; });
+  const totalMinutes = entries.reduce(function (sum, entry) { return sum + (Number(entry.minutes) || 0); }, 0);
+  const totalPages = entries.reduce(function (sum, entry) { return sum + (Number(entry.pages) || 0); }, 0);
+  const books = {};
+  entries.forEach(function (entry) { if (entry.title) books[String(entry.title).toLowerCase()] = true; });
+  let streak = 0;
+  for (let offset = 0; offset < 366; offset += 1) {
+    const day = readingLogDayKey(offset);
+    if (entries.some(function (entry) { return String(entry.date) === day; })) streak += 1;
+    else if (offset === 0) continue;
+    else break;
+  }
+  return {
+    total: entries.length,
+    today: todayEntries.reduce(function (sum, entry) { return sum + (Number(entry.minutes) || 0); }, 0),
+    todayEntries: todayEntries.length,
+    week: weekEntries.reduce(function (sum, entry) { return sum + (Number(entry.minutes) || 0); }, 0),
+    weekEntries: weekEntries.length,
+    totalMinutes: totalMinutes,
+    totalPages: totalPages,
+    books: Object.keys(books).length,
+    streak: streak,
+  };
+}
+function printSheetHtml(html) {
+  try {
+    const oldArea = document.getElementById('pwPrintArea');
+    if (oldArea !== null) oldArea.remove();
+    const area = document.createElement('div');
+    area.id = 'pwPrintArea';
+    area.innerHTML = '<div style="background:#fff;color:#111;padding:20px;font-family:Georgia,serif">' + html + '</div>';
+    document.body.appendChild(area);
+    window.print();
+    setTimeout(function () { try { area.remove(); } catch (error) { void error } }, 900);
+    return true;
+  } catch (error) { return false; }
+}
+function openReadingLog() {
+  const old = document.getElementById('mindReadingLog');
+  if (old !== null) { old.remove(); return 'the reading log closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindReadingLog';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(156,203,255,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'log the book, the minutes and the pages - reading counts.';
+  window.__massaiReadingLog = function () {
+    const state = readingLogLoad();
+    const stats = readingLogStats(state);
+    return { entries: state.entries.length, todayMinutes: stats.today, todayEntries: stats.todayEntries, weekMinutes: stats.week, weekEntries: stats.weekEntries, totalMinutes: stats.totalMinutes, totalPages: stats.totalPages, books: stats.books, streak: stats.streak, message: message };
+  };
+  const printLog = function () {
+    const state = readingLogLoad();
+    const stats = readingLogStats(state);
+    const me = (profilesLoad().profiles[profilesLoad().active] || { name: 'this student' }).name;
+    const weekRows = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const day = readingLogDayKey(offset);
+      const list = state.entries.filter(function (entry) { return String(entry.date) === day; });
+      const minutes = list.reduce(function (sum, entry) { return sum + (Number(entry.minutes) || 0); }, 0);
+      const titles = list.map(function (entry) { return entry.title; }).join(', ');
+      weekRows.push('<tr><td style="border:1px solid #ccc;padding:5px 7px">' + day + '</td><td style="border:1px solid #ccc;padding:5px 7px">' + minutes + '</td><td style="border:1px solid #ccc;padding:5px 7px">' + storyEsc(titles) + '</td></tr>');
+    }
+    const html = '<h2 style="margin:0 0 2px">Reading log</h2><p style="margin:0 0 12px;font-size:12px;color:#555">' + storyEsc(me) + ' · week ending ' + readingLogDayKey(0) + '</p>'
+      + '<p style="font-size:13px">This week: ' + stats.week + ' minutes · Today: ' + stats.today + ' minutes · Reading streak: ' + stats.streak + ' day(s) · Books: ' + stats.books + '</p>'
+      + '<table style="border-collapse:collapse;font-size:12px;width:100%"><tr><th style="border:1px solid #ccc;padding:5px;text-align:left">date</th><th style="border:1px solid #ccc;padding:5px;text-align:left">minutes</th><th style="border:1px solid #ccc;padding:5px;text-align:left">book</th></tr>' + weekRows.join('') + '</table>'
+      + '<p style="margin-top:14px;font-size:12px">parent signature: ______________________________</p>';
+    message = printSheetHtml(html) ? 'print dialog opened.' : 'this device would not open the print dialog.';
+    draw();
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = readingLogLoad();
+    const stats = readingLogStats(state);
+    const recent = state.entries.slice().reverse().slice(0, 8);
+    panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">READING LOG</b><span id="rlStatus" style="flex:1;color:#8a7c62;font-size:10px">today ' + stats.today + ' min · week ' + stats.week + ' min · streak ' + stats.streak + '</span><button id="rlClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">LOG A READING</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap"><input id="rlTitle" placeholder="book title" style="flex:1;min-width:8rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<input id="rlMinutes" type="number" min="1" max="240" value="15" title="minutes" style="width:4.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<input id="rlPages" type="number" min="0" max="999" placeholder="pages" title="pages (optional)" style="width:4.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<button id="rlAdd" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">log it</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">TOTALS</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px"><span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF">today ' + stats.today + ' min</span><span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#7EE2A8">week ' + stats.week + ' min</span><span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#E7C77C">streak ' + stats.streak + '</span><span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2">' + stats.books + ' book' + (stats.books === 1 ? '' : 's') + '</span><span style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#8a7c62">' + stats.totalMinutes + ' min all time</span></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">RECENT</div>'
+      + (recent.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">no reading logged yet - add the first book.</p>' : recent.map(function (entry) { return '<div style="display:flex;gap:7px;align-items:center;font-size:11px;padding:4px 0;border-top:1px solid #1f1b16"><span style="color:#8a7c62;width:4.2rem;flex:none">' + String(entry.date || '').slice(5) + '</span><span style="flex:1;color:#DCD3C2">' + storyEsc(entry.title || 'a book') + '</span><span style="color:#9CCBFF">' + (Number(entry.minutes) || 0) + ' min</span>' + (Number(entry.pages) > 0 ? '<span style="color:#8a7c62">' + entry.pages + 'p</span>' : '') + '<button data-rldel="' + entry.id + '" style="padding:2px 6px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">x</button></div>'; }).join(''))
+      + '</section><div style="display:flex;gap:6px"><button id="rlPrint" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">print the week</button><span style="color:#6f6553;font-size:10px;align-self:center">every logged reading also feeds the weekly challenge.</span></div></div></div>';
+    document.getElementById('rlClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('rlAdd').addEventListener('click', function () {
+      const title = String(document.getElementById('rlTitle').value || '').trim().slice(0, 80);
+      const minutes = Math.max(1, Math.min(240, Number(document.getElementById('rlMinutes').value) || 15));
+      const pages = Math.max(0, Math.min(999, Number(document.getElementById('rlPages').value) || 0));
+      if (title === '') { message = 'which book? give it a title.'; draw(); return; }
+      const next = readingLogLoad();
+      next.entries.push({ id: 'r' + Date.now(), title: title, minutes: minutes, pages: pages, date: readingLogDayKey(0), at: new Date().toISOString() });
+      readingLogSave(next);
+      learningLogStars('reading', Math.max(1, Math.round(minutes / 10)));
+      uiBeep('confirm'); uiHaptic(8);
+      message = 'logged "' + title + '" - ' + minutes + ' minutes. that also counts toward the challenge.';
+      draw();
+    });
+    document.getElementById('rlPrint').addEventListener('click', printLog);
+    panel.querySelectorAll('[data-rldel]').forEach(function (button) { button.addEventListener('click', function () { const next = readingLogLoad(); next.entries = next.entries.filter(function (entry) { return String(entry.id) !== String(button.getAttribute('data-rldel')); }); readingLogSave(next); message = 'entry removed.'; draw(); }); });
+  };
+  draw();
+  return 'the reading log: books, minutes, streaks and a printable week.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
