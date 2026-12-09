@@ -1871,6 +1871,7 @@ function obey(raw) {
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(text)) return openPrintableMaker();
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(text)) return openAttendance();
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(text)) return openTypingTutor();
+  if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(text)) return openPoetryCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2379,6 +2380,7 @@ function offlineAnswer(question) {
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(said)) return openPrintableMaker();
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(said)) return openAttendance();
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(said)) return openTypingTutor();
+  if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(said)) return openPoetryCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21180,7 +21182,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Typing tutor', 'typing tutor'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27734,6 +27736,100 @@ function openTypingTutor() {
   };
   draw();
   return 'the typing tutor: eight lessons from home row to sentences.';
+}
+
+// --- poetry and memory work: read, hide, recall, recite --------------------------------------
+const POETRY_KEY = 'massai_poetry';
+const POETRY_PIECES = [
+  { id: 'twinkle', title: 'Twinkle, Twinkle, Little Star', author: 'Jane Taylor', type: 'nursery rhyme', lines: ['Twinkle, twinkle, little star,', 'How I wonder what you are!', 'Up above the world so high,', 'Like a diamond in the sky.'] },
+  { id: 'humpty', title: 'Humpty Dumpty', author: 'traditional', type: 'nursery rhyme', lines: ['Humpty Dumpty sat on a wall,', 'Humpty Dumpty had a great fall;', 'All the king\u2019s horses and all the king\u2019s men', 'Couldn\u2019t put Humpty together again.'] },
+  { id: 'jackjill', title: 'Jack and Jill', author: 'traditional', type: 'nursery rhyme', lines: ['Jack and Jill went up the hill,', 'To fetch a pail of water;', 'Jack fell down and broke his crown,', 'And Jill came tumbling after.'] },
+  { id: 'diddle', title: 'Hey Diddle Diddle', author: 'traditional', type: 'nursery rhyme', lines: ['Hey diddle diddle, the cat and the fiddle,', 'The cow jumped over the moon;', 'The little dog laughed to see such sport,', 'And the dish ran away with the spoon.'] },
+  { id: 'tiger', title: 'The Tyger (first verse)', author: 'William Blake', type: 'poem', lines: ['Tyger Tyger, burning bright,', 'In the forests of the night;', 'What immortal hand or eye,', 'Could frame thy fearful symmetry?'] },
+  { id: 'daffodils', title: 'Daffodils (first verse)', author: 'William Wordsworth', type: 'poem', lines: ['I wandered lonely as a cloud', 'That floats on high o\u2019er vales and hills,', 'When all at once I saw a crowd,', 'A host, of golden daffodils;', 'Beside the lake, beneath the trees,', 'Fluttering and dancing in the breeze.'] },
+  { id: 'road', title: 'The Road Not Taken (last verse)', author: 'Robert Frost', type: 'poem', lines: ['Two roads diverged in a wood, and I\u2014', 'I took the one less traveled by,', 'And that has made all the difference.'] },
+  { id: 'hope', title: 'Hope is the thing with feathers (first verse)', author: 'Emily Dickinson', type: 'poem', lines: ['Hope is the thing with feathers', 'That perches in the soul,', 'And sings the tune without the words,', 'And never stops at all.'] },
+  { id: 'psalm23', title: 'Psalm 23 (first verse)', author: 'the Bible', type: 'memory verse', lines: ['The Lord is my shepherd; I shall not want.', 'He maketh me to lie down in green pastures:', 'he leadeth me beside the still waters.'] },
+  { id: 'john316', title: 'John 3:16', author: 'the Bible', type: 'memory verse', lines: ['For God so loved the world,', 'that he gave his only begotten Son,', 'that whosoever believeth in him should not perish,', 'but have everlasting life.'] },
+  { id: 'pledge', title: 'A morning pledge', author: 'for our family', type: 'memory work', lines: ['Today I will be kind.', 'Today I will try hard.', 'Today I will notice something new.', 'Today I will be brave enough to ask.'] },
+  { id: 'quiet', title: 'A bedtime rhyme', author: 'for our family', type: 'memory work', lines: ['The day is done, the stars are out,', 'The house is quiet all about,', 'I close my eyes and say goodnight,', 'And dream until the morning light.'] },
+];
+function poetryLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(POETRY_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (!Array.isArray(saved.memorized)) saved.memorized = [];
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, memorized: [] };
+}
+function poetrySave(state) { try { window.localStorage.setItem(POETRY_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openPoetryCorner() {
+  const old = document.getElementById('mindPoetry');
+  if (old !== null) { old.remove(); return 'the poetry corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindPoetry';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(231,199,124,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let pieceIndex = 0;
+  let hideLevel = 0;
+  let revealed = {};
+  let message = 'read it, hide some words, then say it from memory.';
+  const piece = function () { return POETRY_PIECES[pieceIndex % POETRY_PIECES.length]; };
+  const buildLines = function () {
+    const current = piece();
+    if (hideLevel === 0) return current.lines.map(function (line) { return storyEsc(line); }).join('<br>');
+    return current.lines.map(function (line, lineIndex) {
+      return line.split(' ').map(function (word, wordIndex) {
+        const clean = word.replace(/[^A-Za-z\u2019']/g, '');
+        const shouldHide = clean.length > 2 && ((lineIndex + wordIndex) % (hideLevel === 1 ? 4 : hideLevel === 2 ? 2 : 1) === 0);
+        const key = lineIndex + ':' + wordIndex;
+        if (shouldHide && revealed[key] !== true) {
+          return '<span data-poemword="' + key + '" style="display:inline-block;min-width:' + Math.max(2, clean.length * 0.55) + 'rem;border-bottom:1px solid #E7C77C;color:transparent;cursor:pointer">' + storyEsc(clean) + '</span>' + word.slice(clean.length);
+        }
+        return storyEsc(word);
+      }).join(' ');
+    }).join('<br>');
+  };
+  window.__massaiPoetry = function () {
+    const state = poetryLoad();
+    return { title: piece().title, author: piece().author, type: piece().type, pieceCount: POETRY_PIECES.length, hideLevel: hideLevel, blanks: panel.querySelectorAll('[data-poemword]').length, memorized: state.memorized.length, stars: state.stars, isMemorized: state.memorized.indexOf(piece().id) >= 0, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = poetryLoad();
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">POETRY &amp; MEMORY</b><span id="pyStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.memorized.length + ' / ' + POETRY_PIECES.length + ' memorized</span><button id="pyClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + POETRY_PIECES.map(function (entry, index) { return '<button data-poempiece="' + index + '" style="padding:4px 7px;border-radius:7px;border:1px solid ' + (index === pieceIndex ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (index === pieceIndex ? '#1d1810' : '#14110e') + ';color:' + (state.memorized.indexOf(entry.id) >= 0 ? '#7EE2A8' : (index === pieceIndex ? '#EFDCA4' : '#8a7c62')) + ';cursor:pointer;font-size:9px">' + (state.memorized.indexOf(entry.id) >= 0 ? '✓ ' : '') + storyEsc(entry.type) + ' ' + (index + 1) + '</button>'; }).join('') + '</div>'
+      + '<div style="flex:1;overflow:auto;padding:14px 16px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19;font:17px/1.9 Georgia,serif;color:#DCD3C2">'
+      + '<h2 style="margin:0 0 2px;font-size:20px;color:#EFDCA4">' + storyEsc(piece().title) + '</h2><div style="color:#8a7c62;font-size:11px;margin-bottom:10px">' + storyEsc(piece().author) + ' · ' + storyEsc(piece().type) + '</div>'
+      + '<div id="pyText">' + buildLines() + '</div></div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px">'
+      + '<button id="pyRead" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read it</button>'
+      + '<button id="pyHide" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">' + (hideLevel === 0 ? 'hide a few words' : hideLevel === 1 ? 'hide more words' : hideLevel === 2 ? 'hide almost all' : 'show it all') + '</button>'
+      + '<button id="pyShow" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">show the words</button>'
+      + '<button id="pyMemorized" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:' + (state.memorized.indexOf(piece().id) >= 0 ? '#7EE2A8' : '#DCD3C2') + ';cursor:pointer">' + (state.memorized.indexOf(piece().id) >= 0 ? 'memorized ⭐' : 'I know it by heart ⭐') + '</button>'
+      + '<button id="pyNext" style="padding:6px 9px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">next ›</button></div></div>';
+    document.getElementById('pyClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-poempiece]').forEach(function (button) { button.addEventListener('click', function () { pieceIndex = Number(button.getAttribute('data-poempiece')); hideLevel = 0; revealed = {}; message = 'read it first, then hide some words.'; draw(); }); });
+    document.getElementById('pyRead').addEventListener('click', function () { storyRead(piece().title + '. ' + piece().lines.join(' ')); message = 'reading "' + piece().title + '" aloud.'; draw(); });
+    document.getElementById('pyHide').addEventListener('click', function () { hideLevel = (hideLevel + 1) % 4; revealed = {}; message = hideLevel === 0 ? 'all the words are showing.' : 'some words are hidden - tap a blank to peek.'; draw(); });
+    document.getElementById('pyShow').addEventListener('click', function () { revealed = {}; hideLevel = 0; message = 'words restored.'; draw(); });
+    document.getElementById('pyNext').addEventListener('click', function () { pieceIndex = (pieceIndex + 1) % POETRY_PIECES.length; hideLevel = 0; revealed = {}; message = 'the next piece.'; draw(); });
+    document.getElementById('pyMemorized').addEventListener('click', function () {
+      const next = poetryLoad();
+      if (next.memorized.indexOf(piece().id) < 0) { next.memorized.push(piece().id); next.stars += 3; uiBeep('win'); uiHaptic([8, 30, 8]); celebrate(); message = 'memorized! +3 stars.'; }
+      else { next.stars += 1; message = 'recited again - +1 star.'; }
+      poetrySave(next);
+      draw();
+    });
+    panel.querySelectorAll('[data-poemword]').forEach(function (blank) { blank.addEventListener('click', function () { revealed[blank.getAttribute('data-poemword')] = true; draw(); }); });
+  };
+  draw();
+  return 'poetry and memory work: read, hide, recall, recite.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
