@@ -1874,6 +1874,7 @@ function obey(raw) {
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(text)) return openPoetryCorner();
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(text)) return openReadingLog();
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(text)) return openMusicCorner();
+  if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(text)) return openCodingCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2385,6 +2386,7 @@ function offlineAnswer(question) {
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(said)) return openPoetryCorner();
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(said)) return openReadingLog();
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
+  if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21186,7 +21188,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -28057,6 +28059,144 @@ function openMusicCorner() {
   };
   draw();
   return 'the music corner: notes, tunes and listening.';
+}
+
+// --- coding corner: command the turtle, spot the pattern, learn to think in steps ------------
+const CODING_KEY = 'massai_coding';
+const CODING_LEVELS = [
+  { target: { x: 2, y: 0 }, hint: 'two steps east' },
+  { target: { x: 0, y: 2 }, hint: 'turn and go south twice' },
+  { target: { x: 3, y: 1 }, hint: 'go east, turn, go south, go east' },
+  { target: { x: 1, y: 3 }, hint: 'south, then west' },
+  { target: { x: 4, y: 4 }, hint: 'the far corner' },
+  { target: { x: 2, y: 2 }, hint: 'the middle' },
+];
+const CODING_PATTERNS = [
+  { seq: [2, 4, 6, 8, '?'], options: ['10', '9', '7'], answer: 0 },
+  { seq: [1, 3, 5, 7, '?'], options: ['9', '8', '10'], answer: 0 },
+  { seq: [5, 10, 15, 20, '?'], options: ['25', '22', '30'], answer: 0 },
+  { seq: [1, 2, 4, 8, '?'], options: ['16', '12', '10'], answer: 0 },
+  { seq: ['A', 'B', 'A', 'B', '?'], options: ['A', 'B', 'C'], answer: 0 },
+  { seq: [3, 6, 9, 12, '?'], options: ['15', '14', '18'], answer: 0 },
+];
+function codingLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(CODING_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (!Array.isArray(saved.levels)) saved.levels = [];
+      if (typeof saved.patterns !== 'number') saved.patterns = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, levels: [], patterns: 0 };
+}
+function codingSave(state) { try { window.localStorage.setItem(CODING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openCodingCorner() {
+  const old = document.getElementById('mindCodingCorner');
+  if (old !== null) { old.remove(); return 'the coding corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindCodingCorner';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let levelIndex = 0;
+  let turtle = { x: 0, y: 0, dir: 0 };
+  let queue = [];
+  let running = false;
+  let succeeded = false;
+  let patternIndex = 0;
+  let message = 'queue the moves, then run the program.';
+  const LEVEL = function () { return CODING_LEVELS[levelIndex % CODING_LEVELS.length]; };
+  const heads = ['→', '↓', '←', '↑'];
+  const stepOne = function (command, position) {
+    const next = { x: position.x, y: position.y, dir: position.dir };
+    if (command === 'left') next.dir = (next.dir + 3) % 4;
+    else if (command === 'right') next.dir = (next.dir + 1) % 4;
+    else {
+      const dx = [1, 0, -1, 0][next.dir];
+      const dy = [0, 1, 0, -1][next.dir];
+      next.x = Math.max(0, Math.min(4, next.x + dx));
+      next.y = Math.max(0, Math.min(4, next.y + dy));
+    }
+    return next;
+  };
+  window.__massaiCoding = function () {
+    const state = codingLoad();
+    return { x: turtle.x, y: turtle.y, dir: turtle.dir, head: heads[turtle.dir], target: LEVEL().target, level: levelIndex, queued: queue.slice(), running: running, succeeded: succeeded, levels: state.levels.length, stars: state.stars, patterns: state.patterns, patternIndex: patternIndex, message: message };
+  };
+  const run = function () {
+    if (running || queue.length === 0) return;
+    running = true;
+    const commands = queue.slice();
+    queue = [];
+    let index = 0;
+    const tick = function () {
+      if (index >= commands.length) {
+        running = false;
+        const target = LEVEL().target;
+        if (turtle.x === target.x && turtle.y === target.y) {
+          const state = codingLoad();
+          const levelKey = 'level-' + (levelIndex + 1);
+          if (state.levels.indexOf(levelKey) < 0) { state.levels.push(levelKey); state.stars += 3; uiBeep('win'); celebrate(); message = 'program complete! +3 stars.'; }
+          else { state.stars += 1; uiBeep('confirm'); message = 'you did it again - +1 star.'; }
+          codingSave(state);
+          succeeded = true;
+        } else {
+          message = 'not there yet - count the grid squares and try again.';
+        }
+        draw();
+        return;
+      }
+      turtle = stepOne(commands[index], turtle);
+      index += 1;
+      draw();
+      setTimeout(tick, 240);
+    };
+    tick();
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = codingLoad();
+    const level = LEVEL();
+    const pattern = CODING_PATTERNS[patternIndex % CODING_PATTERNS.length];
+    const cells = [];
+    for (let y = 0; y < 5; y += 1) {
+      for (let x = 0; x < 5; x += 1) {
+        const isTurtle = turtle.x === x && turtle.y === y;
+        const isTarget = level.target.x === x && level.target.y === y;
+        cells.push('<div data-cell="' + x + ',' + y + '" style="height:38px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid ' + (isTarget ? 'rgba(126,226,168,.6)' : '#241f19') + ';background:' + (isTurtle ? '#1b2416' : isTarget ? '#0f1a13' : '#0d0c0a') + ';font-size:18px">' + (isTurtle ? '🐢' + heads[turtle.dir] : isTarget ? '🎯' : '') + '</div>');
+      }
+    }
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">CODING CORNER</b><span id="cdStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.levels.length + ' / ' + CODING_LEVELS.length + ' programs</span><button id="cdClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">THE TURTLE MAZE · LEVEL ' + (levelIndex + 1) + '</span><span style="color:#6f6553;font-size:9px">' + storyEsc(level.hint) + '</span></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px">' + cells.join('') + '</div>'
+      + '<div style="margin-top:7px;color:#8a7c62;font-size:10px">program: ' + (queue.length === 0 ? '(empty)' : queue.join(' → ')) + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap"><button data-cmd="forward" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">forward ⬆</button>'
+      + '<button data-cmd="left" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">turn left ↺</button>'
+      + '<button data-cmd="right" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">turn right ↻</button>'
+      + '<button id="cdRun" style="padding:6px 13px;border-radius:8px;border:1px solid rgba(231,199,124,.6);background:#1d1810;color:#EFDCA4;cursor:pointer">' + (running ? 'running...' : 'run ▶') + '</button>'
+      + '<button id="cdClear" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">clear</button>'
+      + '<button id="cdReset" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">reset turtle</button>'
+      + '<button id="cdNextLevel" style="padding:6px 9px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">next maze ›</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">SPOT THE PATTERN</div>'
+      + '<div style="font:16px ui-monospace,Menlo,monospace;color:#EFDCA4;margin-bottom:5px">' + pattern.seq.map(function (step) { return storyEsc(String(step)); }).join('  ') + '</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap">' + pattern.options.map(function (option, index) { return '<button data-cpattern="' + index + '" style="padding:5px 11px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(String(option)) + '</button>'; }).join('') + '</div>'
+      + '<div style="color:#6f6553;font-size:9px;margin-top:5px">patterns are the first programming idea: find the rule, repeat it.</div></section>'
+      + '<div style="display:flex;gap:6px"><button id="cdRead" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">read me the idea</button><span style="color:#6f6553;font-size:9px;align-self:center">a program is just steps in order - turtle follows them exactly.</span></div></div></div>';
+    document.getElementById('cdClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-cmd]').forEach(function (button) { button.addEventListener('click', function () { if (running) return; queue.push(button.getAttribute('data-cmd')); message = 'added ' + button.getAttribute('data-cmd') + ' - ' + queue.length + ' step(s) queued.'; draw(); }); });
+    document.getElementById('cdRun').addEventListener('click', function () { if (!running && queue.length > 0) run(); });
+    document.getElementById('cdClear').addEventListener('click', function () { queue = []; message = 'program cleared.'; draw(); });
+    document.getElementById('cdReset').addEventListener('click', function () { turtle = { x: 0, y: 0, dir: 0 }; queue = []; succeeded = false; message = 'turtle back at the start.'; draw(); });
+    document.getElementById('cdNextLevel').addEventListener('click', function () { levelIndex = (levelIndex + 1) % CODING_LEVELS.length; turtle = { x: 0, y: 0, dir: 0 }; queue = []; succeeded = false; message = 'new maze - level ' + (levelIndex + 1) + '.'; draw(); });
+    panel.querySelectorAll('[data-cpattern]').forEach(function (button) { button.addEventListener('click', function () { const picked = Number(button.getAttribute('data-cpattern')); const state = codingLoad(); if (picked === pattern.answer) { state.stars += 2; state.patterns += 1; uiBeep('win'); message = 'right! +2 stars. the rule continues.'; } else { uiBeep('error'); message = 'not yet - look at the gaps between the numbers.'; } codingSave(state); patternIndex += 1; draw(); }); });
+    document.getElementById('cdRead').addEventListener('click', function () { storyRead('A program is a list of steps in order. The turtle does exactly what you say, one step at a time. Forward moves one square, turn left and turn right change the direction. Plan the steps, then run.'); message = 'reading the idea aloud.'; draw(); });
+  };
+  draw();
+  return 'the coding corner: step-by-step thinking with a turtle.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
