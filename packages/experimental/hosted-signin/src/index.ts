@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.66'
+const ASSIST_VERSION = '8.67'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.66'
+const ASSIST_CACHE_KEY = '8.67'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4699,7 +4699,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.66 opens the coding corner</b>: command a turtle around six mazes by queueing forward/turn steps and running the program, then spot the rule in number patterns - the first ideas of coding, all offline.</p>
+<p class="note"><b>Version 8.67 adds the spelling ladder</b>: climb ten rungs per level, one right word at a time, with a word read aloud, a shown answer on a miss, a bonus at the top and your best ladder saved for each level.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

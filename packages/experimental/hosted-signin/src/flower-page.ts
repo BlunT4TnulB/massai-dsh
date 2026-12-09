@@ -1875,6 +1875,7 @@ function obey(raw) {
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(text)) return openReadingLog();
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(text)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(text)) return openCodingCorner();
+  if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(text)) return openSpellingLadder();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2387,6 +2388,7 @@ function offlineAnswer(question) {
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(said)) return openReadingLog();
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
+  if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21188,7 +21190,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -28197,6 +28199,118 @@ function openCodingCorner() {
   };
   draw();
   return 'the coding corner: step-by-step thinking with a turtle.';
+}
+
+// --- spelling ladder: climb ten rungs a level, earn stars and record your best ---------------
+const SPELLING_LADDER_KEY = 'massai_spelling_ladder';
+const SPELLING_LADDER_LEVELS = [
+  { id: 'k2', label: 'first words' },
+  { id: '34', label: 'years 3-4' },
+  { id: '56', label: 'years 5-6' },
+  { id: '78', label: 'years 7-8' },
+];
+function spellingLadderLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SPELLING_LADDER_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (saved.best === undefined || saved.best === null) saved.best = {};
+      if (typeof saved.runs !== 'number') saved.runs = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, best: {}, runs: 0 };
+}
+function spellingLadderSave(state) { try { window.localStorage.setItem(SPELLING_LADDER_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function spellingLadderWord(levelId, rung) {
+  const bank = WB_SPELLING[levelId] || WB_SPELLING.k2;
+  const pool = bank.filter(function (word) { return word.length > 2; });
+  if (pool.length === 0) return 'cat';
+  const seed = (levelId.charCodeAt(0) + rung * 37 + (Date.now() % 97)) % pool.length;
+  return pool[seed];
+}
+function openSpellingLadder() {
+  const old = document.getElementById('mindSpellingLadder');
+  if (old !== null) { old.remove(); return 'the spelling ladder closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindSpellingLadder';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(231,199,124,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let levelIndex = 0;
+  let rung = 0;
+  let word = '';
+  let message = 'climb ten rungs - each word puts you one step higher.';
+  let runIndex = 0;
+  const LEVEL = function () { return SPELLING_LADDER_LEVELS[levelIndex % SPELLING_LADDER_LEVELS.length]; };
+  const nextWord = function () { runIndex += 1; word = spellingLadderWord(LEVEL().id, rung + runIndex); };
+  window.__massaiSpellingLadder = function () {
+    const state = spellingLadderLoad();
+    return { level: LEVEL().id, levelLabel: LEVEL().label, rung: rung, target: 10, word: word, stars: state.stars, best: state.best[LEVEL().id] || 0, message: message };
+  };
+  const completeLadder = function () {
+    const state = spellingLadderLoad();
+    state.stars += 5;
+    state.runs += 1;
+    state.best[LEVEL().id] = Math.max(state.best[LEVEL().id] || 0, 10);
+    spellingLadderSave(state);
+    celebrate(); uiBeep('win');
+    message = 'top of the ladder! +5 bonus stars. ' + LEVEL().label + ' best: ' + state.best[LEVEL().id] + ' rungs.';
+    rung = 0;
+    runIndex = 0;
+    nextWord();
+    draw();
+  };
+  const submit = function (typed) {
+    const value = String(typed || '').trim().toLowerCase();
+    if (value === '') { message = 'type the word first.'; draw(); return; }
+    const state = spellingLadderLoad();
+    if (value === word.toLowerCase()) {
+      rung += 1;
+      state.stars += 1;
+      spellingLadderSave(state);
+      uiBeep('win');
+      if (rung >= 10) { completeLadder(); return; }
+      message = 'rung ' + rung + ' reached! +1 star.';
+      nextWord();
+      draw();
+    } else {
+      message = 'the word was "' + word + '". listen again and try once more.';
+      uiBeep('error');
+      nextWord();
+      draw();
+    }
+  };
+  const speakWord = function () { storyRead(word.split('').join(', ') + '. ' + word + '.'); };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = spellingLadderLoad();
+    const level = LEVEL();
+    const rungs = [];
+    for (let index = 0; index < 10; index += 1) rungs.push('<div style="height:10px;border-radius:3px;background:' + (index < rung ? '#E7C77C' : '#241f19') + ';flex:1"></div>');
+    panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SPELLING LADDER</b><span id="slStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · best ' + (state.best[level.id] || 0) + ' rungs</span><button id="slClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + SPELLING_LADDER_LEVELS.map(function (entry, index) { return '<button data-sllevel="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid ' + (index === levelIndex ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (index === levelIndex ? '#1d1810' : '#14110e') + ';color:' + (index === levelIndex ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer;font-size:10px">' + entry.label + '</button>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:3px;margin-bottom:8px">' + rungs.join('') + '</div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="text-align:center;padding:16px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19;font-size:18px;color:#EFDCA4">rung ' + (rung + 1) + ' of 10</div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:center"><button id="slSay" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">say the word</button>'
+      + '<button id="slNext" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">another word</button></div>'
+      + '<input id="slInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type the spelling" style="margin-top:8px;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:15px">'
+      + '<div style="display:flex;gap:6px;margin-top:6px"><button id="slCheck" style="flex:1;padding:8px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">check</button>'
+      + '<button id="slReset" style="padding:8px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">reset ladder</button></div>'
+      + '<div style="color:#6f6553;font-size:9px;margin-top:6px">one rung per right word; miss and the word is shown, then a new one climbs with you.</div></div>';
+    document.getElementById('slClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-sllevel]').forEach(function (button) { button.addEventListener('click', function () { levelIndex = Number(button.getAttribute('data-sllevel')); rung = 0; runIndex = 0; nextWord(); message = 'level: ' + LEVEL().label + '.'; draw(); }); });
+    document.getElementById('slSay').addEventListener('click', function () { speakWord(); message = 'listening...'; draw(); });
+    document.getElementById('slNext').addEventListener('click', function () { nextWord(); message = 'a new word.'; draw(); });
+    document.getElementById('slReset').addEventListener('click', function () { rung = 0; runIndex = 0; nextWord(); message = 'ladder reset - bottom rung.'; draw(); });
+    document.getElementById('slCheck').addEventListener('click', function () { submit(document.getElementById('slInput').value); });
+    const input = document.getElementById('slInput');
+    input.addEventListener('keydown', function (event) { if (event.key === 'Enter') { submit(input.value); event.preventDefault(); } event.stopPropagation(); });
+  };
+  nextWord();
+  draw();
+  return 'the spelling ladder: ten rungs, stars and bests.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
