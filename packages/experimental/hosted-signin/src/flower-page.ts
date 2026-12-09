@@ -1876,6 +1876,7 @@ function obey(raw) {
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(text)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(text)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(text)) return openSpellingLadder();
+  if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(text)) return openRhythm();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2389,6 +2390,7 @@ function offlineAnswer(question) {
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
+  if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(said)) return openRhythm();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21190,7 +21192,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -25995,11 +25997,11 @@ function openLearningReport() {
       date.setDate(date.getDate() - offset);
       dayKeys.push(date.toISOString().slice(0, 10));
     }
-    const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'];
+    const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores', 'rhythm'];
     const rows = dayKeys.map(function (key) {
       const entry = days[key] || {};
       const total = rooms.reduce(function (sum, room) { return sum + (Number(entry[room]) || 0); }, 0);
-      return { key: key, total: total, reading: Number(entry.reading) || 0, math: Number(entry.math) || 0, spelling: Number(entry.spelling) || 0, writing: Number(entry.writing) || 0, science: Number(entry.science) || 0, chores: Number(entry.chores) || 0 };
+      return { key: key, total: total, reading: Number(entry.reading) || 0, math: Number(entry.math) || 0, spelling: Number(entry.spelling) || 0, writing: Number(entry.writing) || 0, science: Number(entry.science) || 0, chores: Number(entry.chores) || 0, rhythm: Number(entry.rhythm) || 0 };
     });
     const week = rows.reduce(function (sum, row) { return sum + row.total; }, 0);
     const today = rows[rows.length - 1];
@@ -26018,7 +26020,7 @@ function openLearningReport() {
     const data = reportData();
     const maxDay = Math.max(1, data.best.total);
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const roomLabel = { reading: '📖 reading', math: '🎯 math', spelling: '🐝 spelling', writing: '✍️ writing', science: '🔬 science', chores: '🧹 chores' };
+    const roomLabel = { reading: '📖 reading', math: '🎯 math', spelling: '🐝 spelling', writing: '✍️ writing', science: '🔬 science', chores: '🧹 chores', rhythm: '🧭 rhythm' };
     const summary = data.profile + ' earned ' + data.week + ' stars this week. Today: ' + data.today + '. Best day: ' + data.best.total + ' stars. ' + data.byRoom.filter(function (entry) { return entry.total > 0; }).map(function (entry) { return roomLabel[entry.room] + ' ' + entry.total; }).join(', ') + '.';
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">LEARNING REPORT</b><span id="lrStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(data.profile) + ' · week ⭐ ' + data.week + '</span><button id="lrClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
@@ -26031,7 +26033,7 @@ function openLearningReport() {
         const date = new Date(row.key + 'T12:00:00');
         const name = dayNames[date.getDay()] + ' ' + row.key.slice(5).replace('-', '/');
         const width = Math.round((row.total / maxDay) * 100);
-        const chips = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'].filter(function (room) { return row[room] > 0; }).map(function (room) { return roomLabel[room].split(' ')[0] + row[room]; }).join(' ');
+        const chips = ['reading', 'math', 'spelling', 'writing', 'science', 'chores', 'rhythm'].filter(function (room) { return row[room] > 0; }).map(function (room) { return roomLabel[room].split(' ')[0] + row[room]; }).join(' ');
         return '<div style="display:flex;align-items:center;gap:7px;margin-top:5px;font-size:10px"><span style="width:4.6rem;flex:none;color:#8a7c62">' + name + '</span><div style="flex:1;height:8px;border-radius:5px;background:#1a1714;overflow:hidden"><div style="height:100%;width:' + width + '%;background:linear-gradient(90deg,#E7C77C,#EFDCA4)"></div></div><span style="width:2.6rem;text-align:right;color:#EFDCA4">' + row.total + '</span><span style="flex:0 0 7rem;color:#6f6553;white-space:nowrap;overflow:hidden">' + (chips || '·') + '</span></div>';
       }).join('') + '</div>'
       + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">BY ROOM THIS WEEK</div>'
@@ -26062,8 +26064,8 @@ function learningWeekSummaryText() {
   const active = profiles.profiles[profiles.active] || profiles.profiles['__device'];
   let days = {};
   try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {} }
-  const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores'];
-  const roomLabel = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science', chores: 'chores' };
+  const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores', 'rhythm'];
+  const roomLabel = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science', chores: 'chores', rhythm: 'rhythm blocks' };
   const keys = [];
   for (let offset = 6; offset >= 0; offset -= 1) { const date = new Date(); date.setDate(date.getDate() - offset); keys.push(date.toISOString().slice(0, 10)); }
   let week = 0;
@@ -28311,6 +28313,73 @@ function openSpellingLadder() {
   nextWord();
   draw();
   return 'the spelling ladder: ten rungs, stars and bests.';
+}
+
+// --- daily rhythm: the gentle shape of a homeschool day --------------------------------------
+const RHYTHM_KEY = 'massai_rhythm';
+const RHYTHM_DEFAULT = ['morning time', 'maths', 'reading', 'writing', 'science or world', 'outside time', 'chores', 'free play'];
+function rhythmToday() { const now = new Date(); return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'); }
+function rhythmLoad() {
+  let saved = null;
+  try { saved = JSON.parse(window.localStorage.getItem(RHYTHM_KEY) || 'null'); } catch (error) { saved = null }
+  if (saved === null || typeof saved !== 'object' || !Array.isArray(saved.blocks) || saved.blocks.length === 0) {
+    saved = { date: rhythmToday(), blocks: RHYTHM_DEFAULT.map(function (label) { return { label: label, done: false }; }) };
+  }
+  if (saved.date !== rhythmToday()) {
+    saved.date = rhythmToday();
+    saved.blocks.forEach(function (item) { item.done = false; });
+  }
+  return saved;
+}
+function rhythmSave(state) { try { window.localStorage.setItem(RHYTHM_KEY, JSON.stringify(state)); } catch (error) { void error } }
+function openRhythm() {
+  const old = document.getElementById('mindRhythm');
+  if (old !== null) { old.remove(); return 'the daily rhythm closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindRhythm';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'tick the blocks as you go - a rhythm, not a race.';
+  const printPlan = function () {
+    const state = rhythmLoad();
+    const me = (profilesLoad().profiles[profilesLoad().active] || { name: 'our family' }).name;
+    const html = '<h2 style="margin:0 0 2px">Our day</h2><p style="margin:0 0 12px;font-size:12px;color:#555">' + storyEsc(me) + ' · ' + rhythmToday() + '</p>'
+      + '<table style="border-collapse:collapse;font-size:14px;width:100%">' + state.blocks.map(function (item) { return '<tr><td style="border:1px solid #ccc;padding:8px 10px;width:2.2rem;text-align:center">' + (item.done ? '✓' : '') + '</td><td style="border:1px solid #ccc;padding:8px 10px">' + storyEsc(item.label) + '</td></tr>'; }).join('') + '</table>'
+      + '<p style="margin-top:14px;font-size:12px">notes: ______________________________________________</p>';
+    message = printSheetHtml(html) ? 'print dialog opened.' : 'this device would not open the print dialog.';
+    draw();
+  };
+  window.__massaiRhythm = function () {
+    const state = rhythmLoad();
+    return { date: state.date, blocks: state.blocks, done: state.blocks.filter(function (item) { return item.done; }).length, total: state.blocks.length, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = rhythmLoad();
+    const done = state.blocks.filter(function (item) { return item.done; }).length;
+    const percent = Math.round((done / Math.max(1, state.blocks.length)) * 100);
+    panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">TODAY\'S RHYTHM</b><span id="rhStatus" style="flex:1;color:#8a7c62;font-size:10px">' + done + ' / ' + state.blocks.length + ' blocks · ' + percent + '%</span><button id="rhClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="height:8px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:6px"><div style="height:100%;width:' + percent + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:6px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:4px">'
+      + state.blocks.map(function (item, index) { return '<button data-rhblock="' + index + '" style="display:flex;align-items:center;gap:8px;text-align:left;padding:9px 10px;border-radius:10px;border:1px solid ' + (item.done ? 'rgba(126,226,168,.45)' : '#241f19') + ';background:' + (item.done ? '#0f1a13' : '#0d0c0a') + ';color:' + (item.done ? '#7EE2A8' : '#DCD3C2') + ';cursor:pointer;font-size:13px"><span style="font-size:15px">' + (item.done ? '✅' : '⬜') + '</span><span style="flex:1">' + storyEsc(item.label) + '</span>' + (item.done ? '<span style="font-size:10px;color:#6f6553">done</span>' : '') + '</button>'; }).join('')
+      + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:7px;flex-wrap:wrap"><input id="rhNew" placeholder="add a block (music, library...)" style="flex:1;min-width:8rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<button id="rhAdd" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">add</button></div>'
+      + '<div style="display:flex;gap:6px;margin-top:6px"><button id="rhRead" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">read my day</button>'
+      + '<button id="rhPrint" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:transparent;color:#7EE2A8;cursor:pointer">print my day</button>'
+      + '<button id="rhReset" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">new day</button></div>'
+      + '<div style="color:#6f6553;font-size:9px;margin-top:6px">each finished block adds a star to the weekly challenge; the rhythm resets each morning.</div></div>';
+    document.getElementById('rhClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-rhblock]').forEach(function (button) { button.addEventListener('click', function () { const next = rhythmLoad(); const index = Number(button.getAttribute('data-rhblock')); const item = next.blocks[index]; if (item === undefined) return; item.done = item.done !== true; rhythmSave(next); if (item.done) { learningLogStars('rhythm', 1); uiBeep('confirm'); message = 'done: ' + item.label + '. +1 star.'; } else { message = 'back on the list: ' + item.label + '.'; } draw(); }); });
+    document.getElementById('rhAdd').addEventListener('click', function () { const input = document.getElementById('rhNew'); const label = String(input.value || '').trim().slice(0, 40); if (label === '') { message = 'give the block a name first.'; draw(); return; } const next = rhythmLoad(); next.blocks.push({ label: label, done: false }); rhythmSave(next); message = 'added "' + label + '" to the day.'; draw(); });
+    document.getElementById('rhRead').addEventListener('click', function () { const state = rhythmLoad(); const said = 'Today\'s rhythm. ' + state.blocks.map(function (item) { return item.label + (item.done ? ' - done' : ''); }).join('. ') + '.'; storyRead(said); message = 'reading today\'s rhythm aloud.'; draw(); });
+    document.getElementById('rhPrint').addEventListener('click', printPlan);
+    document.getElementById('rhReset').addEventListener('click', function () { const next = rhythmLoad(); next.blocks.forEach(function (item) { item.done = false; }); rhythmSave(next); message = 'a fresh day - everything unchecked.'; draw(); });
+  };
+  draw();
+  return 'today\'s rhythm: a gentle plan to tick through.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
