@@ -1873,6 +1873,7 @@ function obey(raw) {
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(text)) return openTypingTutor();
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(text)) return openPoetryCorner();
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(text)) return openReadingLog();
+  if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(text)) return openMusicCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2383,6 +2384,7 @@ function offlineAnswer(question) {
   if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(said)) return openTypingTutor();
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(said)) return openPoetryCorner();
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(said)) return openReadingLog();
+  if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21184,7 +21186,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27956,6 +27958,105 @@ function openReadingLog() {
   };
   draw();
   return 'the reading log: books, minutes, streaks and a printable week.';
+}
+
+// --- music corner: note names, beat values, recorder songs and listening ---------------------
+const MUSIC_KEY = 'massai_music';
+const MUSIC_NOTES = [
+  { name: 'C', solfege: 'do', beats: 4 }, { name: 'D', solfege: 're', beats: 2 }, { name: 'E', solfege: 'mi', beats: 2 },
+  { name: 'F', solfege: 'fa', beats: 1 }, { name: 'G', solfege: 'so', beats: 1 }, { name: 'A', solfege: 'la', beats: 1 }, { name: 'B', solfege: 'ti', beats: 1 },
+];
+const MUSIC_SONGS = [
+  { id: 'hot', title: 'Hot Cross Buns', tempo: 100, notes: ['E', 'D', 'C', 'E', 'D', 'C', 'C', 'C', 'C', 'D', 'D', 'D', 'E', 'D', 'C'] },
+  { id: 'mary', title: 'Mary Had a Little Lamb', tempo: 110, notes: ['E', 'D', 'C', 'D', 'E', 'E', 'E', 'D', 'D', 'D', 'E', 'G', 'G'] },
+  { id: 'twinkle', title: 'Twinkle, Twinkle', tempo: 100, notes: ['C', 'C', 'G', 'G', 'A', 'A', 'G', 'F', 'F', 'E', 'E', 'D', 'D', 'C'] },
+  { id: 'ode', title: 'Ode to Joy (first phrase)', tempo: 100, notes: ['E', 'E', 'F', 'G', 'G', 'F', 'E', 'D', 'C', 'C', 'D', 'E', 'E', 'D', 'D'] },
+  { id: 'jingle', title: 'Jingle Bells (chorus)', tempo: 120, notes: ['E', 'E', 'E', 'E', 'E', 'E', 'E', 'G', 'C', 'D', 'E'] },
+];
+const MUSIC_QUIZ = [
+  { q: 'Which note comes after C?', options: ['D', 'A', 'G'], answer: 0 },
+  { q: 'How many beats does a whole note get in 4/4 time?', options: ['4', '1', '2'], answer: 0 },
+  { q: 'Which note is called "mi" in solfège?', options: ['E', 'G', 'B'], answer: 0 },
+  { q: 'A half note gets how many beats in 4/4?', options: ['2', '4', '1'], answer: 0 },
+  { q: 'Which of these is the highest note?', options: ['G', 'C', 'E'], answer: 0 },
+  { q: 'A quarter note gets how many beats in 4/4?', options: ['1', '2', '4'], answer: 0 },
+];
+function musicLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(MUSIC_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (!Array.isArray(saved.songs)) saved.songs = [];
+      if (typeof saved.notes === 'number') saved.notes = saved.notes;
+      else saved.notes = 0;
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, songs: [], notes: 0 };
+}
+function musicSave(state) { try { window.localStorage.setItem(MUSIC_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function musicBeep(note, length) {
+  const freq = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392, A: 440, B: 493.88 };
+  const level = Number(freq[note]) || 330;
+  try { uiTone(level, 0, Math.max(0.12, length || 0.28), 'triangle', 0.022); } catch (error) { void error }
+}
+function openMusicCorner() {
+  const old = document.getElementById('mindMusicCorner');
+  if (old !== null) { old.remove(); return 'the music corner closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindMusicCorner';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let songIndex = 0;
+  let quizIndex = 0;
+  let playing = false;
+  let message = 'learn the notes, then play a tune on your recorder.';
+  const song = function () { return MUSIC_SONGS[songIndex % MUSIC_SONGS.length]; };
+  const quiz = function () { return quizIndex < MUSIC_QUIZ.length ? MUSIC_QUIZ[quizIndex] : null; };
+  const playSong = function () {
+    const current = song();
+    playing = true;
+    message = 'listen: ' + current.title + '.';
+    draw();
+    const step = Math.max(180, Math.round(60000 / current.tempo));
+    current.notes.forEach(function (note, index) {
+      setTimeout(function () { musicBeep(note, step / 1000 * 0.9); if (index === current.notes.length - 1) { playing = false; if (document.body.contains(panel)) draw(); } }, index * step);
+    });
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = musicLoad();
+    const current = song();
+    const question = quiz();
+    window.__massaiMusic = function () { return { notes: MUSIC_NOTES.length, songs: MUSIC_SONGS.length, songIndex: songIndex, songTitle: current.title, songNotes: current.notes.length, playing: playing, quizIndex: quizIndex, quiz: question, stars: state.stars, learned: state.songs.length, beats: state.notes, message: message }; };
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MUSIC CORNER</b><span id="muStatus" style="flex:1;color:#8a7c62;font-size:10px">&#11088; ' + state.stars + ' stars · ' + state.songs.length + ' / ' + MUSIC_SONGS.length + ' tunes learned</span><button id="muClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">THE NOTES</div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+      + MUSIC_NOTES.map(function (note) { return '<button data-mnote="' + note.name + '" style="padding:6px 11px;border-radius:8px;border:1px solid rgba(156,203,255,.35);background:#14110e;color:#9CCBFF;cursor:pointer">' + note.name + ' <span style="color:#6f6553;font-size:9px">' + note.solfege + '</span></button>'; }).join('')
+      + '</div><div style="color:#6f6553;font-size:9px;margin-top:5px">tap a note to hear it. C D E F G A B - the scale.</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="color:#8a7c62;font-size:10px;letter-spacing:.06em">RECORDER TUNES</span><span style="display:flex;gap:4px">' + MUSIC_SONGS.map(function (entry, index) { return '<button data-msong="' + index + '" style="padding:3px 7px;border-radius:6px;border:1px solid ' + (index === songIndex ? 'rgba(231,199,124,.6)' : '#3a332a') + ';background:#1a1714;color:' + (state.songs.indexOf(entry.id) >= 0 ? '#7EE2A8' : (index === songIndex ? '#E7C77C' : '#8a7c62')) + ';cursor:pointer;font-size:9px">' + (state.songs.indexOf(entry.id) >= 0 ? '✓' : '') + (index + 1) + '</button>'; }).join('') + '</span></div>'
+      + '<div style="color:#EFDCA4;font-size:14px;margin-bottom:4px">' + storyEsc(current.title) + ' <span style="color:#6f6553;font-size:10px">· ' + current.tempo + ' bpm · ' + current.notes.length + ' notes</span></div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;font:14px ui-monospace,Menlo,monospace">' + current.notes.map(function (note, index) { return '<span data-tunenote="' + index + '" style="padding:3px 7px;border-radius:6px;background:#0d0c0a;border:1px solid #241f19;color:' + (note === 'C' ? '#7EE2A8' : note === 'D' ? '#E7C77C' : note === 'E' ? '#9CCBFF' : '#DCD3C2') + '">' + note + '</span>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap"><button id="muPlay" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">' + (playing ? 'playing...' : 'play the tune') + '</button>'
+      + '<button id="muReadNotes" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">say the notes</button>'
+      + '<button id="muLearned" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">I can play it ⭐</button>'
+      + '<button id="muNextSong" style="padding:5px 8px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">next ›</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">A MUSIC QUESTION</div>'
+      + (question === null ? '<p style="color:#7EE2A8;font-size:11px;margin:2px 0">all questions answered - bravo, musician!</p>' : '<div style="color:#DCD3C2;font-size:12px;margin-bottom:5px">' + storyEsc(question.q) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' + question.options.map(function (option, index) { return '<button data-manswer="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">' + storyEsc(option) + '</button>'; }).join('') + '</div>')
+      + '</section></div></div>';
+    document.getElementById('muClose').addEventListener('click', function () { playing = false; panel.remove() });
+    panel.querySelectorAll('[data-mnote]').forEach(function (button) { button.addEventListener('click', function () { const name = button.getAttribute('data-mnote'); const note = MUSIC_NOTES.find(function (item) { return item.name === name; }); musicBeep(name, 0.35); message = name + ' - ' + (note === undefined ? '' : note.solfege) + '. ' + (note === undefined ? '' : note.beats) + ' beat' + (note !== undefined && note.beats === 1 ? '' : 's') + ' in 4/4.'; draw(); }); });
+    panel.querySelectorAll('[data-msong]').forEach(function (button) { button.addEventListener('click', function () { songIndex = Number(button.getAttribute('data-msong')); playing = false; message = 'tune: ' + song().title + '.'; draw(); }); });
+    document.getElementById('muNextSong').addEventListener('click', function () { songIndex = (songIndex + 1) % MUSIC_SONGS.length; playing = false; message = 'tune: ' + song().title + '.'; draw(); });
+    document.getElementById('muPlay').addEventListener('click', function () { if (!playing) playSong(); });
+    document.getElementById('muReadNotes').addEventListener('click', function () { const names = current.notes.map(function (note) { return note; }).join(', '); storyRead(current.title + '. The notes are: ' + names); message = 'saying the notes aloud.'; draw(); });
+    document.getElementById('muLearned').addEventListener('click', function () { const next = musicLoad(); if (next.songs.indexOf(current.id) < 0) { next.songs.push(current.id); next.stars += 3; uiBeep('win'); celebrate(); message = 'learned "' + current.title + '"! +3 stars.'; } else { next.stars += 1; message = 'played it again - +1 star.'; } musicSave(next); draw(); });
+    panel.querySelectorAll('[data-manswer]').forEach(function (button) { button.addEventListener('click', function () { const picked = Number(button.getAttribute('data-manswer')); const state = musicLoad(); if (question !== null && picked === question.answer) { state.stars += 2; state.notes += 1; quizIndex += 1; uiBeep('win'); message = 'right! +2 stars.'; } else { uiBeep('error'); message = 'not quite - it was ' + (question === null ? '' : question.options[question.answer]) + '.'; } musicSave(state); draw(); }); });
+  };
+  draw();
+  return 'the music corner: notes, tunes and listening.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
