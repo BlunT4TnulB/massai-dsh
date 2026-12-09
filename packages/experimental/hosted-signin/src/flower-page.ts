@@ -1870,6 +1870,7 @@ function obey(raw) {
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(text)) return openBodyCorner();
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(text)) return openPrintableMaker();
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(text)) return openAttendance();
+  if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(text)) return openTypingTutor();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
   if (/(settings|dials|panel|options)/.test(text)) {
@@ -2377,6 +2378,7 @@ function offlineAnswer(question) {
   if (/^(the )?body corner$|^human body$|^how the body works$|^(the )?body systems?$/.test(said)) return openBodyCorner();
   if (/^(the )?(worksheet maker|printables?|practice sheet|worksheet)$/.test(said)) return openPrintableMaker();
   if (/^(the )?(attendance|records room|school records|attendance record)$/.test(said)) return openAttendance();
+  if (/^(the )?typing tutor$|^typing practice$|^learn to type$|^keyboard practice$/.test(said)) return openTypingTutor();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21178,7 +21180,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Typing tutor', 'typing tutor'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -27631,6 +27633,107 @@ function openAttendance() {
   };
   draw();
   return 'attendance and records: mark days, see totals, print the paper trail.';
+}
+
+// --- typing tutor: home row to sentences, with speed and accuracy ----------------------------
+const TYPING_KEY = 'massai_typing';
+const TYPING_LESSONS = [
+  { id: 'home', title: 'home row', target: 'asdf jkl; asdf jkl; aa ss dd ff jj kk ll ;;' },
+  { id: 'home2', title: 'home row words', target: 'ask dad a fad; all fall; sad lad; add a lass' },
+  { id: 'top', title: 'top row', target: 'qwerty uiop qwerty uiop; we tip our pot; quit it' },
+  { id: 'bottom', title: 'bottom row', target: 'zxcv bnm, zxcv bnm,; a van can move; buzz off' },
+  { id: 'words', title: 'common words', target: 'the and you that was for are with they this have from' },
+  { id: 'sentence', title: 'a sentence', target: 'the quick brown fox jumps over the lazy dog.' },
+  { id: 'numbers', title: 'numbers', target: '1 2 3 4 5 6 7 8 9 0; 12 34 56 78 90; 2026' },
+  { id: 'caps', title: 'capitals and punctuation', target: 'Hello, Massai! Ready? Yes; let us learn.' },
+];
+function typingLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(TYPING_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object') {
+      if (typeof saved.stars !== 'number') saved.stars = 0;
+      if (typeof saved.bestWpm !== 'number') saved.bestWpm = 0;
+      if (!Array.isArray(saved.done)) saved.done = [];
+      return saved;
+    }
+  } catch (error) { void error }
+  return { stars: 0, bestWpm: 0, done: [] };
+}
+function typingSave(state) { try { window.localStorage.setItem(TYPING_KEY, JSON.stringify(state)) } catch (error) { void error } }
+function openTypingTutor() {
+  const old = document.getElementById('mindTyping');
+  if (old !== null) { old.remove(); return 'the typing tutor closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindTyping';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(156,203,255,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let lessonIndex = 0;
+  let startedAt = 0;
+  let finished = false;
+  let message = 'put your fingers on the keys and type the line.';
+  let lastResult = null;
+  const lesson = function () { return TYPING_LESSONS[lessonIndex % TYPING_LESSONS.length]; };
+  const wpmOf = function (typed) {
+    if (startedAt === 0) return 0;
+    const minutes = Math.max(0.05, (Date.now() - startedAt) / 60000);
+    return Math.max(0, Math.round((typed.length / 5) / minutes));
+  };
+  window.__massaiTyping = function () {
+    const state = typingLoad();
+    return { lesson: lesson().id, title: lesson().title, target: lesson().target, done: state.done.length, stars: state.stars, bestWpm: state.bestWpm, finished: finished, lastResult: lastResult, wpm: finished && lastResult !== null ? lastResult.wpm : 0, accuracy: finished && lastResult !== null ? lastResult.accuracy : 0, message: message };
+  };
+  const complete = function (typed) {
+    const state = typingLoad();
+    const target = lesson().target;
+    let correct = 0;
+    for (let index = 0; index < Math.min(typed.length, target.length); index += 1) if (typed.charAt(index) === target.charAt(index)) correct += 1;
+    const accuracy = Math.round((correct / Math.max(1, target.length)) * 100);
+    const wpm = wpmOf(typed);
+    const firstTime = state.done.indexOf(lesson().id) < 0;
+    if (firstTime) state.done.push(lesson().id);
+    state.stars += firstTime ? 3 : 1;
+    state.bestWpm = Math.max(state.bestWpm, wpm);
+    typingSave(state);
+    lastResult = { accuracy: accuracy, wpm: wpm };
+    finished = true;
+    celebrate();
+    uiBeep('win');
+    message = 'lesson complete! ' + accuracy + '% accurate, ' + wpm + ' words per minute.';
+    draw();
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = typingLoad();
+    const current = lesson();
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">TYPING TUTOR</b><span id="tyStatus" style="flex:1;color:#8a7c62;font-size:10px">⌨️ best ' + state.bestWpm + ' wpm · ' + state.done.length + ' / ' + TYPING_LESSONS.length + ' lessons</span><button id="tyClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + TYPING_LESSONS.map(function (entry, index) { return '<button data-tylesson="' + index + '" style="padding:4px 8px;border-radius:7px;border:1px solid ' + (index === lessonIndex ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (index === lessonIndex ? '#1d1810' : '#14110e') + ';color:' + (state.done.indexOf(entry.id) >= 0 ? '#7EE2A8' : (index === lessonIndex ? '#EFDCA4' : '#8a7c62')) + ';cursor:pointer;font-size:10px">' + (state.done.indexOf(entry.id) >= 0 ? '✓ ' : '') + entry.title + '</button>'; }).join('') + '</div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="padding:14px;border-radius:14px;background:#0d0c0a;border:1px solid #241f19;font:18px/1.9 ui-monospace,Menlo,monospace;color:#9CCBFF;letter-spacing:.02em;word-break:break-word">' + storyEsc(current.target) + '</div>'
+      + '<textarea id="tyInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type here..." style="margin-top:8px;width:100%;box-sizing:border-box;min-height:4.5rem;padding:9px;border-radius:10px;border:1px solid #3a332a;background:#11100d;color:#EDE7DA;font:15px/1.6 ui-monospace,Menlo,monospace;resize:vertical"></textarea>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"><button id="tyStart" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">start the clock</button>'
+      + '<button id="tyNext" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">next lesson</button>'
+      + '<span style="color:#6f6553;font-size:10px;align-self:center">type the line exactly, then it marks itself.</span></div></div>';
+    document.getElementById('tyClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-tylesson]').forEach(function (button) { button.addEventListener('click', function () { lessonIndex = Number(button.getAttribute('data-tylesson')); startedAt = 0; finished = false; lastResult = null; message = 'lesson: ' + lesson().title + '.'; draw(); }); });
+    document.getElementById('tyStart').addEventListener('click', function () { startedAt = Date.now(); finished = false; message = 'clock started - type the line.'; const field = document.getElementById('tyInput'); if (field !== null) field.focus(); draw(); startedAt = Date.now(); });
+    document.getElementById('tyNext').addEventListener('click', function () { lessonIndex = (lessonIndex + 1) % TYPING_LESSONS.length; startedAt = 0; finished = false; lastResult = null; message = 'lesson: ' + lesson().title + '.'; draw(); });
+    const input = document.getElementById('tyInput');
+    input.addEventListener('focus', function () { if (startedAt === 0) startedAt = Date.now(); });
+    input.addEventListener('input', function () {
+      if (startedAt === 0) startedAt = Date.now();
+      const target = lesson().target;
+      const typed = String(input.value || '');
+      if (typed.length >= target.length && !finished) {
+        complete(typed);
+        return;
+      }
+      const visible = document.getElementById('tyStatus');
+      if (visible !== null) visible.textContent = '⌨️ ' + typed.length + ' / ' + target.length + ' keys · best ' + typingLoad().bestWpm + ' wpm';
+    });
+  };
+  draw();
+  return 'the typing tutor: eight lessons from home row to sentences.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
