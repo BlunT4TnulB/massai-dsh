@@ -31,9 +31,64 @@ public class MassaiNotificationListener extends NotificationListenerService {
         RECENT.add(0, new String[]{posted.getPackageName(), title, text, String.valueOf(System.currentTimeMillis())});
         while (RECENT.size() > KEEP) RECENT.remove(RECENT.size() - 1);
       }
+      checkAutomationTriggers(posted, title, text);
     } catch (Throwable error) {
       Log.w("MassaiNotifications", "could not read a notification", error);
     }
+  }
+
+  // --- notification triggers: a macro that runs when a matching notification arrives -----------
+  private static final java.util.Map<String, Long> TRIGGER_LAST = new java.util.HashMap<>();
+
+  private void checkAutomationTriggers(StatusBarNotification posted, String title, String text) {
+    String raw = "";
+    try { raw = getSharedPreferences("massai", MODE_PRIVATE).getString("automation_notify_triggers", "[]"); } catch (Throwable ignored) { return; }
+    org.json.JSONArray triggers;
+    try { triggers = new org.json.JSONArray(raw); } catch (Throwable error) { return; }
+    if (triggers.length() == 0) return;
+    long now = System.currentTimeMillis();
+    String packageName = posted.getPackageName();
+    final String haystack = (title + " " + text).toLowerCase(java.util.Locale.ROOT);
+    for (int index = 0; index < triggers.length(); index += 1) {
+      org.json.JSONObject trigger = triggers.optJSONObject(index);
+      if (trigger == null || !trigger.optBoolean("enabled", true)) continue;
+      String wantedPackage = trigger.optString("package", "").trim();
+      if (!wantedPackage.isEmpty() && !wantedPackage.equalsIgnoreCase(packageName)) continue;
+      String contains = trigger.optString("contains", "").trim().toLowerCase(java.util.Locale.ROOT);
+      if (!contains.isEmpty() && haystack.indexOf(contains) < 0) continue;
+      String name = trigger.optString("name", "macro");
+      if (!MassaiAutomationService.conditionSatisfied(this, trigger.optJSONObject("condition"))) continue;
+      synchronized (TRIGGER_LAST) {
+        Long last = TRIGGER_LAST.get(name);
+        if (last != null && now - last < 3000) continue;
+        TRIGGER_LAST.put(name, now);
+      }
+      final String macroName = name;
+      final String script = trigger.optString("script", "[]");
+      new android.os.Handler(getMainLooper()).postDelayed(new Runnable() {
+        @Override public void run() {
+          try {
+            android.widget.Toast.makeText(MassaiNotificationListener.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
+            appendRunLog(macroName, "notification");
+            MassaiAutomationService.run(script);
+          } catch (Throwable ignored) { }
+        }
+      }, 500);
+    }
+  }
+
+  private void appendRunLog(String name, String trigger) {
+    try {
+      org.json.JSONArray log = new org.json.JSONArray(getSharedPreferences("massai", MODE_PRIVATE).getString("automation_run_log", "[]"));
+      org.json.JSONObject row = new org.json.JSONObject();
+      row.put("name", name);
+      row.put("trigger", trigger);
+      row.put("at", System.currentTimeMillis());
+      row.put("ok", true);
+      log.put(row);
+      while (log.length() > 20) log.remove(0);
+      getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_run_log", log.toString()).apply();
+    } catch (Throwable ignored) { }
   }
 
   /** The last few notifications, newest first, as package|title|text|millis strings. */

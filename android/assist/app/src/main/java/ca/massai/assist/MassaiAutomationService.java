@@ -112,11 +112,23 @@ public class MassaiAutomationService extends AccessibilityService {
   }
 
   private boolean conditionOk(JSONObject condition) {
+    return conditionSatisfied(this, condition);
+  }
+
+  /** Shared by the schedule loop, app triggers and the notification listener. */
+  static boolean conditionSatisfied(android.content.Context context, JSONObject condition) {
     if (condition == null) return true;
     String type = condition.optString("type", "none");
     if (type.equals("wifi")) {
       boolean wantOn = condition.optString("value", "on").equals("on");
-      return wifiConnected() == wantOn;
+      try {
+        android.net.ConnectivityManager manager = (android.net.ConnectivityManager) context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+        android.net.Network network = manager == null ? null : manager.getActiveNetwork();
+        if (network == null) return !wantOn;
+        android.net.NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+        boolean onWifi = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+        return onWifi == wantOn;
+      } catch (Throwable ignored) { return true; }
     }
     if (type.equals("app")) {
       String wanted = condition.optString("value", "").trim();
@@ -124,8 +136,8 @@ public class MassaiAutomationService extends AccessibilityService {
     }
     if (!type.equals("battery")) return true;
     try {
-      android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
-      int percent = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+      android.os.BatteryManager battery = (android.os.BatteryManager) context.getSystemService(android.content.Context.BATTERY_SERVICE);
+      int percent = battery == null ? -1 : battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
       if (percent < 0) return true;
       if (condition.has("min") && percent < condition.optInt("min", 0)) return false;
       if (condition.has("max") && percent > condition.optInt("max", 100)) return false;

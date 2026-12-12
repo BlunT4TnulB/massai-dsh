@@ -870,6 +870,27 @@ public class MainActivity extends Activity {
       try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedules", "[]"); } catch (Throwable ignored) { return "[]"; }
     }
 
+    /** Notification triggers: stored for the listener service to match locally. */
+    @JavascriptInterface public void setAutomationNotificationTriggers(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_notify_triggers", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationNotificationTriggers() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_notify_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
+    @JavascriptInterface public boolean notificationAccessGranted() {
+      try { return MassaiNotificationListener.granted(MainActivity.this); } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public void openNotificationSettings() {
+      try { MassaiNotificationListener.openAccess(MainActivity.this); } catch (Throwable ignored) { }
+    }
+
     /** The trigger-run log the page shows next to manual runs. */
     /** The package currently in front, as last seen by the accessibility service. */
     @JavascriptInterface public String foregroundApp() {
