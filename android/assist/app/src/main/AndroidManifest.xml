@@ -73,6 +73,15 @@
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/massai_automation" />
     </service>
 
+    <!-- Charger and battery events that can start a macro the person switched on. -->
+    <receiver android:name=".PowerTriggerReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+        <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+        <action android:name="android.intent.action.BATTERY_LOW" />
+      </intent-filter>
+    </receiver>
+
     <!-- Notifications: read only when asked, kept in memory, never uploaded. -->
     <service android:name=".MassaiNotificationListener"
       android:label="Massai notifications"

@@ -870,6 +870,19 @@ public class MainActivity extends Activity {
       try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedules", "[]"); } catch (Throwable ignored) { return "[]"; }
     }
 
+    /** Charger/battery triggers: stored for the receiver to match locally. */
+    @JavascriptInterface public void setAutomationPowerTriggers(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_power_triggers", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationPowerTriggers() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_power_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
     /** Notification triggers: stored for the listener service to match locally. */
     @JavascriptInterface public void setAutomationNotificationTriggers(String json) {
       try {
