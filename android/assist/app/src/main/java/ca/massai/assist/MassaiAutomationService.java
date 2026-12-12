@@ -136,7 +136,7 @@ public class MassaiAutomationService extends AccessibilityService {
     }
     if (type.equals("time")) {
       String window = condition.optString("value", "").trim();
-      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\d{2}):(\d{2})-(\d{2}):(\d{2})$").matcher(window);
+      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d{2}):(\\d{2})-(\\d{2}):(\\d{2})$").matcher(window);
       if (!matcher.matches()) return true;
       java.util.Calendar now = java.util.Calendar.getInstance();
       int minutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
