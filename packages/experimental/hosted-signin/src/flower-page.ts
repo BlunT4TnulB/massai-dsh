@@ -1876,6 +1876,7 @@ function obey(raw) {
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(text)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(text)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(text)) return openSpellingLadder();
+  if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(text)) return openAutoSkip();
   if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(text)) return openRhythm();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(text)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(text)) return openBackgammon();
@@ -2390,6 +2391,7 @@ function offlineAnswer(question) {
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
+  if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(said)) return openAutoSkip();
   if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(said)) return openRhythm();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
@@ -21192,7 +21194,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -28380,6 +28382,58 @@ function openRhythm() {
   };
   draw();
   return 'today\'s rhythm: a gentle plan to tick through.';
+}
+
+// --- auto-skip ads: an opt-in hand that taps YouTube's own Skip button -----------------------
+function autoSkipBridge() {
+  try {
+    if (window.MassaiHost !== undefined && window.MassaiHost !== null && typeof window.MassaiHost.autoSkipStatus === 'function') return window.MassaiHost;
+  } catch (error) { void error }
+  return null;
+}
+function autoSkipState() {
+  const bridge = autoSkipBridge();
+  if (bridge === null) return { supported: false, enabled: false, serviceEnabled: false };
+  try {
+    const parsed = JSON.parse(String(bridge.autoSkipStatus() || '{}'));
+    return { supported: parsed.supported === true, enabled: parsed.enabled === true, serviceEnabled: parsed.serviceEnabled === true };
+  } catch (error) { return { supported: true, enabled: false, serviceEnabled: false }; }
+}
+function openAutoSkip() {
+  const old = document.getElementById('mindAutoSkip');
+  if (old !== null) { old.remove(); return 'the ad-skip switch closed.' }
+  const panel = document.createElement('div');
+  panel.id = 'mindAutoSkip';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(226,138,138,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'a quiet hand for the ads - only when you switch it on.';
+  window.__massaiAutoSkip = function () { const state = autoSkipState(); return { supported: state.supported, enabled: state.enabled, serviceEnabled: state.serviceEnabled, message: message }; };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = autoSkipState();
+    panel.innerHTML = '<div style="width:min(36rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">SKIP YOUTUBE ADS</b><span id="asStatus" style="flex:1;color:#8a7c62;font-size:10px">' + storyEsc(message) + '</span><button id="asClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px">'
+      + (state.supported
+        ? '<div style="display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><span style="font-size:22px">' + (state.enabled ? '⏭️' : '⏸️') + '</span><div style="flex:1"><div style="color:#EFDCA4;font-size:13px">auto-skip is ' + (state.enabled ? 'ON' : 'OFF') + '</div><div style="color:#8a7c62;font-size:10px">when YouTube shows its Skip button, Massai taps it for you.</div></div><button id="asToggle" style="padding:8px 14px;border-radius:9px;border:1px solid ' + (state.enabled ? 'rgba(126,226,168,.5)' : '#3a332a') + ';background:' + (state.enabled ? '#0c1810' : '#1a1714') + ';color:' + (state.enabled ? '#7EE2A8' : '#DCD3C2') + ';cursor:pointer">' + (state.enabled ? 'turn off' : 'turn on') + '</button></div>'
+        : '<div style="padding:12px;border-radius:12px;background:#0d0c0a;border:1px solid #241f19"><div style="color:#EFDCA4;font-size:13px">this needs the Massai Android app</div><p style="color:#8a7c62;font-size:11px;line-height:1.5;margin:5px 0 0">install Massai from the <b>/install</b> page, enable the automation service in Android settings, then this switch appears here.</p></div>')
+      + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">HOW IT WORKS</div><ol style="margin:2px 0 0 1.1rem;padding:0;font-size:11px;line-height:1.6;color:#DCD3C2"><li>turn on the automation service in Android accessibility settings (one time).</li><li>switch auto-skip on here.</li><li>watch YouTube as usual - when the Skip button appears, Massai taps it.</li></ol></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (state.supported ? '<button id="asSettings" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">open accessibility settings</button><button id="asYouTube" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(226,138,138,.5);background:transparent;color:#E28A8A;cursor:pointer">open YouTube</button>' : '<button id="asInstall" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">how to install</button>') + '</div>'
+      + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:2px 0 0">privacy: the service only reads the YouTube screen while it is on top, only to find YouTube\u2019s own Skip button. nothing is recorded, stored or uploaded, and the app works offline. auto-skip can be turned off at any time here or by disabling the accessibility service.</p>'
+      + (state.supported && !state.serviceEnabled ? '<div style="color:#E7C77C;font-size:10px">the accessibility service is not enabled yet - use "open accessibility settings" and turn on Massai automation.</div>' : '')
+      + '</div></div>';
+    document.getElementById('asClose').addEventListener('click', function () { panel.remove() });
+    const toggle = document.getElementById('asToggle');
+    if (toggle !== null) toggle.addEventListener('click', function () { const bridge = autoSkipBridge(); if (bridge === null) return; const current = autoSkipState(); const next = bridge.setAutoSkip(!current.enabled); message = next ? 'auto-skip is on.' : 'auto-skip is off.'; draw(); });
+    const settings = document.getElementById('asSettings');
+    if (settings !== null) settings.addEventListener('click', function () { const bridge = autoSkipBridge(); if (bridge !== null) { try { bridge.openAccessibilitySettings(); message = 'find "Massai automation" and switch it on.'; } catch (error) { message = 'could not open settings from here.'; } draw(); } });
+    const youtube = document.getElementById('asYouTube');
+    if (youtube !== null) youtube.addEventListener('click', function () { const bridge = autoSkipBridge(); if (bridge !== null) { try { bridge.openYouTube(); message = 'opening YouTube...'; } catch (error) { message = 'YouTube is not installed on this phone.'; } draw(); } });
+    const install = document.getElementById('asInstall');
+    if (install !== null) install.addEventListener('click', function () { window.location.href = '/install'; });
+  };
+  draw();
+  return 'the YouTube ad-skip switch: opt-in, private, off until you turn it on.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;

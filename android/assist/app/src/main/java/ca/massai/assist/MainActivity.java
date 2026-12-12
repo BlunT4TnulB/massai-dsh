@@ -815,6 +815,41 @@ public class MainActivity extends Activity {
       setHandsFreeState(on);
     }
 
+    /** Auto-skip YouTube ads: the page asks the bridge, the accessibility service does the tap. */
+    @JavascriptInterface public String autoSkipStatus() {
+      JSONObject out = new JSONObject();
+      try {
+        out.put("supported", true);
+        out.put("enabled", getSharedPreferences("massai", MODE_PRIVATE).getBoolean("auto_skip_ads", true));
+        out.put("serviceEnabled", accessibilityServiceEnabled());
+      } catch (Throwable ignored) { }
+      return out.toString();
+    }
+
+    @JavascriptInterface public boolean setAutoSkip(boolean on) {
+      try { getSharedPreferences("massai", MODE_PRIVATE).edit().putBoolean("auto_skip_ads", on).apply(); } catch (Throwable ignored) { }
+      return on;
+    }
+
+    @JavascriptInterface public void openAccessibilitySettings() {
+      try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public boolean openYouTube() {
+      try {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");
+        if (launch != null) { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch); return true; }
+      } catch (Throwable ignored) { }
+      try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://m.youtube.com"))); return true; } catch (Throwable ignored) { return false; }
+    }
+
+    private boolean accessibilityServiceEnabled() {
+      try {
+        String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return enabled != null && enabled.contains(getPackageName()) && enabled.contains("MassaiAutomationService");
+      } catch (Throwable ignored) { return false; }
+    }
+
     @JavascriptInterface public boolean handsFree() {
       return handsFree;
     }

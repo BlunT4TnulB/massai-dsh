@@ -42,6 +42,64 @@ public class MassaiAutomationService extends AccessibilityService {
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
     try { guardCheck(event); } catch (Throwable ignored) { }
+    try { autoSkipCheck(event); } catch (Throwable ignored) { }
+  }
+
+  // --- auto-skip YouTube ads ---------------------------------------------------------------
+  // The switch lives in the app (Settings > YouTube ads). When it is on, we only look at the
+  // YouTube window while it is on screen, look for a clickable "Skip Ad"/"Skip" control that
+  // YouTube itself shows, and tap it. Nothing is recorded and nothing leaves the phone.
+  private static final long autoSkipGapMs = 900;
+  private long autoSkipLastClick = 0;
+
+  private void autoSkipCheck(AccessibilityEvent event) {
+    if (event == null) return;
+    int type = event.getEventType();
+    if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return;
+    CharSequence pkg = event.getPackageName();
+    if (pkg == null) return;
+    String packageName = pkg.toString();
+    if (!packageName.equals("com.google.android.youtube") && !packageName.equals("com.google.android.youtube.tv")) return;
+    if (!autoSkipEnabled()) return;
+    if (System.currentTimeMillis() - autoSkipLastClick < autoSkipGapMs) return;
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    if (root == null) return;
+    AccessibilityNodeInfo skip = findSkipControl(root, 0);
+    if (skip == null) return;
+    AccessibilityNodeInfo target = skip;
+    for (int depth = 0; depth < 6 && target != null; depth++) {
+      try {
+        if (target.isClickable() && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+          autoSkipLastClick = System.currentTimeMillis();
+          return;
+        }
+        target = target.getParent();
+      } catch (Throwable ignored) { return; }
+    }
+  }
+
+  private boolean autoSkipEnabled() {
+    try {
+      return getSharedPreferences("massai", MODE_PRIVATE).getBoolean("auto_skip_ads", true);
+    } catch (Throwable ignored) { return false; }
+  }
+
+  private AccessibilityNodeInfo findSkipControl(AccessibilityNodeInfo node, int depth) {
+    if (node == null || depth > 12) return null;
+    String text = (node.getText() == null ? "" : node.getText().toString()).trim().toLowerCase();
+    String desc = (node.getContentDescription() == null ? "" : node.getContentDescription().toString()).trim().toLowerCase();
+    String combined = (text + " " + desc).trim();
+    if (combined.contains("skip ad") || combined.contains("skip ads") || combined.equals("skip") || combined.startsWith("skip ")) {
+      if (combined.length() <= 24) return node;
+    }
+    int children = node.getChildCount();
+    for (int index = 0; index < children && index < 80; index++) {
+      AccessibilityNodeInfo child = null;
+      try { child = node.getChild(index); } catch (Throwable ignored) { }
+      AccessibilityNodeInfo found = findSkipControl(child, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
   }
 
   /** The safety net: hold back blocked apps, bedtime and the daily screen-time cap. */
