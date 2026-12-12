@@ -1691,21 +1691,71 @@ function obey(raw) {
   // ---------------------------------------------------------------- automation
   // Macros are lists of small steps kept on this device. They only run when asked for by
   // name, and only through Android's accessibility service, which the person grants.
+  const MACRO_APPS = {
+    youtube: 'com.google.android.youtube', spotify: 'com.spotify.music', netflix: 'com.netflix.mediaclient',
+    chrome: 'com.android.chrome', gmail: 'com.google.android.gm', maps: 'com.google.android.apps.maps',
+    camera: 'com.android.camera2', photos: 'com.google.android.apps.photos', whatsapp: 'com.whatsapp',
+    settings: 'com.android.settings', phone: 'com.google.android.dialer', messages: 'com.google.android.apps.messaging',
+    calendar: 'com.google.android.calendar', clock: 'com.google.android.deskclock', files: 'com.google.android.documentsui',
+  };
+  const macroNormalize = function (value) {
+    if (Array.isArray(value)) return { steps: value, trigger: { type: 'manual', package: '', label: '' }, enabled: true };
+    if (value !== null && typeof value === 'object') {
+      const steps = Array.isArray(value.steps) ? value.steps : [];
+      const trigger = value.trigger !== null && value.trigger !== undefined && typeof value.trigger === 'object' ? value.trigger : { type: 'manual', package: '', label: '' };
+      return {
+        steps: steps,
+        trigger: { type: trigger.type === 'app' ? 'app' : 'manual', package: String(trigger.package || ''), label: String(trigger.label || '') },
+        enabled: value.enabled !== false,
+      };
+    }
+    return { steps: [], trigger: { type: 'manual', package: '', label: '' }, enabled: true };
+  };
   const macroStore = function () {
-    try { const saved = JSON.parse(window.localStorage.getItem('massai_macros') || '{}'); return saved && typeof saved === 'object' ? saved : {} }
-    catch (error) { return {} }
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('massai_macros') || '{}');
+      if (saved === null || typeof saved !== 'object') return {};
+      const out = {};
+      Object.keys(saved).forEach(function (name) { out[name] = macroNormalize(saved[name]); });
+      return out;
+    } catch (error) { return {}; }
+  };
+  const macroSyncTriggers = function (store) {
+    try {
+      if (!(window.MassaiHost && typeof window.MassaiHost.setAutomationTriggers === 'function')) return false;
+      const rows = [];
+      const source = store === undefined || store === null ? macroStore() : store;
+      Object.keys(source).forEach(function (name) {
+        const macro = macroNormalize(source[name]);
+        if (!macro.enabled || macro.trigger.type !== 'app' || macro.trigger.package === '' || macro.steps.length === 0) return;
+        rows.push({ name: name, package: macro.trigger.package, enabled: true, script: JSON.stringify(macro.steps) });
+      });
+      window.MassaiHost.setAutomationTriggers(JSON.stringify(rows));
+      return true;
+    } catch (error) { return false; }
   };
   const macroSave = function (store) {
     try { window.localStorage.setItem('massai_macros', JSON.stringify(store)) } catch (error) { void error }
+    macroSyncTriggers(store);
   };
   const automationReady = function () {
     try { return !!(window.MassaiHost && window.MassaiHost.automationGranted && window.MassaiHost.automationGranted()) }
-    catch (error) { return false }
+    catch (error) { return false; }
+  };
+  const resolveAppPackage = function (name) {
+    const raw = String(name || '').trim();
+    if (raw.indexOf('.') > 0) return raw;
+    const key = raw.toLowerCase();
+    if (MACRO_APPS[key] !== undefined) return MACRO_APPS[key];
+    for (const label of Object.keys(MACRO_APPS)) { if (key.indexOf(label) >= 0 || label.indexOf(key) >= 0) return MACRO_APPS[label]; }
+    return raw;
   };
   const parseStep = function (phrase) {
     const said2 = phrase.trim().toLowerCase();
     const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
     if (wait !== null) return { action: 'wait', ms: Math.min(15000, Number(wait[1]) * 1000) };
+    const url = /^open (?:url |link )?(https?:\/\/\S+)$/.exec(said2);
+    if (url !== null) return { action: 'url', url: url[1] };
     const openApp = /^open (?:the )?(.{2,30})$/.exec(said2);
     if (openApp !== null) return { action: 'app', name: openApp[1] };
     if (/^(volume up|louder|turn it up)$/.test(said2)) return { action: 'media', what: 'volup' };
@@ -1721,6 +1771,9 @@ function obey(raw) {
     if (click !== null) return { action: 'click', text: click[1] };
     const type = /^(?:type|write) (.+)$/.exec(said2);
     if (type !== null) return { action: 'type', text: type[1] };
+    if (/^(say|speak) (.+)$/.test(said2)) { const saidStep = /^(say|speak) (.+)$/.exec(said2); return { action: 'say', text: saidStep[2] }; }
+    const notify = /^notify (.+)$/.exec(said2);
+    if (notify !== null) return { action: 'notify', text: notify[1] };
     if (/^(scroll )?down$/.test(said2)) return { action: 'scroll', down: true };
     if (/^(scroll )?up$/.test(said2)) return { action: 'scroll', down: false };
     if (/^(press )?back$/.test(said2)) return { action: 'back' };
@@ -1731,27 +1784,29 @@ function obey(raw) {
   };
   const runMacro = function (name) {
     const store = macroStore();
-    const key = Object.keys(store).find(function (item) { return item.toLowerCase() === name.toLowerCase() });
+    const key = Object.keys(store).find(function (item) { return item.toLowerCase() === String(name).toLowerCase() });
     if (key === undefined) return 'no macro called ' + name + '.';
-    const steps = store[key];
-    if (!automationReady()) {
+    const steps = macroNormalize(store[key]).steps;
+    const automationOnly = function (list) { return list.filter(function (step) { return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications'].includes(step.action) }) };
+    if (automationOnly(steps).length > 0 && !automationReady()) {
       if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
       return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
     }
     const runnable = steps.filter(function (step) {
-      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'app', 'media', 'torch'].includes(step.action);
+      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'app', 'media', 'torch', 'say', 'notify', 'url'].includes(step.action);
     });
     if (runnable.length === 0) return 'that macro has no steps i can perform.';
-    // Apps, music and torch are native intents; clicks and typing need the accessibility
-    // service. Both are run in order, with a small pause between, never in parallel.
     const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms) }) };
     let chain = Promise.resolve();
     runnable.forEach(function (step) {
       chain = chain.then(function () {
         try {
           if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { window.MassaiHost.openApp(step.name); return wait(1200) }
+          if (step.action === 'url' && window.MassaiHost && window.MassaiHost.openUrl) { window.MassaiHost.openUrl(step.url); return wait(1200) }
           if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { window.MassaiHost.media(step.what); return wait(400) }
           if (step.action === 'torch' && window.MassaiHost && window.MassaiHost.torch) { window.MassaiHost.torch(step.on); return wait(300) }
+          if (step.action === 'say' && window.MassaiHost && window.MassaiHost.speak) { window.MassaiHost.speak(step.text); return wait(600) }
+          if (step.action === 'notify' && window.MassaiHost && window.MassaiHost.notifyNow) { window.MassaiHost.notifyNow('Massai macro', step.text); return wait(400) }
           if (step.action === 'wait') return wait(step.ms);
           if (window.MassaiHost && window.MassaiHost.automate) { window.MassaiHost.automate(JSON.stringify([step])); return wait(900) }
         } catch (error) { void error }
@@ -1759,22 +1814,42 @@ function obey(raw) {
       });
     });
     void chain;
-    return 'running "' + key + '" — ' + runnable.length + ' steps.';
+    return 'running "' + key + '" — ' + runnable.length + ' steps' + (macroNormalize(store[key]).trigger.type === 'app' ? ', triggered by an app opening' : '') + '.';
   };
-  window.__massaiMacros = { store: macroStore, save: macroSave, run: runMacro, parse: parseStep, ready: automationReady };
+  window.__massaiMacros = {
+    store: macroStore,
+    save: macroSave,
+    run: runMacro,
+    parse: parseStep,
+    ready: automationReady,
+    normalize: macroNormalize,
+    list: function () { return macroStore(); },
+    set: function (name, macro) { const store = macroStore(); store[name] = macroNormalize(macro); macroSave(store); return store[name]; },
+    remove: function (name) { const store = macroStore(); delete store[name]; macroSave(store); },
+    syncTriggers: macroSyncTriggers,
+    resolveApp: resolveAppPackage,
+  };
   const saidLower = text;
-  if (/^macro panel$|^open macros$|^automations? panel$/.test(text)) { openMacrosPanel(); return reply('your macros are open.'); }
+  if (/^macro panel$|^open macros$|^automations? panel$|^macro studio$|^tasker$|^macro builder$|^automation studio$/.test(text)) { openMacrosPanel(); return reply('your macro studio is open.'); }
   if (/^(enable |turn on )?automation$|tasker|macro/.test(saidLower) || /^(click|type|scroll|press)\b/.test(saidLower)) {
     // create
     const made = /^create (?:a )?macro (?:called |named )?([a-z0-9 ]{2,30}?)[:,]\s*(.+)$/.exec(saidLower);
     if (made !== null && made[1] !== undefined && made[2] !== undefined) {
       const name = made[1].trim();
-      const steps = made[2].split(/\s+then\s+/).map(parseStep).filter(function (step) { return step !== undefined });
+      let rawSteps = made[2].trim();
+      let trigger = { type: 'manual', package: '', label: '' };
+      const whenApp = / when (?:i )?(?:open )?(.+?) opens?$/.exec(rawSteps);
+      if (whenApp !== null && whenApp[1] !== undefined) {
+        const appName = whenApp[1].trim();
+        rawSteps = rawSteps.slice(0, whenApp.index).trim().replace(/\s+then$/, '').trim();
+        trigger = { type: 'app', package: resolveAppPackage(appName), label: appName };
+      }
+      const steps = rawSteps.split(/\s+then\s+/).map(parseStep).filter(function (step) { return step !== undefined });
       if (steps.length === 0) return 'i could not understand the steps. try: open spotify then click search then type jazz.';
       const store = macroStore();
-      store[name] = steps;
+      store[name] = macroNormalize({ steps: steps, trigger: trigger, enabled: true });
       macroSave(store);
-      return 'macro "' + name + '" saved with ' + steps.length + ' steps: ' + steps.map(function (step) {
+      return 'macro "' + name + '" saved with ' + steps.length + ' steps' + (trigger.type === 'app' ? ', running when ' + trigger.label + ' opens' : ' (manual)') + ': ' + steps.map(function (step) {
         return step.action + (step.text === undefined ? '' : ' ' + step.text);
       }).join(', ') + '.';
     }
@@ -2624,10 +2699,15 @@ function offlineAnswer(question) {
     catch (error) { window.__massaiDelegating = false; }
   }
 
-  if (/^macro panel$|^open macros$|^automations? panel$/.test(said)) {
+  if (/^(create|make) (?:a )?macro\b|^(?:run|do|play) (?:my )?macro\b|^(?:list|my|show) macros$|^delete macro /.test(said)) {
+    window.__massaiDelegating = true;
+    try { const delegated = obey(said); window.__massaiDelegating = false; if (typeof delegated === 'string' && delegated !== '') return delegated; }
+    catch (error) { window.__massaiDelegating = false; }
+  }
+  if (/^macro panel$|^open macros$|^automations? panel$|^macro studio$|^tasker$|^macro builder$/.test(said)) {
     if (window.__massaiMacros === undefined || window.__massaiMacros === null) { try { obey('my macros'); } catch (error) { void error } }
     openMacrosPanel();
-    return 'your macros are open.';
+    return 'your macro studio is open.';
   }
   const reminderAnswer = reminderIntent(said);
   if (reminderAnswer !== null) return reminderAnswer;
@@ -16338,66 +16418,145 @@ function quranRespondWithText(label, text) {
 // --- macros panel: the automation steps, visible and editable beyond the voice ------------------
 function openMacrosPanel() {
   const existing = document.getElementById('mindMacros');
-  if (existing !== null) { existing.remove(); return 'macros closed.'; }
+  if (existing !== null) { existing.remove(); return 'macro studio closed.'; }
   const panel = document.createElement('div');
   panel.id = 'mindMacros';
-  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.92);backdrop-filter:blur(8px);padding:12px';
-  panel.innerHTML = '<div style="width:min(34rem,95vw);max-height:90vh;overflow:auto;border-radius:14px;border:1px solid rgba(247,205,140,.30);background:#0b0a09;padding:12px 14px;color:#EDE7DA;font:12px system-ui">'
-    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="letter-spacing:.20em;color:#c9b389">MACROS</span>'
-    + '<button id="macrosClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
-    + '<p style="color:#8a7c62;font-size:11px;margin:0 0 8px">steps run on the phone (apps, music, torch, clicks, typing) and only when you ask. stored on this device.</p>'
-    + '<div id="macroList" style="margin:6px 0"></div>'
-    + '<p style="color:#8a7c62;font-size:11px;margin:10px 0 4px">add one: name, then steps separated by "then".</p>'
-    + '<input id="macroName" placeholder="name (e.g. morning)" maxlength="30" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
-    + '<input id="macroSteps" placeholder="open spotify then volume up then wait 2 seconds" maxlength="300" style="width:100%;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
-    + '<div style="display:flex;gap:6px"><button id="macroAdd" style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save the macro</button>'
-    + '<button id="macroHelp" style="padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">what can it do?</button></div>'
-    + '<p id="macroMsg" style="color:#6f6553;font-size:10px;margin:8px 0 0">in the app, grant accessibility once and macros can actually tap and type.</p></div>';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:73;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.94);backdrop-filter:blur(8px);padding:10px';
   document.body.appendChild(panel);
+  const recipes = [
+    { name: 'morning music', steps: 'open spotify then wait 2 seconds then volume up then volume up' },
+    { name: 'bedtime calm', steps: 'torch off then mute then home' },
+    { name: 'open youtube', steps: 'open youtube' },
+  ];
+  let editing = null;
+  let message = 'build a macro: steps, and optionally the app that starts it.';
+  let appList = [];
   const api = window.__massaiMacros;
-  const list = document.getElementById('macroList');
-  const msg = document.getElementById('macroMsg');
-  const render = function () {
-    if (!api) { list.innerHTML = '<p style="color:#8a7c62">macros are not ready in this page.</p>'; return; }
-    const store = api.store();
-    const names = Object.keys(store);
-    list.innerHTML = names.length === 0 ? '<p style="color:#8d8270;font-size:12px">no macros yet - add one below or say "create a macro called morning: open spotify then volume up".</p>'
-      : names.map(function (name) {
-        const steps = store[name] || [];
-        return '<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #241f19">'
-          + '<span style="flex:1;color:#EDE7DA;font-size:12px">' + name.replace(/</g, '&lt;') + '<br><span style="font-size:10px;color:#8a7c62">' + steps.map(function (step) { return step.action + (step.text ? ' ' + step.text : step.name ? ' ' + step.name : step.what ? ' ' + step.what : ''); }).join(' · ') + '</span></span>'
-          + '<button data-run="' + name.replace(/"/g, '&quot;') + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#7EE2A8">run</button>'
-          + '<button data-del="' + name.replace(/"/g, '&quot;') + '" style="padding:3px 8px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a">delete</button></div>';
-      }).join('');
+  const normalize = function (value) { return api && api.normalize ? api.normalize(value) : { steps: Array.isArray(value) ? value : [], trigger: { type: 'manual', package: '', label: '' }, enabled: true }; };
+  const triggerText = function (macro) { return macro.trigger.type === 'app' ? 'when ' + (macro.trigger.label || macro.trigger.package) + ' opens' : 'manual'; };
+  const stepText = function (step) {
+    if (step.action === 'app') return 'open ' + step.name;
+    if (step.action === 'click') return 'tap "' + step.text + '"';
+    if (step.action === 'type') return 'type ' + step.text;
+    if (step.action === 'wait') return 'wait ' + Math.round(step.ms / 1000) + 's';
+    if (step.action === 'media') return 'media ' + step.what;
+    if (step.action === 'torch') return 'torch ' + (step.on ? 'on' : 'off');
+    if (step.action === 'say') return 'say ' + step.text;
+    if (step.action === 'notify') return 'notify ' + step.text;
+    if (step.action === 'url') return 'open ' + step.url;
+    return step.action;
   };
-  render();
-  list.addEventListener('click', function (event) {
-    const target = event.target;
-    const run = target.getAttribute && target.getAttribute('data-run');
-    const del = target.getAttribute && target.getAttribute('data-del');
-    if (run !== null && run !== undefined && api) { msg.textContent = api.run(run); render(); }
-    if (del !== null && del !== undefined && api) {
-      const store = api.store(); delete store[del]; api.save(store); render(); msg.textContent = 'deleted.';
-    }
-  });
-  document.getElementById('macroAdd').addEventListener('click', function () {
-    if (!api) return;
-    const name = document.getElementById('macroName').value.trim().toLowerCase();
-    const raw = document.getElementById('macroSteps').value.trim();
-    if (name === '' || raw === '') { msg.textContent = 'name and steps are both needed.'; return; }
-    const steps = raw.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; });
-    if (steps.length === 0) { msg.textContent = 'i could not read those steps. try: open spotify then volume up.'; return; }
-    const store = api.store(); store[name] = steps; api.save(store);
-    document.getElementById('macroName').value = ''; document.getElementById('macroSteps').value = '';
-    render(); msg.textContent = 'saved "' + name + '" with ' + steps.length + ' step(s).';
-  });
-  document.getElementById('macroHelp').addEventListener('click', function () {
-    msg.textContent = 'steps: open <app>, click <text>, type <text>, scroll up/down, back, home, recents, volume up/down, mute, play/pause, next/prev, torch on/off, wait N seconds, notifications.';
-  });
-  document.getElementById('macrosClose').addEventListener('click', function () { panel.remove(); });
-  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
-  closeOnEscape(panel);
-  return 'macros panel: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
+  window.__massaiMacroStudio = function () {
+    const store = api && api.store ? api.store() : {};
+    return {
+      count: Object.keys(store).length,
+      ready: api && api.ready ? api.ready() : false,
+      bridge: !!(window.MassaiHost && typeof window.MassaiHost.setAutomationTriggers === 'function'),
+      recipes: recipes.length,
+      macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, enabled: macro.enabled, steps: macro.steps.length }; }),
+      message: message,
+    };
+  };
+  const loadApps = function () {
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.listApps === 'function') {
+        const parsed = JSON.parse(String(window.MassaiHost.listApps() || '[]'));
+        if (Array.isArray(parsed)) appList = parsed.slice(0, 200);
+      }
+    } catch (error) { appList = []; }
+  };
+  loadApps();
+  if (api && api.syncTriggers) api.syncTriggers();
+  const setForm = function (name, macro) {
+    editing = name;
+    const nameField = document.getElementById('macroName');
+    const triggerField = document.getElementById('macroTrigger');
+    const appField = document.getElementById('macroApp');
+    const stepsField = document.getElementById('macroSteps');
+    if (nameField === null) return;
+    nameField.value = name;
+    triggerField.value = macro.trigger.type;
+    appField.value = macro.trigger.package;
+    stepsField.value = macro.steps.map(stepText).join(' then ');
+    document.getElementById('macroAdd').textContent = 'update the macro';
+    const cancel = document.getElementById('macroCancel');
+    if (cancel !== null) cancel.style.display = 'inline-block';
+  };
+  const resetForm = function () {
+    editing = null;
+    const nameField = document.getElementById('macroName');
+    if (nameField === null) return;
+    nameField.value = '';
+    document.getElementById('macroApp').value = '';
+    document.getElementById('macroSteps').value = '';
+    document.getElementById('macroAdd').textContent = 'save the macro';
+    const cancel = document.getElementById('macroCancel');
+    if (cancel !== null) cancel.style.display = 'none';
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const store = api && api.store ? api.store() : {};
+    const ready = api && api.ready ? api.ready() : false;
+    const names = Object.keys(store);
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:94vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MACRO STUDIO</b><span id="macroState" style="flex:1;color:' + (ready ? '#7EE2A8' : '#E7C77C') + ';font-size:10px">' + (ready ? 'automation ready' : 'automation needs to be granted') + '</span><button id="macrosClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + (ready ? '' : '<button id="macroGrant" style="margin-bottom:6px;padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">grant accessibility for taps and typing</button>')
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">QUICK RECIPES</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + recipes.map(function (recipe, index) { return '<button data-recipe="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:#7EE2A8;cursor:pointer;font-size:10px">+ ' + storyEsc(recipe.name) + '</button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">YOUR MACROS · ' + names.length + '</div>'
+      + (names.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">none yet - add one below, or tap a recipe above.</p>' : names.map(function (name) {
+        const macro = normalize(store[name]);
+        return '<div style="padding:6px 0;border-top:1px solid #1f1b16"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:8rem"><b style="color:' + (macro.enabled ? '#EFDCA4' : '#6f6553') + ';font-size:12px">' + storyEsc(name) + '</b><div style="color:#8a7c62;font-size:9px">' + storyEsc(macro.trigger.type === 'app' ? '⚡ ' + triggerText(macro) : '👆 manual') + ' · ' + macro.steps.length + ' step' + (macro.steps.length === 1 ? '' : 's') + '</div></span>'
+          + '<button data-run="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">run</button>'
+          + '<button data-edit="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">edit</button>'
+          + '<button data-toggle="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:' + (macro.enabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer">' + (macro.enabled ? 'on' : 'off') + '</button>'
+          + '<button data-del="' + storyEsc(name) + '" style="padding:3px 7px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a;cursor:pointer">✕</button></div>'
+          + '<div style="color:#8a7c62;font-size:9px;margin-top:3px;line-height:1.4">' + macro.steps.slice(0, 8).map(function (step) { return storyEsc(stepText(step)); }).join(' → ') + (macro.steps.length > 8 ? ' → …' : '') + '</div></div>';
+      }).join(''))
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">' + (editing === null ? 'BUILD A MACRO' : 'EDITING “' + storyEsc(editing) + '”') + '</div>'
+      + '<input id="macroName" placeholder="name (e.g. morning)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px"><select id="macroTrigger" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="manual">run when I ask</option><option value="app">run when an app opens</option></select>'
+      + '<input id="macroApp" list="macroAppList" placeholder="app: youtube or package" style="flex:1;min-width:8rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><datalist id="macroAppList">' + appList.map(function (app) { return '<option value="' + storyEsc(app.package) + '">' + storyEsc(app.label) + '</option>'; }).join('') + '</datalist></div>'
+      + '<textarea id="macroSteps" placeholder="steps separated by then: open spotify then volume up then wait 2 seconds" style="width:100%;box-sizing:border-box;min-height:5.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px/1.5 system-ui;resize:vertical"></textarea>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + ['open youtube', 'volume up', 'torch off', 'wait 2 seconds', 'home', 'say good morning', 'notify done'].map(function (chip) { return '<button data-chip="' + chip + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">' + chip + '</button>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:7px"><button id="macroAdd" style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save the macro</button><button id="macroCancel" style="display:none;padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">cancel</button></div>'
+      + '<p style="color:#6f6553;font-size:9px;margin:6px 0 0">tap and type steps need accessibility; apps, music, torch, say and notify work straight away. app-open macros run locally through the accessibility service.</p></section></div></div>';
+    document.getElementById('macrosClose').addEventListener('click', function () { panel.remove() });
+    const grant = document.getElementById('macroGrant');
+    if (grant !== null) grant.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings(); message = 'turn Massai automation on in the screen that opened.'; draw(); } catch (error) { void error } });
+    panel.querySelectorAll('[data-recipe]').forEach(function (button) { button.addEventListener('click', function () { const recipe = recipes[Number(button.getAttribute('data-recipe'))]; if (!api) return; const steps = recipe.steps.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; }); api.set(recipe.name, { steps: steps, trigger: { type: 'manual' } }); message = 'recipe added: ' + recipe.name + '.'; draw(); }); });
+    panel.querySelectorAll('[data-run]').forEach(function (button) { button.addEventListener('click', function () { if (api) { message = api.run(button.getAttribute('data-run')); draw(); } }); });
+    panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
+    panel.querySelectorAll('[data-toggle]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const store = api.store(); const name = button.getAttribute('data-toggle'); const macro = normalize(store[name]); macro.enabled = !macro.enabled; api.set(name, macro); message = name + ' is now ' + (macro.enabled ? 'on' : 'off') + '.'; draw(); }); });
+    panel.querySelectorAll('[data-edit]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const name = button.getAttribute('data-edit'); const store = api.store(); if (store[name] === undefined) return; setForm(name, normalize(store[name])); message = 'editing ' + name + '.'; const nameField = document.getElementById('macroName'); if (nameField !== null) nameField.scrollIntoView({ block: 'nearest' }); }); });
+    panel.querySelectorAll('[data-chip]').forEach(function (button) { button.addEventListener('click', function () { const field = document.getElementById('macroSteps'); if (field === null) return; const chip = button.getAttribute('data-chip'); field.value = field.value.trim() === '' ? chip : field.value.trim() + ' then ' + chip; field.focus(); }); });
+    document.getElementById('macroCancel').addEventListener('click', function () { resetForm(); message = 'editing cancelled.'; draw(); });
+    document.getElementById('macroAdd').addEventListener('click', function () {
+      if (!api) { message = 'macros are not ready in this page.'; draw(); return; }
+      const name = String(document.getElementById('macroName').value || '').trim().toLowerCase().slice(0, 30);
+      const raw = String(document.getElementById('macroSteps').value || '').trim();
+      const type = document.getElementById('macroTrigger').value;
+      const appRaw = String(document.getElementById('macroApp').value || '').trim();
+      if (name === '' || raw === '') { message = 'a name and steps are both needed.'; draw(); return; }
+      const steps = raw.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; });
+      if (steps.length === 0) { message = 'i could not read those steps. try: open spotify then volume up.'; draw(); return; }
+      const trigger = { type: type === 'app' ? 'app' : 'manual', package: '', label: '' };
+      if (trigger.type === 'app') {
+        if (appRaw === '') { message = 'which app should start this macro? type a name or package.'; draw(); return; }
+        trigger.package = api.resolveApp(appRaw);
+        trigger.label = appRaw.indexOf('.') > 0 ? (appList.find(function (app) { return app.package === appRaw; }) || {}).label || appRaw : appRaw;
+      }
+      api.set(name, { steps: steps, trigger: trigger, enabled: editing === name ? normalize(api.store()[name]).enabled : true });
+      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : '.');
+      editing = null;
+      resetForm();
+      draw();
+    });
+  };
+  draw();
+  return 'macro studio: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
 }
 
 // --- the core encyclopedia: 125 compact offline articles, searchable --------------------------

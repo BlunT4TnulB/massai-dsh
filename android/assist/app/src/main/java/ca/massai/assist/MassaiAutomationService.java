@@ -43,6 +43,46 @@ public class MassaiAutomationService extends AccessibilityService {
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
     try { guardCheck(event); } catch (Throwable ignored) { }
     try { autoSkipCheck(event); } catch (Throwable ignored) { }
+    try { appTriggerCheck(event); } catch (Throwable ignored) { }
+  }
+
+  // --- app-open triggers: a macro the person built that runs when an app comes to the front --
+  private static long triggerLastAt = 0;
+  private static String triggerLastPackage = "";
+
+  private void appTriggerCheck(AccessibilityEvent event) {
+    if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+    CharSequence pkgSeq = event.getPackageName();
+    if (pkgSeq == null) return;
+    final String pkg = pkgSeq.toString();
+    if (pkg.equals(getPackageName()) || pkg.startsWith("com.android.systemui")) return;
+    long now = System.currentTimeMillis();
+    if (now - guardLastHold < 1500) return;
+    if (pkg.equals(triggerLastPackage) && now - triggerLastAt < 8000) return;
+    String raw = "";
+    try { raw = getSharedPreferences("massai", MODE_PRIVATE).getString("automation_triggers", "[]"); } catch (Throwable ignored) { return; }
+    JSONArray triggers;
+    try { triggers = new JSONArray(raw); } catch (Throwable error) { return; }
+    for (int index = 0; index < triggers.length(); index += 1) {
+      JSONObject trigger = triggers.optJSONObject(index);
+      if (trigger == null) continue;
+      if (!trigger.optBoolean("enabled", true)) continue;
+      String wanted = trigger.optString("package", "").trim();
+      if (wanted.isEmpty() || !wanted.equalsIgnoreCase(pkg)) continue;
+      final String macroName = trigger.optString("name", "macro");
+      final String script = trigger.optString("script", "[]");
+      triggerLastPackage = pkg;
+      triggerLastAt = now;
+      handler.postDelayed(new Runnable() {
+        @Override public void run() {
+          try {
+            android.widget.Toast.makeText(MassaiAutomationService.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
+            run(script);
+          } catch (Throwable ignored) { }
+        }
+      }, 650);
+      return;
+    }
   }
 
   // --- auto-skip YouTube ads ---------------------------------------------------------------

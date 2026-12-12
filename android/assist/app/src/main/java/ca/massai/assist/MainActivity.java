@@ -815,6 +815,48 @@ public class MainActivity extends Activity {
       setHandsFreeState(on);
     }
 
+    /** Installed launcher apps, so the macro builder can offer a real picker. */
+    @JavascriptInterface public String listApps() {
+      try {
+        android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+        main.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        java.util.List<android.content.pm.ResolveInfo> apps = getPackageManager().queryIntentActivities(main, 0);
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        org.json.JSONArray out = new org.json.JSONArray();
+        java.util.Collections.sort(apps, new java.util.Comparator<android.content.pm.ResolveInfo>() {
+          public int compare(android.content.pm.ResolveInfo a, android.content.pm.ResolveInfo b) {
+            String la = String.valueOf(a.loadLabel(getPackageManager())).toLowerCase(java.util.Locale.ROOT);
+            String lb = String.valueOf(b.loadLabel(getPackageManager())).toLowerCase(java.util.Locale.ROOT);
+            return la.compareTo(lb);
+          }
+        });
+        for (android.content.pm.ResolveInfo info : apps) {
+          if (info.activityInfo == null) continue;
+          String pkg = info.activityInfo.packageName;
+          if (pkg.equals(getPackageName()) || seen.contains(pkg)) continue;
+          seen.add(pkg);
+          JSONObject row = new JSONObject();
+          row.put("label", String.valueOf(info.loadLabel(getPackageManager())));
+          row.put("package", pkg);
+          out.put(row);
+        }
+        return out.toString();
+      } catch (Throwable error) { return "[]"; }
+    }
+
+    /** App-open triggers: the macro builder pushes them here; the accessibility service reads them. */
+    @JavascriptInterface public void setAutomationTriggers(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_triggers", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationTriggers() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
     /** Auto-skip YouTube ads: the page asks the bridge, the accessibility service does the tap. */
     @JavascriptInterface public String autoSkipStatus() {
       JSONObject out = new JSONObject();
