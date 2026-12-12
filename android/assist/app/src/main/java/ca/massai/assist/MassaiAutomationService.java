@@ -38,6 +38,81 @@ public class MassaiAutomationService extends AccessibilityService {
 
   @Override protected void onServiceConnected() {
     instance = this;
+    startScheduleLoop();
+  }
+
+  // --- time-of-day triggers: check every half minute while the service is connected ----------
+  private void startScheduleLoop() {
+    handler.postDelayed(new Runnable() {
+      @Override public void run() {
+        try { scheduleCheck(); } catch (Throwable ignored) { }
+        handler.postDelayed(this, 30000);
+      }
+    }, 4000);
+  }
+
+  private void scheduleCheck() {
+    String raw = "";
+    try { raw = getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedules", "[]"); } catch (Throwable ignored) { return; }
+    JSONArray schedules;
+    try { schedules = new JSONArray(raw); } catch (Throwable error) { return; }
+    java.util.Calendar now = java.util.Calendar.getInstance();
+    String hhmm = String.format(java.util.Locale.ROOT, "%02d:%02d", now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE));
+    String today = String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.DAY_OF_MONTH));
+    org.json.JSONObject meta = new org.json.JSONObject();
+    try { meta = new org.json.JSONObject(getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedule_meta", "{}")); } catch (Throwable ignored) { }
+    boolean changed = false;
+    for (int index = 0; index < schedules.length(); index += 1) {
+      JSONObject schedule = schedules.optJSONObject(index);
+      if (schedule == null || !schedule.optBoolean("enabled", true)) continue;
+      if (!schedule.optString("at", "").equals(hhmm)) continue;
+      String name = schedule.optString("name", "macro");
+      try { if (today.equals(meta.optString(name, ""))) continue; } catch (Throwable ignored) { }
+      if (!conditionOk(schedule.optJSONObject("condition"))) continue;
+      try { meta.put(name, today); changed = true; } catch (Throwable ignored) { }
+      final String macroName = name;
+      final String script = schedule.optString("script", "[]");
+      handler.postDelayed(new Runnable() {
+        @Override public void run() {
+          try {
+            android.widget.Toast.makeText(MassaiAutomationService.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
+            appendRunLog(macroName, "time");
+            MassaiAutomationService.run(script);
+          } catch (Throwable ignored) { }
+        }
+      }, 400);
+    }
+    if (changed) {
+      try { getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_schedule_meta", meta.toString()).apply(); } catch (Throwable ignored) { }
+    }
+  }
+
+  private boolean conditionOk(JSONObject condition) {
+    if (condition == null) return true;
+    String type = condition.optString("type", "none");
+    if (!type.equals("battery")) return true;
+    try {
+      android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
+      int percent = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+      if (percent < 0) return true;
+      if (condition.has("min") && percent < condition.optInt("min", 0)) return false;
+      if (condition.has("max") && percent > condition.optInt("max", 100)) return false;
+      return true;
+    } catch (Throwable ignored) { return true; }
+  }
+
+  private void appendRunLog(String name, String trigger) {
+    try {
+      org.json.JSONArray log = new org.json.JSONArray(getSharedPreferences("massai", MODE_PRIVATE).getString("automation_run_log", "[]"));
+      JSONObject row = new JSONObject();
+      row.put("name", name);
+      row.put("trigger", trigger);
+      row.put("at", System.currentTimeMillis());
+      row.put("ok", true);
+      log.put(row);
+      while (log.length() > 20) log.remove(0);
+      getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_run_log", log.toString()).apply();
+    } catch (Throwable ignored) { }
   }
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -69,6 +144,7 @@ public class MassaiAutomationService extends AccessibilityService {
       if (!trigger.optBoolean("enabled", true)) continue;
       String wanted = trigger.optString("package", "").trim();
       if (wanted.isEmpty() || !wanted.equalsIgnoreCase(pkg)) continue;
+      if (!conditionOk(trigger.optJSONObject("condition"))) continue;
       final String macroName = trigger.optString("name", "macro");
       final String script = trigger.optString("script", "[]");
       triggerLastPackage = pkg;
@@ -77,6 +153,7 @@ public class MassaiAutomationService extends AccessibilityService {
         @Override public void run() {
           try {
             android.widget.Toast.makeText(MassaiAutomationService.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
+            appendRunLog(macroName, "app");
             MassaiAutomationService.run(script);
           } catch (Throwable ignored) { }
         }

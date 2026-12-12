@@ -857,6 +857,24 @@ public class MainActivity extends Activity {
       try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
     }
 
+    /** Time-of-day triggers: the service checks these while accessibility is connected. */
+    @JavascriptInterface public void setAutomationSchedules(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_schedules", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationSchedules() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedules", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
+    /** The trigger-run log the page shows next to manual runs. */
+    @JavascriptInterface public String automationRunLog() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_run_log", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
     /** Auto-skip YouTube ads: the page asks the bridge, the accessibility service does the tap. */
     @JavascriptInterface public String autoSkipStatus() {
       JSONObject out = new JSONObject();
