@@ -118,6 +118,10 @@ public class MassaiAutomationService extends AccessibilityService {
       boolean wantOn = condition.optString("value", "on").equals("on");
       return wifiConnected() == wantOn;
     }
+    if (type.equals("app")) {
+      String wanted = condition.optString("value", "").trim();
+      return wanted.isEmpty() || foregroundPackage.equalsIgnoreCase(wanted);
+    }
     if (!type.equals("battery")) return true;
     try {
       android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
@@ -152,12 +156,16 @@ public class MassaiAutomationService extends AccessibilityService {
   // --- app-open triggers: a macro the person built that runs when an app comes to the front --
   private static long triggerLastAt = 0;
   private static String triggerLastPackage = "";
+  private static volatile String foregroundPackage = "";
+
+  static String foregroundApp() { return foregroundPackage; }
 
   private void appTriggerCheck(AccessibilityEvent event) {
     if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
     CharSequence pkgSeq = event.getPackageName();
     if (pkgSeq == null) return;
     final String pkg = pkgSeq.toString();
+    if (!pkg.equals(getPackageName()) && !pkg.startsWith("com.android.systemui")) foregroundPackage = pkg;
     if (pkg.equals(getPackageName()) || pkg.startsWith("com.android.systemui")) return;
     long now = System.currentTimeMillis();
     if (now - guardLastHold < 1500) return;

@@ -871,6 +871,11 @@ public class MainActivity extends Activity {
     }
 
     /** The trigger-run log the page shows next to manual runs. */
+    /** The package currently in front, as last seen by the accessibility service. */
+    @JavascriptInterface public String foregroundApp() {
+      try { return MassaiAutomationService.foregroundApp(); } catch (Throwable ignored) { return ""; }
+    }
+
     /** Whether the phone is on wifi right now - used by macro conditions. */
     @JavascriptInterface public boolean wifiState() {
       try {
