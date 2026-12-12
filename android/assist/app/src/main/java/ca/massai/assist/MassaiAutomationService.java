@@ -77,7 +77,7 @@ public class MassaiAutomationService extends AccessibilityService {
         @Override public void run() {
           try {
             android.widget.Toast.makeText(MassaiAutomationService.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
-            run(script);
+            MassaiAutomationService.run(script);
           } catch (Throwable ignored) { }
         }
       }, 650);
