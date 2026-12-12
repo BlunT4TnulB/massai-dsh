@@ -871,6 +871,17 @@ public class MainActivity extends Activity {
     }
 
     /** The trigger-run log the page shows next to manual runs. */
+    /** Whether the phone is on wifi right now - used by macro conditions. */
+    @JavascriptInterface public boolean wifiState() {
+      try {
+        android.net.ConnectivityManager manager = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network network = manager == null ? null : manager.getActiveNetwork();
+        if (network == null) return false;
+        android.net.NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+        return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+      } catch (Throwable ignored) { return false; }
+    }
+
     @JavascriptInterface public String automationRunLog() {
       try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_run_log", "[]"); } catch (Throwable ignored) { return "[]"; }
     }

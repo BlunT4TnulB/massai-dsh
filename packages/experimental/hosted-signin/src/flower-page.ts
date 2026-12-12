@@ -1699,26 +1699,34 @@ function obey(raw) {
     calendar: 'com.google.android.calendar', clock: 'com.google.android.deskclock', files: 'com.google.android.documentsui',
   };
   const macroConditionNormalize = function (value) {
-    if (value === null || value === undefined || typeof value !== 'object') return { type: 'none', min: 0, max: 100 };
-    const type = value.type === 'battery' ? 'battery' : 'none';
+    if (value === null || value === undefined || typeof value !== 'object') return { type: 'none', min: 0, max: 100, value: 'on' };
+    const type = value.type === 'wifi' ? 'wifi' : value.type === 'battery' ? 'battery' : 'none';
     const min = Math.max(0, Math.min(100, Number(value.min) || 0));
     const max = Math.max(0, Math.min(100, Number(value.max) || 100));
-    return { type: type, min: min, max: max };
+    return { type: type, min: min, max: max, value: value.value === 'off' ? 'off' : 'on' };
   };
+  const macroTimes = function (trigger) {
+    const list = [];
+    if (Array.isArray(trigger.times)) trigger.times.forEach(function (entry) { if (/^\d{2}:\d{2}$/.test(String(entry))) list.push(String(entry)); });
+    if (list.length === 0 && /^\d{2}:\d{2}$/.test(String(trigger.at || ''))) list.push(String(trigger.at));
+    return list.slice(0, 6);
+  };
+  const macroDays = function (days) { return Array.isArray(days) ? days.map(Number).filter(function (day) { return day >= 1 && day <= 7; }) : []; };
   const macroNormalize = function (value) {
     if (Array.isArray(value)) return { steps: value, trigger: { type: 'manual', package: '', label: '', at: '' }, condition: { type: 'none', min: 0, max: 100 }, enabled: true };
     if (value !== null && typeof value === 'object') {
       const steps = Array.isArray(value.steps) ? value.steps : [];
       const trigger = value.trigger !== null && value.trigger !== undefined && typeof value.trigger === 'object' ? value.trigger : { type: 'manual', package: '', label: '' };
       const type = trigger.type === 'app' ? 'app' : trigger.type === 'time' ? 'time' : 'manual';
+      const times = macroTimes(trigger);
       return {
         steps: steps,
-        trigger: { type: type, package: String(trigger.package || ''), label: String(trigger.label || ''), at: String(trigger.at || '') },
+        trigger: { type: type, package: String(trigger.package || ''), label: String(trigger.label || ''), at: String(trigger.at || times[0] || ''), times: times, days: macroDays(trigger.days) },
         condition: macroConditionNormalize(value.condition),
         enabled: value.enabled !== false,
       };
     }
-    return { steps: [], trigger: { type: 'manual', package: '', label: '', at: '' }, condition: { type: 'none', min: 0, max: 100 }, enabled: true };
+    return { steps: [], trigger: { type: 'manual', package: '', label: '', at: '', times: [], days: [] }, condition: { type: 'none', min: 0, max: 100, value: 'on' }, enabled: true };
   };
   const macroStore = function () {
     try {
@@ -1740,8 +1748,10 @@ function obey(raw) {
         if (macro.trigger.type === 'app' && macro.trigger.package !== '') {
           appRows.push({ name: name, package: macro.trigger.package, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
         }
-        if (macro.trigger.type === 'time' && macro.trigger.at !== '') {
-          scheduleRows.push({ name: name, at: macro.trigger.at, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+        if (macro.trigger.type === 'time') {
+          macroTimes(macro.trigger).forEach(function (at) {
+            scheduleRows.push({ name: name, at: at, days: macro.trigger.days, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+          });
         }
       });
       let synced = false;
@@ -1767,7 +1777,8 @@ function obey(raw) {
     return raw;
   };
   const parseStep = function (phrase) {
-    const said2 = phrase.trim().toLowerCase();
+    const saidOriginal = phrase.trim();
+    const said2 = saidOriginal.toLowerCase();
     const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
     if (wait !== null) return { action: 'wait', ms: Math.min(15000, Number(wait[1]) * 1000) };
     const url = /^open (?:url |link )?(https?:\/\/\S+)$/.exec(said2);
@@ -1787,6 +1798,8 @@ function obey(raw) {
     if (click !== null) return { action: 'click', text: click[1] };
     const type = /^(?:type|write) (.+)$/.exec(said2);
     if (type !== null) return { action: 'type', text: type[1] };
+    const setVar = /^set ([a-z0-9_]{1,16}) to (.+)$/i.exec(saidOriginal);
+    if (setVar !== null) return { action: 'set', name: setVar[1].toLowerCase(), value: setVar[2] };
     if (/^(say|speak) (.+)$/.test(said2)) { const saidStep = /^(say|speak) (.+)$/.exec(said2); return { action: 'say', text: saidStep[2] }; }
     const notify = /^notify (.+)$/.exec(said2);
     if (notify !== null) return { action: 'notify', text: notify[1] };
@@ -1812,7 +1825,13 @@ function obey(raw) {
     macroLogSave(list);
   };
   const macroConditionOk = function (condition) {
-    if (condition === null || condition === undefined || condition.type !== 'battery') return true;
+    if (condition === null || condition === undefined) return true;
+    if (condition.type === 'wifi') {
+      let onWifi = false;
+      try { if (window.MassaiHost && typeof window.MassaiHost.wifiState === 'function') onWifi = window.MassaiHost.wifiState() === true; } catch (error) { onWifi = false; }
+      return onWifi === (condition.value !== 'off');
+    }
+    if (condition.type !== 'battery') return true;
     let percent = -1;
     try { if (window.MassaiHost && typeof window.MassaiHost.battery === 'function') percent = Number(window.MassaiHost.battery()); } catch (error) { percent = -1; }
     if (!(percent >= 0)) return true;
@@ -1836,14 +1855,27 @@ function obey(raw) {
       return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
     }
     const runnable = steps.filter(function (step) {
-      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'app', 'media', 'torch', 'say', 'notify', 'url'].includes(step.action);
+      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'app', 'media', 'torch', 'say', 'notify', 'url', 'set'].includes(step.action);
     });
     if (runnable.length === 0) return 'that macro has no steps i can perform.';
     const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms) }) };
+    const runVars = {};
+    const substitution = function (text) {
+      return String(text === undefined || text === null ? '' : text).replace(/\{([a-zA-Z0-9_]{1,20})\}/g, function (whole, name) {
+        const key = name.toLowerCase();
+        if (key === 'time') { const clock = new Date(); return String(clock.getHours()).padStart(2, '0') + ':' + String(clock.getMinutes()).padStart(2, '0'); }
+        if (key === 'date') { const clock = new Date(); return clock.getFullYear() + '-' + String(clock.getMonth() + 1).padStart(2, '0') + '-' + String(clock.getDate()).padStart(2, '0'); }
+        if (key === 'battery') { try { return String(window.MassaiHost && window.MassaiHost.battery ? window.MassaiHost.battery() : ''); } catch (error) { return ''; } }
+        if (key === 'wifi') { try { return window.MassaiHost && window.MassaiHost.wifiState && window.MassaiHost.wifiState() ? 'on' : 'off'; } catch (error) { return 'off'; } }
+        return runVars[key] === undefined ? whole : String(runVars[key]);
+      });
+    };
     let chain = Promise.resolve();
-    runnable.forEach(function (step) {
+    runnable.forEach(function (rawStep) {
       chain = chain.then(function () {
         try {
+          if (rawStep.action === 'set') { runVars[String(rawStep.name || '').toLowerCase()] = substitution(rawStep.value); return wait(60) }
+          const step = { action: rawStep.action, text: substitution(rawStep.text), name: substitution(rawStep.name), url: substitution(rawStep.url), what: rawStep.what, on: rawStep.on, ms: rawStep.ms, down: rawStep.down };
           if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { window.MassaiHost.openApp(step.name); return wait(1200) }
           if (step.action === 'url' && window.MassaiHost && window.MassaiHost.openUrl) { window.MassaiHost.openUrl(step.url); return wait(1200) }
           if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { window.MassaiHost.media(step.what); return wait(400) }
@@ -1876,6 +1908,8 @@ function obey(raw) {
     log: macroLogLoad,
     clearLog: function () { macroLogSave([]); },
     conditionOk: macroConditionOk,
+    timesOf: macroTimes,
+    daysOf: macroDays,
   };
   const saidLower = text;
   if (/^macro panel$|^open macros$|^automations? panel$|^macro studio$|^tasker$|^macro builder$|^automation studio$/.test(text)) { openMacrosPanel(); return reply('your macro studio is open.'); }
@@ -16481,9 +16515,19 @@ function openMacrosPanel() {
   let appList = [];
   const api = window.__massaiMacros;
   const normalize = function (value) { return api && api.normalize ? api.normalize(value) : { steps: Array.isArray(value) ? value : [], trigger: { type: 'manual', package: '', label: '' }, enabled: true }; };
+  const daysLabel = function (days) {
+    const list = Array.isArray(days) ? days.slice().sort() : [];
+    if (list.length === 0) return 'every day';
+    if (list.join(',') === '2,3,4,5,6') return 'weekdays';
+    if (list.join(',') === '1,7') return 'weekends';
+    return list.map(function (day) { return ['', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] || ''; }).join(' ');
+  };
   const triggerText = function (macro) {
     if (macro.trigger.type === 'app') return 'when ' + (macro.trigger.label || macro.trigger.package) + ' opens';
-    if (macro.trigger.type === 'time') return 'daily at ' + macro.trigger.at;
+    if (macro.trigger.type === 'time') {
+      const times = api && api.timesOf ? api.timesOf(macro.trigger) : (macro.trigger.at ? [macro.trigger.at] : []);
+      return 'at ' + (times.join(', ') || '?') + ' (' + daysLabel(macro.trigger.days) + ')';
+    }
     return 'manual';
   };
   const stepText = function (step) {
@@ -16493,6 +16537,7 @@ function openMacrosPanel() {
     if (step.action === 'wait') return 'wait ' + Math.round(step.ms / 1000) + 's';
     if (step.action === 'media') return 'media ' + step.what;
     if (step.action === 'torch') return 'torch ' + (step.on ? 'on' : 'off');
+    if (step.action === 'set') return 'set ' + step.name + ' to ' + step.value;
     if (step.action === 'say') return 'say ' + step.text;
     if (step.action === 'notify') return 'notify ' + step.text;
     if (step.action === 'url') return 'open ' + step.url;
@@ -16505,7 +16550,7 @@ function openMacrosPanel() {
       ready: api && api.ready ? api.ready() : false,
       bridge: !!(window.MassaiHost && typeof window.MassaiHost.setAutomationTriggers === 'function'),
       recipes: recipes.length,
-      macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, at: macro.trigger.at, condition: macro.condition, enabled: macro.enabled, steps: macro.steps.length }; }),
+      macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, at: macro.trigger.at, times: macro.trigger.times, days: macro.trigger.days, condition: macro.condition, enabled: macro.enabled, steps: macro.steps.length }; }),
       log: api && api.log ? api.log().slice(0, 6) : [],
       message: message,
     };
@@ -16530,8 +16575,13 @@ function openMacrosPanel() {
     nameField.value = name;
     triggerField.value = macro.trigger.type;
     appField.value = macro.trigger.package;
-    const atField = document.getElementById('macroAt');
-    if (atField !== null) atField.value = macro.trigger.at;
+    const timesField = document.getElementById('macroTimes');
+    const daysField = document.getElementById('macroDays');
+    if (timesField !== null) timesField.value = (api && api.timesOf ? api.timesOf(macro.trigger) : (macro.trigger.at ? [macro.trigger.at] : [])).join(', ');
+    if (daysField !== null) {
+      const days = macro.trigger.days || [];
+      daysField.value = days.length === 0 ? '0' : days.join(',') === '2,3,4,5,6' ? 'weekdays' : days.join(',') === '1,7' ? 'weekends' : '0';
+    }
     const condField = document.getElementById('macroCond');
     const condValue = document.getElementById('macroCondValue');
     if (condField !== null && condValue !== null) {
@@ -16550,8 +16600,10 @@ function openMacrosPanel() {
     nameField.value = '';
     document.getElementById('macroApp').value = '';
     document.getElementById('macroSteps').value = '';
-    const atReset = document.getElementById('macroAt');
-    if (atReset !== null) atReset.value = '';
+    const timesReset = document.getElementById('macroTimes');
+    if (timesReset !== null) timesReset.value = '';
+    const daysReset = document.getElementById('macroDays');
+    if (daysReset !== null) daysReset.value = '0';
     const condReset = document.getElementById('macroCond');
     const condResetValue = document.getElementById('macroCondValue');
     if (condReset !== null) condReset.value = 'none';
@@ -16586,10 +16638,10 @@ function openMacrosPanel() {
       + '<input id="macroName" placeholder="name (e.g. morning)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px"><select id="macroTrigger" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="manual">run when I ask</option><option value="app">run when an app opens</option><option value="time">run at a set time</option></select>'
       + '<input id="macroApp" list="macroAppList" placeholder="app: youtube or package" style="flex:1;min-width:8rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><datalist id="macroAppList">' + appList.map(function (app) { return '<option value="' + storyEsc(app.package) + '">' + storyEsc(app.label) + '</option>'; }).join('') + '</datalist>'
-      + '<input id="macroAt" type="time" title="run at this time" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
-      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;align-items:center"><span style="color:#8a7c62;font-size:10px">condition:</span><select id="macroCond" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="none">always</option><option value="battery-min">battery at least</option><option value="battery-max">battery at most</option></select><input id="macroCondValue" type="number" min="0" max="100" placeholder="%" style="width:4.5rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
+      + '<input id="macroTimes" placeholder="07:30, 12:00" title="times (comma separated)" style="width:8rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><select id="macroDays" title="which days" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="0">every day</option><option value="weekdays">weekdays</option><option value="weekends">weekends</option></select></div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;align-items:center"><span style="color:#8a7c62;font-size:10px">condition:</span><select id="macroCond" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="none">always</option><option value="battery-min">battery at least</option><option value="battery-max">battery at most</option><option value="wifi-on">wifi on</option><option value="wifi-off">wifi off</option></select><input id="macroCondValue" type="number" min="0" max="100" placeholder="%" style="width:4.5rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
       + '<textarea id="macroSteps" placeholder="steps separated by then: open spotify then volume up then wait 2 seconds" style="width:100%;box-sizing:border-box;min-height:5.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px/1.5 system-ui;resize:vertical"></textarea>'
-      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + ['open youtube', 'volume up', 'torch off', 'wait 2 seconds', 'home', 'say good morning', 'notify done'].map(function (chip) { return '<button data-chip="' + chip + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">' + chip + '</button>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + ['open youtube', 'volume up', 'torch off', 'wait 2 seconds', 'home', 'say good morning, it is {time}', 'notify done', 'set name to friend', 'say hello {name}'].map(function (chip) { return '<button data-chip="' + chip + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">' + chip + '</button>'; }).join('') + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:7px"><button id="macroAdd" style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save the macro</button><button id="macroCancel" style="display:none;padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">cancel</button></div>'
       + '<p style="color:#6f6553;font-size:9px;margin:6px 0 0">tap and type steps need accessibility; apps, music, torch, say and notify work straight away. app-open and time macros run locally through the accessibility service.</p></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">RECENT RUNS</span><button id="macroClearLog" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer;font-size:9px">clear</button></div>'
@@ -16612,7 +16664,8 @@ function openMacrosPanel() {
       const raw = String(document.getElementById('macroSteps').value || '').trim();
       const type = document.getElementById('macroTrigger').value;
       const appRaw = String(document.getElementById('macroApp').value || '').trim();
-      const atRaw = String(document.getElementById('macroAt').value || '').trim();
+      const timesRaw = String(document.getElementById('macroTimes').value || '').trim();
+      const daysRaw = document.getElementById('macroDays').value;
       const condKind = document.getElementById('macroCond').value;
       const condValue = Number(document.getElementById('macroCondValue').value || 0);
       if (name === '' || raw === '') { message = 'a name and steps are both needed.'; draw(); return; }
@@ -16625,14 +16678,19 @@ function openMacrosPanel() {
         trigger.label = appRaw.indexOf('.') > 0 ? (appList.find(function (app) { return app.package === appRaw; }) || {}).label || appRaw : appRaw;
       }
       if (trigger.type === 'time') {
-        if (!/^\d{2}:\d{2}$/.test(atRaw)) { message = 'pick a time for the schedule.'; draw(); return; }
-        trigger.at = atRaw;
+        const times = timesRaw.split(',').map(function (entry) { return entry.trim() }).filter(function (entry) { return /^\d{2}:\d{2}$/.test(entry) });
+        if (times.length === 0) { message = 'give at least one time like 07:30 or 07:30, 12:00.'; draw(); return; }
+        trigger.times = times.slice(0, 6);
+        trigger.at = trigger.times[0];
+        trigger.days = daysRaw === 'weekdays' ? [2, 3, 4, 5, 6] : daysRaw === 'weekends' ? [1, 7] : [];
       }
       const condition = condKind === 'battery-min' ? { type: 'battery', min: Math.max(0, Math.min(100, condValue)), max: 100 }
         : condKind === 'battery-max' ? { type: 'battery', min: 0, max: Math.max(0, Math.min(100, condValue)) }
+        : condKind === 'wifi-on' ? { type: 'wifi', value: 'on' }
+        : condKind === 'wifi-off' ? { type: 'wifi', value: 'off' }
         : { type: 'none', min: 0, max: 100 };
       api.set(name, { steps: steps, trigger: trigger, condition: condition, enabled: editing === name ? normalize(api.store()[name]).enabled : true });
-      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs daily at ' + trigger.at + '.' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : '');
+      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs at ' + trigger.times.join(', ') + ' (' + daysLabel(trigger.days) + ').' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : condition.type === 'wifi' ? ' condition: wifi ' + condition.value + '.' : '');
       editing = null;
       resetForm();
       draw();

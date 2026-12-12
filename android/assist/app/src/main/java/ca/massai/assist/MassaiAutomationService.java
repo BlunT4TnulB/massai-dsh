@@ -67,9 +67,11 @@ public class MassaiAutomationService extends AccessibilityService {
       if (schedule == null || !schedule.optBoolean("enabled", true)) continue;
       if (!schedule.optString("at", "").equals(hhmm)) continue;
       String name = schedule.optString("name", "macro");
-      try { if (today.equals(meta.optString(name, ""))) continue; } catch (Throwable ignored) { }
+      if (!dayAllowed(schedule, now)) continue;
+      String metaKey = name + "@" + hhmm;
+      try { if (today.equals(meta.optString(metaKey, ""))) continue; } catch (Throwable ignored) { }
       if (!conditionOk(schedule.optJSONObject("condition"))) continue;
-      try { meta.put(name, today); changed = true; } catch (Throwable ignored) { }
+      try { meta.put(metaKey, today); changed = true; } catch (Throwable ignored) { }
       final String macroName = name;
       final String script = schedule.optString("script", "[]");
       handler.postDelayed(new Runnable() {
@@ -87,9 +89,35 @@ public class MassaiAutomationService extends AccessibilityService {
     }
   }
 
+  private boolean wifiConnected() {
+    try {
+      android.net.ConnectivityManager manager = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+      android.net.Network network = manager == null ? null : manager.getActiveNetwork();
+      if (network == null) return false;
+      android.net.NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+      return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+    } catch (Throwable ignored) { return false; }
+  }
+
+  private boolean dayAllowed(JSONObject schedule, java.util.Calendar now) {
+    try {
+      JSONArray days = schedule.optJSONArray("days");
+      if (days == null || days.length() == 0) return true;
+      int today = now.get(java.util.Calendar.DAY_OF_WEEK);
+      for (int index = 0; index < days.length(); index += 1) {
+        if (days.optInt(index, -1) == today) return true;
+      }
+      return false;
+    } catch (Throwable ignored) { return true; }
+  }
+
   private boolean conditionOk(JSONObject condition) {
     if (condition == null) return true;
     String type = condition.optString("type", "none");
+    if (type.equals("wifi")) {
+      boolean wantOn = condition.optString("value", "on").equals("on");
+      return wifiConnected() == wantOn;
+    }
     if (!type.equals("battery")) return true;
     try {
       android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
