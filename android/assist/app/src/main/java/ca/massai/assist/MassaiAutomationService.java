@@ -433,7 +433,9 @@ public class MassaiAutomationService extends AccessibilityService {
     if (instance != null) instance.running = false;
   }
 
-  /** Run a small JSON script: [{"action":"click","text":"Search"},{"action":"wait","ms":800},…] */
+  /** Run a small JSON script: [{"action":"click","text":"Search"},{"action":"wait","ms":800},…]
+   *  Clicks retry on their own while the thing is still loading, and "waitfor" holds the script
+   *  until a piece of text appears (or the timeout runs out). */
   static void run(final String script) {
     final MassaiAutomationService service = instance;
     if (service == null) return;
@@ -441,24 +443,42 @@ public class MassaiAutomationService extends AccessibilityService {
     final JSONArray steps;
     try { steps = new JSONArray(script); } catch (Throwable error) { return; }
     final int[] index = {0};
+    final int[] tries = {0};
+    final long[] waitStarted = {0};
     final Runnable step = new Runnable() {
       @Override public void run() {
         if (!service.running) return;
         if (index[0] >= steps.length()) { service.running = false; return; }
-        JSONObject stepJson = steps.optJSONObject(index[0]++);
+        JSONObject stepJson = steps.optJSONObject(index[0]);
         int pause = 600;
         if (stepJson != null) {
           try {
             String action = stepJson.optString("action", "");
-            if (action.equals("click")) { service.clickText(stepJson.optString("text", "")); pause = 700; }
-            else if (action.equals("type")) { service.typeText(stepJson.optString("text", "")); pause = 500; }
-            else if (action.equals("scroll")) { service.scroll(stepJson.optBoolean("down", true)); pause = 600; }
-            else if (action.equals("back")) { service.performGlobalAction(GLOBAL_ACTION_BACK); pause = 500; }
-            else if (action.equals("home")) { service.performGlobalAction(GLOBAL_ACTION_HOME); pause = 500; }
-            else if (action.equals("recents")) { service.performGlobalAction(GLOBAL_ACTION_RECENTS); pause = 500; }
-            else if (action.equals("notifications")) { service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); pause = 500; }
-            else if (action.equals("wait")) { pause = Math.max(0, Math.min(15000, stepJson.optInt("ms", 500))); }
-          } catch (Throwable ignored) { }
+            if (action.equals("click")) {
+              boolean clicked = service.clickText(stepJson.optString("text", ""));
+              if (!clicked && tries[0] < 2) { tries[0] += 1; service.handler.postDelayed(this, 450); return; }
+              tries[0] = 0; index[0] += 1; pause = 700;
+            } else if (action.equals("waitfor")) {
+              String wanted = stepJson.optString("text", "");
+              int timeout = Math.max(500, Math.min(20000, stepJson.optInt("timeout", 5000)));
+              if (waitStarted[0] == 0) waitStarted[0] = System.currentTimeMillis();
+              if (!service.hasText(wanted) && System.currentTimeMillis() - waitStarted[0] < timeout) {
+                service.handler.postDelayed(this, 350); return;
+              }
+              waitStarted[0] = 0; tries[0] = 0; index[0] += 1; pause = 250;
+            } else {
+              if (action.equals("type")) { service.typeText(stepJson.optString("text", "")); pause = 500; }
+              else if (action.equals("scroll")) { service.scroll(stepJson.optBoolean("down", true)); pause = 600; }
+              else if (action.equals("back")) { service.performGlobalAction(GLOBAL_ACTION_BACK); pause = 500; }
+              else if (action.equals("home")) { service.performGlobalAction(GLOBAL_ACTION_HOME); pause = 500; }
+              else if (action.equals("recents")) { service.performGlobalAction(GLOBAL_ACTION_RECENTS); pause = 500; }
+              else if (action.equals("notifications")) { service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); pause = 500; }
+              else if (action.equals("wait")) { pause = Math.max(0, Math.min(15000, stepJson.optInt("ms", 500))); }
+              index[0] += 1;
+            }
+          } catch (Throwable ignored) { index[0] += 1; }
+        } else {
+          index[0] += 1;
         }
         service.handler.postDelayed(this, pause);
       }
@@ -482,6 +502,15 @@ public class MassaiAutomationService extends AccessibilityService {
       if (target != null) { target.performAction(AccessibilityNodeInfo.ACTION_CLICK); return true; }
     }
     return false;
+  }
+
+  private boolean hasText(String wanted) {
+    if (wanted == null || wanted.isEmpty()) return true;
+    AccessibilityNodeInfo root = root();
+    if (root == null) return false;
+    List<AccessibilityNodeInfo> hits = new ArrayList<>();
+    collect(root, wanted.toLowerCase(), hits, 0);
+    return !hits.isEmpty();
   }
 
   private void collect(AccessibilityNodeInfo node, String needle, List<AccessibilityNodeInfo> out, int depth) {
