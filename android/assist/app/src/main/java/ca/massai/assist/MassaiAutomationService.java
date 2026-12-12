@@ -134,6 +134,41 @@ public class MassaiAutomationService extends AccessibilityService {
       String wanted = condition.optString("value", "").trim();
       return wanted.isEmpty() || foregroundPackage.equalsIgnoreCase(wanted);
     }
+    if (type.equals("time")) {
+      String window = condition.optString("value", "").trim();
+      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\d{2}):(\d{2})-(\d{2}):(\d{2})$").matcher(window);
+      if (!matcher.matches()) return true;
+      java.util.Calendar now = java.util.Calendar.getInstance();
+      int minutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
+      int from = Integer.parseInt(matcher.group(1)) * 60 + Integer.parseInt(matcher.group(2));
+      int to = Integer.parseInt(matcher.group(3)) * 60 + Integer.parseInt(matcher.group(4));
+      if (from <= to) return minutes >= from && minutes <= to;
+      return minutes >= from || minutes <= to;
+    }
+    if (type.equals("screen")) {
+      boolean wantOn = condition.optString("value", "on").equals("on");
+      try {
+        android.os.PowerManager power = (android.os.PowerManager) context.getSystemService(android.content.Context.POWER_SERVICE);
+        return (power != null && power.isInteractive()) == wantOn;
+      } catch (Throwable ignored) { return true; }
+    }
+    if (type.equals("headphones")) {
+      boolean wantOn = condition.optString("value", "on").equals("on");
+      try {
+        android.media.AudioManager audio = (android.media.AudioManager) context.getSystemService(android.content.Context.AUDIO_SERVICE);
+        return (audio != null && audio.isWiredHeadsetOn()) == wantOn;
+      } catch (Throwable ignored) { return true; }
+    }
+    if (type.equals("root")) {
+      boolean wantRoot = condition.optString("value", "on").equals("on");
+      boolean rooted = false;
+      try { rooted = context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).getBoolean("root_ok", false); } catch (Throwable ignored) { }
+      if (!rooted) {
+        String[] paths = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su", "/debug_ramdisk/su"};
+        for (String path : paths) { try { if (new java.io.File(path).exists()) { rooted = true; break; } } catch (Throwable ignored) { } }
+      }
+      return rooted == wantRoot;
+    }
     if (!type.equals("battery")) return true;
     try {
       android.os.BatteryManager battery = (android.os.BatteryManager) context.getSystemService(android.content.Context.BATTERY_SERVICE);
@@ -467,7 +502,13 @@ public class MassaiAutomationService extends AccessibilityService {
               }
               waitStarted[0] = 0; tries[0] = 0; index[0] += 1; pause = 250;
             } else {
-              if (action.equals("type")) { service.typeText(stepJson.optString("text", "")); pause = 500; }
+              if (action.equals("shell")) { service.runShell(stepJson.optString("command", "")); pause = 900; }
+              else if (action.equals("screenshot")) { captureScreen(); pause = 900; }
+              else if (action.equals("brightness")) { service.setBrightnessInternal(stepJson.optInt("value", -1)); pause = 400; }
+              else if (action.equals("dnd")) { service.setDndInternal(stepJson.optBoolean("on", true)); pause = 400; }
+              else if (action.equals("wake")) { service.wakeScreenInternal(); pause = 400; }
+              else if (action.equals("vibrate")) { service.vibrateInternal(stepJson.optInt("ms", 300)); pause = 400; }
+              else if (action.equals("type")) { service.typeText(stepJson.optString("text", "")); pause = 500; }
               else if (action.equals("scroll")) { service.scroll(stepJson.optBoolean("down", true)); pause = 600; }
               else if (action.equals("back")) { service.performGlobalAction(GLOBAL_ACTION_BACK); pause = 500; }
               else if (action.equals("home")) { service.performGlobalAction(GLOBAL_ACTION_HOME); pause = 500; }
@@ -488,6 +529,104 @@ public class MassaiAutomationService extends AccessibilityService {
 
   private AccessibilityNodeInfo root() {
     try { return getRootInActiveWindow(); } catch (Throwable error) { return null; }
+  }
+
+  // --- device control actions the page can queue ------------------------------------------
+  private boolean rootReady() {
+    try {
+      if (!getSharedPreferences("massai", MODE_PRIVATE).getBoolean("root_mode", false)) return false;
+      if (getSharedPreferences("massai", MODE_PRIVATE).getBoolean("root_ok", false)) return true;
+    } catch (Throwable ignored) { }
+    String[] paths = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su", "/debug_ramdisk/su"};
+    for (String path : paths) { try { if (new java.io.File(path).exists()) return true; } catch (Throwable ignored) { } }
+    return false;
+  }
+
+  private void runShell(String command) {
+    if (command == null || command.trim().isEmpty()) return;
+    if (!rootReady()) {
+      try { android.widget.Toast.makeText(this, "Massai: root actions are off - enable them in the macro studio", android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+      return;
+    }
+    try {
+      Process process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+      java.io.InputStream in = process.getInputStream();
+      byte[] buffer = new byte[4096];
+      int total = 0;
+      long started = System.currentTimeMillis();
+      while (total < buffer.length && System.currentTimeMillis() - started < 4000) {
+        int read = in.read(buffer, total, Math.min(512, buffer.length - total));
+        if (read <= 0) break;
+        total += read;
+      }
+      process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+      String output = new String(buffer, 0, Math.max(0, total)).trim();
+      if (!output.isEmpty()) {
+        try { android.widget.Toast.makeText(this, "Massai: " + (output.length() > 90 ? output.substring(0, 90) + "…" : output), android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+      }
+    } catch (Throwable ignored) { }
+  }
+
+  private void setBrightnessInternal(int percent) {
+    try {
+      if (!android.provider.Settings.System.canWrite(this)) return;
+      int value = percent < 0 ? 128 : Math.max(1, Math.min(255, Math.round(Math.max(0, Math.min(100, percent)) / 100f * 255f)));
+      android.provider.Settings.System.putInt(getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS, value);
+    } catch (Throwable ignored) { }
+  }
+
+  private void setDndInternal(boolean on) {
+    try {
+      android.app.NotificationManager manager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+      if (manager == null || !manager.isNotificationPolicyAccessGranted()) return;
+      manager.setInterruptionFilter(on ? android.app.NotificationManager.INTERRUPTION_FILTER_NONE : android.app.NotificationManager.INTERRUPTION_FILTER_ALL);
+    } catch (Throwable ignored) { }
+  }
+
+  private void wakeScreenInternal() {
+    try {
+      android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+      if (power == null) return;
+      android.os.PowerManager.WakeLock lock = power.newWakeLock(android.os.PowerManager.FULL_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "massai:wake");
+      lock.acquire(4000);
+    } catch (Throwable ignored) { }
+  }
+
+  private void vibrateInternal(int ms) {
+    try {
+      android.os.Vibrator vibrator = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+      if (vibrator != null) vibrator.vibrate(Math.max(20, Math.min(3000, ms)));
+    } catch (Throwable ignored) { }
+  }
+
+  /** Screenshot through the accessibility service (Android 11+), saved into the app's files. */
+  static String captureScreen() {
+    final MassaiAutomationService service = instance;
+    if (service == null || android.os.Build.VERSION.SDK_INT < 30) return "";
+    try {
+      final String[] saved = {""};
+      final java.util.concurrent.Executor executor = new java.util.concurrent.Executor() {
+        @Override public void execute(Runnable command) { service.handler.post(command); }
+      };
+      service.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, executor, new TakeScreenshotCallback() {
+        @Override public void onSuccess(ScreenshotResult result) {
+          try {
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace());
+            if (bitmap == null) return;
+            java.io.File dir = new java.io.File(service.getFilesDir(), "screenshots");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File file = new java.io.File(dir, "massai-" + System.currentTimeMillis() + ".png");
+            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            out.close();
+            saved[0] = file.getAbsolutePath();
+            try { android.widget.Toast.makeText(service, "Massai: screenshot saved", android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+          } catch (Throwable ignored) { }
+        }
+        @Override public void onFailure(int reason) { }
+      });
+      return saved[0];
+    } catch (Throwable ignored) { return ""; }
   }
 
   private boolean clickText(String wanted) {

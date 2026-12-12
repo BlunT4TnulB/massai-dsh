@@ -1700,11 +1700,12 @@ function obey(raw) {
   };
   const macroConditionNormalize = function (value) {
     if (value === null || value === undefined || typeof value !== 'object') return { type: 'none', min: 0, max: 100, value: 'on' };
-    const type = value.type === 'wifi' ? 'wifi' : value.type === 'battery' ? 'battery' : value.type === 'app' ? 'app' : 'none';
+    const type = value.type === 'wifi' ? 'wifi' : value.type === 'battery' ? 'battery' : value.type === 'app' ? 'app' : value.type === 'time' ? 'time' : value.type === 'screen' ? 'screen' : value.type === 'headphones' ? 'headphones' : value.type === 'root' ? 'root' : 'none';
     const min = Math.max(0, Math.min(100, Number(value.min) || 0));
     const max = Math.max(0, Math.min(100, Number(value.max) || 100));
     const flag = value.value === 'off' ? 'off' : 'on';
-    return { type: type, min: min, max: max, value: type === 'app' ? String(value.value || '') : flag };
+    const text = type === 'app' || type === 'time' ? String(value.value || '') : flag;
+    return { type: type, min: min, max: max, value: text };
   };
   const macroTimes = function (trigger) {
     const list = [];
@@ -1713,6 +1714,22 @@ function obey(raw) {
     return list.slice(0, 6);
   };
   const macroDays = function (days) { return Array.isArray(days) ? days.map(Number).filter(function (day) { return day >= 1 && day <= 7; }) : []; };
+  const macroFlatten = function (store, steps, depth, seen) {
+    const out = [];
+    if (!Array.isArray(steps) || depth > 3) return out;
+    steps.forEach(function (step) {
+      if (step !== null && typeof step === 'object' && step.action === 'runmacro') {
+        const wanted = String(step.name || '').toLowerCase();
+        const key = Object.keys(store).find(function (item) { return item.toLowerCase() === wanted });
+        if (key === undefined || seen.indexOf(key) >= 0) return;
+        const nested = macroNormalize(store[key]).steps;
+        macroFlatten(store, nested, depth + 1, seen.concat([key])).forEach(function (inner) { out.push(inner); });
+        return;
+      }
+      out.push(step);
+    });
+    return out;
+  };
   const macroNormalize = function (value) {
     if (Array.isArray(value)) return { steps: value, trigger: { type: 'manual', package: '', label: '', at: '' }, condition: { type: 'none', min: 0, max: 100 }, enabled: true };
     if (value !== null && typeof value === 'object') {
@@ -1746,12 +1763,13 @@ function obey(raw) {
       Object.keys(source).forEach(function (name) {
         const macro = macroNormalize(source[name]);
         if (!macro.enabled || macro.steps.length === 0) return;
+        const flatSteps = macroFlatten(source, macro.steps, 0, [name]);
         if (macro.trigger.type === 'app' && macro.trigger.package !== '') {
-          appRows.push({ name: name, package: macro.trigger.package, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+          appRows.push({ name: name, package: macro.trigger.package, enabled: true, script: JSON.stringify(flatSteps), condition: macro.condition });
         }
         if (macro.trigger.type === 'time') {
           macroTimes(macro.trigger).forEach(function (at) {
-            scheduleRows.push({ name: name, at: at, days: macro.trigger.days, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+            scheduleRows.push({ name: name, at: at, days: macro.trigger.days, enabled: true, script: JSON.stringify(flatSteps), condition: macro.condition });
           });
         }
       });
@@ -1759,7 +1777,7 @@ function obey(raw) {
       Object.keys(source).forEach(function (name) {
         const macro = macroNormalize(source[name]);
         if (!macro.enabled || macro.steps.length === 0 || macro.trigger.type !== 'notification') return;
-        notifyRows.push({ name: name, package: macro.trigger.package, contains: macro.trigger.contains, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+        notifyRows.push({ name: name, package: macro.trigger.package, contains: macro.trigger.contains, enabled: true, script: JSON.stringify(macroFlatten(source, macro.steps, 0, [name])), condition: macro.condition });
       });
       let synced = false;
       if (window.MassaiHost && typeof window.MassaiHost.setAutomationTriggers === 'function') { window.MassaiHost.setAutomationTriggers(JSON.stringify(appRows)); synced = true; }
@@ -1768,7 +1786,7 @@ function obey(raw) {
       Object.keys(source).forEach(function (name) {
         const macro = macroNormalize(source[name]);
         if (!macro.enabled || macro.steps.length === 0 || macro.trigger.type !== 'power') return;
-        powerRows.push({ name: name, value: macro.trigger.value, enabled: true, script: JSON.stringify(macro.steps), condition: macro.condition });
+        powerRows.push({ name: name, value: macro.trigger.value, enabled: true, script: JSON.stringify(macroFlatten(source, macro.steps, 0, [name])), condition: macro.condition });
       });
       if (window.MassaiHost && typeof window.MassaiHost.setAutomationNotificationTriggers === 'function') { window.MassaiHost.setAutomationNotificationTriggers(JSON.stringify(notifyRows)); synced = true; }
       if (window.MassaiHost && typeof window.MassaiHost.setAutomationPowerTriggers === 'function') { window.MassaiHost.setAutomationPowerTriggers(JSON.stringify(powerRows)); synced = true; }
@@ -1794,6 +1812,23 @@ function obey(raw) {
   const parseStep = function (phrase) {
     const saidOriginal = phrase.trim();
     const said2 = saidOriginal.toLowerCase();
+    const shell = /^shell (.+)$/.exec(saidOriginal);
+    if (shell !== null) return { action: 'shell', command: shell[1] };
+    if (/^screenshot$|^take a screenshot$/.test(said2)) return { action: 'screenshot' };
+    const brightness = /^brightness (.+)$/.exec(said2);
+    if (brightness !== null) {
+      const amount = brightness[1].trim();
+      if (/^\d{1,3}$/.test(amount)) return { action: 'brightness', value: Math.max(0, Math.min(100, Number(amount))) };
+      if (/^(up|brighter|higher)$/.test(amount)) return { action: 'brightness', value: 'up' };
+      if (/^(down|dimmer|lower)$/.test(amount)) return { action: 'brightness', value: 'down' };
+    }
+    if (/^(wake|wake the screen|wake up)$/.test(said2)) return { action: 'wake' };
+    const dnd = /^(do not disturb|dnd) (on|off)$/.exec(said2);
+    if (dnd !== null) return { action: 'dnd', on: dnd[2] === 'on' };
+    const vibrate = /^vibrate(?: (\d{1,4}))?$/.exec(said2);
+    if (vibrate !== null) return { action: 'vibrate', ms: vibrate[1] === undefined ? 300 : Number(vibrate[1]) };
+    const runMacroStep = /^run (?:the )?macro (.+)$/.exec(saidOriginal);
+    if (runMacroStep !== null) return { action: 'runmacro', name: runMacroStep[1].trim() };
     const waitFor = /^wait for (.+)$/.exec(saidOriginal);
     if (waitFor !== null) return { action: 'waitfor', text: waitFor[1].trim(), timeout: 6000 };
     const wait = /^wait (\d{1,2}) ?(seconds?|s)?$/.exec(said2);
@@ -1855,6 +1890,31 @@ function obey(raw) {
       try { if (window.MassaiHost && typeof window.MassaiHost.foregroundApp === 'function') inFront = String(window.MassaiHost.foregroundApp() || '').toLowerCase(); } catch (error) { inFront = ''; }
       return inFront === wanted;
     }
+    if (condition.type === 'time') {
+      const window = String(condition.value || '').trim();
+      const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(window);
+      if (match === null) return true;
+      const clock = new Date();
+      const minutes = clock.getHours() * 60 + clock.getMinutes();
+      const from = Number(match[1]) * 60 + Number(match[2]);
+      const to = Number(match[3]) * 60 + Number(match[4]);
+      return from <= to ? minutes >= from && minutes <= to : minutes >= from || minutes <= to;
+    }
+    if (condition.type === 'screen') {
+      let on = false;
+      try { if (window.MassaiHost && typeof window.MassaiHost.screenOn === 'function') on = window.MassaiHost.screenOn() === true; } catch (error) { on = false; }
+      return on === (condition.value !== 'off');
+    }
+    if (condition.type === 'headphones') {
+      let on = false;
+      try { if (window.MassaiHost && typeof window.MassaiHost.headphones === 'function') on = window.MassaiHost.headphones() === true; } catch (error) { on = false; }
+      return on === (condition.value !== 'off');
+    }
+    if (condition.type === 'root') {
+      let rooted = false;
+      try { if (window.MassaiHost && typeof window.MassaiHost.rootStatus === 'function') rooted = JSON.parse(String(window.MassaiHost.rootStatus() || '{}')).rooted === true; } catch (error) { rooted = false; }
+      return rooted === (condition.value !== 'off');
+    }
     if (condition.type !== 'battery') return true;
     let percent = -1;
     try { if (window.MassaiHost && typeof window.MassaiHost.battery === 'function') percent = Number(window.MassaiHost.battery()); } catch (error) { percent = -1; }
@@ -1873,13 +1933,31 @@ function obey(raw) {
       macroLogAppend(key, macro.trigger.type, false, 'condition not met');
       return 'skipped "' + key + '": its condition is not met right now.';
     }
+    const expandSteps = function (list, depth, seen) {
+      const out = [];
+      list.forEach(function (step) {
+        if (step !== null && typeof step === 'object' && step.action === 'runmacro') {
+          if (depth >= 3) return;
+          const wanted = String(step.name || '').toLowerCase();
+          const targetKey = Object.keys(store).find(function (item) { return item.toLowerCase() === wanted });
+          if (targetKey === undefined || seen.indexOf(targetKey) >= 0) return;
+          const nested = macroNormalize(store[targetKey]).steps;
+          out.push({ action: 'runmacro', name: targetKey });
+          expandSteps(nested, depth + 1, seen.concat([targetKey])).forEach(function (inner) { if (inner.action !== 'runmacro') out.push(inner); });
+          return;
+        }
+        out.push(step);
+      });
+      return out;
+    };
+    const expanded = expandSteps(steps, 0, [key]);
     const automationOnly = function (list) { return list.filter(function (step) { return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications'].includes(step.action) }) };
     if (automationOnly(steps).length > 0 && !automationReady()) {
       if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings();
       return 'turn on Massai automation in the screen that just opened, then run "' + key + '" again.';
     }
-    const runnable = steps.filter(function (step) {
-      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'waitfor', 'app', 'media', 'torch', 'say', 'notify', 'url', 'set'].includes(step.action);
+    const runnable = expanded.filter(function (step) {
+      return ['click', 'type', 'scroll', 'back', 'home', 'recents', 'notifications', 'wait', 'waitfor', 'app', 'media', 'torch', 'say', 'notify', 'url', 'set', 'shell', 'screenshot', 'brightness', 'wake', 'dnd', 'vibrate', 'runmacro'].includes(step.action);
     });
     if (runnable.length === 0) return 'that macro has no steps i can perform.';
     const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms) }) };
@@ -1899,13 +1977,46 @@ function obey(raw) {
       chain = chain.then(function () {
         try {
           if (rawStep.action === 'set') { runVars[String(rawStep.name || '').toLowerCase()] = substitution(rawStep.value); return wait(60) }
-          const step = { action: rawStep.action, text: substitution(rawStep.text), name: substitution(rawStep.name), url: substitution(rawStep.url), what: rawStep.what, on: rawStep.on, ms: rawStep.ms, down: rawStep.down };
+          const step = { action: rawStep.action, text: substitution(rawStep.text), name: substitution(rawStep.name), url: substitution(rawStep.url), command: substitution(rawStep.command), value: rawStep.value, what: rawStep.what, on: rawStep.on, ms: rawStep.ms, down: rawStep.down };
           if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { window.MassaiHost.openApp(step.name); return wait(1200) }
           if (step.action === 'url' && window.MassaiHost && window.MassaiHost.openUrl) { window.MassaiHost.openUrl(step.url); return wait(1200) }
           if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { window.MassaiHost.media(step.what); return wait(400) }
           if (step.action === 'torch' && window.MassaiHost && window.MassaiHost.torch) { window.MassaiHost.torch(step.on); return wait(300) }
           if (step.action === 'say' && window.MassaiHost && window.MassaiHost.speak) { window.MassaiHost.speak(step.text); return wait(600) }
           if (step.action === 'notify' && window.MassaiHost && window.MassaiHost.notifyNow) { window.MassaiHost.notifyNow('Massai macro', step.text); return wait(400) }
+          if (step.action === 'shell') {
+            try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([{ action: 'shell', command: step.command }])); } catch (error) { void error }
+            return wait(1400);
+          }
+          if (step.action === 'screenshot') {
+            try { if (window.MassaiHost && typeof window.MassaiHost.takeScreenshot === 'function') { window.MassaiHost.takeScreenshot(); return wait(1200); } } catch (error) { void error }
+            try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([{ action: 'screenshot' }])); } catch (error) { void error }
+            return wait(1200);
+          }
+          if (step.action === 'brightness') {
+            let target = Number(step.value);
+            if (!(target >= 0)) {
+              let current = -1;
+              try { if (window.MassaiHost && typeof window.MassaiHost.brightness === 'function') current = Number(window.MassaiHost.brightness()); } catch (error) { current = -1; }
+              if (!(current >= 0)) current = 50;
+              target = step.value === 'down' ? Math.max(1, current - 20) : Math.min(100, current + 20);
+            }
+            try { if (window.MassaiHost && typeof window.MassaiHost.setBrightness === 'function') { window.MassaiHost.setBrightness(Math.round(target)); return wait(400); } } catch (error) { void error }
+            try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([{ action: 'brightness', value: Math.round(target) }])); } catch (error) { void error }
+            return wait(400);
+          }
+          if (step.action === 'wake') {
+            try { if (window.MassaiHost && typeof window.MassaiHost.wakeScreen === 'function') { window.MassaiHost.wakeScreen(); return wait(400); } } catch (error) { void error }
+            return wait(200);
+          }
+          if (step.action === 'dnd') {
+            try { if (window.MassaiHost && typeof window.MassaiHost.setDnd === 'function') { window.MassaiHost.setDnd(step.on === true); return wait(400); } } catch (error) { void error }
+            return wait(200);
+          }
+          if (step.action === 'vibrate') {
+            try { if (window.MassaiHost && typeof window.MassaiHost.vibrate === 'function') { window.MassaiHost.vibrate(Number(step.ms) || 300); return wait(300); } } catch (error) { void error }
+            return wait(200);
+          }
           if (step.action === 'wait') return wait(step.ms);
           if (step.action === 'waitfor') {
             try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([step])); } catch (error) { void error }
@@ -16605,6 +16716,13 @@ function openMacrosPanel() {
     if (step.action === 'type') return 'type ' + step.text;
     if (step.action === 'wait') return 'wait ' + Math.round(step.ms / 1000) + 's';
     if (step.action === 'waitfor') return 'wait for "' + step.text + '"';
+    if (step.action === 'shell') return 'shell: ' + step.command;
+    if (step.action === 'screenshot') return 'take a screenshot';
+    if (step.action === 'brightness') return 'brightness ' + (typeof step.value === 'number' ? step.value + '%' : step.value);
+    if (step.action === 'wake') return 'wake the screen';
+    if (step.action === 'dnd') return 'do not disturb ' + (step.on ? 'on' : 'off');
+    if (step.action === 'vibrate') return 'vibrate ' + step.ms + 'ms';
+    if (step.action === 'runmacro') return 'run macro "' + step.name + '"';
     if (step.action === 'media') return 'media ' + step.what;
     if (step.action === 'torch') return 'torch ' + (step.on ? 'on' : 'off');
     if (step.action === 'set') return 'set ' + step.name + ' to ' + step.value;
@@ -16624,6 +16742,7 @@ function openMacrosPanel() {
       log: api && api.log ? api.log().slice(0, 6) : [],
       familyLinked: familyCodeNow() !== '',
       familyRecipes: familyRecipes.length,
+      root: (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.rootStatus ? window.MassaiHost.rootStatus() : '{}')) } catch (error) { return {} } })(),
       message: message,
     };
   };
@@ -16706,10 +16825,12 @@ function openMacrosPanel() {
     const condValue = document.getElementById('macroCondValue');
     const condApp = document.getElementById('macroCondApp');
     if (condField !== null && condValue !== null) {
-      condField.value = macro.condition.type === 'battery' ? (macro.condition.min > 0 ? 'battery-min' : 'battery-max') : macro.condition.type === 'wifi' ? (macro.condition.value === 'off' ? 'wifi-off' : 'wifi-on') : macro.condition.type === 'app' ? 'app-open' : 'none';
+      condField.value = macro.condition.type === 'battery' ? (macro.condition.min > 0 ? 'battery-min' : 'battery-max') : macro.condition.type === 'wifi' ? (macro.condition.value === 'off' ? 'wifi-off' : 'wifi-on') : macro.condition.type === 'app' ? 'app-open' : macro.condition.type === 'time' ? 'time-window' : macro.condition.type === 'screen' ? (macro.condition.value === 'off' ? 'screen-off' : 'screen-on') : macro.condition.type === 'headphones' ? (macro.condition.value === 'off' ? 'headphones-off' : 'headphones-on') : macro.condition.type === 'root' ? (macro.condition.value === 'off' ? 'root-off' : 'root-on') : 'none';
       condValue.value = macro.condition.type === 'battery' ? String(macro.condition.min > 0 ? macro.condition.min : macro.condition.max) : '';
     }
     if (condApp !== null) condApp.value = macro.condition.type === 'app' ? macro.condition.value : '';
+    const condTime = document.getElementById('macroCondTime');
+    if (condTime !== null) condTime.value = macro.condition.type === 'time' ? macro.condition.value : '';
     stepsField.value = macro.steps.map(stepText).join(' then ');
     document.getElementById('macroAdd').textContent = 'update the macro';
     const cancel = document.getElementById('macroCancel');
@@ -16736,6 +16857,8 @@ function openMacrosPanel() {
     if (condResetValue !== null) condResetValue.value = '';
     const condAppReset = document.getElementById('macroCondApp');
     if (condAppReset !== null) condAppReset.value = '';
+    const condTimeReset = document.getElementById('macroCondTime');
+    if (condTimeReset !== null) condTimeReset.value = '';
     document.getElementById('macroAdd').textContent = 'save the macro';
     const cancel = document.getElementById('macroCancel');
     if (cancel !== null) cancel.style.display = 'none';
@@ -16745,12 +16868,28 @@ function openMacrosPanel() {
     const store = api && api.store ? api.store() : {};
     const ready = api && api.ready ? api.ready() : false;
     const names = Object.keys(store);
+    const rootState = { rooted: false, enabled: false };
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.rootStatus === 'function') {
+        const parsedRoot = JSON.parse(String(window.MassaiHost.rootStatus() || '{}'));
+        rootState.rooted = parsedRoot.rooted === true;
+        rootState.enabled = parsedRoot.enabled === true;
+      }
+    } catch (error) { void error }
+    const deviceFlags = { writeSettings: false, dnd: false };
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.writeSettingsAllowed === 'function') deviceFlags.writeSettings = window.MassaiHost.writeSettingsAllowed() === true;
+      if (window.MassaiHost && typeof window.MassaiHost.dndAccess === 'function') deviceFlags.dnd = window.MassaiHost.dndAccess() === true;
+    } catch (error) { void error }
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:94vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MACRO STUDIO</b><span id="macroState" style="flex:1;color:' + (ready ? '#7EE2A8' : '#E7C77C') + ';font-size:10px">' + (ready ? 'automation ready' : 'automation needs to be granted') + '</span><button id="macrosClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
       + (ready ? '' : '<button id="macroGrant" style="margin-bottom:6px;padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">grant accessibility for taps and typing</button>')
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">QUICK RECIPES</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + recipes.map(function (recipe, index) { return '<button data-recipe="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:#7EE2A8;cursor:pointer;font-size:10px">+ ' + storyEsc(recipe.name) + '</button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DEVICE CONTROL</span><span id="macroRootState" style="color:' + (rootState.rooted ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (rootState.rooted ? (rootState.enabled ? 'root actions on' : 'root found') : 'no root') + '</span></div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button id="macroRootCheck" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check root</button><button id="macroRootToggle" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (rootState.enabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (rootState.enabled ? 'root actions: on' : 'root actions: off') + '</button><button id="macroWriteSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.writeSettings ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">brightness permission ' + (deviceFlags.writeSettings ? 'ok' : 'needed') + '</button><button id="macroDndSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.dnd ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">do-not-disturb ' + (deviceFlags.dnd ? 'ok' : 'needed') + '</button></div>'
+      + '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">root unlocks shell commands and deeper control; without it, screenshots, brightness (with permission), torch, media, wake, dnd, vibration and every tap/text step still work.</p></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">YOUR MACROS · ' + names.length + '</div>'
       + (names.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">none yet - add one below, or tap a recipe above.</p>' : names.map(function (name) {
         const macro = normalize(store[name]);
@@ -16770,9 +16909,9 @@ function openMacrosPanel() {
       + '<input id="macroContains" placeholder="notification contains…" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<select id="macroPower" title="charger/battery event" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="charging">charging</option><option value="unplugged">unplugged</option><option value="low">battery low</option></select>'
       + '<input id="macroTimes" placeholder="07:30, 12:00" title="times (comma separated)" style="width:8rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><select id="macroDays" title="which days" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="0">every day</option><option value="weekdays">weekdays</option><option value="weekends">weekends</option></select></div>'
-      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;align-items:center"><span style="color:#8a7c62;font-size:10px">condition:</span><select id="macroCond" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="none">always</option><option value="battery-min">battery at least</option><option value="battery-max">battery at most</option><option value="wifi-on">wifi on</option><option value="wifi-off">wifi off</option><option value="app-open">an app is open</option></select><input id="macroCondValue" type="number" min="0" max="100" placeholder="%" style="width:4.5rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><input id="macroCondApp" list="macroAppList" placeholder="app for the condition" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;align-items:center"><span style="color:#8a7c62;font-size:10px">condition:</span><select id="macroCond" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="none">always</option><option value="battery-min">battery at least</option><option value="battery-max">battery at most</option><option value="wifi-on">wifi on</option><option value="wifi-off">wifi off</option><option value="app-open">an app is open</option><option value="time-window">between two times</option><option value="screen-on">screen on</option><option value="screen-off">screen off</option><option value="headphones-on">headphones plugged in</option><option value="headphones-off">headphones out</option><option value="root-on">root available</option><option value="root-off">no root</option></select><input id="macroCondValue" type="number" min="0" max="100" placeholder="%" style="width:4.5rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><input id="macroCondApp" list="macroAppList" placeholder="app for the condition" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><input id="macroCondTime" placeholder="07:00-09:00" title="time window" style="width:7rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
       + '<textarea id="macroSteps" placeholder="steps separated by then: open spotify then volume up then wait 2 seconds" style="width:100%;box-sizing:border-box;min-height:5.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px/1.5 system-ui;resize:vertical"></textarea>'
-      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + ['open youtube', 'volume up', 'torch off', 'wait 2 seconds', 'wait for Skip Ad', 'home', 'say good morning, it is {time}', 'notify done', 'set name to friend', 'say hello {name}'].map(function (chip) { return '<button data-chip="' + chip + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">' + chip + '</button>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + ['open youtube', 'volume up', 'torch off', 'wait 2 seconds', 'wait for Skip Ad', 'home', 'say good morning, it is {time}', 'notify done', 'set name to friend', 'say hello {name}', 'screenshot', 'brightness up', 'brightness down', 'wake', 'vibrate 500', 'do not disturb on', 'shell input keyevent 26'].map(function (chip) { return '<button data-chip="' + chip + '" style="padding:3px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">' + chip + '</button>'; }).join('') + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:7px"><button id="macroAdd" style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid rgba(247,205,140,.35);background:transparent;color:#EDE7DA;cursor:pointer">save the macro</button><button id="macroCancel" style="display:none;padding:8px 12px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer">cancel</button></div>'
       + '<p style="color:#6f6553;font-size:9px;margin:6px 0 0">tap and type steps need accessibility; apps, music, torch, say and notify work straight away. app-open and time macros run locally through the accessibility service; notification triggers need notification access.</p>'
       + (window.MassaiHost && typeof window.MassaiHost.notificationAccessGranted === 'function' && window.MassaiHost.notificationAccessGranted() !== true ? '<button id="macroNotifAccess" style="margin-top:4px;padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">grant notification access</button>' : '')
@@ -16795,6 +16934,14 @@ function openMacrosPanel() {
     panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
     panel.querySelectorAll('[data-copy]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const recipe = api.exportRecipe(button.getAttribute('data-copy')); if (recipe === '') { message = 'could not build a recipe.'; draw(); return; } const done = function () { message = 'recipe copied - paste it into "share a macro" on another phone.'; draw(); }; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(recipe).then(done, function () { done(); }); return; } } catch (error) { void error } done(); }); });
     document.getElementById('macroImportBtn').addEventListener('click', function () { if (!api) return; const field = document.getElementById('macroImport'); const result = api.importRecipe(String(field.value || '')); message = result.ok ? 'imported "' + result.name + '" - ' + result.steps + ' step(s), ' + result.trigger + '.' : result.message; draw(); });
+    const rootCheckButton = document.getElementById('macroRootCheck');
+    if (rootCheckButton !== null) rootCheckButton.addEventListener('click', function () { try { if (window.MassaiHost && typeof window.MassaiHost.rootCheck === 'function') { const rooted = window.MassaiHost.rootCheck(); message = rooted ? 'superuser granted - root actions can be switched on.' : 'no root on this phone - non-root actions still work.'; } } catch (error) { message = 'could not check root.'; } draw(); });
+    const rootToggle = document.getElementById('macroRootToggle');
+    if (rootToggle !== null) rootToggle.addEventListener('click', function () { try { if (window.MassaiHost && typeof window.MassaiHost.rootStatus === 'function') { const current = JSON.parse(String(window.MassaiHost.rootStatus() || '{}')); if (window.MassaiHost.setRootMode) { window.MassaiHost.setRootMode(current.enabled !== true); message = current.enabled !== true ? 'root actions are on - shell steps can run.' : 'root actions are off.'; } } } catch (error) { message = 'could not change root mode.'; } draw(); });
+    const writeButton = document.getElementById('macroWriteSet');
+    if (writeButton !== null) writeButton.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openWriteSettings) { window.MassaiHost.openWriteSettings(); message = 'allow modifying system settings, then brightness steps work.'; } } catch (error) { void error } draw(); });
+    const dndButton = document.getElementById('macroDndSet');
+    if (dndButton !== null) dndButton.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openDndSettings) { window.MassaiHost.openDndSettings(); message = 'allow do-not-disturb access, then dnd steps work.'; } } catch (error) { void error } draw(); });
     document.getElementById('macroFamShare').addEventListener('click', function () { familyShare().then(function () { message = familyNote; draw(); }); });
     document.getElementById('macroFamLoad').addEventListener('click', function () { familyRefresh(false).then(function () { message = familyNote; draw(); }); });
     panel.querySelectorAll('[data-famimport]').forEach(function (button) { button.addEventListener('click', function () { familyImport(Number(button.getAttribute('data-famimport'))); }); });
@@ -16847,9 +16994,16 @@ function openMacrosPanel() {
         : condKind === 'wifi-on' ? { type: 'wifi', value: 'on' }
         : condKind === 'wifi-off' ? { type: 'wifi', value: 'off' }
         : condKind === 'app-open' ? { type: 'app', value: api && api.resolveApp ? api.resolveApp(String(document.getElementById('macroCondApp').value || '').trim()) : String(document.getElementById('macroCondApp').value || '').trim() }
+        : condKind === 'time-window' ? { type: 'time', value: (function () { const raw = String(document.getElementById('macroCondTime').value || '').trim(); const match = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(raw); return match === null ? '' : match[1] + '-' + match[2]; })() }
+        : condKind === 'screen-on' ? { type: 'screen', value: 'on' }
+        : condKind === 'screen-off' ? { type: 'screen', value: 'off' }
+        : condKind === 'headphones-on' ? { type: 'headphones', value: 'on' }
+        : condKind === 'headphones-off' ? { type: 'headphones', value: 'off' }
+        : condKind === 'root-on' ? { type: 'root', value: 'on' }
+        : condKind === 'root-off' ? { type: 'root', value: 'off' }
         : { type: 'none', min: 0, max: 100 };
       api.set(name, { steps: steps, trigger: trigger, condition: condition, enabled: editing === name ? normalize(api.store()[name]).enabled : true });
-      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs at ' + trigger.times.join(', ') + ' (' + daysLabel(trigger.days) + ').' : trigger.type === 'notification' ? ' - runs when ' + trigger.label + ' notifies' + (trigger.contains ? ' about "' + trigger.contains + '"' : '') + '.' : trigger.type === 'power' ? ' - runs on ' + (trigger.value === 'unplugged' ? 'unplug' : trigger.value === 'low' ? 'battery low' : 'charging') + '.' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : condition.type === 'wifi' ? ' condition: wifi ' + condition.value + '.' : condition.type === 'app' ? ' condition: while ' + (condition.value || 'an app') + ' is open.' : '');
+      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs at ' + trigger.times.join(', ') + ' (' + daysLabel(trigger.days) + ').' : trigger.type === 'notification' ? ' - runs when ' + trigger.label + ' notifies' + (trigger.contains ? ' about "' + trigger.contains + '"' : '') + '.' : trigger.type === 'power' ? ' - runs on ' + (trigger.value === 'unplugged' ? 'unplug' : trigger.value === 'low' ? 'battery low' : 'charging') + '.' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : condition.type === 'wifi' ? ' condition: wifi ' + condition.value + '.' : condition.type === 'app' ? ' condition: while ' + (condition.value || 'an app') + ' is open.' : condition.type === 'time' ? ' condition: between ' + condition.value + '.' : condition.type === 'screen' ? ' condition: screen ' + condition.value + '.' : condition.type === 'headphones' ? ' condition: headphones ' + condition.value + '.' : condition.type === 'root' ? ' condition: root ' + condition.value + '.' : '');
       editing = null;
       resetForm();
       draw();

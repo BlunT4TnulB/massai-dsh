@@ -910,6 +910,130 @@ public class MainActivity extends Activity {
       try { return MassaiAutomationService.foregroundApp(); } catch (Throwable ignored) { return ""; }
     }
 
+    // --- device control: root, brightness, wi-fi settings, do not disturb, screen wake ----------
+
+    /** Root status: is a superuser binary present, and has the person switched root actions on? */
+    @JavascriptInterface public String rootStatus() {
+      JSONObject out = new JSONObject();
+      try {
+        boolean enabled = getSharedPreferences("massai", MODE_PRIVATE).getBoolean("root_mode", false);
+        boolean checked = getSharedPreferences("massai", MODE_PRIVATE).getBoolean("root_checked", false);
+        boolean ok = getSharedPreferences("massai", MODE_PRIVATE).getBoolean("root_ok", false) || rootBinaryFound();
+        out.put("rooted", ok);
+        out.put("enabled", enabled);
+        out.put("checked", checked);
+      } catch (Throwable ignored) { }
+      return out.toString();
+    }
+
+    /** Ask for superuser once (the prompt appears on the phone) and remember the answer. */
+    @JavascriptInterface public boolean rootCheck() {
+      boolean ok = false;
+      try {
+        Process process = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
+        ok = process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0;
+        if (!ok) { try { process.destroy(); } catch (Throwable ignored) { } }
+        byte[] buffer = new byte[128];
+        try { java.io.InputStream in = process.getInputStream(); int read = in.read(buffer); if (read > 0) { ok = ok || new String(buffer, 0, read).indexOf("uid=0") >= 0; } } catch (Throwable ignored) { }
+      } catch (Throwable ignored) { ok = false; }
+      try { getSharedPreferences("massai", MODE_PRIVATE).edit().putBoolean("root_checked", true).putBoolean("root_ok", ok).apply(); } catch (Throwable ignored) { }
+      return ok;
+    }
+
+    @JavascriptInterface public boolean setRootMode(boolean on) {
+      try { getSharedPreferences("massai", MODE_PRIVATE).edit().putBoolean("root_mode", on).apply(); } catch (Throwable ignored) { }
+      return on;
+    }
+
+    private boolean rootBinaryFound() {
+      String[] paths = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/system/sbin/su", "/vendor/bin/su", "/debug_ramdisk/su"};
+      for (String path : paths) { try { if (new java.io.File(path).exists()) return true; } catch (Throwable ignored) { } }
+      return false;
+    }
+
+    @JavascriptInterface public boolean writeSettingsAllowed() {
+      try { return android.provider.Settings.System.canWrite(MainActivity.this); } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public void openWriteSettings() {
+      try {
+        Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS);
+        intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public int brightness() {
+      try { return Math.round(android.provider.Settings.System.getInt(getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS, 128) / 255f * 100f); } catch (Throwable ignored) { return -1; }
+    }
+
+    @JavascriptInterface public boolean setBrightness(int percent) {
+      try {
+        if (!writeSettingsAllowed()) { openWriteSettings(); return false; }
+        int value = Math.max(1, Math.min(255, Math.round(Math.max(0, Math.min(100, percent)) / 100f * 255f)));
+        android.provider.Settings.System.putInt(getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS, value);
+        return true;
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public boolean dndAccess() {
+      try {
+        android.app.NotificationManager manager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        return manager != null && manager.isNotificationPolicyAccessGranted();
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public void openDndSettings() {
+      try { startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public boolean setDnd(boolean on) {
+      try {
+        android.app.NotificationManager manager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null || !manager.isNotificationPolicyAccessGranted()) { openDndSettings(); return false; }
+        manager.setInterruptionFilter(on ? android.app.NotificationManager.INTERRUPTION_FILTER_NONE : android.app.NotificationManager.INTERRUPTION_FILTER_ALL);
+        return true;
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public boolean wakeScreen() {
+      try {
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power == null) return false;
+        android.os.PowerManager.WakeLock lock = power.newWakeLock(android.os.PowerManager.FULL_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "massai:wake");
+        lock.acquire(4000);
+        return true;
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public boolean screenOn() {
+      try {
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return power != null && power.isInteractive();
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public boolean headphones() {
+      try {
+        android.media.AudioManager audio = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        return audio != null && audio.isWiredHeadsetOn();
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public boolean vibrate(int ms) {
+      try {
+        android.os.Vibrator vibrator = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+        if (vibrator == null) return false;
+        vibrator.vibrate(Math.max(20, Math.min(3000, ms)));
+        return true;
+      } catch (Throwable ignored) { return false; }
+    }
+
+    @JavascriptInterface public String takeScreenshot() {
+      try { return MassaiAutomationService.captureScreen(); } catch (Throwable ignored) { return ""; }
+    }
+
     /** Whether the phone is on wifi right now - used by macro conditions. */
     @JavascriptInterface public boolean wifiState() {
       try {
