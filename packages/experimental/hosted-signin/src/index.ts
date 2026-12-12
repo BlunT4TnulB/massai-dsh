@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.76'
+const ASSIST_VERSION = '8.77'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.76'
+const ASSIST_CACHE_KEY = '8.77'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3801,6 +3801,7 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_pets_arena (id serial PRIMARY KEY, code text NOT NULL, challenger text NOT NULL, cname text NOT NULL, pet text NOT NULL, status text NOT NULL DEFAULT \'open\', accepter text NOT NULL DEFAULT \'\', aname text NOT NULL DEFAULT \'\', apet text NOT NULL DEFAULT \'\', result text NOT NULL DEFAULT \'\', at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_recipes (code text NOT NULL, recipe_id text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, recipe_id))') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chores (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_events (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
@@ -4029,6 +4030,32 @@ the dials panel and the pages below.</p>${sections}
         const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_reminders_sync WHERE code = $1 ORDER BY at DESC', [code]);
         respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], items: JSON.parse(String(row['payload'] || '[]')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'reminders failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/recipes', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables()
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const name = String(body['name'] ?? 'macro').slice(0, 40);
+          const recipeId = String(body['id'] ?? name).toUpperCase().replace(/[^A-Z0-9-_]/g, '-').slice(0, 60) || name;
+          const macro = JSON.stringify(body['macro'] ?? {});
+          if (code.length !== 8 || name === '') { respond(res, 400, { ok: false, error: 'code and name are required' }); return }
+          await runSql('DELETE FROM massai_family_recipes WHERE code = $1 AND recipe_id = $2', [code, recipeId]);
+          await runSql('INSERT INTO massai_family_recipes (code, recipe_id, name, payload) VALUES ($1, $2, $3, $4)', [code, recipeId, name, macro]);
+          respond(res, 200, { ok: true, id: recipeId }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT recipe_id, name, payload, at::text AS at FROM massai_family_recipes WHERE code = $1 ORDER BY at DESC LIMIT 50', [code]);
+        respond(res, 200, { ok: true, recipes: rows.map(function (row) { return { id: row['recipe_id'], name: row['name'], macro: JSON.parse(String(row['payload'] || '{}')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'recipes failed' }) }
     },
   })
 
@@ -4699,7 +4726,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.76 makes macros wait and reports them</b>: a wait-for step holds a macro until a piece of text appears (and taps retry while screens load), and the weekly learning report now shows macro activity - runs, skips and the busiest routines.</p>
+<p class="note"><b>Version 8.77 adds the family recipe shelf</b>: share every macro to the family shelf once, and every linked phone can load and import those routines - the same school-morning automation on each device.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

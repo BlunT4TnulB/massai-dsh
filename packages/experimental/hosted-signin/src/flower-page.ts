@@ -16622,8 +16622,54 @@ function openMacrosPanel() {
       recipes: recipes.length,
       macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, at: macro.trigger.at, times: macro.trigger.times, days: macro.trigger.days, contains: macro.trigger.contains, value: macro.trigger.value, condition: macro.condition, enabled: macro.enabled, steps: macro.steps.length }; }),
       log: api && api.log ? api.log().slice(0, 6) : [],
+      familyLinked: familyCodeNow() !== '',
+      familyRecipes: familyRecipes.length,
       message: message,
     };
+  };
+  let familyRecipes = [];
+  let familyNote = '';
+  const familyCodeNow = function () {
+    try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' && fam.code ? String(fam.code).replace(/[^A-Z0-9]/g, '') : '' } catch (error) { return '' }
+  };
+  const familyRefresh = function (silent) {
+    const code = familyCodeNow();
+    if (code === '') { familyNote = 'link the family (say "family link") to share routines across phones.'; return Promise.resolve(false) }
+    return fetch('/api/family/recipes?code=' + code).then(function (response) { return response.json() }).then(function (body) {
+      familyRecipes = body && body.ok === true && Array.isArray(body.recipes) ? body.recipes : [];
+      if (silent !== true) familyNote = 'family shelf: ' + familyRecipes.length + ' routine(s).';
+      return true;
+    }).catch(function () { familyNote = 'could not reach the family shelf.'; return false });
+  };
+  const familyShare = function () {
+    const code = familyCodeNow();
+    if (code === '') { familyNote = 'link the family first, then routines can travel.'; return Promise.resolve(0) }
+    if (!api) return Promise.resolve(0);
+    const store = api.store();
+    const names = Object.keys(store);
+    if (names.length === 0) { familyNote = 'no macros to share yet.'; return Promise.resolve(0) }
+    let chain = Promise.resolve();
+    let shared = 0;
+    names.forEach(function (name) {
+      chain = chain.then(function () {
+        const macro = normalize(store[name]);
+        const recipeId = name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 60);
+        return fetch('/api/family/recipes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, id: recipeId, name: name, macro: macro }) })
+          .then(function (response) { return response.json() }).then(function (body) { if (body && body.ok === true) shared += 1; }).catch(function () { void 0 });
+      });
+    });
+    return chain.then(function () { familyNote = 'shared ' + shared + ' routine(s) to the family shelf.'; return shared });
+  };
+  const familyImport = function (index) {
+    const recipe = familyRecipes[index];
+    if (recipe === undefined || recipe === null || !api) return;
+    const store = api.store();
+    let name = String(recipe.name || 'family macro').slice(0, 30);
+    let suffix = 2;
+    while (store[name] !== undefined && suffix < 50) { name = String(recipe.name || 'family macro').slice(0, 26) + ' ' + suffix; suffix += 1; }
+    api.set(name, recipe.macro);
+    familyNote = 'imported "' + name + '" from the family shelf.';
+    draw();
   };
   const loadApps = function () {
     try {
@@ -16731,6 +16777,12 @@ function openMacrosPanel() {
       + '<p style="color:#6f6553;font-size:9px;margin:6px 0 0">tap and type steps need accessibility; apps, music, torch, say and notify work straight away. app-open and time macros run locally through the accessibility service; notification triggers need notification access.</p>'
       + (window.MassaiHost && typeof window.MassaiHost.notificationAccessGranted === 'function' && window.MassaiHost.notificationAccessGranted() !== true ? '<button id="macroNotifAccess" style="margin-top:4px;padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">grant notification access</button>' : '')
       + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">FAMILY SHELF</span><span style="color:#6f6553;font-size:9px">' + (familyCodeNow() === '' ? 'not linked' : 'linked') + '</span></div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px"><button id="macroFamShare" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">share my macros</button><button id="macroFamLoad" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load the family shelf</button></div>'
+      + (familyNote !== '' ? '<div style="color:#8a7c62;font-size:9px;margin-bottom:4px">' + storyEsc(familyNote) + '</div>' : '')
+      + (familyRecipes.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:0">routines shared by the family appear here, ready to import.</p>'
+        : familyRecipes.slice(0, 8).map(function (recipe, index) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16"><span style="flex:1;color:#DCD3C2;font-size:10px">' + storyEsc(String(recipe.name || '')) + '</span><button data-famimport="' + index + '" style="padding:2px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">import</button></div>'; }).join(''))
+      + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">SHARE A MACRO</div><p style="color:#6f6553;font-size:9px;margin:0 0 5px">copy gives you a massai-macro recipe string - paste it on another phone to import.</p><textarea id="macroImport" placeholder="paste a massai-macro: recipe here" style="width:100%;box-sizing:border-box;min-height:3.2rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:10px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="macroImportBtn" style="margin-top:5px;padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">import the recipe</button></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">RECENT RUNS</span><button id="macroClearLog" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer;font-size:9px">clear</button></div>'
       + (api && api.log ? (api.log().length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing yet - run a macro and it appears here.</p>' : api.log().slice(0, 6).map(function (entry) { return '<div style="display:flex;gap:6px;font-size:10px;padding:2px 0;color:' + (entry.ok ? '#7EE2A8' : '#ff8a7a') + '"><span style="color:#6f6553">' + storyEsc(entry.at) + '</span><span style="flex:1">' + storyEsc(entry.name) + ' <span style="color:#6f6553">(' + storyEsc(entry.trigger) + (entry.note ? ' · ' + storyEsc(entry.note) : '') + ')</span></span><span>' + (entry.ok ? 'ran' : 'skipped') + '</span></div>'; }).join('')) : '<p style="color:#8a7c62;font-size:10px;margin:2px 0">run log needs the app.</p>')
@@ -16743,6 +16795,9 @@ function openMacrosPanel() {
     panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
     panel.querySelectorAll('[data-copy]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const recipe = api.exportRecipe(button.getAttribute('data-copy')); if (recipe === '') { message = 'could not build a recipe.'; draw(); return; } const done = function () { message = 'recipe copied - paste it into "share a macro" on another phone.'; draw(); }; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(recipe).then(done, function () { done(); }); return; } } catch (error) { void error } done(); }); });
     document.getElementById('macroImportBtn').addEventListener('click', function () { if (!api) return; const field = document.getElementById('macroImport'); const result = api.importRecipe(String(field.value || '')); message = result.ok ? 'imported "' + result.name + '" - ' + result.steps + ' step(s), ' + result.trigger + '.' : result.message; draw(); });
+    document.getElementById('macroFamShare').addEventListener('click', function () { familyShare().then(function () { message = familyNote; draw(); }); });
+    document.getElementById('macroFamLoad').addEventListener('click', function () { familyRefresh(false).then(function () { message = familyNote; draw(); }); });
+    panel.querySelectorAll('[data-famimport]').forEach(function (button) { button.addEventListener('click', function () { familyImport(Number(button.getAttribute('data-famimport'))); }); });
     panel.querySelectorAll('[data-toggle]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const store = api.store(); const name = button.getAttribute('data-toggle'); const macro = normalize(store[name]); macro.enabled = !macro.enabled; api.set(name, macro); message = name + ' is now ' + (macro.enabled ? 'on' : 'off') + '.'; draw(); }); });
     panel.querySelectorAll('[data-edit]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const name = button.getAttribute('data-edit'); const store = api.store(); if (store[name] === undefined) return; setForm(name, normalize(store[name])); message = 'editing ' + name + '.'; const nameField = document.getElementById('macroName'); if (nameField !== null) nameField.scrollIntoView({ block: 'nearest' }); }); });
     panel.querySelectorAll('[data-chip]').forEach(function (button) { button.addEventListener('click', function () { const field = document.getElementById('macroSteps'); if (field === null) return; const chip = button.getAttribute('data-chip'); field.value = field.value.trim() === '' ? chip : field.value.trim() + ' then ' + chip; field.focus(); }); });
@@ -16800,6 +16855,7 @@ function openMacrosPanel() {
       draw();
     });
   };
+  if (familyCodeNow() !== '') { familyRefresh(true).then(function () { draw(); }); }
   draw();
   return 'macro studio: ' + Object.keys(api ? api.store() : {}).length + ' saved.';
 }
