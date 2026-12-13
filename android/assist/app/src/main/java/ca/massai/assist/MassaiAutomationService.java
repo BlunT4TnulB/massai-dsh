@@ -611,7 +611,8 @@ public class MassaiAutomationService extends AccessibilityService {
             String action = stepJson.optString("action", "");
             if (action.equals("click")) {
               boolean clicked = service.clickText(stepJson.optString("text", ""));
-              if (!clicked && tries[0] < 2) { tries[0] += 1; service.handler.postDelayed(this, 450); return; }
+              int maxTries = Math.max(0, Math.min(5, stepJson.optInt("tries", 2)));
+              if (!clicked && tries[0] < maxTries) { tries[0] += 1; service.handler.postDelayed(this, 450); return; }
               tries[0] = 0; index[0] += 1; pause = 700;
             } else if (action.equals("waitfor")) {
               String wanted = stepJson.optString("text", "");
