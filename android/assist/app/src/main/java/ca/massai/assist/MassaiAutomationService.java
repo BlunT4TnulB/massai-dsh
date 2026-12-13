@@ -42,8 +42,6 @@ public class MassaiAutomationService extends AccessibilityService {
     try { flushPending(); } catch (Throwable ignored) { }
   }
 
-  static boolean available() { return instance != null; }
-
   /** Runs a macro's steps. Used by receivers that may fire before accessibility is connected. */
   static void logRun(android.content.Context context, String name, String trigger) {
     try {
@@ -83,7 +81,7 @@ public class MassaiAutomationService extends AccessibilityService {
         if (row == null) continue;
         final String script = row.optString("script", "[]");
         if (script.isEmpty()) continue;
-        handler.postDelayed(new Runnable() { @Override public void run() { run(script); } }, 1200L * (index + 1));
+        handler.postDelayed(new Runnable() { @Override public void run() { MassaiAutomationService.run(script); } }, 1200L * (index + 1));
       }
     } catch (Throwable ignored) { }
   }
