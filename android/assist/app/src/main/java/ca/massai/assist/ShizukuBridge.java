@@ -37,7 +37,20 @@ public final class ShizukuBridge {
     if (command == null || command.trim().isEmpty() || !hasPermission()) return "";
     java.lang.Process process = null;
     try {
-      process = rikka.shizuku.Shizuku.newProcess(new String[]{"sh", "-c", command}, null, null);
+      // The public newProcess overload differs between Shizuku releases, so resolve the one that
+      // returns a Process by reflection instead of pinning to one signature.
+      java.lang.reflect.Method factory = null;
+      for (java.lang.reflect.Method candidate : rikka.shizuku.Shizuku.class.getDeclaredMethods()) {
+        if (!candidate.getName().equals("newProcess")) continue;
+        Class<?>[] types = candidate.getParameterTypes();
+        if (types.length != 3 || !types[0].isArray() || !types[1].isArray() || types[2] != String.class) continue;
+        if (!java.lang.Process.class.isAssignableFrom(candidate.getReturnType())) continue;
+        factory = candidate;
+        break;
+      }
+      if (factory == null) return "";
+      factory.setAccessible(true);
+      process = (java.lang.Process) factory.invoke(null, new Object[]{new String[]{"sh", "-c", command}, null, null});
       java.io.InputStream in = process.getInputStream();
       byte[] buffer = new byte[4096];
       int total = 0;
