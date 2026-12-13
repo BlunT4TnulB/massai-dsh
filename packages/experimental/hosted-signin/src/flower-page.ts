@@ -2737,10 +2737,12 @@ function offlineAnswer(question) {
   if (/^(the )?poetry corner$|^poems?$|^memory work$|^poetry and memory$/.test(said)) return openPoetryCorner();
   if (/^(the )?reading log$|^log (my )?reading$|^reading minutes$/.test(said)) return openReadingLog();
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
+  if (/^(the )?macro catalogue$|^what can macros do$|^macro guide$|^shizuku setup$|^shizuku guide$/.test(said)) return openMacroCatalogue();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
   if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(said)) return openAutoSkip();
   if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(said)) return openRhythm();
+  if (/^(the )?macro catalogue$|^what can macros do$|^macro guide$|^shizuku setup$|^shizuku guide$/.test(said)) return openCatalogueVoice();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -16929,7 +16931,7 @@ function openMacrosPanel() {
       if (window.MassaiHost && typeof window.MassaiHost.dndAccess === 'function') deviceFlags.dnd = window.MassaiHost.dndAccess() === true;
     } catch (error) { void error }
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:94vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
-      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MACRO STUDIO</b><span id="macroState" style="flex:1;color:' + (ready ? '#7EE2A8' : '#E7C77C') + ';font-size:10px">' + (ready ? 'automation ready' : 'automation needs to be granted') + '</span><button id="macrosClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MACRO STUDIO</b><span id="macroState" style="flex:1;color:' + (ready ? '#7EE2A8' : '#E7C77C') + ';font-size:10px">' + (ready ? 'automation ready' : 'automation needs to be granted') + '</span><button id="macrosGuide" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer">catalogue</button><button id="macrosClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
       + (ready ? '' : '<button id="macroGrant" style="margin-bottom:6px;padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">grant accessibility for taps and typing</button>')
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
@@ -16977,6 +16979,8 @@ function openMacrosPanel() {
       + (api && api.log ? (api.log().length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing yet - run a macro and it appears here.</p>' : api.log().slice(0, 6).map(function (entry) { return '<div style="display:flex;gap:6px;font-size:10px;padding:2px 0;color:' + (entry.ok ? '#7EE2A8' : '#ff8a7a') + '"><span style="color:#6f6553">' + storyEsc(entry.at) + '</span><span style="flex:1">' + storyEsc(entry.name) + ' <span style="color:#6f6553">(' + storyEsc(entry.trigger) + (entry.note ? ' · ' + storyEsc(entry.note) : '') + ')</span></span><span>' + (entry.ok ? 'ran' : 'skipped') + '</span></div>'; }).join('')) : '<p style="color:#8a7c62;font-size:10px;margin:2px 0">run log needs the app.</p>')
       + '</section></div></div>';
     document.getElementById('macrosClose').addEventListener('click', function () { panel.remove() });
+    const guideButton = document.getElementById('macrosGuide');
+    if (guideButton !== null) guideButton.addEventListener('click', function () { panel.remove(); openMacroCatalogue(); });
     const grant = document.getElementById('macroGrant');
     if (grant !== null) grant.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings(); message = 'turn Massai automation on in the screen that opened.'; draw(); } catch (error) { void error } });
     panel.querySelectorAll('[data-recipe]').forEach(function (button) { button.addEventListener('click', function () { const recipe = recipes[Number(button.getAttribute('data-recipe'))]; if (!api) return; const steps = recipe.steps.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; }); const store = api.store(); let name = recipe.name; let suffix = 2; while (store[name] !== undefined && suffix < 50) { name = recipe.name + ' ' + suffix; suffix += 1; } api.set(name, { steps: steps, trigger: recipe.trigger, condition: recipe.condition }); message = 'recipe added: ' + name + (recipe.trigger && recipe.trigger.type !== 'manual' ? ' (' + recipe.trigger.type + ')' : '') + '.'; draw(); }); });
@@ -21877,7 +21881,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -29152,6 +29156,102 @@ function openAutoSkip() {
   };
   draw();
   return 'the YouTube ad-skip switch: opt-in, private, off until you turn it on.';
+}
+
+// --- macro catalogue: every trigger, action, condition and the device-control map --------------
+const MACRO_CATALOGUE = {
+  triggers: [
+    { name: 'manual', text: 'runs when you ask in the studio or by voice.' },
+    { name: 'an app opens', text: 'fires when the chosen app comes to the front.' },
+    { name: 'a time', text: 'one or more daily times, every day or weekdays only.' },
+    { name: 'a notification', text: 'fires when a notification from an app (optionally containing text) arrives.' },
+    { name: 'charger / battery', text: 'fires on charging, unplugged, or battery low.' },
+    { name: 'boot', text: 'fires when the phone finishes starting up.' },
+    { name: 'unlock', text: 'fires when the phone is unlocked.' },
+    { name: 'headphones', text: 'fires when headphones plug in or out.' },
+    { name: 'screen shows text', text: 'fires when a phrase (like Skip Ad) appears on screen.' },
+  ],
+  actions: [
+    { name: 'open an app', text: 'open spotify', hint: 'any installed app' },
+    { name: 'tap / type / scroll', text: 'click search, type jazz, scroll down', hint: 'accessibility' },
+    { name: 'wait / wait for text', text: 'wait 2 seconds, wait for Skip Ad', hint: 'timing' },
+    { name: 'volume and media', text: 'volume up, mute, play, next', hint: 'media' },
+    { name: 'torch', text: 'torch on / torch off', hint: 'light' },
+    { name: 'say / notify', text: 'say good morning, notify dinner is ready', hint: 'speech + notification' },
+    { name: 'open a URL', text: 'open url https://example.com', hint: 'links' },
+    { name: 'screenshot', text: 'screenshot', hint: 'saved on device' },
+    { name: 'brightness', text: 'brightness 80, brightness up', hint: 'needs settings permission' },
+    { name: 'wake / dnd / vibrate', text: 'wake, do not disturb on, vibrate 500', hint: 'no root needed' },
+    { name: 'shell command', text: 'shell svc wifi enable', hint: 'root or Shizuku' },
+    { name: 'run another macro', text: 'run macro morning music', hint: 'chaining' },
+    { name: 'variables', text: 'set name to Ava, say hello {name}, {time}, {date}, {battery}', hint: 'fill in values' },
+  ],
+  conditions: [
+    { name: 'battery', text: 'at least or at most a percent' },
+    { name: 'wifi', text: 'on or off' },
+    { name: 'an app is in front', text: 'only while that app is open' },
+    { name: 'time window', text: 'between 07:00 and 09:00' },
+    { name: 'screen', text: 'on or off' },
+    { name: 'headphones', text: 'plugged in or out' },
+    { name: 'root', text: 'available or not' },
+    { name: 'privileged shell', text: 'root or Shizuku access' },
+  ],
+};
+function openCatalogueVoice() { return openMacroCatalogue(); }
+function openMacroCatalogue() {
+  const old = document.getElementById('mindMacroCatalogue');
+  if (old !== null) { old.remove(); return 'the macro catalogue closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindMacroCatalogue';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(156,203,255,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'everything a macro can watch for, and everything it can do.';
+  let filterText = '';
+  const catalogueItems = [];
+  window.__massaiMacroCatalogue = function () {
+    const rootState = (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.rootStatus ? window.MassaiHost.rootStatus() : '{}')) } catch (error) { return {} } })();
+    const shizukuState = (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.shizukuStatus ? window.MassaiHost.shizukuStatus() : '{}')) } catch (error) { return {} } })();
+    return { triggers: MACRO_CATALOGUE.triggers.length, actions: MACRO_CATALOGUE.actions.length, conditions: MACRO_CATALOGUE.conditions.length, filter: filterText, root: rootState, shizuku: shizukuState, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const rootState = (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.rootStatus ? window.MassaiHost.rootStatus() : '{}')) } catch (error) { return {} } })();
+    const shizukuState = (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.shizukuStatus ? window.MassaiHost.shizukuStatus() : '{}')) } catch (error) { return {} } })();
+    const card = function (title, rows) {
+      return '<section data-cat-section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">' + title + '</div>' + rows.map(function (row) { return '<div data-cat-item style="padding:4px 0;border-top:1px solid #1f1b16"><b style="color:#EFDCA4;font-size:11px">' + storyEsc(row.name) + '</b><div style="color:#8a7c62;font-size:9.5px">' + storyEsc(row.text) + '</div></div>'; }).join('') + '</section>';
+    };
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MACRO CATALOGUE</b><span style="flex:1;color:#8a7c62;font-size:10px">' + MACRO_CATALOGUE.triggers.length + ' triggers · ' + MACRO_CATALOGUE.actions.length + ' actions · ' + MACRO_CATALOGUE.conditions.length + ' conditions</span><button id="mcClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<input id="mcSearch" placeholder="filter: shell, boot, wifi, brightness…" value="' + storyEsc(filterText) + '" style="margin-bottom:6px;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
+      + card('TRIGGERS', MACRO_CATALOGUE.triggers)
+      + card('ACTIONS', MACRO_CATALOGUE.actions)
+      + card('CONDITIONS', MACRO_CATALOGUE.conditions)
+      + '<section data-capability data-cat-section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT WORKS WITHOUT ROOT</div><div style="font-size:9.5px;color:#DCD3C2;line-height:1.6">taps · typing · scrolling · wait / wait-for · apps · media and volume · torch · say / notify · URLs · screenshot · wake · do-not-disturb · vibration · brightness (with permission) · open apps and links — all work on an ordinary phone. <b style="color:#E7C77C">Shizuku</b> adds ADB shell (wifi/data, app control, input events) without root. <b style="color:#7EE2A8">Root</b> adds everything su can do.</div></section>'
+      + '<section data-shizuku data-cat-section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">SHIZUKU SETUP</span><span style="color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (shizukuState.permission ? 'shell ready' : shizukuState.installed ? (shizukuState.running ? 'permission needed' : 'start Shizuku') : 'not installed') + '</span></div><ol style="margin:0 0 4px 1.1rem;padding:0;color:#DCD3C2;font-size:9.5px;line-height:1.6"><li>install Shizuku (get Shizuku button) and open it.</li><li>in Shizuku, start the service via <b>wireless debugging</b> (Android 11+).</li><li>return here, request access, and allow the prompt.</li><li>macros with shell steps now run with ADB power - no root.</li></ol><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mcShizuku" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">' + (shizukuState.permission ? 're-check permission' : 'request access') + '</button><button id="mcGetShizuku" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">get Shizuku</button><button id="mcRootCheck" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check root</button><span style="color:#6f6553;font-size:9px;align-self:center">root: ' + (rootState.rooted ? 'available' : 'not detected') + '</span></div></section>'
+      + '<div style="display:flex;gap:6px"><button id="mcOpen" style="flex:1;padding:7px;border-radius:9px;border:1px solid rgba(247,205,140,.4);background:#14110e;color:#EFDCA4;cursor:pointer">open the macro studio</button></div>'
+      + '</div></div>';
+    document.getElementById('mcClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('mcSearch').addEventListener('input', function () {
+      filterText = String(document.getElementById('mcSearch').value || '').toLowerCase();
+      document.querySelectorAll('[data-cat-item]').forEach(function (item) {
+        item.style.display = filterText === '' || item.textContent.toLowerCase().indexOf(filterText) >= 0 ? '' : 'none';
+      });
+      document.querySelectorAll('[data-cat-section]').forEach(function (section) {
+        if (section.hasAttribute('data-capability') || section.hasAttribute('data-shizuku')) { section.style.display = filterText === '' ? '' : 'none'; return; }
+        const visible = Array.prototype.some.call(section.querySelectorAll('[data-cat-item]'), function (item) { return item.style.display !== 'none' });
+        section.style.display = visible ? '' : 'none';
+      });
+    });
+    document.getElementById('mcShizuku').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.requestShizuku) { window.MassaiHost.requestShizuku(); message = 'access asked - allow the prompt in Shizuku.'; } } catch (error) { message = 'Shizuku is not available in this browser.'; } draw(); });
+    document.getElementById('mcGetShizuku').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openShizukuPage) { window.MassaiHost.openShizukuPage(); message = 'get Shizuku, then start it with wireless debugging.'; } else { window.open('https://shizuku.rikka.app/', '_blank'); message = 'Shizuku download page opened.'; } } catch (error) { void error } draw(); });
+    const rootCheckButton2 = document.getElementById('mcRootCheck');
+    if (rootCheckButton2 !== null) rootCheckButton2.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.rootCheck) { const rooted = window.MassaiHost.rootCheck(); message = rooted ? 'root granted - shell steps can run as root.' : 'no root - Shizuku is the ADB path.'; } } catch (error) { void error } draw(); });
+    document.getElementById('mcOpen').addEventListener('click', function () { panel.remove(); openMacrosPanel(); });
+  };
+  draw();
+  return 'the macro catalogue: triggers, actions, conditions and the control map.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;
