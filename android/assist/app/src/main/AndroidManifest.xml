@@ -18,15 +18,6 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-  <!-- Shizuku: ADB-level shell without root, only when the person installs and starts Shizuku. -->
-  <provider
-    android:name="rikka.shizuku.ShizukuProvider"
-    android:authorities="${applicationId}.shizuku"
-    android:enabled="true"
-    android:exported="true"
-    android:multiprocess="false"
-    android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-
   <queries>
     <intent>
       <action android:name="android.speech.RecognitionService" />
@@ -40,6 +31,15 @@
     android:label="Massai"
     android:supportsRtl="true"
     android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+
+    <!-- Shizuku: ADB-level shell without root, only when the person installs and starts Shizuku. -->
+    <provider
+      android:name="rikka.shizuku.ShizukuProvider"
+      android:authorities="${applicationId}.shizuku"
+      android:enabled="true"
+      android:exported="true"
+      android:multiprocess="false"
+      android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
     <!-- The assist entry point. Android lists every app that handles ACTION_ASSIST in
          Settings → Apps → Default apps → Assist & voice input → Assist app. -->
