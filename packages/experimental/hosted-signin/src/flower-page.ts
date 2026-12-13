@@ -16958,7 +16958,7 @@ function openMacrosPanel() {
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">QUICK RECIPES</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + recipes.map(function (recipe, index) { return '<button data-recipe="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:#7EE2A8;cursor:pointer;font-size:10px">+ ' + storyEsc(recipe.name) + '</button>'; }).join('') + '</div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RECIPE PACKS</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + MACRO_RECIPE_PACKS.map(function (pack, index) { return '<button data-pack="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.35);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:10px">+ ' + storyEsc(pack.name) + ' <span style="color:#6f6553">(' + pack.recipes.length + ')</span></button>'; }).join('') + '</div></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:3px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">AUTOMATION HEALTH</span><span style="color:' + (health.score >= 70 ? '#7EE2A8' : health.score >= 40 ? '#E7C77C' : '#E28A8A') + ';font-size:11px">' + health.score + ' / 100</span></div><div style="height:7px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:4px"><div style="height:100%;width:' + health.score + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>' + (health.tips.length === 0 ? '<p style="color:#7EE2A8;font-size:9px;margin:0">all good - the automation shelf is healthy.</p>' : '<ul style="margin:0 0 0 1rem;padding:0;color:#8a7c62;font-size:9px;line-height:1.5">' + health.tips.map(function (tip) { return '<li>' + storyEsc(tip) + '</li>'; }).join('') + '</ul>') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:3px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">AUTOMATION HEALTH</span><span style="color:' + (health.score >= 70 ? '#7EE2A8' : health.score >= 40 ? '#E7C77C' : '#E28A8A') + ';font-size:11px">' + health.score + ' / 100</span></div><div style="height:7px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:4px"><div style="height:100%;width:' + health.score + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>' + (health.tips.length === 0 ? '<p style="color:#7EE2A8;font-size:9px;margin:0">all good - the automation shelf is healthy.</p>' : '<ul style="margin:0 0 0 1rem;padding:0;color:#8a7c62;font-size:9px;line-height:1.6">' + health.tips.map(function (tip, index) { return '<li>' + storyEsc(tip.text) + (tip.fix !== null && tip.fix !== undefined ? ' <button data-healthfix="' + index + '" style="padding:1px 6px;border-radius:5px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">fix</button>' : '') + '</li>'; }).join('') + '</ul>') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DEVICE CONTROL</span><span id="macroRootState" style="color:' + (rootState.rooted ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (rootState.rooted ? (rootState.enabled ? 'root actions on' : 'root found') : 'no root') + '</span></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button id="macroRootCheck" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check root</button><button id="macroRootToggle" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (rootState.enabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (rootState.enabled ? 'root actions: on' : 'root actions: off') + '</button><button id="macroWriteSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.writeSettings ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">brightness permission ' + (deviceFlags.writeSettings ? 'ok' : 'needed') + '</button><button id="macroDndSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.dnd ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">do-not-disturb ' + (deviceFlags.dnd ? 'ok' : 'needed') + '</button></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center"><span style="color:#8a7c62;font-size:9px;letter-spacing:.06em">ADB / SHIZUKU</span><span style="flex:1;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (shizukuState.permission ? 'shell ready' : shizukuState.installed ? (shizukuState.running ? 'permission needed' : 'start Shizuku') : 'not installed') + '</span><button id="macroShizukuReq" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (shizukuState.permission ? 'granted' : 'request access') + '</button><button id="macroShizukuGet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">get Shizuku</button></div>'
@@ -17012,6 +17012,18 @@ function openMacrosPanel() {
     panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
     panel.querySelectorAll('[data-copy]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const recipe = api.exportRecipe(button.getAttribute('data-copy')); if (recipe === '') { message = 'could not build a recipe.'; draw(); return; } const done = function () { message = 'recipe copied - paste it into "share a macro" on another phone.'; draw(); }; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(recipe).then(done, function () { done(); }); return; } } catch (error) { void error } done(); }); });
     document.getElementById('macroImportBtn').addEventListener('click', function () { if (!api) return; const field = document.getElementById('macroImport'); const result = api.importRecipe(String(field.value || '')); message = result.ok ? 'imported "' + result.name + '" - ' + result.steps + ' step(s), ' + result.trigger + '.' : result.message; draw(); });
+    panel.querySelectorAll('[data-healthfix]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const healthNow = macroHealthScore();
+        const entry = healthNow.tips[Number(button.getAttribute('data-healthfix'))];
+        if (entry === undefined || entry.fix === null || entry.fix === undefined) { message = 'nothing to fix there.'; draw(); return; }
+        const fix = entry.fix;
+        if (fix.type === 'recipe' && api) { const name = installRecipe(fix.recipe); message = 'installed "' + name + '" to fix that.'; }
+        else if (fix.type === 'pack' && api) { const pack = MACRO_RECIPE_PACKS[fix.index]; let count = 0; if (pack !== undefined) pack.recipes.forEach(function (recipe) { if (installRecipe(recipe) !== '') count += 1; }); message = 'installed the ' + (pack === undefined ? 'pack' : pack.name) + ' pack (' + count + ' macros).'; }
+        else if (fix.type === 'privilege') { try { if (window.MassaiHost && window.MassaiHost.requestShizuku) { window.MassaiHost.requestShizuku(); } else if (window.MassaiHost && window.MassaiHost.openShizukuPage) { window.MassaiHost.openShizukuPage(); } } catch (error) { void error } message = 'asked for Shizuku access - confirm the prompt.'; }
+        draw();
+      });
+    });
     const shizukuReq = document.getElementById('macroShizukuReq');
     if (shizukuReq !== null) shizukuReq.addEventListener('click', function () { try { if (window.MassaiHost && typeof window.MassaiHost.requestShizuku === 'function') { window.MassaiHost.requestShizuku(); message = 'Shizuku permission asked - confirm the prompt, then shell steps run without root.'; } } catch (error) { message = 'could not ask Shizuku.'; } draw(); });
     const shizukuGet = document.getElementById('macroShizukuGet');
@@ -29263,6 +29275,13 @@ function macroHealthScore() {
   try { store = JSON.parse(window.localStorage.getItem('massai_macros') || '{}') || {}; } catch (error) { store = {}; }
   const names = Object.keys(store);
   const tips = [];
+  const tip = function (text, fix) { tips.push({ text: text, fix: fix === undefined ? null : fix }); };
+  const packRecipe = function (packId, recipeName) {
+    const pack = MACRO_RECIPE_PACKS.find(function (item) { return item.id === packId; });
+    if (pack === undefined) return null;
+    return pack.recipes.find(function (recipe) { return recipe.name === recipeName; }) || null;
+  };
+  const recipeFix = function (recipe) { return recipe === null || recipe === undefined ? null : { type: 'recipe', recipe: recipe }; };
   let score = 25;
   const types = {};
   let enabled = 0;
@@ -29283,28 +29302,28 @@ function macroHealthScore() {
     types[type] = (types[type] || 0) + 1;
     if (steps > 0) score += 2;
   });
-  if (names.length === 0) { tips.push('install a recipe pack to get started'); }
-  else { score += 8; if (enabled === 0) tips.push('switch at least one macro on'); }
-  if ((types.app || 0) === 0) tips.push('add a when-an-app-opens trigger');
-  if ((types.time || 0) === 0) tips.push('schedule one daily routine');
-  if ((types.power || 0) + (types.event || 0) === 0) tips.push('use a charger or unlock trigger');
-  if ((types.notification || 0) === 0) tips.push('try a notification trigger');
-  if ((types.text || 0) === 0) tips.push('watch the screen for a phrase');
+  if (names.length === 0) { tip('install a recipe pack to get started', { type: 'pack', index: 0 }); }
+  else { score += 8; if (enabled === 0) tip('switch at least one macro on'); }
+  if ((types.app || 0) === 0) tip('add a when-an-app-opens trigger', recipeFix({ name: 'youtube shortcut', steps: 'wait for Skip Ad then click Skip Ad', trigger: { type: 'app', package: 'com.google.android.youtube', label: 'youtube' } }));
+  if ((types.time || 0) === 0) tip('schedule one daily routine', recipeFix(packRecipe('school', 'school start')));
+  if ((types.power || 0) + (types.event || 0) === 0) tip('use a charger or unlock trigger', recipeFix(packRecipe('device', 'unlock welcome')));
+  if ((types.notification || 0) === 0) tip('try a notification trigger', recipeFix(packRecipe('chores', 'dishes reminder')));
+  if ((types.text || 0) === 0) tip('watch the screen for a phrase', recipeFix({ name: 'skip watcher', steps: 'click Skip Ad', trigger: { type: 'text', screenContains: 'Skip Ad', package: 'com.google.android.youtube', label: 'youtube' } }));
   if (names.length >= 3) score += 6;
   const digest = macroActivityDigest();
   if (digest.total > 0) {
     score += Math.min(22, digest.runs * 4);
-    if (digest.skips > digest.runs) tips.push('conditions are skipping more than they run');
+    if (digest.skips > digest.runs) tip('conditions are skipping more than they run');
     if (digest.delta > 0) score += 5;
-    else if (digest.delta < 0) tips.push('fewer runs than last week');
+    else if (digest.delta < 0) tip('fewer runs than last week');
   } else {
-    tips.push('run a macro so trends can start');
+    tip('run a macro so trends can start');
   }
   try {
     const rootState = window.MassaiHost && window.MassaiHost.rootStatus ? JSON.parse(String(window.MassaiHost.rootStatus() || '{}')) : {};
     const shizukuState = window.MassaiHost && window.MassaiHost.shizukuStatus ? JSON.parse(String(window.MassaiHost.shizukuStatus() || '{}')) : {};
     if (rootState.enabled === true || shizukuState.permission === true) score += 6;
-    else tips.push('grant root or Shizuku for deeper control');
+    else tip('grant root or Shizuku for deeper control', { type: 'privilege' });
   } catch (error) { void error }
   try { if (window.localStorage.getItem('massai_family') !== null) score += 3; } catch (error) { void error }
   score = Math.max(0, Math.min(100, Math.round(score)));
