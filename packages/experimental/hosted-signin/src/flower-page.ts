@@ -1888,7 +1888,7 @@ function obey(raw) {
   const macroLogAppend = function (name, trigger, ok, note) {
     const list = macroLogLoad();
     const now = new Date();
-    list.unshift({ name: name, trigger: trigger, ok: ok === true, note: String(note || ''), at: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') });
+    list.unshift({ name: name, trigger: trigger, ok: ok === true, note: String(note || ''), at: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), ts: now.getTime() });
     macroLogSave(list);
   };
   const macroConditionOk = function (condition) {
@@ -1995,18 +1995,20 @@ function obey(raw) {
         return runVars[key] === undefined ? whole : String(runVars[key]);
       });
     };
+    const failures = [];
+    const fail = function (label) { failures.push(label); };
     let chain = Promise.resolve();
     runnable.forEach(function (rawStep) {
       chain = chain.then(function () {
         try {
           if (rawStep.action === 'set') { runVars[String(rawStep.name || '').toLowerCase()] = substitution(rawStep.value); return wait(60) }
           const step = { action: rawStep.action, text: substitution(rawStep.text), name: substitution(rawStep.name), url: substitution(rawStep.url), command: substitution(rawStep.command), value: rawStep.value, what: rawStep.what, on: rawStep.on, ms: rawStep.ms, down: rawStep.down };
-          if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { window.MassaiHost.openApp(step.name); return wait(1200) }
-          if (step.action === 'url' && window.MassaiHost && window.MassaiHost.openUrl) { window.MassaiHost.openUrl(step.url); return wait(1200) }
-          if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { window.MassaiHost.media(step.what); return wait(400) }
-          if (step.action === 'torch' && window.MassaiHost && window.MassaiHost.torch) { window.MassaiHost.torch(step.on); return wait(300) }
+          if (step.action === 'app' && window.MassaiHost && window.MassaiHost.openApp) { if (window.MassaiHost.openApp(step.name) === false) fail('open ' + step.name); return wait(1200) }
+          if (step.action === 'url' && window.MassaiHost && window.MassaiHost.openUrl) { if (window.MassaiHost.openUrl(step.url) === false) fail('open url'); return wait(1200) }
+          if (step.action === 'media' && window.MassaiHost && window.MassaiHost.media) { if (window.MassaiHost.media(step.what) === false) fail('media ' + step.what); return wait(400) }
+          if (step.action === 'torch' && window.MassaiHost && window.MassaiHost.torch) { if (window.MassaiHost.torch(step.on) === false) fail('torch'); return wait(300) }
           if (step.action === 'say' && window.MassaiHost && window.MassaiHost.speak) { window.MassaiHost.speak(step.text); return wait(600) }
-          if (step.action === 'notify' && window.MassaiHost && window.MassaiHost.notifyNow) { window.MassaiHost.notifyNow('Massai macro', step.text); return wait(400) }
+          if (step.action === 'notify' && window.MassaiHost && window.MassaiHost.notifyNow) { if (window.MassaiHost.notifyNow('Massai macro', step.text) === false) fail('notify'); return wait(400) }
           if (step.action === 'shell') {
             try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([{ action: 'shell', command: step.command }])); } catch (error) { void error }
             return wait(1400);
@@ -2024,20 +2026,20 @@ function obey(raw) {
               if (!(current >= 0)) current = 50;
               target = step.value === 'down' ? Math.max(1, current - 20) : Math.min(100, current + 20);
             }
-            try { if (window.MassaiHost && typeof window.MassaiHost.setBrightness === 'function') { window.MassaiHost.setBrightness(Math.round(target)); return wait(400); } } catch (error) { void error }
+            try { if (window.MassaiHost && typeof window.MassaiHost.setBrightness === 'function') { if (window.MassaiHost.setBrightness(Math.round(target)) === false) fail('brightness permission'); return wait(400); } } catch (error) { void error }
             try { if (window.MassaiHost && window.MassaiHost.automate) window.MassaiHost.automate(JSON.stringify([{ action: 'brightness', value: Math.round(target) }])); } catch (error) { void error }
             return wait(400);
           }
           if (step.action === 'wake') {
-            try { if (window.MassaiHost && typeof window.MassaiHost.wakeScreen === 'function') { window.MassaiHost.wakeScreen(); return wait(400); } } catch (error) { void error }
+            try { if (window.MassaiHost && typeof window.MassaiHost.wakeScreen === 'function') { if (window.MassaiHost.wakeScreen() === false) fail('wake'); return wait(400); } } catch (error) { void error }
             return wait(200);
           }
           if (step.action === 'dnd') {
-            try { if (window.MassaiHost && typeof window.MassaiHost.setDnd === 'function') { window.MassaiHost.setDnd(step.on === true); return wait(400); } } catch (error) { void error }
+            try { if (window.MassaiHost && typeof window.MassaiHost.setDnd === 'function') { if (window.MassaiHost.setDnd(step.on === true) === false) fail('dnd permission'); return wait(400); } } catch (error) { void error }
             return wait(200);
           }
           if (step.action === 'vibrate') {
-            try { if (window.MassaiHost && typeof window.MassaiHost.vibrate === 'function') { window.MassaiHost.vibrate(Number(step.ms) || 300); return wait(300); } } catch (error) { void error }
+            try { if (window.MassaiHost && typeof window.MassaiHost.vibrate === 'function') { if (window.MassaiHost.vibrate(Number(step.ms) || 300) === false) fail('vibrate'); return wait(300); } } catch (error) { void error }
             return wait(200);
           }
           if (step.action === 'wait') return wait(step.ms);
@@ -2050,10 +2052,16 @@ function obey(raw) {
         return wait(100);
       });
     });
+    chain = chain.then(function () {
+      try {
+        macroLogAppend(key, macro.trigger.type, failures.length === 0, runnable.length + ' steps' + (failures.length > 0 ? ' · warnings: ' + failures.join(', ') : ''));
+        const lastMessage = 'ran "' + key + '" — ' + runnable.length + ' steps' + (failures.length > 0 ? ' · ' + failures.length + ' warning(s): ' + failures.join(', ') : '') + '.';
+        try { window.__massaiLastMacroRun = { name: key, steps: runnable.length, warnings: failures.slice(), message: lastMessage }; } catch (error) { void error }
+      } catch (error) { void error }
+    });
     void chain;
-    macroLogAppend(key, macro.trigger.type, true, runnable.length + ' steps');
     const triggerNote = macro.trigger.type === 'app' ? ', triggered by an app opening' : macro.trigger.type === 'time' ? ', scheduled for ' + macro.trigger.at : '';
-    return 'running "' + key + '" — ' + runnable.length + ' steps' + triggerNote + '.';
+    return 'running "' + key + '" — ' + runnable.length + ' steps' + triggerNote + (failures.length > 0 ? ' (warnings so far: ' + failures.join(', ') + ')' : '') + '.';
   };
   const MACRO_RECIPE_PREFIX = 'massai-macro:';
   const macroExportRecipe = function (name) {
@@ -26704,7 +26712,10 @@ function openLearningReport() {
     const rows = [];
     try {
       const local = JSON.parse(window.localStorage.getItem('massai_macro_log') || '[]');
-      if (Array.isArray(local)) local.forEach(function (entry) { if (entry !== null && typeof entry === 'object') rows.push({ name: String(entry.name || ''), ok: entry.ok === true, trigger: String(entry.trigger || 'manual') }); });
+      if (Array.isArray(local)) local.forEach(function (entry) {
+        if (entry === null || typeof entry !== 'object') return;
+        rows.push({ name: String(entry.name || ''), ok: entry.ok === true, trigger: String(entry.trigger || 'manual'), at: Number(entry.ts) || Date.now() });
+      });
     } catch (error) { void error }
     let native = [];
     try {
@@ -26713,20 +26724,25 @@ function openLearningReport() {
         if (Array.isArray(parsed)) native = parsed;
       }
     } catch (error) { native = []; }
+    native.forEach(function (entry) {
+      if (entry === null || typeof entry !== 'object') return;
+      rows.push({ name: String(entry.name || ''), ok: entry.ok !== false, trigger: String(entry.trigger || 'trigger'), at: Number(entry.at) || 0 });
+    });
     const weekStart = new Date();
     weekStart.setHours(0, 0, 0, 0);
     weekStart.setDate(weekStart.getDate() - 6);
-    native.forEach(function (entry) {
-      if (entry === null || typeof entry !== 'object') return;
-      const at = Number(entry.at) || 0;
-      if (at < weekStart.getTime()) return;
-      rows.push({ name: String(entry.name || ''), ok: entry.ok !== false, trigger: String(entry.trigger || 'trigger') });
-    });
+    const prevStart = new Date(weekStart.getTime());
+    prevStart.setDate(prevStart.getDate() - 7);
+    const startMs = weekStart.getTime();
+    const prevMs = prevStart.getTime();
+    const thisRows = rows.filter(function (row) { return row.at >= startMs; });
+    const prevRows = rows.filter(function (row) { return row.at >= prevMs && row.at < startMs; });
     const counts = {};
-    rows.forEach(function (row) { if (row.name !== '') counts[row.name] = (counts[row.name] || 0) + 1; });
+    thisRows.forEach(function (row) { if (row.name !== '') counts[row.name] = (counts[row.name] || 0) + 1; });
     const top = Object.keys(counts).map(function (name) { return { name: name, count: counts[name] }; }).sort(function (a, b) { return b.count - a.count; }).slice(0, 4);
-    const runs = rows.filter(function (row) { return row.ok; }).length;
-    return { total: rows.length, runs: runs, skips: rows.length - runs, top: top, native: native.length };
+    const runs = thisRows.filter(function (row) { return row.ok; }).length;
+    const prevRuns = prevRows.filter(function (row) { return row.ok; }).length;
+    return { total: thisRows.length, runs: runs, skips: thisRows.length - runs, prev: prevRows.length, prevRuns: prevRuns, delta: thisRows.length - prevRows.length, top: top, native: native.length };
   };
   window.__massaiLearningReport = function () {
     const data = reportData();
@@ -26758,7 +26774,7 @@ function openLearningReport() {
       + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">MACRO ACTIVITY</div>'
       + (macroDigest().total === 0
         ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">no macro runs this week yet - build one in the macro studio.</p>'
-        : '<div style="display:flex;gap:5px;flex-wrap:wrap;font-size:10px;color:#DCD3C2"><span style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);color:#7EE2A8">ran ' + macroDigest().runs + '</span><span style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;color:#8a7c62">skipped ' + macroDigest().skips + '</span>'
+        : '<div style="display:flex;gap:5px;flex-wrap:wrap;font-size:10px;color:#DCD3C2"><span style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);color:#7EE2A8">ran ' + macroDigest().runs + '</span><span style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;color:#8a7c62">skipped ' + macroDigest().skips + '</span><span style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;color:' + (macroDigest().delta >= 0 ? '#7EE2A8' : '#E28A8A') + '">last week ' + macroDigest().prev + ' (' + (macroDigest().delta >= 0 ? '+' : '') + macroDigest().delta + ')</span>'
           + macroDigest().top.map(function (entry) { return '<span style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#EFDCA4">' + storyEsc(entry.name) + ' ×' + entry.count + '</span>'; }).join('')
           + '</div>')
       + '</div>'
