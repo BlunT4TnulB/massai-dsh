@@ -16781,6 +16781,8 @@ function openMacrosPanel() {
       log: api && api.log ? api.log().slice(0, 6) : [],
       familyLinked: familyCodeNow() !== '',
       familyRecipes: familyRecipes.length,
+      health: macroHealthScore(),
+      packs: MACRO_RECIPE_PACKS.length,
       root: (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.rootStatus ? window.MassaiHost.rootStatus() : '{}')) } catch (error) { return {} } })(),
       shizuku: (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.shizukuStatus ? window.MassaiHost.shizukuStatus() : '{}')) } catch (error) { return {} } })(),
       message: message,
@@ -16840,6 +16842,16 @@ function openMacrosPanel() {
   };
   loadApps();
   if (api && api.syncTriggers) api.syncTriggers();
+  const installRecipe = function (recipe) {
+    if (!api) return '';
+    const store = api.store();
+    let name = recipe.name;
+    let suffix = 2;
+    while (store[name] !== undefined && suffix < 50) { name = recipe.name + ' ' + suffix; suffix += 1; }
+    const steps = String(recipe.steps || '').split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; });
+    api.set(name, { steps: steps, trigger: recipe.trigger, condition: recipe.condition });
+    return name;
+  };
   const setForm = function (name, macro) {
     editing = name;
     const nameField = document.getElementById('macroName');
@@ -16924,6 +16936,7 @@ function openMacrosPanel() {
         rootState.enabled = parsedRoot.enabled === true;
       }
     } catch (error) { void error }
+    const health = macroHealthScore();
     const shizukuState = { installed: false, running: false, permission: false };
     try {
       if (window.MassaiHost && typeof window.MassaiHost.shizukuStatus === 'function') {
@@ -16944,6 +16957,8 @@ function openMacrosPanel() {
       + (ready ? '' : '<button id="macroGrant" style="margin-bottom:6px;padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">grant accessibility for taps and typing</button>')
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">QUICK RECIPES</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + recipes.map(function (recipe, index) { return '<button data-recipe="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:#7EE2A8;cursor:pointer;font-size:10px">+ ' + storyEsc(recipe.name) + '</button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RECIPE PACKS</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + MACRO_RECIPE_PACKS.map(function (pack, index) { return '<button data-pack="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.35);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:10px">+ ' + storyEsc(pack.name) + ' <span style="color:#6f6553">(' + pack.recipes.length + ')</span></button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:3px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">AUTOMATION HEALTH</span><span style="color:' + (health.score >= 70 ? '#7EE2A8' : health.score >= 40 ? '#E7C77C' : '#E28A8A') + ';font-size:11px">' + health.score + ' / 100</span></div><div style="height:7px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:4px"><div style="height:100%;width:' + health.score + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>' + (health.tips.length === 0 ? '<p style="color:#7EE2A8;font-size:9px;margin:0">all good - the automation shelf is healthy.</p>' : '<ul style="margin:0 0 0 1rem;padding:0;color:#8a7c62;font-size:9px;line-height:1.5">' + health.tips.map(function (tip) { return '<li>' + storyEsc(tip) + '</li>'; }).join('') + '</ul>') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DEVICE CONTROL</span><span id="macroRootState" style="color:' + (rootState.rooted ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (rootState.rooted ? (rootState.enabled ? 'root actions on' : 'root found') : 'no root') + '</span></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button id="macroRootCheck" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check root</button><button id="macroRootToggle" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (rootState.enabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (rootState.enabled ? 'root actions: on' : 'root actions: off') + '</button><button id="macroWriteSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.writeSettings ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">brightness permission ' + (deviceFlags.writeSettings ? 'ok' : 'needed') + '</button><button id="macroDndSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.dnd ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">do-not-disturb ' + (deviceFlags.dnd ? 'ok' : 'needed') + '</button></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center"><span style="color:#8a7c62;font-size:9px;letter-spacing:.06em">ADB / SHIZUKU</span><span style="flex:1;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (shizukuState.permission ? 'shell ready' : shizukuState.installed ? (shizukuState.running ? 'permission needed' : 'start Shizuku') : 'not installed') + '</span><button id="macroShizukuReq" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (shizukuState.permission ? 'granted' : 'request access') + '</button><button id="macroShizukuGet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">get Shizuku</button></div>'
@@ -16991,7 +17006,8 @@ function openMacrosPanel() {
     if (guideButton !== null) guideButton.addEventListener('click', function () { panel.remove(); openMacroCatalogue(); });
     const grant = document.getElementById('macroGrant');
     if (grant !== null) grant.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.openAutomationSettings) window.MassaiHost.openAutomationSettings(); message = 'turn Massai automation on in the screen that opened.'; draw(); } catch (error) { void error } });
-    panel.querySelectorAll('[data-recipe]').forEach(function (button) { button.addEventListener('click', function () { const recipe = recipes[Number(button.getAttribute('data-recipe'))]; if (!api) return; const steps = recipe.steps.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; }); const store = api.store(); let name = recipe.name; let suffix = 2; while (store[name] !== undefined && suffix < 50) { name = recipe.name + ' ' + suffix; suffix += 1; } api.set(name, { steps: steps, trigger: recipe.trigger, condition: recipe.condition }); message = 'recipe added: ' + name + (recipe.trigger && recipe.trigger.type !== 'manual' ? ' (' + recipe.trigger.type + ')' : '') + '.'; draw(); }); });
+    panel.querySelectorAll('[data-recipe]').forEach(function (button) { button.addEventListener('click', function () { const recipe = recipes[Number(button.getAttribute('data-recipe'))]; if (!api) return; const name = installRecipe(recipe); if (name === '') return; message = 'recipe added: ' + name + (recipe.trigger && recipe.trigger.type !== 'manual' ? ' (' + recipe.trigger.type + ')' : '') + '.'; draw(); }); });
+    panel.querySelectorAll('[data-pack]').forEach(function (button) { button.addEventListener('click', function () { const pack = MACRO_RECIPE_PACKS[Number(button.getAttribute('data-pack'))]; if (!api || pack === undefined) return; const added = []; pack.recipes.forEach(function (recipe) { const name = installRecipe(recipe); if (name !== '') added.push(name); }); message = 'pack "' + pack.name + '" added: ' + added.length + ' macro(s) - ' + added.join(', ') + '.'; draw(); }); });
     panel.querySelectorAll('[data-run]').forEach(function (button) { button.addEventListener('click', function () { if (api) { message = api.run(button.getAttribute('data-run')); draw(); } }); });
     panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
     panel.querySelectorAll('[data-copy]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const recipe = api.exportRecipe(button.getAttribute('data-copy')); if (recipe === '') { message = 'could not build a recipe.'; draw(); return; } const done = function () { message = 'recipe copied - paste it into "share a macro" on another phone.'; draw(); }; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(recipe).then(done, function () { done(); }); return; } } catch (error) { void error } done(); }); });
@@ -26675,6 +26691,42 @@ function learningTotals() {
 }
 
 // --- weekly learning report: stars per day and per room, summarised for a parent -----------
+function macroActivityDigest() {
+  const rows = [];
+  try {
+    const local = JSON.parse(window.localStorage.getItem('massai_macro_log') || '[]');
+    if (Array.isArray(local)) local.forEach(function (entry) {
+      if (entry === null || typeof entry !== 'object') return;
+      rows.push({ name: String(entry.name || ''), ok: entry.ok === true, trigger: String(entry.trigger || 'manual'), at: Number(entry.ts) || Date.now() });
+    });
+  } catch (error) { void error }
+  let native = [];
+  try {
+    if (window.MassaiHost && typeof window.MassaiHost.automationRunLog === 'function') {
+      const parsed = JSON.parse(String(window.MassaiHost.automationRunLog() || '[]'));
+      if (Array.isArray(parsed)) native = parsed;
+    }
+  } catch (error) { native = []; }
+  native.forEach(function (entry) {
+    if (entry === null || typeof entry !== 'object') return;
+    rows.push({ name: String(entry.name || ''), ok: entry.ok !== false, trigger: String(entry.trigger || 'trigger'), at: Number(entry.at) || 0 });
+  });
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - 6);
+  const prevStart = new Date(weekStart.getTime());
+  prevStart.setDate(prevStart.getDate() - 7);
+  const startMs = weekStart.getTime();
+  const prevMs = prevStart.getTime();
+  const thisRows = rows.filter(function (row) { return row.at >= startMs; });
+  const prevRows = rows.filter(function (row) { return row.at >= prevMs && row.at < startMs; });
+  const counts = {};
+  thisRows.forEach(function (row) { if (row.name !== '') counts[row.name] = (counts[row.name] || 0) + 1; });
+  const top = Object.keys(counts).map(function (name) { return { name: name, count: counts[name] }; }).sort(function (a, b) { return b.count - a.count; }).slice(0, 4);
+  const runs = thisRows.filter(function (row) { return row.ok; }).length;
+  const prevRuns = prevRows.filter(function (row) { return row.ok; }).length;
+  return { total: thisRows.length, runs: runs, skips: thisRows.length - runs, prev: prevRows.length, prevRuns: prevRuns, delta: thisRows.length - prevRows.length, top: top, native: native.length };
+};
 function openLearningReport() {
   const old = document.getElementById('mindLearningReport');
   if (old !== null) { old.remove(); return 'the learning report closed.' }
@@ -26708,42 +26760,7 @@ function openLearningReport() {
     });
     return { profile: active.name, rows: rows, week: week, today: today.total, best: best, byRoom: byRoom };
   };
-  const macroDigest = function () {
-    const rows = [];
-    try {
-      const local = JSON.parse(window.localStorage.getItem('massai_macro_log') || '[]');
-      if (Array.isArray(local)) local.forEach(function (entry) {
-        if (entry === null || typeof entry !== 'object') return;
-        rows.push({ name: String(entry.name || ''), ok: entry.ok === true, trigger: String(entry.trigger || 'manual'), at: Number(entry.ts) || Date.now() });
-      });
-    } catch (error) { void error }
-    let native = [];
-    try {
-      if (window.MassaiHost && typeof window.MassaiHost.automationRunLog === 'function') {
-        const parsed = JSON.parse(String(window.MassaiHost.automationRunLog() || '[]'));
-        if (Array.isArray(parsed)) native = parsed;
-      }
-    } catch (error) { native = []; }
-    native.forEach(function (entry) {
-      if (entry === null || typeof entry !== 'object') return;
-      rows.push({ name: String(entry.name || ''), ok: entry.ok !== false, trigger: String(entry.trigger || 'trigger'), at: Number(entry.at) || 0 });
-    });
-    const weekStart = new Date();
-    weekStart.setHours(0, 0, 0, 0);
-    weekStart.setDate(weekStart.getDate() - 6);
-    const prevStart = new Date(weekStart.getTime());
-    prevStart.setDate(prevStart.getDate() - 7);
-    const startMs = weekStart.getTime();
-    const prevMs = prevStart.getTime();
-    const thisRows = rows.filter(function (row) { return row.at >= startMs; });
-    const prevRows = rows.filter(function (row) { return row.at >= prevMs && row.at < startMs; });
-    const counts = {};
-    thisRows.forEach(function (row) { if (row.name !== '') counts[row.name] = (counts[row.name] || 0) + 1; });
-    const top = Object.keys(counts).map(function (name) { return { name: name, count: counts[name] }; }).sort(function (a, b) { return b.count - a.count; }).slice(0, 4);
-    const runs = thisRows.filter(function (row) { return row.ok; }).length;
-    const prevRuns = prevRows.filter(function (row) { return row.ok; }).length;
-    return { total: thisRows.length, runs: runs, skips: thisRows.length - runs, prev: prevRows.length, prevRuns: prevRuns, delta: thisRows.length - prevRows.length, top: top, native: native.length };
-  };
+  const macroDigest = function () { return macroActivityDigest(); };
   window.__massaiLearningReport = function () {
     const data = reportData();
     return { profile: data.profile, week: data.week, today: data.today, best: data.best.total, days: data.rows.length, byRoom: data.byRoom, macros: macroDigest() };
@@ -29213,6 +29230,86 @@ const MACRO_CATALOGUE = {
     { name: 'privileged shell', text: 'root or Shizuku access' },
   ],
 };
+const MACRO_RECIPE_PACKS = [
+  { id: 'school', name: 'school day', recipes: [
+    { name: 'school start', steps: 'say good morning, school starts now then open youtube', trigger: { type: 'time', times: ['07:30'], days: [2, 3, 4, 5, 6] } },
+    { name: 'lunch break', steps: 'say lunch time then volume up then open spotify', trigger: { type: 'time', times: ['12:00'], days: [2, 3, 4, 5, 6] } },
+    { name: 'homework timer', steps: 'notify start homework then wait 20 seconds then notify homework done', trigger: { type: 'time', times: ['16:00'], days: [2, 3, 4, 5, 6] } },
+    { name: 'reading log nudge', steps: 'notify log your reading then say reading log in the school menu', trigger: { type: 'time', times: ['19:00'], days: [2, 3, 4, 5, 6] } },
+  ] },
+  { id: 'bedtime', name: 'bedtime', recipes: [
+    { name: 'wind down', steps: 'torch off then do not disturb on then volume down', trigger: { type: 'time', times: ['20:00'], days: [2, 3, 4, 5, 6] } },
+    { name: 'night calm', steps: 'torch off then mute then home', trigger: { type: 'manual' } },
+    { name: 'morning wake', steps: 'wake then brightness up then say good morning', trigger: { type: 'time', times: ['06:45'], days: [2, 3, 4, 5, 6] } },
+  ] },
+  { id: 'chores', name: 'chores', recipes: [
+    { name: 'chore bell', steps: 'notify chore time then vibrate 500', trigger: { type: 'time', times: ['17:30'], days: [2, 3, 4, 5, 6] } },
+    { name: 'dishes reminder', steps: 'notify empty the dishwasher', trigger: { type: 'notification', package: 'com.google.android.apps.messaging', contains: 'dishes', label: 'messages' } },
+    { name: 'trash day', steps: 'notify take out the trash', trigger: { type: 'time', times: ['07:00'], days: [3] } },
+  ] },
+  { id: 'device', name: 'device care', recipes: [
+    { name: 'save the battery', steps: 'torch off then volume down then notify battery is low', trigger: { type: 'power', value: 'low' } },
+    { name: 'movie mode', steps: 'open netflix then volume up then volume up', trigger: { type: 'power', value: 'charging' } },
+    { name: 'unlock welcome', steps: 'say welcome back', trigger: { type: 'event', value: 'unlock' } },
+    { name: 'headphones music', steps: 'open spotify then volume up', trigger: { type: 'event', value: 'headset-in' } },
+  ] },
+  { id: 'focus', name: 'focus', recipes: [
+    { name: 'wifi-only focus', steps: 'open youtube then volume up', trigger: { type: 'manual' }, condition: { type: 'wifi', value: 'on' } },
+    { name: 'study dnd', steps: 'do not disturb on then say study time', trigger: { type: 'time', times: ['15:00'], days: [2, 3, 4, 5, 6] } },
+  ] },
+];
+function macroHealthScore() {
+  let store = {};
+  try { store = JSON.parse(window.localStorage.getItem('massai_macros') || '{}') || {}; } catch (error) { store = {}; }
+  const names = Object.keys(store);
+  const tips = [];
+  let score = 25;
+  const types = {};
+  let enabled = 0;
+  names.forEach(function (name) {
+    const raw = store[name];
+    let trigger = { type: 'manual' };
+    let isOn = true;
+    let steps = 0;
+    if (Array.isArray(raw)) { steps = raw.length; }
+    else if (raw !== null && typeof raw === 'object') {
+      if (raw.trigger !== null && typeof raw.trigger === 'object') trigger = raw.trigger;
+      isOn = raw.enabled !== false;
+      steps = Array.isArray(raw.steps) ? raw.steps.length : 0;
+    }
+    if (!isOn) return;
+    enabled += 1;
+    const type = ['app', 'time', 'notification', 'power', 'event', 'text', 'manual'].indexOf(trigger.type) >= 0 ? trigger.type : 'manual';
+    types[type] = (types[type] || 0) + 1;
+    if (steps > 0) score += 2;
+  });
+  if (names.length === 0) { tips.push('install a recipe pack to get started'); }
+  else { score += 8; if (enabled === 0) tips.push('switch at least one macro on'); }
+  if ((types.app || 0) === 0) tips.push('add a when-an-app-opens trigger');
+  if ((types.time || 0) === 0) tips.push('schedule one daily routine');
+  if ((types.power || 0) + (types.event || 0) === 0) tips.push('use a charger or unlock trigger');
+  if ((types.notification || 0) === 0) tips.push('try a notification trigger');
+  if ((types.text || 0) === 0) tips.push('watch the screen for a phrase');
+  if (names.length >= 3) score += 6;
+  const digest = macroActivityDigest();
+  if (digest.total > 0) {
+    score += Math.min(22, digest.runs * 4);
+    if (digest.skips > digest.runs) tips.push('conditions are skipping more than they run');
+    if (digest.delta > 0) score += 5;
+    else if (digest.delta < 0) tips.push('fewer runs than last week');
+  } else {
+    tips.push('run a macro so trends can start');
+  }
+  try {
+    const rootState = window.MassaiHost && window.MassaiHost.rootStatus ? JSON.parse(String(window.MassaiHost.rootStatus() || '{}')) : {};
+    const shizukuState = window.MassaiHost && window.MassaiHost.shizukuStatus ? JSON.parse(String(window.MassaiHost.shizukuStatus() || '{}')) : {};
+    if (rootState.enabled === true || shizukuState.permission === true) score += 6;
+    else tips.push('grant root or Shizuku for deeper control');
+  } catch (error) { void error }
+  try { if (window.localStorage.getItem('massai_family') !== null) score += 3; } catch (error) { void error }
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  return { score: score, tips: tips.slice(0, 5), enabled: enabled, macros: names.length, runs: digest.total };
+}
 function openCatalogueVoice() { return openMacroCatalogue(); }
 function openMacroCatalogue() {
   const old = document.getElementById('mindMacroCatalogue');
