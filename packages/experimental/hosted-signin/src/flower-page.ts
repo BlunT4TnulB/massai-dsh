@@ -16793,7 +16793,7 @@ function openMacrosPanel() {
       familyLinked: familyCodeNow() !== '',
       familyRecipes: familyRecipes.length,
       logFilter: logFilter,
-      health: macroHealthScore(),
+      health: Object.assign(macroHealthScore(), { history: macroHealthHistory().slice(-7) }),
       packs: MACRO_RECIPE_PACKS.length,
       root: (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.rootStatus ? window.MassaiHost.rootStatus() : '{}')) } catch (error) { return {} } })(),
       shizuku: (function () { try { return JSON.parse(String(window.MassaiHost && window.MassaiHost.shizukuStatus ? window.MassaiHost.shizukuStatus() : '{}')) } catch (error) { return {} } })(),
@@ -16957,6 +16957,8 @@ function openMacrosPanel() {
       }
     } catch (error) { void error }
     const health = macroHealthScore();
+    const healthHistory = macroHealthHistory();
+    const historyRecent = healthHistory.slice(-7);
     const shizukuState = { installed: false, running: false, permission: false };
     try {
       if (window.MassaiHost && typeof window.MassaiHost.shizukuStatus === 'function') {
@@ -16978,7 +16980,8 @@ function openMacrosPanel() {
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">QUICK RECIPES</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + recipes.map(function (recipe, index) { return '<button data-recipe="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:#7EE2A8;cursor:pointer;font-size:10px">+ ' + storyEsc(recipe.name) + '</button>'; }).join('') + '</div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RECIPE PACKS</div><div style="display:flex;gap:4px;flex-wrap:wrap">' + MACRO_RECIPE_PACKS.map(function (pack, index) { return '<button data-pack="' + index + '" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(156,203,255,.35);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:10px">+ ' + storyEsc(pack.name) + ' <span style="color:#6f6553">(' + pack.recipes.length + ')</span></button><button data-packshare="' + index + '" title="install and share to the family shelf" style="padding:5px 6px;border-radius:8px;border:1px solid rgba(126,226,168,.3);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">⇪</button>'; }).join('') + '</div></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:3px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">AUTOMATION HEALTH</span><span style="color:' + (health.score >= 70 ? '#7EE2A8' : health.score >= 40 ? '#E7C77C' : '#E28A8A') + ';font-size:11px">' + health.score + ' / 100</span></div><div style="height:7px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:4px"><div style="height:100%;width:' + health.score + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>' + (health.tips.length === 0 ? '<p style="color:#7EE2A8;font-size:9px;margin:0">all good - the automation shelf is healthy.</p>' : '<ul style="margin:0 0 0 1rem;padding:0;color:#8a7c62;font-size:9px;line-height:1.6">' + health.tips.map(function (tip, index) { return '<li>' + storyEsc(tip.text) + (tip.fix !== null && tip.fix !== undefined ? ' <button data-healthfix="' + index + '" style="padding:1px 6px;border-radius:5px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">fix</button>' : '') + '</li>'; }).join('') + '</ul>') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:3px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">AUTOMATION HEALTH</span><span style="color:' + (health.score >= 70 ? '#7EE2A8' : health.score >= 40 ? '#E7C77C' : '#E28A8A') + ';font-size:11px">' + health.score + ' / 100</span></div><div style="height:7px;border-radius:5px;background:#1a1714;overflow:hidden;margin-bottom:4px"><div style="height:100%;width:' + health.score + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div>'
+      + '<div style="display:flex;gap:3px;align-items:flex-end;height:18px;margin-bottom:3px">' + (historyRecent.length === 0 ? '' : historyRecent.map(function (entry) { return '<div title="' + storyEsc(entry.date) + ' · ' + entry.score + '" style="flex:1;height:' + Math.max(3, Math.round(entry.score / 100 * 18)) + 'px;border-radius:2px;background:' + (entry.score >= 70 ? '#7EE2A8' : entry.score >= 40 ? '#E7C77C' : '#E28A8A') + '"></div>'; }).join('')) + '</div>' + (health.tips.length === 0 ? '<p style="color:#7EE2A8;font-size:9px;margin:0">all good - the automation shelf is healthy.</p>' : '<ul style="margin:0 0 0 1rem;padding:0;color:#8a7c62;font-size:9px;line-height:1.6">' + health.tips.map(function (tip, index) { return '<li>' + storyEsc(tip.text) + (tip.fix !== null && tip.fix !== undefined ? ' <button data-healthfix="' + index + '" style="padding:1px 6px;border-radius:5px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">fix</button>' : '') + '</li>'; }).join('') + '</ul>') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DEVICE CONTROL</span><span id="macroRootState" style="color:' + (rootState.rooted ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (rootState.rooted ? (rootState.enabled ? 'root actions on' : 'root found') : 'no root') + '</span></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap"><button id="macroRootCheck" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check root</button><button id="macroRootToggle" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (rootState.enabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (rootState.enabled ? 'root actions: on' : 'root actions: off') + '</button><button id="macroWriteSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.writeSettings ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">brightness permission ' + (deviceFlags.writeSettings ? 'ok' : 'needed') + '</button><button id="macroDndSet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (deviceFlags.dnd ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">do-not-disturb ' + (deviceFlags.dnd ? 'ok' : 'needed') + '</button></div>'
       + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center"><span style="color:#8a7c62;font-size:9px;letter-spacing:.06em">ADB / SHIZUKU</span><span style="flex:1;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (shizukuState.permission ? 'shell ready' : shizukuState.installed ? (shizukuState.running ? 'permission needed' : 'start Shizuku') : 'not installed') + '</span><button id="macroShizukuReq" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:#14110e;color:' + (shizukuState.permission ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (shizukuState.permission ? 'granted' : 'request access') + '</button><button id="macroShizukuGet" style="padding:4px 8px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">get Shizuku</button></div>'
@@ -17018,7 +17021,7 @@ function openMacrosPanel() {
       + (familyRecipes.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:0">routines shared by the family appear here, ready to import.</p>'
         : familyRecipes.slice(0, 8).map(function (recipe, index) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16"><span style="flex:1;color:#DCD3C2;font-size:10px">' + storyEsc(String(recipe.name || '')) + '</span><button data-famimport="' + index + '" style="padding:2px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">import</button></div>'; }).join(''))
       + '</section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">SHARE A MACRO</div><p style="color:#6f6553;font-size:9px;margin:0 0 5px">copy gives you a massai-macro recipe string - paste it on another phone to import.</p><textarea id="macroImport" placeholder="paste a massai-macro: recipe here" style="width:100%;box-sizing:border-box;min-height:3.2rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:10px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="macroImportBtn" style="margin-top:5px;padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">import the recipe</button></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">SHARE A MACRO</div><p style="color:#6f6553;font-size:9px;margin:0 0 5px">copy gives you a massai-macro recipe string - paste it on another phone to import.</p><textarea id="macroImport" placeholder="paste a massai-macro: recipe here" style="width:100%;box-sizing:border-box;min-height:3.2rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:10px/1.4 ui-monospace,Menlo,monospace"></textarea><div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><button id="macroImportBtn" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">import the recipe</button><input id="macroImportUrl" placeholder="https://…/recipe.json" style="flex:1;min-width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><button id="macroImportUrlBtn" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:#14110e;color:#9CCBFF;cursor:pointer">import from url</button></div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">RECENT RUNS</span><select id="macroLogFilter" style="padding:2px 5px;border-radius:6px;border:1px solid #3a332a;background:#0d0c0a;color:#DCD3C2;font-size:9px;margin-right:4px"><option value="">all macros</option>' + names.map(function (macroName) { return '<option value="' + storyEsc(macroName) + '"' + (logFilter === macroName ? ' selected' : '') + '>' + storyEsc(macroName) + '</option>'; }).join('') + '</select><button id="macroClearLog" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#8a7c62;cursor:pointer;font-size:9px">clear</button></div>'
       + (api && api.log ? (shownLog.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing yet - run a macro and it appears here.</p>' : shownLog.slice(0, 8).map(function (entry) { return '<div style="display:flex;gap:6px;font-size:10px;padding:2px 0;color:' + (entry.ok ? '#7EE2A8' : '#ff8a7a') + '"><span style="color:#6f6553">' + storyEsc(entry.at) + '</span><span style="flex:1">' + storyEsc(entry.name) + ' <span style="color:#6f6553">(' + storyEsc(entry.trigger) + (entry.note ? ' · ' + storyEsc(entry.note) : '') + ')</span></span><span>' + (entry.ok ? 'ran' : 'skipped') + '</span></div>'; }).join('')) : '<p style="color:#8a7c62;font-size:10px;margin:2px 0">run log needs the app.</p>')
       + '</section></div></div>';
@@ -17035,7 +17038,40 @@ function openMacrosPanel() {
     panel.querySelectorAll('[data-run]').forEach(function (button) { button.addEventListener('click', function () { if (api) { message = api.run(button.getAttribute('data-run')); draw(); } }); });
     panel.querySelectorAll('[data-del]').forEach(function (button) { button.addEventListener('click', function () { if (api) { api.remove(button.getAttribute('data-del')); message = 'deleted.'; draw(); } }); });
     panel.querySelectorAll('[data-copy]').forEach(function (button) { button.addEventListener('click', function () { if (!api) return; const recipe = api.exportRecipe(button.getAttribute('data-copy')); if (recipe === '') { message = 'could not build a recipe.'; draw(); return; } const done = function () { message = 'recipe copied - paste it into "share a macro" on another phone.'; draw(); }; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(recipe).then(done, function () { done(); }); return; } } catch (error) { void error } done(); }); });
+    const importFromText = function (text) {
+      if (!api) return { ok: false, message: 'macros are not ready.' };
+      const raw = String(text || '').trim();
+      if (raw.indexOf('massai-macro:') === 0) return api.importRecipe(raw);
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch (error) { parsed = null; }
+      const importOne = function (payload, fallbackName) {
+        if (payload === null || typeof payload !== 'object') return 0;
+        const macro = payload.macro !== undefined ? payload.macro : payload;
+        const name = String(payload.name || fallbackName || 'imported macro').slice(0, 30);
+        const store = api.store();
+        let finalName = name;
+        let suffix = 2;
+        while (store[finalName] !== undefined && suffix < 50) { finalName = name + ' ' + suffix; suffix += 1; }
+        api.set(finalName, macro);
+        return 1;
+      };
+      let count = 0;
+      if (Array.isArray(parsed)) { parsed.forEach(function (entry, index) { count += importOne(entry, 'imported ' + (index + 1)); }); }
+      else if (parsed !== null && Array.isArray(parsed.recipes)) { parsed.recipes.forEach(function (entry, index) { count += importOne(entry, 'imported ' + (index + 1)); }); }
+      else if (parsed !== null) { count += importOne(parsed, parsed.name || 'imported macro'); }
+      return count > 0 ? { ok: true, count: count } : { ok: false, message: 'that file did not look like a macro or recipe.' };
+    };
     document.getElementById('macroImportBtn').addEventListener('click', function () { if (!api) return; const field = document.getElementById('macroImport'); const result = api.importRecipe(String(field.value || '')); message = result.ok ? 'imported "' + result.name + '" - ' + result.steps + ' step(s), ' + result.trigger + '.' : result.message; draw(); });
+    const importUrlButton = document.getElementById('macroImportUrlBtn');
+    if (importUrlButton !== null) importUrlButton.addEventListener('click', function () {
+      const url = String(document.getElementById('macroImportUrl').value || '').trim();
+      if (url === '') { message = 'paste a recipe url first.'; draw(); return; }
+      fetch(url).then(function (response) { return response.text() }).then(function (text) {
+        const result = importFromText(text);
+        message = result.ok ? 'imported ' + (result.count || 1) + ' macro(s) from that url' + (result.name ? ' (' + result.name + ')' : '') + '.' : result.message;
+        draw();
+      }).catch(function () { message = 'could not fetch that url.'; draw(); });
+    });
     panel.querySelectorAll('[data-healthfix]').forEach(function (button) {
       button.addEventListener('click', function () {
         const healthNow = macroHealthScore();
@@ -29355,6 +29391,21 @@ function macroHealthScore() {
   try { if (window.localStorage.getItem('massai_family') !== null) score += 3; } catch (error) { void error }
   score = Math.max(0, Math.min(100, Math.round(score)));
   return { score: score, tips: tips.slice(0, 5), enabled: enabled, macros: names.length, runs: digest.total };
+}
+const MACRO_HEALTH_KEY = 'massai_macro_health';
+function macroHealthHistory() {
+  let list = [];
+  try { const saved = JSON.parse(window.localStorage.getItem(MACRO_HEALTH_KEY) || '[]'); if (Array.isArray(saved)) list = saved; } catch (error) { list = []; }
+  const now = new Date();
+  const key = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  let score = 0;
+  try { score = macroHealthScore().score; } catch (error) { score = 0; }
+  const existing = list.find(function (entry) { return entry !== null && typeof entry === 'object' && entry.date === key; });
+  if (existing !== undefined) existing.score = score;
+  else list.push({ date: key, score: score });
+  list = list.filter(function (entry) { return entry !== null && typeof entry === 'object' && typeof entry.date === 'string'; }).slice(-30);
+  try { window.localStorage.setItem(MACRO_HEALTH_KEY, JSON.stringify(list)); } catch (error) { void error }
+  return list;
 }
 function macroSchedulerEntries() {
   let store = {};
