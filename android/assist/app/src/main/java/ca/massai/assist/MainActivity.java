@@ -977,6 +977,26 @@ public class MainActivity extends Activity {
       return false;
     }
 
+    /** Shizuku: ADB-level shell without root once the person installs and starts it. */
+    @JavascriptInterface public String shizukuStatus() {
+      JSONObject out = new JSONObject();
+      try {
+        out.put("installed", ShizukuBridge.installed(MainActivity.this));
+        out.put("running", ShizukuBridge.running());
+        out.put("permission", ShizukuBridge.hasPermission());
+      } catch (Throwable ignored) { }
+      return out.toString();
+    }
+
+    @JavascriptInterface public boolean requestShizuku() {
+      runOnUiThread(() -> { try { ShizukuBridge.requestPermission(); } catch (Throwable ignored) { } });
+      return true;
+    }
+
+    @JavascriptInterface public void openShizukuPage() {
+      try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/"))); } catch (Throwable ignored) { }
+    }
+
     @JavascriptInterface public boolean writeSettingsAllowed() {
       try { return android.provider.Settings.System.canWrite(MainActivity.this); } catch (Throwable ignored) { return false; }
     }

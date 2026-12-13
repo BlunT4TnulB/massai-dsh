@@ -204,6 +204,12 @@ public class MassaiAutomationService extends AccessibilityService {
         return (audio != null && audio.isWiredHeadsetOn()) == wantOn;
       } catch (Throwable ignored) { return true; }
     }
+    if (type.equals("shell")) {
+      boolean wantOn = condition.optString("value", "on").equals("on");
+      boolean privileged = false;
+      try { privileged = context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).getBoolean("root_mode", false) || ShizukuBridge.hasPermission(); } catch (Throwable ignored) { }
+      return privileged == wantOn;
+    }
     if (type.equals("root")) {
       boolean wantRoot = condition.optString("value", "on").equals("on");
       boolean rooted = false;
@@ -659,7 +665,15 @@ public class MassaiAutomationService extends AccessibilityService {
   private void runShell(String command) {
     if (command == null || command.trim().isEmpty()) return;
     if (!rootReady()) {
-      try { android.widget.Toast.makeText(this, "Massai: root actions are off - enable them in the macro studio", android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+      // No root: try ADB-level shell through Shizuku before giving up.
+      if (ShizukuBridge.hasPermission()) {
+        String shizukuOutput = ShizukuBridge.shell(command);
+        if (!shizukuOutput.isEmpty()) {
+          try { android.widget.Toast.makeText(this, "Massai (adb): " + (shizukuOutput.length() > 80 ? shizukuOutput.substring(0, 80) + "…" : shizukuOutput), android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+        }
+        return;
+      }
+      try { android.widget.Toast.makeText(this, "Massai: enable root actions or grant Shizuku permission to run shell steps", android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
       return;
     }
     try {

@@ -11,8 +11,8 @@ android {
     applicationId = "ca.massai.assist"
     minSdk = 26
     targetSdk = 34
-    versionCode = 229
-    versionName = "8.79"
+    versionCode = 230
+    versionName = "8.80"
     // The local unit runs on the phone: 64-bit first, 32-bit where it is the only option.
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -49,4 +49,7 @@ dependencies {
   implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
   // The private vault: AndroidX EncryptedSharedPreferences, key held by the Keystore.
   implementation("androidx.security:security-crypto:1.1.0-alpha06")
+  // ADB-level shell without root: Shizuku (user installs Shizuku and starts it over wireless debugging).
+  implementation("dev.rikka.shizuku:api:13.1.5")
+  implementation("dev.rikka.shizuku:provider:13.1.5")
 }
