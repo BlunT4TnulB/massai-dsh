@@ -1735,16 +1735,16 @@ function obey(raw) {
     if (value !== null && typeof value === 'object') {
       const steps = Array.isArray(value.steps) ? value.steps : [];
       const trigger = value.trigger !== null && value.trigger !== undefined && typeof value.trigger === 'object' ? value.trigger : { type: 'manual', package: '', label: '' };
-      const type = trigger.type === 'app' ? 'app' : trigger.type === 'time' ? 'time' : trigger.type === 'notification' ? 'notification' : trigger.type === 'power' ? 'power' : 'manual';
+      const type = trigger.type === 'app' ? 'app' : trigger.type === 'time' ? 'time' : trigger.type === 'notification' ? 'notification' : trigger.type === 'power' ? 'power' : trigger.type === 'event' ? 'event' : trigger.type === 'text' ? 'text' : 'manual';
       const times = macroTimes(trigger);
       return {
         steps: steps,
-        trigger: { type: type, package: String(trigger.package || ''), label: String(trigger.label || ''), at: String(trigger.at || times[0] || ''), times: times, days: macroDays(trigger.days), contains: String(trigger.contains || ''), value: String(trigger.value || '') },
+        trigger: { type: type, package: String(trigger.package || ''), label: String(trigger.label || ''), at: String(trigger.at || times[0] || ''), times: times, days: macroDays(trigger.days), contains: String(trigger.contains || ''), value: String(trigger.value || ''), screenContains: String(trigger.screenContains || '') },
         condition: macroConditionNormalize(value.condition),
         enabled: value.enabled !== false,
       };
     }
-    return { steps: [], trigger: { type: 'manual', package: '', label: '', at: '', times: [], days: [], contains: '', value: '' }, condition: { type: 'none', min: 0, max: 100, value: 'on' }, enabled: true };
+    return { steps: [], trigger: { type: 'manual', package: '', label: '', at: '', times: [], days: [], contains: '', value: '', screenContains: '' }, condition: { type: 'none', min: 0, max: 100, value: 'on' }, enabled: true };
   };
   const macroStore = function () {
     try {
@@ -1789,7 +1789,22 @@ function obey(raw) {
         powerRows.push({ name: name, value: macro.trigger.value, enabled: true, script: JSON.stringify(macroFlatten(source, macro.steps, 0, [name])), condition: macro.condition });
       });
       if (window.MassaiHost && typeof window.MassaiHost.setAutomationNotificationTriggers === 'function') { window.MassaiHost.setAutomationNotificationTriggers(JSON.stringify(notifyRows)); synced = true; }
+      const eventRows = [];
+      const textRows = [];
+      Object.keys(source).forEach(function (name) {
+        const macro = macroNormalize(source[name]);
+        if (!macro.enabled || macro.steps.length === 0) return;
+        const flat = macroFlatten(source, macro.steps, 0, [name]);
+        if (macro.trigger.type === 'event' && macro.trigger.value !== '') {
+          eventRows.push({ name: name, value: macro.trigger.value, enabled: true, script: JSON.stringify(flat), condition: macro.condition });
+        }
+        if (macro.trigger.type === 'text' && macro.trigger.screenContains !== '') {
+          textRows.push({ name: name, package: macro.trigger.package, contains: macro.trigger.screenContains, enabled: true, script: JSON.stringify(flat), condition: macro.condition });
+        }
+      });
       if (window.MassaiHost && typeof window.MassaiHost.setAutomationPowerTriggers === 'function') { window.MassaiHost.setAutomationPowerTriggers(JSON.stringify(powerRows)); synced = true; }
+      if (window.MassaiHost && typeof window.MassaiHost.setAutomationEventTriggers === 'function') { window.MassaiHost.setAutomationEventTriggers(JSON.stringify(eventRows)); synced = true; }
+      if (window.MassaiHost && typeof window.MassaiHost.setAutomationTextTriggers === 'function') { window.MassaiHost.setAutomationTextTriggers(JSON.stringify(textRows)); synced = true; }
       return synced;
     } catch (error) { return false; }
   };
@@ -16708,6 +16723,12 @@ function openMacrosPanel() {
     if (macro.trigger.type === 'power') {
       return macro.trigger.value === 'unplugged' ? 'when unplugged' : macro.trigger.value === 'low' ? 'when battery is low' : 'when charging';
     }
+    if (macro.trigger.type === 'event') {
+      return macro.trigger.value === 'boot' ? 'on boot' : macro.trigger.value === 'unlock' ? 'when unlocked' : macro.trigger.value === 'headset-in' ? 'when headphones plug in' : 'when headphones unplug';
+    }
+    if (macro.trigger.type === 'text') {
+      return 'when the screen shows "' + macro.trigger.screenContains + '"';
+    }
     return 'manual';
   };
   const stepText = function (step) {
@@ -16738,7 +16759,7 @@ function openMacrosPanel() {
       ready: api && api.ready ? api.ready() : false,
       bridge: !!(window.MassaiHost && typeof window.MassaiHost.setAutomationTriggers === 'function'),
       recipes: recipes.length,
-      macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, at: macro.trigger.at, times: macro.trigger.times, days: macro.trigger.days, contains: macro.trigger.contains, value: macro.trigger.value, condition: macro.condition, enabled: macro.enabled, steps: macro.steps.length }; }),
+      macros: Object.keys(store).map(function (name) { const macro = normalize(store[name]); return { name: name, trigger: macro.trigger.type, package: macro.trigger.package, at: macro.trigger.at, times: macro.trigger.times, days: macro.trigger.days, contains: macro.trigger.contains, value: macro.trigger.value, screenContains: macro.trigger.screenContains, condition: macro.condition, enabled: macro.enabled, steps: macro.steps.length }; }),
       log: api && api.log ? api.log().slice(0, 6) : [],
       familyLinked: familyCodeNow() !== '',
       familyRecipes: familyRecipes.length,
@@ -16812,6 +16833,10 @@ function openMacrosPanel() {
     appField.value = macro.trigger.package;
     const powerField = document.getElementById('macroPower');
     if (powerField !== null) powerField.value = macro.trigger.value === 'unplugged' || macro.trigger.value === 'low' ? macro.trigger.value : 'charging';
+    const eventField = document.getElementById('macroEvent');
+    if (eventField !== null) eventField.value = ['boot', 'unlock', 'headset-in', 'headset-out'].indexOf(macro.trigger.value) >= 0 ? macro.trigger.value : 'boot';
+    const screenField = document.getElementById('macroScreen');
+    if (screenField !== null) screenField.value = macro.trigger.screenContains || '';
     const containsField = document.getElementById('macroContains');
     if (containsField !== null) containsField.value = macro.trigger.contains || '';
     const timesField = document.getElementById('macroTimes');
@@ -16845,6 +16870,10 @@ function openMacrosPanel() {
     document.getElementById('macroSteps').value = '';
     const powerReset = document.getElementById('macroPower');
     if (powerReset !== null) powerReset.value = 'charging';
+    const eventReset = document.getElementById('macroEvent');
+    if (eventReset !== null) eventReset.value = 'boot';
+    const screenReset = document.getElementById('macroScreen');
+    if (screenReset !== null) screenReset.value = '';
     const containsReset = document.getElementById('macroContains');
     if (containsReset !== null) containsReset.value = '';
     const timesReset = document.getElementById('macroTimes');
@@ -16893,7 +16922,7 @@ function openMacrosPanel() {
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">YOUR MACROS · ' + names.length + '</div>'
       + (names.length === 0 ? '<p style="color:#8a7c62;font-size:11px;margin:2px 0">none yet - add one below, or tap a recipe above.</p>' : names.map(function (name) {
         const macro = normalize(store[name]);
-        return '<div style="padding:6px 0;border-top:1px solid #1f1b16"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:8rem"><b style="color:' + (macro.enabled ? '#EFDCA4' : '#6f6553') + ';font-size:12px">' + storyEsc(name) + '</b><div style="color:#8a7c62;font-size:9px">' + storyEsc(macro.trigger.type === 'app' ? '⚡ ' + triggerText(macro) : macro.trigger.type === 'time' ? '⏰ ' + triggerText(macro) : macro.trigger.type === 'notification' ? '🔔 ' + triggerText(macro) : macro.trigger.type === 'power' ? '🔌 ' + triggerText(macro) : '👆 manual') + ' · ' + macro.steps.length + ' step' + (macro.steps.length === 1 ? '' : 's') + '</div></span>'
+        return '<div style="padding:6px 0;border-top:1px solid #1f1b16"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:8rem"><b style="color:' + (macro.enabled ? '#EFDCA4' : '#6f6553') + ';font-size:12px">' + storyEsc(name) + '</b><div style="color:#8a7c62;font-size:9px">' + storyEsc(macro.trigger.type === 'app' ? '⚡ ' + triggerText(macro) : macro.trigger.type === 'time' ? '⏰ ' + triggerText(macro) : macro.trigger.type === 'notification' ? '🔔 ' + triggerText(macro) : macro.trigger.type === 'power' ? '🔌 ' + triggerText(macro) : macro.trigger.type === 'event' ? '🚀 ' + triggerText(macro) : macro.trigger.type === 'text' ? '👀 ' + triggerText(macro) : '👆 manual') + ' · ' + macro.steps.length + ' step' + (macro.steps.length === 1 ? '' : 's') + '</div></span>'
           + '<button data-run="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">run</button>'
           + '<button data-edit="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">edit</button>'
           + '<button data-copy="' + storyEsc(name) + '" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer">copy</button>'
@@ -16904,10 +16933,12 @@ function openMacrosPanel() {
       + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:5px">' + (editing === null ? 'BUILD A MACRO' : 'EDITING “' + storyEsc(editing) + '”') + '</div>'
       + '<input id="macroName" placeholder="name (e.g. morning)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;margin-bottom:5px">'
-      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px"><select id="macroTrigger" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="manual">run when I ask</option><option value="app">run when an app opens</option><option value="time">run at a set time</option><option value="notification">run when a notification arrives</option><option value="power">run on charger / battery events</option></select>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px"><select id="macroTrigger" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="manual">run when I ask</option><option value="app">run when an app opens</option><option value="time">run at a set time</option><option value="notification">run when a notification arrives</option><option value="power">run on charger / battery events</option><option value="event">run on boot / unlock / headphones</option><option value="text">run when the screen shows text</option></select>'
       + '<input id="macroApp" list="macroAppList" placeholder="app: youtube or package" style="flex:1;min-width:8rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><datalist id="macroAppList">' + appList.map(function (app) { return '<option value="' + storyEsc(app.package) + '">' + storyEsc(app.label) + '</option>'; }).join('') + '</datalist>'
       + '<input id="macroContains" placeholder="notification contains…" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<select id="macroPower" title="charger/battery event" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="charging">charging</option><option value="unplugged">unplugged</option><option value="low">battery low</option></select>'
+      + '<select id="macroEvent" title="life event" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="boot">boot</option><option value="unlock">unlock</option><option value="headset-in">headphones in</option><option value="headset-out">headphones out</option></select>'
+      + '<input id="macroScreen" placeholder="screen text contains…" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA">'
       + '<input id="macroTimes" placeholder="07:30, 12:00" title="times (comma separated)" style="width:8rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><select id="macroDays" title="which days" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="0">every day</option><option value="weekdays">weekdays</option><option value="weekends">weekends</option></select></div>'
       + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;align-items:center"><span style="color:#8a7c62;font-size:10px">condition:</span><select id="macroCond" style="padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><option value="none">always</option><option value="battery-min">battery at least</option><option value="battery-max">battery at most</option><option value="wifi-on">wifi on</option><option value="wifi-off">wifi off</option><option value="app-open">an app is open</option><option value="time-window">between two times</option><option value="screen-on">screen on</option><option value="screen-off">screen off</option><option value="headphones-on">headphones plugged in</option><option value="headphones-off">headphones out</option><option value="root-on">root available</option><option value="root-off">no root</option></select><input id="macroCondValue" type="number" min="0" max="100" placeholder="%" style="width:4.5rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><input id="macroCondApp" list="macroAppList" placeholder="app for the condition" style="width:9rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"><input id="macroCondTime" placeholder="07:00-09:00" title="time window" style="width:7rem;padding:5px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA"></div>'
       + '<textarea id="macroSteps" placeholder="steps separated by then: open spotify then volume up then wait 2 seconds" style="width:100%;box-sizing:border-box;min-height:5.2rem;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:12px/1.5 system-ui;resize:vertical"></textarea>'
@@ -16965,7 +16996,7 @@ function openMacrosPanel() {
       if (name === '' || raw === '') { message = 'a name and steps are both needed.'; draw(); return; }
       const steps = raw.split(/\s+then\s+/).map(function (part) { return api.parse(part); }).filter(function (step) { return step !== undefined; });
       if (steps.length === 0) { message = 'i could not read those steps. try: open spotify then volume up.'; draw(); return; }
-      const trigger = { type: type === 'app' ? 'app' : type === 'time' ? 'time' : type === 'notification' ? 'notification' : type === 'power' ? 'power' : 'manual', package: '', label: '', at: '', contains: '', value: '' };
+      const trigger = { type: type === 'app' ? 'app' : type === 'time' ? 'time' : type === 'notification' ? 'notification' : type === 'power' ? 'power' : type === 'event' ? 'event' : type === 'text' ? 'text' : 'manual', package: '', label: '', at: '', contains: '', value: '', screenContains: '' };
       if (trigger.type === 'notification') {
         const appRawNotify = appRaw;
         if (appRawNotify === '') { message = 'which app sends the notification? type a name or package.'; draw(); return; }
@@ -16976,6 +17007,19 @@ function openMacrosPanel() {
       if (trigger.type === 'power') {
         const powerRaw = document.getElementById('macroPower').value;
         trigger.value = powerRaw === 'unplugged' ? 'unplugged' : powerRaw === 'low' ? 'low' : 'charging';
+      }
+      if (trigger.type === 'event') {
+        const eventRaw = document.getElementById('macroEvent').value;
+        trigger.value = ['boot', 'unlock', 'headset-in', 'headset-out'].indexOf(eventRaw) >= 0 ? eventRaw : 'boot';
+      }
+      if (trigger.type === 'text') {
+        const wanted = String(document.getElementById('macroScreen').value || '').trim().slice(0, 40);
+        if (wanted === '') { message = 'what text should the screen show?'; draw(); return; }
+        trigger.screenContains = wanted;
+        if (appRaw !== '') {
+          trigger.package = api && api.resolveApp ? api.resolveApp(appRaw) : appRaw;
+          trigger.label = appRaw;
+        }
       }
       if (trigger.type === 'app') {
         if (appRaw === '') { message = 'which app should start this macro? type a name or package.'; draw(); return; }
@@ -17003,7 +17047,7 @@ function openMacrosPanel() {
         : condKind === 'root-off' ? { type: 'root', value: 'off' }
         : { type: 'none', min: 0, max: 100 };
       api.set(name, { steps: steps, trigger: trigger, condition: condition, enabled: editing === name ? normalize(api.store()[name]).enabled : true });
-      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs at ' + trigger.times.join(', ') + ' (' + daysLabel(trigger.days) + ').' : trigger.type === 'notification' ? ' - runs when ' + trigger.label + ' notifies' + (trigger.contains ? ' about "' + trigger.contains + '"' : '') + '.' : trigger.type === 'power' ? ' - runs on ' + (trigger.value === 'unplugged' ? 'unplug' : trigger.value === 'low' ? 'battery low' : 'charging') + '.' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : condition.type === 'wifi' ? ' condition: wifi ' + condition.value + '.' : condition.type === 'app' ? ' condition: while ' + (condition.value || 'an app') + ' is open.' : condition.type === 'time' ? ' condition: between ' + condition.value + '.' : condition.type === 'screen' ? ' condition: screen ' + condition.value + '.' : condition.type === 'headphones' ? ' condition: headphones ' + condition.value + '.' : condition.type === 'root' ? ' condition: root ' + condition.value + '.' : '');
+      message = (editing === null ? 'saved "' : 'updated "') + name + '" with ' + steps.length + ' step(s)' + (trigger.type === 'app' ? ' - runs when ' + trigger.label + ' opens.' : trigger.type === 'time' ? ' - runs at ' + trigger.times.join(', ') + ' (' + daysLabel(trigger.days) + ').' : trigger.type === 'notification' ? ' - runs when ' + trigger.label + ' notifies' + (trigger.contains ? ' about "' + trigger.contains + '"' : '') + '.' : trigger.type === 'power' ? ' - runs on ' + (trigger.value === 'unplugged' ? 'unplug' : trigger.value === 'low' ? 'battery low' : 'charging') + '.' : trigger.type === 'event' ? ' - runs on ' + trigger.value + '.' : trigger.type === 'text' ? ' - runs when the screen shows "' + trigger.screenContains + '".' : '.') + (condition.type === 'battery' ? ' condition: battery ' + (condition.min > 0 ? '≥ ' + condition.min : '≤ ' + condition.max) + '%.' : condition.type === 'wifi' ? ' condition: wifi ' + condition.value + '.' : condition.type === 'app' ? ' condition: while ' + (condition.value || 'an app') + ' is open.' : condition.type === 'time' ? ' condition: between ' + condition.value + '.' : condition.type === 'screen' ? ' condition: screen ' + condition.value + '.' : condition.type === 'headphones' ? ' condition: headphones ' + condition.value + '.' : condition.type === 'root' ? ' condition: root ' + condition.value + '.' : '');
       editing = null;
       resetForm();
       draw();

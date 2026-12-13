@@ -870,6 +870,32 @@ public class MainActivity extends Activity {
       try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_schedules", "[]"); } catch (Throwable ignored) { return "[]"; }
     }
 
+    /** Life-event triggers: boot, unlock, headphones. */
+    @JavascriptInterface public void setAutomationEventTriggers(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_event_triggers", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationEventTriggers() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_event_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
+    /** Screen-text triggers: matched by the accessibility service while it sees the screen. */
+    @JavascriptInterface public void setAutomationTextTriggers(String json) {
+      try {
+        if (json == null || json.length() > 20000) return;
+        new org.json.JSONArray(json);
+        getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_text_triggers", json).apply();
+      } catch (Throwable ignored) { }
+    }
+
+    @JavascriptInterface public String automationTextTriggers() {
+      try { return getSharedPreferences("massai", MODE_PRIVATE).getString("automation_text_triggers", "[]"); } catch (Throwable ignored) { return "[]"; }
+    }
+
     /** Charger/battery triggers: stored for the receiver to match locally. */
     @JavascriptInterface public void setAutomationPowerTriggers(String json) {
       try {

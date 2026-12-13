@@ -39,6 +39,53 @@ public class MassaiAutomationService extends AccessibilityService {
   @Override protected void onServiceConnected() {
     instance = this;
     startScheduleLoop();
+    try { flushPending(); } catch (Throwable ignored) { }
+  }
+
+  static boolean available() { return instance != null; }
+
+  /** Runs a macro's steps. Used by receivers that may fire before accessibility is connected. */
+  static void logRun(android.content.Context context, String name, String trigger) {
+    try {
+      org.json.JSONArray log = new org.json.JSONArray(context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).getString("automation_run_log", "[]"));
+      org.json.JSONObject row = new org.json.JSONObject();
+      row.put("name", name);
+      row.put("trigger", trigger);
+      row.put("at", System.currentTimeMillis());
+      row.put("ok", true);
+      log.put(row);
+      while (log.length() > 20) log.remove(0);
+      context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).edit().putString("automation_run_log", log.toString()).apply();
+    } catch (Throwable ignored) { }
+  }
+
+  static void queuePending(android.content.Context context, String name, String script) {
+    try {
+      if (context == null) return;
+      org.json.JSONArray pending = new org.json.JSONArray(context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).getString("automation_pending_runs", "[]"));
+      org.json.JSONObject row = new org.json.JSONObject();
+      row.put("name", name);
+      row.put("script", script);
+      pending.put(row);
+      while (pending.length() > 10) pending.remove(0);
+      context.getSharedPreferences("massai", android.content.Context.MODE_PRIVATE).edit().putString("automation_pending_runs", pending.toString()).apply();
+    } catch (Throwable ignored) { }
+  }
+
+  private void flushPending() {
+    try {
+      String raw = getSharedPreferences("massai", MODE_PRIVATE).getString("automation_pending_runs", "[]");
+      org.json.JSONArray pending = new org.json.JSONArray(raw);
+      if (pending.length() == 0) return;
+      getSharedPreferences("massai", MODE_PRIVATE).edit().putString("automation_pending_runs", "[]").apply();
+      for (int index = 0; index < pending.length(); index += 1) {
+        org.json.JSONObject row = pending.optJSONObject(index);
+        if (row == null) continue;
+        final String script = row.optString("script", "[]");
+        if (script.isEmpty()) continue;
+        handler.postDelayed(new Runnable() { @Override public void run() { run(script); } }, 1200L * (index + 1));
+      }
+    } catch (Throwable ignored) { }
   }
 
   // --- time-of-day triggers: check every half minute while the service is connected ----------
@@ -198,6 +245,75 @@ public class MassaiAutomationService extends AccessibilityService {
     try { guardCheck(event); } catch (Throwable ignored) { }
     try { autoSkipCheck(event); } catch (Throwable ignored) { }
     try { appTriggerCheck(event); } catch (Throwable ignored) { }
+    try { textTriggerCheck(event); } catch (Throwable ignored) { }
+  }
+
+  // --- on-screen text triggers: when the visible screen contains a phrase -------------------
+  private static long textTriggerLast = 0;
+  private static final java.util.Map<String, Long> TEXT_TRIGGER_SEEN = new java.util.HashMap<>();
+
+  private void textTriggerCheck(AccessibilityEvent event) {
+    if (event == null) return;
+    int type = event.getEventType();
+    if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+    if (System.currentTimeMillis() - textTriggerLast < 900) return;
+    textTriggerLast = System.currentTimeMillis();
+    String raw = "";
+    try { raw = getSharedPreferences("massai", MODE_PRIVATE).getString("automation_text_triggers", "[]"); } catch (Throwable ignored) { return; }
+    org.json.JSONArray triggers;
+    try { triggers = new org.json.JSONArray(raw); } catch (Throwable error) { return; }
+    if (triggers.length() == 0) return;
+    CharSequence pkgSeq = event.getPackageName();
+    String packageName = pkgSeq == null ? "" : pkgSeq.toString();
+    String visible = "";
+    try { visible = collectText(getRootInActiveWindow()).toLowerCase(java.util.Locale.ROOT); } catch (Throwable ignored) { return; }
+    if (visible.isEmpty()) return;
+    long now = System.currentTimeMillis();
+    for (int index = 0; index < triggers.length(); index += 1) {
+      org.json.JSONObject trigger = triggers.optJSONObject(index);
+      if (trigger == null || !trigger.optBoolean("enabled", true)) continue;
+      String wantedPackage = trigger.optString("package", "").trim();
+      if (!wantedPackage.isEmpty() && !wantedPackage.equalsIgnoreCase(packageName)) continue;
+      String contains = trigger.optString("contains", "").trim().toLowerCase(java.util.Locale.ROOT);
+      if (contains.isEmpty() || visible.indexOf(contains) < 0) continue;
+      String name = trigger.optString("name", "macro");
+      synchronized (TEXT_TRIGGER_SEEN) {
+        Long last = TEXT_TRIGGER_SEEN.get(name);
+        if (last != null && now - last < 6000) continue;
+        TEXT_TRIGGER_SEEN.put(name, now);
+      }
+      if (!conditionSatisfied(this, trigger.optJSONObject("condition"))) continue;
+      final String macroName = name;
+      final String script = trigger.optString("script", "[]");
+      handler.postDelayed(new Runnable() {
+        @Override public void run() {
+          try {
+            android.widget.Toast.makeText(MassaiAutomationService.this, "Massai: " + macroName, android.widget.Toast.LENGTH_SHORT).show();
+            logRun(MassaiAutomationService.this, macroName, "text");
+            MassaiAutomationService.run(script);
+          } catch (Throwable ignored) { }
+        }
+      }, 600);
+    }
+  }
+
+  private String collectText(AccessibilityNodeInfo node) {
+    if (node == null) return "";
+    StringBuilder out = new StringBuilder();
+    try { collectTextInto(node, out, 0); } catch (Throwable ignored) { }
+    return out.toString();
+  }
+
+  private void collectTextInto(AccessibilityNodeInfo node, StringBuilder out, int depth) {
+    if (node == null || depth > 24 || out.length() > 4000) return;
+    try {
+      CharSequence text = node.getText();
+      if (text != null && text.length() > 0) out.append(text).append(' ');
+      CharSequence desc = node.getContentDescription();
+      if (desc != null && desc.length() > 0) out.append(desc).append(' ');
+      int children = node.getChildCount();
+      for (int index = 0; index < children && out.length() <= 4000; index += 1) collectTextInto(node.getChild(index), out, depth + 1);
+    } catch (Throwable ignored) { }
   }
 
   // --- app-open triggers: a macro the person built that runs when an app comes to the front --
