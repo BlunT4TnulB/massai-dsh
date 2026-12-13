@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.88'
+const ASSIST_VERSION = '8.89'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.88'
+const ASSIST_CACHE_KEY = '8.89'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4726,7 +4726,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.88 turns on the model shelf and dual brain</b>: pick your brain (balanced, uncensored, or both), easy mode downloads the best model for your RAM with live progress and sha256, talk to it offline, compare two models, and - on phones with the system brain - gemini nano and the abliterated model answer every question together. protect everything exports every model plus a hashed preservation manifest.</p>
+<p class="note"><b>Version 8.89 adds the model archive</b>: every curated model and every download is recorded with its source and sha256, verify my copies re-hashes what is on the phone, the archive saves as JSON and restores on another phone - an open record so a lost model can always be rebuilt.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

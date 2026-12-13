@@ -2009,6 +2009,26 @@ public class MainActivity extends Activity {
       } catch (Throwable error) { postJs("window.__massaiTextSaved && window.__massaiTextSaved(false,'could not open the saver')"); }
     }
 
+    /** Hash an installed model file so a preserved copy can be verified later. */
+    @JavascriptInterface public void localModelSha256(String path) {
+      final String source = path == null ? "" : path;
+      new Thread(() -> {
+        try {
+          java.io.File file = new java.io.File(source);
+          if (!file.exists()) throw new java.io.IOException("missing file");
+          java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+          java.io.FileInputStream in = new java.io.FileInputStream(file);
+          byte[] buffer = new byte[1024 * 1024];
+          int read;
+          while ((read = in.read(buffer)) > 0) digest.update(buffer, 0, read);
+          in.close();
+          postJs("window.__massaiModelHashed && window.__massaiModelHashed(" + JSONObject.quote(source) + "," + JSONObject.quote(hex(digest.digest())) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiModelHashed && window.__massaiModelHashed(" + JSONObject.quote(source) + ",'')");
+        }
+      }, "massai-model-sha").start();
+    }
+
     /** Delete a model file from the app's folder to free space. */
     @JavascriptInterface public boolean localModelDelete(String path) {
       try {
