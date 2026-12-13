@@ -437,6 +437,89 @@ public class MainActivity extends Activity {
     try { voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "massai-answer"); } catch (Throwable ignored) { }
   }
 
+  private static final int REQUEST_PICK_MODEL = 4301;
+  private static final int REQUEST_EXPORT_MODEL = 4302;
+  private static final int REQUEST_SAVE_TEXT = 4303;
+  private static volatile boolean DOWNLOAD_CANCEL = false;
+  private static volatile String PENDING_EXPORT = "";
+  private static volatile String PENDING_SAVE_TEXT = "";
+  private static volatile String PENDING_SAVE_NAME = "massai.txt";
+
+  @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+    final android.net.Uri destination = data.getData();
+    if (requestCode == REQUEST_EXPORT_MODEL) {
+      final String sourcePath = PENDING_EXPORT;
+      PENDING_EXPORT = "";
+      new Thread(() -> {
+        try {
+          java.io.File source = new java.io.File(sourcePath);
+          java.io.InputStream in = new java.io.FileInputStream(source);
+          java.io.OutputStream out = getContentResolver().openOutputStream(destination);
+          byte[] buffer = new byte[1024 * 1024];
+          int read;
+          while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+          in.close();
+          out.close();
+          postJs("window.__massaiModelExported && window.__massaiModelExported(true," + JSONObject.quote(source.getName()) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiModelExported && window.__massaiModelExported(false," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-model-export").start();
+      return;
+    }
+    if (requestCode == REQUEST_SAVE_TEXT) {
+      final String text = PENDING_SAVE_TEXT;
+      new Thread(() -> {
+        try {
+          java.io.OutputStream out = getContentResolver().openOutputStream(destination);
+          out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          out.close();
+          postJs("window.__massaiTextSaved && window.__massaiTextSaved(true," + JSONObject.quote(PENDING_SAVE_NAME) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiTextSaved && window.__massaiTextSaved(false," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-text-save").start();
+      return;
+    }
+    if (requestCode != REQUEST_PICK_MODEL) return;
+    final android.net.Uri uri = data.getData();
+    new Thread(() -> {
+      java.io.File target = null;
+      try {
+        java.io.File dir = new java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "models");
+        if (!dir.exists()) dir.mkdirs();
+        String name = displayNameOf(uri);
+        if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) name = "model-" + System.currentTimeMillis() + ".gguf";
+        target = new java.io.File(dir, name);
+        java.io.InputStream in = getContentResolver().openInputStream(uri);
+        java.io.FileOutputStream out = new java.io.FileOutputStream(target);
+        byte[] buffer = new byte[1024 * 1024];
+        long total = 0;
+        int read;
+        while ((read = in.read(buffer)) > 0) { out.write(buffer, 0, read); total += read; }
+        in.close();
+        out.close();
+        postJs("window.__massaiModelPicked && window.__massaiModelPicked(true," + JSONObject.quote(target.getName()) + "," + JSONObject.quote(String.valueOf(total)) + ")");
+      } catch (Throwable error) {
+        postJs("window.__massaiModelPicked && window.__massaiModelPicked(false," + JSONObject.quote(String.valueOf(error)) + ")");
+      }
+    }, "massai-model-pick").start();
+  }
+
+  private String displayNameOf(android.net.Uri uri) {
+    try {
+      android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null);
+      if (cursor == null) return null;
+      int index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+      String name = null;
+      if (index >= 0 && cursor.moveToFirst()) name = cursor.getString(index);
+      cursor.close();
+      return name;
+    } catch (Throwable ignored) { return null; }
+  }
+
   @Override protected void onDestroy() {
     if (INSTANCE == this) INSTANCE = null;
     if (recognizer != null) recognizer.destroy();
@@ -1777,6 +1860,182 @@ public class MainActivity extends Activity {
     }
 
     /** Load the newest installed model on a worker thread. */
+    /** Local unit status for the model shelf: loaded?, which file, and what is installed. */
+    @JavascriptInterface public String localModelStatus() {
+      org.json.JSONObject out = new org.json.JSONObject();
+      try {
+        out.put("ready", MassaiLlama.ready());
+        out.put("name", MassaiLlama.modelPath());
+        out.put("installed", localModelList());
+      } catch (Throwable ignored) { }
+      return out.toString();
+    }
+
+    /** Installed model files with sizes, for the model shelf. */
+    @JavascriptInterface public String localModelInstalledJson() {
+      org.json.JSONArray out = new org.json.JSONArray();
+      try {
+        java.io.File dir = modelsDir();
+        java.io.File[] files = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf"));
+        if (files == null) return out.toString();
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (java.io.File file : files) {
+          org.json.JSONObject row = new org.json.JSONObject();
+          row.put("name", file.getName());
+          row.put("path", file.getAbsolutePath());
+          row.put("bytes", file.length());
+          row.put("modified", file.lastModified());
+          out.put(row);
+        }
+      } catch (Throwable ignored) { }
+      return out.toString();
+    }
+
+    /** Total RAM in MB, so the shelf can choose a model that actually fits. */
+    @JavascriptInterface public int deviceRamMb() {
+      try {
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        if (manager == null) return 0;
+        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        return (int) (info.totalMem / (1024L * 1024L));
+      } catch (Throwable ignored) { return 0; }
+    }
+
+    /** Download a .gguf straight into the app's model folder, hashing it as it goes. */
+    @JavascriptInterface public boolean localModelDownload(String url, String filename) {
+      if (url == null || !url.toLowerCase(java.util.Locale.ROOT).startsWith("http")) return false;
+      final String safeName = sanitizeModelName(filename);
+      DOWNLOAD_CANCEL = false;
+      new Thread(() -> {
+        final String label = safeName == null ? "model.gguf" : safeName;
+        java.io.File part = null;
+        try {
+          java.io.File dir = modelsDir();
+          java.io.File target = new java.io.File(dir, label);
+          part = new java.io.File(dir, label + ".part");
+          java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+          connection.setInstanceFollowRedirects(true);
+          connection.setConnectTimeout(20000);
+          connection.setReadTimeout(30000);
+          connection.setRequestProperty("User-Agent", "MassaiAssist");
+          connection.connect();
+          long total = connection.getContentLengthLong();
+          java.io.InputStream in = connection.getInputStream();
+          java.io.FileOutputStream out = new java.io.FileOutputStream(part);
+          java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+          byte[] buffer = new byte[1024 * 1024];
+          long received = 0;
+          long lastPost = 0;
+          int read;
+          while ((read = in.read(buffer)) > 0) {
+            if (DOWNLOAD_CANCEL) {
+              out.close();
+              in.close();
+              connection.disconnect();
+              part.delete();
+              postJs("window.__massaiModelProgress && window.__massaiModelProgress('cancelled',0,0," + JSONObject.quote(label) + ",'')");
+              return;
+            }
+            out.write(buffer, 0, read);
+            digest.update(buffer, 0, read);
+            received += read;
+            long now = System.currentTimeMillis();
+            if (now - lastPost > 400) {
+              lastPost = now;
+              postJs("window.__massaiModelProgress && window.__massaiModelProgress('progress'," + received + "," + Math.max(0, total) + "," + JSONObject.quote(label) + ",'')");
+            }
+          }
+          out.close();
+          in.close();
+          connection.disconnect();
+          String sha = hex(digest.digest());
+          if (!part.renameTo(target)) throw new java.io.IOException("could not finish the download");
+          postJs("window.__massaiModelProgress && window.__massaiModelProgress('done'," + target.length() + "," + target.length() + "," + JSONObject.quote(target.getName()) + "," + JSONObject.quote(sha) + ")");
+        } catch (Throwable error) {
+          try { if (part != null) part.delete(); } catch (Throwable ignored) { }
+          postJs("window.__massaiModelProgress && window.__massaiModelProgress('error',0,0," + JSONObject.quote(label) + "," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-model-download").start();
+      return true;
+    }
+
+    @JavascriptInterface public void localModelDownloadCancel() { DOWNLOAD_CANCEL = true; }
+
+    private String sanitizeModelName(String filename) {
+      try {
+        if (filename == null) return null;
+        String cleaned = filename.replaceAll("[^A-Za-z0-9._-]", "-");
+        if (!cleaned.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) cleaned = cleaned + ".gguf";
+        return cleaned;
+      } catch (Throwable ignored) { return null; }
+    }
+
+    private String hex(byte[] bytes) {
+      StringBuilder out = new StringBuilder();
+      for (byte value : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", value));
+      return out.toString();
+    }
+
+    private java.io.File modelsDir() {
+      java.io.File dir = new java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "models");
+      if (!dir.exists()) dir.mkdirs();
+      return dir;
+    }
+
+    /** Export a copy of an installed model to a folder the person chooses (SD card, cloud drive). */
+    @JavascriptInterface public void localModelExport(String path) {
+      try {
+        if (path == null || !path.endsWith(".gguf")) { postJs("window.__massaiModelExported && window.__massaiModelExported(false,'not a model file')"); return; }
+        PENDING_EXPORT = path;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, new java.io.File(path).getName());
+        startActivityForResult(intent, REQUEST_EXPORT_MODEL);
+      } catch (Throwable error) { postJs("window.__massaiModelExported && window.__massaiModelExported(false," + JSONObject.quote(String.valueOf(error)) + ")"); }
+    }
+
+    /** Save a small text file (the preservation manifest) where the person chooses. */
+    @JavascriptInterface public void saveTextFile(String filename, String text) {
+      try {
+        PENDING_SAVE_TEXT = text == null ? "" : text;
+        PENDING_SAVE_NAME = new java.io.File(filename == null ? "massai.txt" : filename.replaceAll("[^A-Za-z0-9._-]", "-")).getName();
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, PENDING_SAVE_NAME);
+        startActivityForResult(intent, REQUEST_SAVE_TEXT);
+      } catch (Throwable error) { postJs("window.__massaiTextSaved && window.__massaiTextSaved(false,'could not open the saver')"); }
+    }
+
+    /** Delete a model file from the app's folder to free space. */
+    @JavascriptInterface public boolean localModelDelete(String path) {
+      try {
+        if (path == null) return false;
+        java.io.File target = new java.io.File(path);
+        java.io.File dir = modelsDir();
+        if (!target.getCanonicalPath().startsWith(dir.getCanonicalPath())) return false;
+        if (!target.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) return false;
+        return target.delete();
+      } catch (Throwable ignored) { return false; }
+    }
+
+    /** Pick a .gguf from the phone's files app; it is copied into the app's model folder. */
+    @JavascriptInterface public void localModelPick() {
+      runOnUiThread(() -> {
+        try {
+          Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+          intent.addCategory(Intent.CATEGORY_OPENABLE);
+          intent.setType("*/*");
+          intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/octet-stream", "application/x-gguf", "*/*"});
+          startActivityForResult(intent, REQUEST_PICK_MODEL);
+        } catch (Throwable error) {
+          postJs("window.__massaiModelPicked && window.__massaiModelPicked(false," + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      });
+    }
+
     @JavascriptInterface public void localModelLoadLatest() {
       new Thread(() -> {
         try {

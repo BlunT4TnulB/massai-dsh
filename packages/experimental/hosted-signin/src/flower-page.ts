@@ -2755,12 +2755,14 @@ function offlineAnswer(question) {
   if (/^(the )?music corner$|^music practice$|^recorder$|^(the )?piano practice$/.test(said)) return openMusicCorner();
   if (/^(the )?macro catalogue$|^what can macros do$|^macro guide$|^shizuku setup$|^shizuku guide$/.test(said)) return openMacroCatalogue();
   if (/^(the )?macro scheduler$|^automation schedule$|^what runs when$|^macro timeline$/.test(said)) return openMacroScheduler();
+  if (/^(the )?model shelf$|^local models$|^ai models$|^on-device models$|^(the )?abliterated models$/.test(said)) return openModelShelf();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
   if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(said)) return openAutoSkip();
   if (/^(the )?daily rhythm$|^(the )?school day plan$|^my day plan$|^today's plan$/.test(said)) return openRhythm();
   if (/^(the )?macro catalogue$|^what can macros do$|^macro guide$|^shizuku setup$|^shizuku guide$/.test(said)) return openCatalogueVoice();
   if (/^(the )?macro scheduler$|^automation schedule$|^what runs when$|^macro timeline$/.test(said)) return openMacroScheduler();
+  if (/^(the )?model shelf$|^local models$|^ai models$|^on-device models$|^(the )?abliterated models$/.test(said)) return openModelShelf();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21980,7 +21982,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -29538,6 +29540,377 @@ function openMacroCatalogue() {
   };
   draw();
   return 'the macro catalogue: triggers, actions, conditions and the control map.';
+}
+
+// --- model shelf: the on-device brain, and where to find more (abliterated included) ------------
+const LOCAL_MODELS = [
+  { name: 'Qwen2.5 1.5B abliterated (Q4)', params: '1.5B', size: '~1.0 GB', license: 'Apache-2.0', note: 'the smallest uncensored brain; runs on anything', tier: 1, url: 'https://huggingface.co/huihui-ai/Qwen2.5-1.5B-Instruct-abliterated' },
+  { name: 'Qwen2.5 3B Instruct (Q4)', params: '3B', size: '~2.0 GB', license: 'Apache-2.0', note: 'the lightest useful general brain', tier: 2, url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF' },
+  { name: 'Gemma 3 4B IT (Q4)', params: '4B', size: '~2.5 GB', license: 'Gemma', note: 'small and polite, runs on most phones', tier: 2, url: 'https://huggingface.co/google/gemma-3-4b-it-qat-q4_0-gguf' },
+  { name: 'Qwen2.5 7B Instruct (Q4)', params: '7B', size: '~4.7 GB', license: 'Apache-2.0', note: 'a step up in reasoning', tier: 3, url: 'https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF' },
+  { name: 'Qwen2.5-Coder 7B (Q4)', params: '7B', size: '~4.7 GB', license: 'Apache-2.0', note: 'for code, macros and studio work', tier: 3, url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF' },
+  { name: 'Qwen2.5 7B abliterated (Q4)', params: '7B', size: '~4.7 GB', license: 'Apache-2.0', note: 'community refusal-ablated build - the middle choice', tier: 3, url: 'https://huggingface.co/huihui-ai/Qwen2.5-7B-Instruct-abliterated' },
+  { name: 'Llama 3.1 8B abliterated (Q4)', params: '8B', size: '~4.9 GB', license: 'Llama 3.1', note: 'community refusal-ablated build - the strongest 8 GB choice', tier: 4, url: 'https://huggingface.co/huihui-ai/Meta-Llama-3.1-8B-Instruct-abliterated' },
+  { name: 'Dolphin 2.9 Llama 3 8B (Q4)', params: '8B', size: '~4.9 GB', license: 'Llama 3', note: 'long-standing uncensored fine-tune; the middle choice alternative', tier: 4, url: 'https://huggingface.co/cognitivecomputations/dolphin-2.9-llama3-8b-gguf' },
+  { name: 'Hermes 3 8B (Q4)', params: '8B', size: '~4.9 GB', license: 'Llama 3.1', note: 'open-ended instruction follower', tier: 4, url: 'https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B-GGUF' },
+  { name: 'Mistral-Nemo 12B abliterated (Q4)', params: '12B', size: '~7.0 GB', license: 'Apache-2.0', note: 'desktop-class; needs a big phone or tablet', tier: 5, url: 'https://huggingface.co/huihui-ai/Mistral-Nemo-Instruct-2407-abliterated' },
+];
+function openModelShelf() {
+  const old = document.getElementById('mindModelShelf');
+  if (old !== null) { old.remove(); return 'the model shelf closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindModelShelf';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'easy mode: one tap downloads a model that fits this phone, and keeps a copy you can preserve.';
+  let filterText = '';
+  let progress = null;
+  let chatLog = [];
+  let chatPrompt = '';
+  let aicoreState = { state: 'unknown', note: '' };
+  let busy = false;
+  let pendingAsk = null;
+  let pendingAicore = null;
+  let exportQueue = null;
+  let exportIndex = 0;
+  let exportFiles = [];
+  let dualEnabled = true;
+  try { dualEnabled = window.localStorage.getItem('massai_dual_brain') !== '0'; } catch (error) { dualEnabled = true; }
+  let brainChoice = '';
+  try { brainChoice = String(window.localStorage.getItem('massai_brain_choice') || ''); } catch (error) { brainChoice = ''; }
+  const priorLocalAnswer = window.__massaiLocalAnswer;
+  const priorLocalError = window.__massaiLocalError;
+  const priorAicoreAnswer = window.__massaiAicoreAnswer;
+  const priorAicoreError = window.__massaiAicoreError;
+  window.__massaiAicoreAnswer = function (text) {
+    if (pendingAicore !== null) { const resolve = pendingAicore; pendingAicore = null; resolve(String(text || '')); return; }
+    if (typeof priorAicoreAnswer === 'function') { try { priorAicoreAnswer(text); } catch (error) { void error } }
+  };
+  window.__massaiAicoreError = function (errorText) {
+    if (pendingAicore !== null) { const resolve = pendingAicore; pendingAicore = null; resolve('(the system brain could not answer: ' + String(errorText || 'error') + ')'); return; }
+    if (typeof priorAicoreError === 'function') { try { priorAicoreError(errorText); } catch (error) { void error } }
+  };
+  window.__massaiAicoreStatus = function (state, note) {
+    aicoreState = { state: String(state || 'unknown'), note: String(note || '') };
+    if (document.body.contains(panel)) draw();
+  };
+  window.__massaiLocalAnswer = function (text) {
+    if (pendingAsk !== null) { const resolve = pendingAsk; pendingAsk = null; busy = false; resolve(String(text || '')); return; }
+    if (typeof priorLocalAnswer === 'function') { try { priorLocalAnswer(text); } catch (error) { void error } }
+  };
+  window.__massaiLocalError = function (errorText) {
+    if (pendingAsk !== null) { const resolve = pendingAsk; pendingAsk = null; busy = false; resolve('(the model stumbled: ' + String(errorText || 'error') + ')'); return; }
+    if (typeof priorLocalError === 'function') { try { priorLocalError(errorText); } catch (error) { void error } }
+  };
+  const restoreCallbacks = function () {
+    window.__massaiLocalAnswer = priorLocalAnswer;
+    window.__massaiLocalError = priorLocalError;
+    window.__massaiAicoreAnswer = priorAicoreAnswer;
+    window.__massaiAicoreError = priorAicoreError;
+  };
+  const askLocal = function (prompt) {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.MassaiHost || typeof window.MassaiHost.localAsk !== 'function') { resolve('(the local unit needs the massai android app)'); return; }
+        window.__massaiLocalQuestion = String(prompt || '');
+        pendingAsk = resolve;
+        busy = true;
+        window.MassaiHost.localAsk(String(prompt || ''), 240);
+        setTimeout(function () { if (pendingAsk !== null) { const settle = pendingAsk; pendingAsk = null; busy = false; settle('(no answer within 90 seconds)'); } }, 90000);
+      } catch (error) { busy = false; resolve('(could not ask: ' + String(error) + ')'); }
+    });
+  };
+  const aicoreAvailable = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.aicoreAvailable === 'function' && window.MassaiHost.aicoreAvailable() === true); } catch (error) { return false; } };
+  const askAicore = function (prompt) {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.MassaiHost || typeof window.MassaiHost.aicoreAsk !== 'function') { resolve('(the system brain needs the massai android app)'); return; }
+        pendingAicore = resolve;
+        window.MassaiHost.aicoreAsk(String(prompt || ''));
+        setTimeout(function () { if (pendingAicore !== null) { const settle = pendingAicore; pendingAicore = null; settle('(the system brain took too long)'); } }, 90000);
+      } catch (error) { resolve('(could not ask the system brain: ' + String(error) + ')'); }
+    });
+  };
+  const VAULT_KEY = 'massai_model_vault';
+  const vaultLoad = function () { try { const saved = JSON.parse(window.localStorage.getItem(VAULT_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] } };
+  const vaultSave = function (list) { try { window.localStorage.setItem(VAULT_KEY, JSON.stringify(list.slice(-40))) } catch (error) { void error } };
+  const repoIdFrom = function (url) { const match = /huggingface\.co\/([^/]+\/[^/?#]+)/.exec(String(url || '')); return match === null ? '' : match[1]; };
+  const imageUrlFor = function (repo) { return 'https://huggingface.co/' + repo + '/resolve/main/'; };
+  const status = function () {
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.localModelStatus === 'function') return JSON.parse(String(window.MassaiHost.localModelStatus() || '{}'));
+    } catch (error) { void error }
+    return { ready: false, name: '', installed: 'none' };
+  };
+  const installedFiles = function () {
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.localModelInstalledJson === 'function') {
+        const parsed = JSON.parse(String(window.MassaiHost.localModelInstalledJson() || '[]'));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (error) { /* fall through */ }
+    const legacy = status();
+    if (typeof legacy.installed === 'string' && legacy.installed !== 'none') {
+      return legacy.installed.split(';').filter(function (row) { return row.trim() !== ''; }).map(function (row) { const parts = row.split('|'); return { name: parts[0], path: parts[1] || '', bytes: 0 }; });
+    }
+    return [];
+  };
+  const ramMb = function () { try { if (window.MassaiHost && typeof window.MassaiHost.deviceRamMb === 'function') return Number(window.MassaiHost.deviceRamMb()) || 0; } catch (error) { void error } return 0; };
+  window.__massaiModelShelf = function () {
+    const state = status();
+    const vault = vaultLoad();
+    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
+  };
+  const rememberInVault = function (entry, file, url) {
+    const vault = vaultLoad().filter(function (item) { return item.file !== file; });
+    vault.push({ name: entry.name, repo: repoIdFrom(entry.url), file: file, url: url, savedAt: new Date().toISOString() });
+    vaultSave(vault);
+  };
+  const bestTierFor = function (ram) { return ram >= 12000 ? 5 : ram >= 8000 ? 4 : ram >= 6000 ? 3 : 1; };
+  const chooseForPhone = function () {
+    const tier = bestTierFor(ramMb());
+    const found = LOCAL_MODELS.findIndex(function (entry) { return entry.tier === tier; });
+    return found < 0 ? 0 : found;
+  };
+  const defaultChoice = function () {
+    const ram = ramMb();
+    if (aicoreAvailable()) return 'both';
+    if (ram >= 6000) return 'uncensored';
+    return 'balanced';
+  };
+  const effectiveChoice = function () { return ['both', 'uncensored', 'balanced'].indexOf(brainChoice) >= 0 ? brainChoice : defaultChoice(); };
+  const balancedEntry = function () {
+    const wantedTier = bestTierFor(ramMb());
+    const candidates = LOCAL_MODELS.filter(function (entry) { return entry.name.indexOf('abliterated') < 0 && entry.name.indexOf('Dolphin') < 0 && entry.name.indexOf('Hermes') < 0 && (entry.tier || 0) <= wantedTier; });
+    candidates.sort(function (a, b) { return (b.tier || 0) - (a.tier || 0); });
+    return candidates[0] || LOCAL_MODELS[1];
+  };
+  const targetEntry = function () {
+    if (effectiveChoice() === 'balanced') return balancedEntry();
+    return LOCAL_MODELS[chooseForPhone()];
+  };
+  const comparisonEntry = function () {
+    const primary = LOCAL_MODELS[chooseForPhone()];
+    const primaryParams = String((primary && primary.params) || '');
+    const candidates = LOCAL_MODELS.filter(function (entry) { return entry.name.indexOf('abliterated') >= 0 && entry !== primary; });
+    const sameOrSmaller = candidates.filter(function (entry) { return entry.params !== primaryParams; });
+    const amount = ramMb();
+    if (amount < 6000) return LOCAL_MODELS[chooseForPhone()];
+    return sameOrSmaller.find(function (entry) { return entry.tier === Math.max(1, bestTierFor(amount) - 1); }) || candidates[0] || primary;
+  };
+  window.__massaiModelProgress = function (phase, received, total, name, info) {
+    progress = { phase: String(phase || 'progress'), received: Number(received) || 0, total: Number(total) || 0, name: String(name || ''), info: String(info || '') };
+    if (phase === 'progress') {
+      message = 'downloading ' + progress.name + ': ' + Math.round(progress.received / (1024 * 1024)) + ' / ' + (progress.total > 0 ? Math.round(progress.total / (1024 * 1024)) + ' MB' : '? MB') + '.';
+    } else if (phase === 'done') {
+      const mb = Math.round(progress.received / (1024 * 1024));
+      const vault = vaultLoad().map(function (item) { return item.file === progress.name ? Object.assign({}, item, { sha256: progress.info, bytes: progress.received }) : item; });
+      vaultSave(vault);
+      if (window.MassaiHost && typeof window.MassaiHost.localModelLoadLatest === 'function') { window.MassaiHost.localModelLoadLatest(); }
+      message = 'downloaded ' + progress.name + ' (' + mb + ' MB) and loading it. sha256 ' + String(progress.info || '').slice(0, 16) + '… saved in the preservation vault.';
+      progress = { phase: 'done', received: progress.received, total: progress.total, name: progress.name, info: progress.info };
+    } else if (phase === 'cancelled') {
+      message = 'download cancelled.';
+    } else if (phase === 'error') {
+      message = 'download failed: ' + String(info || 'unknown error');
+    }
+    if (document.body.contains(panel)) draw();
+  };
+  window.__massaiModelExported = function (ok, info) {
+    if (exportQueue !== null) {
+      const next = exportQueue.shift();
+      if (next !== undefined) { try { window.MassaiHost.localModelExport(next.path); } catch (error) { void error } message = 'protecting ' + (exportFiles.length - exportQueue.length + 1) + ' / ' + exportFiles.length + '…'; draw(); return; }
+      exportQueue = null;
+      const manifest = { exportedAt: new Date().toISOString(), note: 'massai preservation manifest: keep with your model copies. sha256 verifies them.', models: vaultLoad() };
+      try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-model-vault.json', JSON.stringify(manifest, null, 2)); message = 'choose where to save the manifest, then the set is protected.'; } } catch (error) { void error }
+      draw();
+      return;
+    }
+    message = ok === true ? 'copy exported: ' + info + '.' : 'export failed: ' + info;
+    draw();
+  };
+  window.__massaiModelPicked = function (ok, name, bytes) { message = ok === true ? 'installed ' + name + ' (' + Math.round(Number(bytes || 0) / (1024 * 1024)) + ' MB) - press load newest model.' : 'that file could not be installed: ' + String(name || 'unknown error'); draw(); };
+  window.__massaiTextSaved = function (ok, info) { message = ok === true ? 'preservation manifest saved: ' + info + '.' : 'could not save: ' + info; draw(); };
+  const resolveFile = function (entry) {
+    const repo = repoIdFrom(entry.url);
+    if (repo === '') return Promise.reject(new Error('no repository'));
+    return fetch('https://huggingface.co/api/models/' + repo).then(function (response) { return response.json() }).then(function (data) {
+      const files = Array.isArray(data.siblings) ? data.siblings.map(function (sibling) { return String(sibling.rfilename || ''); }).filter(function (name) { return name.toLowerCase().endsWith('.gguf') && name.indexOf('of-000') < 0; }) : [];
+      if (files.length === 0) throw new Error('no single-file gguf');
+      const preferences = [/(?=.*q4_k_m)/i, /(?=.*q4_k)/i, /(?=.*q5_k_m)/i, /(?=.*q4_0)/i];
+      let chosen = '';
+      for (const preference of preferences) { const found = files.find(function (name) { return preference.test(name); }); if (found !== undefined) { chosen = found; break; } }
+      if (chosen === '') chosen = files[0];
+      return { file: chosen, url: imageUrlFor(repo) + chosen };
+    });
+  };
+  const installEntry = function (entry) {
+    if (!window.MassaiHost || typeof window.MassaiHost.localModelDownload !== 'function') { message = 'downloading models needs the massai android app.'; draw(); return; }
+    message = 'finding the best file for ' + entry.name + '…';
+    progress = { phase: 'resolving', received: 0, total: 0, name: '', info: '' };
+    draw();
+    resolveFile(entry).then(function (found) {
+      const filename = found.file.split('/').pop();
+      rememberInVault(entry, filename, found.url);
+      progress = { phase: 'progress', received: 0, total: 0, name: filename, info: '' };
+      window.MassaiHost.localModelDownload(found.url, filename);
+      message = 'downloading ' + filename + '…';
+      draw();
+    }).catch(function () {
+      progress = null;
+      message = 'could not find a single-file gguf there - opening the page so you can choose one.';
+      draw();
+      try { if (window.MassaiHost && window.MassaiHost.openUrl) window.MassaiHost.openUrl(entry.url); else window.open(entry.url, '_blank'); } catch (error) { void error }
+    });
+  };
+  const runChat = function (prompt) {
+    const question = String(prompt || '').trim();
+    if (question === '') { message = 'type something to ask it first.'; draw(); return; }
+    const loaded = status().ready === true;
+    if (!loaded) { message = 'load a model first (easy mode does it).'; draw(); return; }
+    const useDual = dualEnabled === true && aicoreAvailable() === true;
+    busy = true;
+    message = useDual ? 'both brains are thinking…' : 'the local model is thinking…';
+    draw();
+    if (useDual) {
+      Promise.all([askLocal(question), askAicore(question)]).then(function (answers) {
+        chatLog.push({ model: 'system brain · gemini nano', question: question, answer: String(answers[1] || '') });
+        chatLog.push({ model: 'abliterated · ' + (status().name || 'local model'), question: question, answer: String(answers[0] || '') });
+        if (chatLog.length > 8) chatLog = chatLog.slice(-8);
+        busy = false;
+        message = 'both answered - compare below.';
+        draw();
+      });
+      return;
+    }
+    askLocal(question).then(function (answer) {
+      chatLog.push({ model: status().name || 'local model', question: question, answer: String(answer || '') });
+      if (chatLog.length > 8) chatLog = chatLog.slice(-8);
+      busy = false;
+      message = 'it answered.';
+      draw();
+    });
+  };
+  const runCompare = function (prompt) {
+    const question = String(prompt || '').trim();
+    const files = installedFiles();
+    if (files.length < 2) { message = 'install a second model to compare (the middle choice button below).'; draw(); return; }
+    if (question === '') { message = 'type a question to compare them on.'; draw(); return; }
+    chatLog = [];
+    busy = true;
+    message = 'comparing ' + files.length + ' models…';
+    draw();
+    let chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return new Promise(function (resolveLoad) {
+          try { if (window.MassaiHost && window.MassaiHost.localModelLoad) window.MassaiHost.localModelLoad(file.path); } catch (error) { void error }
+          setTimeout(resolveLoad, 2200);
+        });
+      }).then(function () { return askLocal(question); }).then(function (answer) {
+        chatLog.push({ model: file.name, question: question, answer: String(answer || '') });
+        draw();
+      });
+    });
+    chain.then(function () {
+      const best = installedFiles().find(function (file) { return file.name.indexOf('llama') >= 0 || file.name.indexOf('mistral') >= 0; }) || installedFiles()[0];
+      try { if (best !== undefined && window.MassaiHost && window.MassaiHost.localModelLoad) window.MassaiHost.localModelLoad(best.path); } catch (error) { void error }
+      busy = false;
+      message = 'comparison done - both answers are below; the recommended model is reloaded.';
+      draw();
+    });
+  };
+  const protectEverything = function () {
+    const files = installedFiles();
+    if (files.length === 0) { message = 'install a model first, then protect it.'; draw(); return; }
+    if (!window.MassaiHost || typeof window.MassaiHost.localModelExport !== 'function') { message = 'protecting needs the massai android app.'; draw(); return; }
+    exportFiles = files.slice();
+    exportQueue = files.slice(1).map(function (file) { return { path: file.path }; });
+    message = 'protecting 1 / ' + files.length + ' - choose where to keep ' + files[0].name + '…';
+    draw();
+    try { window.MassaiHost.localModelExport(files[0].path); } catch (error) { exportQueue = null; message = 'could not start the export.'; draw(); }
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const state = status();
+    const files = installedFiles();
+    const vault = vaultLoad();
+    const ram = ramMb();
+    const shown = LOCAL_MODELS.filter(function (entry) { return filterText === '' || (entry.name + ' ' + entry.note + ' ' + entry.params).toLowerCase().indexOf(filterText) >= 0; });
+    const easyIndex = LOCAL_MODELS.findIndex(function (entry) { return entry === targetEntry(); });
+    const easyEntry = targetEntry();
+    const choice = effectiveChoice();
+    const pct = progress !== null && progress.phase === 'progress' && progress.total > 0 ? Math.min(100, Math.round(progress.received / progress.total * 100)) : 0;
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">MODEL SHELF</b><span style="flex:1;color:' + (state.ready ? '#7EE2A8' : '#8a7c62') + ';font-size:10px">' + (state.ready ? 'local unit ready' : 'no model loaded') + ' · ' + files.length + ' file(s) · ' + (ram > 0 ? Math.round(ram / 1024) + ' GB ram' : 'ram ?') + '</span><button id="mshelfClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
+      + '<section style="border:1px solid rgba(231,199,124,.4);border-radius:12px;padding:9px;background:#14110e"><div style="color:#EFDCA4;font-size:10px;letter-spacing:.06em;margin-bottom:3px">PICK YOUR BRAIN</div><p style="color:#8a7c62;font-size:9px;margin:0 0 5px;line-height:1.5">two top choices, one decision. <b>balanced</b> is the careful general helper (small, fast, safe defaults). <b>uncensored</b> is the best abliterated model (no refusals, your call). <b>both</b> asks the phone\'s own brain and the abliterated one together when the phone supports it. recommended for this phone: <b>' + (defaultChoice() === 'both' ? 'both' : defaultChoice() === 'uncensored' ? 'uncensored' : 'balanced') + '</b>.</p><div style="display:flex;gap:4px;flex-wrap:wrap">' + ['balanced', 'uncensored', 'both'].map(function (option) { return '<button data-brain="' + option + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + (choice === option ? 'rgba(231,199,124,.7)' : '#3a332a') + ';background:' + (choice === option ? '#1d1810' : '#11100d') + ';color:' + (choice === option ? '#EFDCA4' : '#8a7c62') + ';cursor:pointer;font-size:10px">' + option + (option === 'both' && !aicoreAvailable() ? ' (needs system brain)' : '') + '</button>'; }).join('') + '</div></section>'
+      + '<section style="border:1px solid rgba(126,226,168,.35);border-radius:12px;padding:9px;background:#0c1810"><div style="color:#7EE2A8;font-size:10px;letter-spacing:.06em;margin-bottom:3px">EASY MODE</div><p style="color:#DCD3C2;font-size:10px;margin:0 0 6px;line-height:1.5">one tap sets up the <b>' + choice + '</b> brain: ' + (ram > 0 ? Math.round(ram / 1024) + ' GB RAM → ' : '') + storyEsc(easyEntry.name) + ', downloaded, hashed and loaded. the <b>middle choice</b> (' + storyEsc(comparisonEntry().name) + ') is one more tap if you want to compare.</p><div style="display:flex;gap:5px;flex-wrap:wrap"><button id="mshelfEasy" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.6);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:11px">get the best uncensored model for this phone</button><button id="mshelfSecond" style="padding:7px 10px;border-radius:9px;border:1px solid rgba(231,199,124,.45);background:#14110e;color:#E7C77C;cursor:pointer;font-size:10px">install the middle choice too</button><button id="mshelfPick" style="padding:7px 10px;border-radius:9px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer;font-size:10px">choose a .gguf instead</button></div>'
+      + (progress !== null ? '<div style="margin-top:6px"><div style="height:8px;border-radius:5px;background:#1a1714;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div><div style="display:flex;gap:6px;align-items:center;margin-top:3px"><span style="flex:1;color:#8a7c62;font-size:9px">' + (progress.phase === 'progress' ? Math.round(progress.received / (1024 * 1024)) + ' / ' + (progress.total > 0 ? Math.round(progress.total / (1024 * 1024)) : '?') + ' MB' : storyEsc(progress.phase)) + '</span><button id="mshelfCancel" style="padding:3px 8px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a;cursor:pointer;font-size:9px">cancel</button></div></div>' : '')
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">TALK TO IT</div><div style="display:flex;gap:4px"><input id="mshelfPrompt" value="' + storyEsc(chatPrompt) + '" placeholder="ask the local model anything…" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><button id="mshelfAsk" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">ask</button><button id="mshelfCompare" style="padding:6px 8px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">compare ' + files.length + '</button></div>' + (chatLog.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">load a model, ask it something, or install two and compare the middle choice against the best.</p>' : chatLog.map(function (entry) { return '<div style="border-top:1px solid #1f1b16;padding:3px 0;font-size:9px"><div style="color:#6f6553">' + storyEsc(String(entry.model).slice(0, 40)) + '</div><div style="color:#DCD3C2;white-space:pre-wrap">' + storyEsc(String(entry.answer).slice(0, 600)) + '</div></div>'; }).join('')) + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL BRAIN</span><span style="color:' + (aicoreAvailable() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (aicoreAvailable() ? 'system brain available' : 'no system brain here') + '</span></div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">the strongest setup runs <b>both</b>: the phone\'s own gemini nano and the downloaded abliterated model answer every question, then you pick. ' + (aicoreAvailable() ? '' : 'this phone has no system brain, so the local model answers alone.') + '</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfDual" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:' + (dualEnabled ? '#0c1810' : '#14110e') + ';color:' + (dualEnabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (dualEnabled ? 'run both: on' : 'run both: off') + '</button><button id="mshelfAicore" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check system brain</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">PRESERVATION VAULT</span><span style="color:#6f6553;font-size:9px">' + vault.length + ' saved</span></div><p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0 0 5px">models get taken down. every download records its name, source and sha256 here; keep your own copies with export, and keep the manifest with your backups. a model on your phone cannot be revoked.</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfManifest" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">save preservation manifest</button><button id="mshelfCopyLinks" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">copy all model links</button><button id="mshelfProtect" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">protect everything (export copies + manifest)</button></div>'
+      + (vault.length === 0 ? '' : '<div style="margin-top:5px">' + vault.slice(-6).reverse().map(function (item) { return '<div style="display:flex;gap:5px;font-size:9px;padding:2px 0;border-top:1px solid #1f1b16;color:#8a7c62"><span style="flex:1">' + storyEsc(item.file) + ' <span style="color:#6f6553">' + storyEsc(item.repo || '') + (item.sha256 ? ' · sha ' + storyEsc(String(item.sha256).slice(0, 10)) : '') + '</span></span><button data-vaultcopy="' + storyEsc(item.url) + '" style="padding:1px 6px;border-radius:5px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:8px">link</button></div>'; }).join('') + '</div>')
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">INSTALLED ON THIS PHONE</div>'
+      + (files.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing yet - easy mode installs one.</p>' : files.map(function (file, index) { return '<div style="display:flex;gap:5px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(file.name) + ' <span style="color:#6f6553">' + (Number(file.bytes) > 0 ? Math.round(Number(file.bytes) / (1024 * 1024)) + ' MB' : '') + '</span></span><button data-mfile="' + storyEsc(file.path) + '" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(231,199,124,.4);background:#14110e;color:#E7C77C;cursor:pointer;font-size:8px">load</button><button data-mexport="' + storyEsc(file.path) + '" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">export copy</button><button data-mdelete="' + storyEsc(file.path) + '" style="padding:2px 6px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a;cursor:pointer;font-size:8px">delete</button></div>'; }).join(''))
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">MORE MODELS</span><button id="mshelfMore" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">hugging face</button></div>'
+      + '<input id="mshelfFilter" placeholder="filter: 3B, abliterated, coder…" value="' + storyEsc(filterText) + '" style="padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px;margin-bottom:4px">'
+      + shown.map(function (entry, index) { return '<div style="border-top:1px solid #1f1b16;padding:4px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="flex:1;color:#EFDCA4;font-size:10.5px">' + storyEsc(entry.name) + '</b><span style="color:#6f6553;font-size:9px">' + storyEsc(entry.params) + ' · ' + storyEsc(entry.size) + ' · ' + storyEsc(entry.license) + '</span></div><div style="color:#8a7c62;font-size:9px;margin:1px 0 3px">' + storyEsc(entry.note) + '</div><div style="display:flex;gap:4px"><button data-modelinstall="' + index + '" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">install</button><button data-modelopen="' + index + '" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">open page</button><button data-modelcopy="' + index + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer;font-size:9px">copy link</button></div></div>'; }).join('')
+      + '</section>'
+      + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">abliterated is the community word for refusal-removed models; they are community uploads with their own licences and <b>you</b> are responsible for what you ask and do. massai never ships one, and the local unit works fully offline once the file is on the phone. online brains are stronger for some tasks; the local shelf means the phone never depends on them.</p>'
+      + '</div></div>';
+    document.getElementById('mshelfClose').addEventListener('click', function () { restoreCallbacks(); panel.remove() });
+    panel.querySelectorAll('[data-brain]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        brainChoice = button.getAttribute('data-brain');
+        try { window.localStorage.setItem('massai_brain_choice', brainChoice); } catch (error) { void error }
+        if (brainChoice === 'both' && !aicoreAvailable()) message = 'this phone has no system brain, so "both" behaves like uncensored - the abliterated model leads.';
+        else if (brainChoice === 'both') { dualEnabled = true; message = 'both brains will answer - system + abliterated.'; }
+        else message = brainChoice === 'uncensored' ? 'uncensored leads: the best abliterated model answers.' : 'balanced leads: the careful general model answers.';
+        draw();
+      });
+    });
+    document.getElementById('mshelfEasy').addEventListener('click', function () {
+      if (effectiveChoice() === 'both') { dualEnabled = true; try { window.localStorage.setItem('massai_dual_brain', '1'); } catch (error) { void error } }
+      installEntry(easyEntry);
+    });
+    document.getElementById('mshelfSecond').addEventListener('click', function () { installEntry(comparisonEntry()); });
+    document.getElementById('mshelfDual').addEventListener('click', function () { dualEnabled = !dualEnabled; try { window.localStorage.setItem('massai_dual_brain', dualEnabled ? '1' : '0'); } catch (error) { void error } message = dualEnabled ? 'both brains will answer - system + abliterated.' : 'only the local model will answer.'; draw(); });
+    document.getElementById('mshelfAicore').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.aicoreStatus) { window.MassaiHost.aicoreStatus(); message = 'checking the system brain…'; } else { message = 'the system brain needs the massai android app.'; } } catch (error) { message = 'could not check the system brain.'; } draw(); });
+    document.getElementById('mshelfProtect').addEventListener('click', function () { protectEverything(); });
+    document.getElementById('mshelfAsk').addEventListener('click', function () { runChat(chatPrompt); if (String(chatPrompt).trim() !== '') { chatPrompt = ''; draw(); } });
+    document.getElementById('mshelfCompare').addEventListener('click', function () { runCompare(chatPrompt); if (String(chatPrompt).trim() !== '') { chatPrompt = ''; draw(); } });
+    const promptInput = document.getElementById('mshelfPrompt');
+    if (promptInput !== null) promptInput.addEventListener('input', function () { chatPrompt = String(promptInput.value || ''); });
+    document.getElementById('mshelfPick').addEventListener('click', function () { try { if (window.MassaiHost && typeof window.MassaiHost.localModelPick === 'function') { message = 'choose a .gguf file from your downloads.'; window.MassaiHost.localModelPick(); draw(); } else { message = 'installing models needs the massai android app.'; draw(); } } catch (error) { message = 'could not open the file picker.'; draw(); } });
+    const cancelButton = document.getElementById('mshelfCancel');
+    if (cancelButton !== null) cancelButton.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelDownloadCancel) window.MassaiHost.localModelDownloadCancel(); } catch (error) { void error } progress = null; message = 'cancelled.'; draw(); });
+    document.getElementById('mshelfManifest').addEventListener('click', function () {
+      const manifest = { exportedAt: new Date().toISOString(), note: 'massai preservation manifest: keep with your model backups. sha256 verifies your copies.', models: vaultLoad().map(function (item) { return { name: item.name, repo: item.repo, file: item.file, url: item.url, sha256: item.sha256 || '', bytes: item.bytes || 0, savedAt: item.savedAt || '' }; }) };
+      const text = JSON.stringify(manifest, null, 2);
+      try {
+        if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-model-vault.json', text); message = 'choose where to save the manifest…'; }
+        else { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text); message = 'manifest copied to the clipboard.'; }
+      } catch (error) { message = 'could not save the manifest.'; }
+      draw();
+    });
+    document.getElementById('mshelfCopyLinks').addEventListener('click', function () { const text = vaultLoad().map(function (item) { return item.name + ': ' + (item.url || '') + (item.sha256 ? '  sha256 ' + item.sha256 : ''); }).join('\n'); try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text); } catch (error) { void error } message = 'links copied - keep them with your archived models.'; draw(); });
+    document.getElementById('mshelfMore').addEventListener('click', function () { try { const url = 'https://huggingface.co/models?search=gguf&sort=downloads'; if (window.MassaiHost && typeof window.MassaiHost.openUrl === 'function') window.MassaiHost.openUrl(url); else window.open(url, '_blank'); message = 'hugging face opened - search gguf and the size you want.'; } catch (error) { void error } draw(); });
+    document.getElementById('mshelfFilter').addEventListener('input', function () { filterText = String(document.getElementById('mshelfFilter').value || '').toLowerCase(); draw(); });
+    panel.querySelectorAll('[data-modelinstall]').forEach(function (button) { button.addEventListener('click', function () { const entry = shown[Number(button.getAttribute('data-modelinstall'))]; if (entry !== undefined) installEntry(entry); }); });
+    panel.querySelectorAll('[data-modelopen]').forEach(function (button) { button.addEventListener('click', function () { const entry = shown[Number(button.getAttribute('data-modelopen'))]; if (entry === undefined) return; try { if (window.MassaiHost && typeof window.MassaiHost.openUrl === 'function') window.MassaiHost.openUrl(entry.url); else window.open(entry.url, '_blank'); message = 'opening ' + entry.name + '…'; } catch (error) { message = 'could not open that page.'; } draw(); }); });
+    panel.querySelectorAll('[data-modelcopy]').forEach(function (button) { button.addEventListener('click', function () { const entry = shown[Number(button.getAttribute('data-modelcopy'))]; if (entry === undefined) return; try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(entry.url); } catch (error) { void error } message = 'link copied: ' + entry.url; draw(); }); });
+    panel.querySelectorAll('[data-vaultcopy]').forEach(function (button) { button.addEventListener('click', function () { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(button.getAttribute('data-vaultcopy') || ''); } catch (error) { void error } message = 'link copied.'; draw(); }); });
+    panel.querySelectorAll('[data-mfile]').forEach(function (button) { button.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelLoad) { message = 'loading ' + button.getAttribute('data-mfile') + '…'; window.MassaiHost.localModelLoad(button.getAttribute('data-mfile')); setTimeout(draw, 2500); } } catch (error) { message = 'could not load that file.'; } draw(); }); });
+    panel.querySelectorAll('[data-mexport]').forEach(function (button) { button.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelExport) { message = 'choose where to keep the copy…'; window.MassaiHost.localModelExport(button.getAttribute('data-mexport')); } } catch (error) { message = 'could not export.'; } draw(); }); });
+    panel.querySelectorAll('[data-mdelete]').forEach(function (button) { button.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelDelete) { const removed = window.MassaiHost.localModelDelete(button.getAttribute('data-mdelete')); message = removed === true ? 'file deleted; the vault entry keeps its name and link.' : 'could not delete that file.'; } } catch (error) { message = 'could not delete that file.'; } draw(); }); });
+  };
+  draw();
+  return 'the model shelf: easy mode downloads, preservation vault and ' + LOCAL_MODELS.length + ' curated models.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;

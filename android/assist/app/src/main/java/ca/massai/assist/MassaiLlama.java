@@ -25,6 +25,10 @@ public final class MassaiLlama {
     return HANDLE.get() != 0;
   }
 
+  public static String modelPath() {
+    return modelName;
+  }
+
   public static synchronized boolean load(String path, int threads, int nCtx) {
     unload();
     long handle = nativeLoad(path, threads, nCtx);
