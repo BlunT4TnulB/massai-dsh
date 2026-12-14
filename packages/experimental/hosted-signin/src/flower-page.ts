@@ -29591,6 +29591,8 @@ function openModelShelf() {
   const priorLocalAnswer = window.__massaiLocalAnswer;
   const priorLocalError = window.__massaiLocalError;
   const priorAicoreAnswer = window.__massaiAicoreAnswer;
+  const priorHashed = window.__massaiModelHashed;
+  const healthState = {};
   const priorAicoreError = window.__massaiAicoreError;
   window.__massaiAicoreAnswer = function (text) {
     if (pendingAicore !== null) { const resolve = pendingAicore; pendingAicore = null; resolve(String(text || '')); return; }
@@ -29599,6 +29601,16 @@ function openModelShelf() {
   window.__massaiAicoreError = function (errorText) {
     if (pendingAicore !== null) { const resolve = pendingAicore; pendingAicore = null; resolve('(the system brain could not answer: ' + String(errorText || 'error') + ')'); return; }
     if (typeof priorAicoreError === 'function') { try { priorAicoreError(errorText); } catch (error) { void error } }
+  };
+  window.__massaiModelHashed = function (path, sha) {
+    const clean = String(sha || '');
+    const file = installedFiles().find(function (entry) { return entry.path === path; });
+    const match = vaultLoad().find(function (entry) { return entry.file === (file === undefined ? '' : file.name); });
+    healthState[String(path)] = clean === '' ? 'unreadable' : (match === undefined || !match.sha256 ? 'hashed' : match.sha256 === clean ? 'verified' : 'MISMATCH');
+    if (clean !== '' && match !== undefined && !match.sha256) { vaultSave(vaultLoad().map(function (entry) { return entry.file === match.file ? Object.assign({}, entry, { sha256: clean }) : entry; })); }
+    message = 'hashed ' + (file === undefined ? path : file.name) + ': ' + healthState[String(path)];
+    if (typeof priorHashed === 'function') { try { priorHashed(path, sha); } catch (error) { void error } }
+    if (document.body.contains(panel)) draw();
   };
   window.__massaiAicoreStatus = function (state, note) {
     aicoreState = { state: String(state || 'unknown'), note: String(note || '') };
@@ -29617,6 +29629,7 @@ function openModelShelf() {
     window.__massaiLocalError = priorLocalError;
     window.__massaiAicoreAnswer = priorAicoreAnswer;
     window.__massaiAicoreError = priorAicoreError;
+    window.__massaiModelHashed = priorHashed;
   };
   const askLocal = function (prompt) {
     return new Promise(function (resolve) {
@@ -29685,7 +29698,7 @@ function openModelShelf() {
   window.__massaiModelShelf = function () {
     const state = status();
     const vault = vaultLoad();
-    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, dualActive: dualEnabled && aicoreAvailable() && ecoReason() === '', auto: autoBrain, eco: ecoReason(), device: deviceHeat(), choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
+    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, dualActive: dualEnabled && aicoreAvailable() && ecoReason() === '', auto: autoBrain, eco: ecoReason(), device: deviceHeat(), health: healthOf(), choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
   };
   const rememberInVault = function (entry, file, url) {
     const vault = vaultLoad().filter(function (item) { return item.file !== file; });
@@ -29714,6 +29727,18 @@ function openModelShelf() {
   const targetEntry = function () {
     if (effectiveChoice() === 'balanced') return balancedEntry();
     return LOCAL_MODELS[chooseForPhone()];
+  };
+  const healthOf = function () {
+    const files = installedFiles();
+    const vault = vaultLoad();
+    const paths = files.map(function (file) { return file.path; });
+    const statuses = paths.map(function (path) { return healthState[path] || ''; });
+    const verified = statuses.filter(function (status) { return status === 'verified' }).length;
+    const mismatch = statuses.filter(function (status) { return status === 'MISMATCH' }).length;
+    const unverified = statuses.filter(function (status) { return status === '' || status === 'hashed' || status === 'unreadable' }).length;
+    const missingOnPhone = vault.filter(function (entry) { return !files.some(function (file) { return file.name === entry.file; }) }).length;
+    const checked = statuses.filter(function (status) { return status !== '' }).length;
+    return { onPhone: files.length, archived: vault.length, verified: verified, mismatch: mismatch, unverified: unverified, checked: checked, missingOnPhone: missingOnPhone };
   };
   const comparisonEntry = function () {
     const primary = LOCAL_MODELS[chooseForPhone()];
@@ -29877,6 +29902,7 @@ function openModelShelf() {
       + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">TALK TO IT</div><div style="display:flex;gap:4px"><input id="mshelfPrompt" value="' + storyEsc(chatPrompt) + '" placeholder="ask the local model anything…" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><button id="mshelfAsk" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">ask</button><button id="mshelfCompare" style="padding:6px 8px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">compare ' + files.length + '</button></div>' + (chatLog.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">load a model, ask it something, or install two and compare the middle choice against the best.</p>' : chatLog.map(function (entry) { return '<div style="border-top:1px solid #1f1b16;padding:3px 0;font-size:9px"><div style="color:#6f6553">' + storyEsc(String(entry.model).slice(0, 40)) + '</div><div style="color:#DCD3C2;white-space:pre-wrap">' + storyEsc(String(entry.answer).slice(0, 600)) + '</div></div>'; }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL BRAIN</span><span style="color:' + (aicoreAvailable() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (aicoreAvailable() ? 'system brain available' : 'no system brain here') + '</span></div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">the strongest setup runs <b>both</b>: the phone\'s own gemini nano and the downloaded abliterated model answer every question, then you pick. ' + (aicoreAvailable() ? '' : 'this phone has no system brain, so the local model answers alone.') + '</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfDual" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:' + (dualEnabled ? '#0c1810' : '#14110e') + ';color:' + (dualEnabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (dualEnabled ? 'run both: on' : 'run both: off') + '</button><button id="mshelfAicore" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check system brain</button><button id="mshelfAuto" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (autoBrain ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">auto by battery/heat: ' + (autoBrain ? 'on' : 'off') + '</button></div>' + (ecoReason() !== '' ? '<div style="color:#E7C77C;font-size:9px;margin-top:4px">eco: ' + storyEsc(ecoReason()) + ' - the local model answers alone until it passes.</div>' : '') + '</section>'
+      + (function () { const health = healthOf(); return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">MODEL HEALTH</span><span style="color:' + (health.mismatch > 0 ? '#FF9B9B' : health.verified > 0 ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + health.onPhone + ' on phone · ' + health.archived + ' archived</span></div><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><button id="mshelfHealth" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">check integrity</button><span style="color:#6f6553;font-size:9px">' + health.verified + ' verified · ' + health.mismatch + ' mismatch · ' + health.unverified + ' unchecked' + (health.missingOnPhone > 0 ? ' · ' + health.missingOnPhone + ' archived but not here' : '') + '</span></div><p style="color:#6f6553;font-size:9px;margin:4px 0 0">check integrity re-hashes every model on the phone and compares it with the archived sha256 - the fastest way to know your copies are still the real ones.</p></section>'; })()
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">PRESERVATION VAULT</span><span style="color:#6f6553;font-size:9px">' + vault.length + ' saved</span></div><p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0 0 5px">models get taken down. every download records its name, source and sha256 here; keep your own copies with export, and keep the manifest with your backups. a model on your phone cannot be revoked.</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfManifest" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">save preservation manifest</button><button id="mshelfCopyLinks" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">copy all model links</button><button id="mshelfProtect" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">protect everything (export copies + manifest)</button></div>'
       + (vault.length === 0 ? '' : '<div style="margin-top:5px">' + vault.slice(-6).reverse().map(function (item) { return '<div style="display:flex;gap:5px;font-size:9px;padding:2px 0;border-top:1px solid #1f1b16;color:#8a7c62"><span style="flex:1">' + storyEsc(item.file) + ' <span style="color:#6f6553">' + storyEsc(item.repo || '') + (item.sha256 ? ' · sha ' + storyEsc(String(item.sha256).slice(0, 10)) : '') + '</span></span><button data-vaultcopy="' + storyEsc(item.url) + '" style="padding:1px 6px;border-radius:5px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:8px">link</button></div>'; }).join('') + '</div>')
       + '</section>'
@@ -29911,6 +29937,14 @@ function openModelShelf() {
     document.getElementById('mshelfDual').addEventListener('click', function () { dualEnabled = !dualEnabled; try { window.localStorage.setItem('massai_dual_brain', dualEnabled ? '1' : '0'); } catch (error) { void error } message = dualEnabled ? 'both brains will answer - system + abliterated.' : 'only the local model will answer.'; draw(); });
     document.getElementById('mshelfAicore').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.aicoreStatus) { window.MassaiHost.aicoreStatus(); message = 'checking the system brain…'; } else { message = 'the system brain needs the massai android app.'; } } catch (error) { message = 'could not check the system brain.'; } draw(); });
     document.getElementById('mshelfProtect').addEventListener('click', function () { protectEverything(); });
+    document.getElementById('mshelfHealth').addEventListener('click', function () {
+      const files = installedFiles();
+      if (files.length === 0) { message = 'no models on this phone to check.'; draw(); return; }
+      if (!window.MassaiHost || typeof window.MassaiHost.localModelSha256 !== 'function') { message = 'checking needs the massai android app.'; draw(); return; }
+      message = 're-hashing ' + files.length + ' model(s)…';
+      files.forEach(function (file) { try { window.MassaiHost.localModelSha256(file.path); } catch (error) { void error } });
+      draw();
+    });
     document.getElementById('mshelfAsk').addEventListener('click', function () { runChat(chatPrompt); if (String(chatPrompt).trim() !== '') { chatPrompt = ''; draw(); } });
     document.getElementById('mshelfCompare').addEventListener('click', function () { runCompare(chatPrompt); if (String(chatPrompt).trim() !== '') { chatPrompt = ''; draw(); } });
     const promptInput = document.getElementById('mshelfPrompt');
@@ -29955,6 +29989,7 @@ function openModelArchive() {
   const installed = function () { try { if (window.MassaiHost && window.MassaiHost.localModelInstalledJson) { const parsed = JSON.parse(String(window.MassaiHost.localModelInstalledJson() || '[]')); if (Array.isArray(parsed)) return parsed; } } catch (error) { void error } return [] };
   const verifyState = {};
   const hashCache = {};
+  const priorHashed = window.__massaiModelHashed;
   let familyArchives = [];
   let familyNote = '';
   let message = 'the open record: every model, its source and its hash - so a lost copy can always be rebuilt.';
@@ -30026,7 +30061,7 @@ function openModelArchive() {
       + '</div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RESTORE AN ARCHIVE</div><textarea id="maImport" placeholder="paste a massai model archive json…" style="width:100%;box-sizing:border-box;min-height:3.4rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:9px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="maImportBtn" style="margin-top:5px;padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">restore the sources</button></section>'
       + '</div></div>';
-    document.getElementById('maClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('maClose').addEventListener('click', function () { window.__massaiModelHashed = priorHashed; panel.remove() });
     document.getElementById('maShare').addEventListener('click', function () { shareArchive().then(function () { message = familyNote; draw(); }); });
     document.getElementById('maLoadFamily').addEventListener('click', function () { loadFamilyArchives().then(function () { message = familyNote; draw(); }); });
     panel.querySelectorAll('[data-mafamily]').forEach(function (button) { button.addEventListener('click', function () { const entry = familyArchives[Number(button.getAttribute('data-mafamily'))]; if (entry === undefined) return; const count = restoreArchive(entry); message = 'restored ' + count + ' archive source(s) from ' + String(entry.name || entry.member || 'a family phone') + '.'; draw(); }); });

@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.95'
+const ASSIST_VERSION = '8.96'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.95'
+const ASSIST_CACHE_KEY = '8.96'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4793,7 +4793,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.95 keeps the lifeboat honest</b>: a gentle weekly nudge appears when the last export is more than a week old (or missing), the lifeboat can turn the nudge off, and a fresh export clears it - so the copy that can rebuild this phone never quietly rots.</p>
+<p class="note"><b>Version 8.96 adds model health</b>: the shelf re-hashes every model on the phone and compares it with the archived sha256 in one tap - verified, mismatch or unchecked - and names copies that are archived but no longer on this phone.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
