@@ -3422,6 +3422,10 @@ function offlineAnswer(question) {
   if (/^export (my |the )?chess game$|^chess pgn$|^save the chess game$/.test(said)) { const pgn = window.__massaiChess.pgn(); try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-chess.pgn', pgn); return 'choose where to save the chess game (pgn).'; } } catch (error) { void error } try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn); } catch (error) { void error } return 'the chess game is copied as pgn.'; }
   if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
   if (/^chess ladder$|^family chess ladder$/.test(said)) return window.__massaiChess.ladder();
+  if (/^opening trainer$|^learn (chess )?openings$|^(practise|practice) (chess )?openings$|^opening academy$|^chess academy$/.test(said)) return openChessOpenings();
+  if (/^(practise|practice|drill) (the )?(italian|spanish|sicilian|french|caro|scandinavian|alekhine|queens|slav|kings indian|nimzo|english|reti)/.test(said)) { const openingMsg = window.__massaiChess.startDrill(said.replace(/^(practise|practice|drill) (the )?/, '')); try { window.__massaiChess.open(); } catch (error) { void error } return openingMsg; }
+  if (/^stop the (opening )?drill$|^stop drilling$/.test(said)) return window.__massaiChess.stopDrill();
+  if (/^(my|learned) openings$|^opening mastery$/.test(said)) { const learnedLines = window.__massaiChess.openings().filter(function (opening) { return opening.learned === true; }); return learnedLines.length === 0 ? 'no openings learned yet - say "opening trainer" and pick one.' : 'learned: ' + learnedLines.map(function (opening) { return opening.name; }).join(', ') + '.'; }
   if (/^what level should i play$|^suggest a chess level$|^am i ready for a harder chess level$/.test(said)) return window.__massaiChess.suggest();
   if (/^what opening is this$|^name this opening$/.test(said)) { const opening = window.__massaiChess.opening(); return opening === '' ? 'not far enough into a known opening yet.' : 'this looks like the ' + opening + '.'; }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
@@ -5645,6 +5649,7 @@ function offlineAnswer(question) {
     let selected = -1;
     let skin = gameSkin();
     let timer = null;
+    let flipped = false;
     const clockText = function () {
       try {
         const info = window.__massaiChess.clock();
@@ -5660,7 +5665,8 @@ function offlineAnswer(question) {
       const snap = window.__massaiChess.snapshot();
       const boardEl = document.getElementById('cgBoard');
       boardEl.innerHTML = '';
-      for (let i = 0; i < 64; i += 1) {
+      for (let display = 0; display < 64; display += 1) {
+        const i = flipped ? 63 - display : display;
         const cell = document.createElement('button');
         cell.type = 'button';
         const light = (Math.floor(i / 8) + i % 8) % 2 === 0;
@@ -5704,6 +5710,7 @@ function offlineAnswer(question) {
         + '<button class="cg-btn" id="cgReview">review</button>'
         + '<button class="cg-btn" id="cgTrain">practice</button>'
         + '<button class="cg-btn" id="cgScan">scan</button>'
+        + '<button class="cg-btn" id="cgFlip">flip</button>'
         + '<button class="cg-btn" id="cgUndo">undo</button>'
         + '<button class="cg-btn" id="cgTutor">tutor</button>'
         + '<button class="cg-btn" id="cgNew">new</button>'
@@ -5727,6 +5734,8 @@ function offlineAnswer(question) {
       if (scanButton !== null) scanButton.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.scanBoard()); });
       const undoButton = document.getElementById('cgUndo');
       if (undoButton !== null) undoButton.addEventListener('click', () => { selected = -1; if (typeof say === 'function') say(window.__massaiChess.undo()); render(); });
+      const flipButton = document.getElementById('cgFlip');
+      if (flipButton !== null) flipButton.addEventListener('click', () => { flipped = !flipped; render(); });
       const tutorButton = document.getElementById('cgTutor');
       if (tutorButton !== null) tutorButton.addEventListener('click', () => { const on = window.__massaiChess.setTutor(!window.__massaiChess.tutorState().on); if (typeof say === 'function') say('tutor ' + (on ? 'on - it will tell you when a move gives something away.' : 'off - quiet board.')); });
       const cgReview = document.getElementById('cgReview');
@@ -8206,6 +8215,23 @@ const CHESS = (function () {
     ['c2c4', 'e7e5', 'b1c3', 'g8f6', 'g2g3', 'd7d5'],                     // English
     ['g1f3', 'd7d5', 'd2d4', 'g8f6', 'c2c4', 'e7e6'],                     // Reti
   ];
+  const OPENING_NAMES = ['Italian game', 'Spanish game', 'Sicilian defence', 'Closed Sicilian', 'French defence', 'Caro-Kann defence', 'Scandinavian defence', 'Alekhine defence', 'Queens gambit declined', 'Slav defence', 'Kings Indian defence', 'Nimzo-Indian defence', 'English opening', 'Reti opening'];
+  const OPENING_IDEAS = [
+    'Quick development, bishop to c4 aiming at f7; the oldest trap in chess.',
+    'Bishop to b5 pins the knight and pressures the centre; a slow, lasting squeeze.',
+    'Open the c-file and trade the d-pawn for active pieces - black plays for counterplay.',
+    'A closed build-up with g3 and Bg2; slow manoeuvring, king safety first.',
+    'Black builds a solid pawn wall; white attacks the e6 pawn with d4 and pieces.',
+    'Black supports d5 with the c-pawn; white gets quick development and space.',
+    'Black recaptures the pawn with the queen (or knight) and accepts an active but exposed queen.',
+    'Black invites white forward with e5 and then hits the pawn chain with d6.',
+    'White builds the classic pawn centre and develops before freeing the position.',
+    'Black solidifies d5 with c6; white develops naturally and aims at e5.',
+    'Black allows white a big centre then attacks it with g6, Bg7 and pieces.',
+    'Black pins the knight with Bb4 and fights for the centre with pieces, not pawns.',
+    'White plays c4 and g3 first, controlling d5 without committing the d-pawn.',
+    'White develops the knight first, then builds a flexible c4/d4 set-up.',
+  ];
   function openingMove() {
     if (moveLog.length > 8) return null;
     const candidates = [];
@@ -8342,16 +8368,81 @@ const CHESS = (function () {
   }
   function openingName() {
     if (moveLog.length < 4 || moveLog.length > 12) return '';
-    const names = ['Italian game', 'Spanish game', 'Sicilian defence', 'Closed Sicilian', 'French defence', 'Caro-Kann defence'];
     for (let index = 0; index < OPENING_LINES.length; index += 1) {
       const line = OPENING_LINES[index];
       let matches = true;
       for (let ply = 0; ply < moveLog.length && ply < line.length; ply += 1) {
         if (line[ply] !== moveLog[ply]) { matches = false; break; }
       }
-      if (matches && moveLog.length >= Math.min(4, line.length)) return names[index] || '';
+      if (matches && moveLog.length >= Math.min(4, line.length)) return OPENING_NAMES[index] || '';
     }
     return '';
+  }
+  // --- opening academy: a drill for every line, with mastery kept per opening ----------------------
+  let drill = null;
+  const MASTERY_KEY = 'massai_chess_openings';
+  function masteryLoad() { try { const saved = JSON.parse(window.localStorage.getItem(MASTERY_KEY) || '{}'); return saved !== null && typeof saved === 'object' ? saved : {} } catch (error) { return {} } }
+  function masterySave(value) { try { window.localStorage.setItem(MASTERY_KEY, JSON.stringify(value)); } catch (error) { void error } }
+  function openingsList() {
+    const mastery = masteryLoad();
+    return OPENING_LINES.map(function (line, index) {
+      const name = OPENING_NAMES[index] || ('opening ' + (index + 1));
+      return { name: name, moves: line.slice(), plies: line.length, idea: OPENING_IDEAS[index] || '', learned: mastery[name] !== undefined };
+    });
+  }
+  function startDrill(which) {
+    const list = openingsList();
+    let index = -1;
+    if (typeof which === 'number') index = which;
+    else {
+      const wanted = String(which || '').toLowerCase();
+      index = list.findIndex(function (opening, at) { return opening.name.toLowerCase() === wanted || opening.name.toLowerCase().indexOf(wanted) >= 0 || wanted.indexOf(opening.name.toLowerCase().split(' ')[0]) >= 0; });
+    }
+    if (index < 0 || index >= list.length) return 'i do not know that opening yet - try: ' + list.map(function (opening) { return opening.name; }).join(', ') + '.';
+    parseStart();
+    gameSaved = false;
+    drill = { line: list[index].moves.slice(), index: 0, name: list[index].name };
+    refreshBoard();
+    return 'drill: ' + drill.name + ' - the book move is ' + drill.line[0] + '. follow the line; i will play the replies.';
+  }
+  function stopDrill() { drill = null; return 'drill stopped.'; }
+  function drillState() { return drill === null ? { active: false, learned: Object.keys(masteryLoad()).length } : { active: true, name: drill.name, index: drill.index, total: drill.line.length, expected: drill.line[drill.index] || '' }; }
+  function applyNamedMove(name) {
+    const legal = legalMoves(turn);
+    const found = legal.find(function (move) { return nameOf(move[0]) + nameOf(move[1]) === String(name).slice(0, 4); });
+    if (found === undefined) return false;
+    apply(found[0], found[1], found[2]);
+    return true;
+  }
+  function drillPlayerMove(from, to) {
+    if (drill === null) return false;
+    const played = nameOf(from) + nameOf(to);
+    const expected = drill.line[drill.index];
+    if (played !== String(expected).slice(0, 4)) {
+      lastFeedback = 'the book move here is ' + expected + '.';
+      try { if (typeof say === 'function') say('tutor: not this line - the book move is ' + expected + '.'); } catch (error) { void error }
+      refreshBoard();
+      return false;
+    }
+    if (!applyNamedMove(expected)) { drill = null; return false; }
+    drill.index += 1;
+    if (drill.index < drill.line.length) {
+      if (!applyNamedMove(drill.line[drill.index])) { drill = null; refreshBoard(); return true; }
+      drill.index += 1;
+    }
+    if (drill.index >= drill.line.length) {
+      const mastery = masteryLoad();
+      mastery[drill.name] = { at: new Date().toISOString() };
+      masterySave(mastery);
+      const finished = drill.name;
+      drill = null;
+      refreshBoard();
+      try { if (typeof say === 'function') say('line complete: ' + finished + ' - one more opening in your head.'); } catch (error) { void error }
+      return true;
+    }
+    refreshBoard();
+    try { if (typeof say === 'function') say('good. next: ' + drill.line[drill.index] + '.'); } catch (error) { void error }
+    return true;
   }
   function ladderLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_chess_ladder') || '{}'); return saved !== null && typeof saved === 'object' ? saved : {} } catch (error) { return {} } }
   function ladderSave(value) { try { window.localStorage.setItem('massai_chess_ladder', JSON.stringify(value)); } catch (error) { void error } }
@@ -8707,7 +8798,13 @@ const CHESS = (function () {
     return 'played ' + move[1] + ' to ' + move[2] + '.';
   }
 
-  function open() { const ui = window.__massaiChessUI; if (ui) ui.open(); }
+  function open() {
+    const ui = window.__massaiChessUI;
+    if (ui) { ui.open(); return; }
+    try { if (typeof obey === 'function') obey('chess board'); } catch (error) { void error }
+    const created = window.__massaiChessUI;
+    if (created) created.open();
+  }
   function close() { const ui = window.__massaiChessUI; if (ui) ui.close(); }
   function reset() {
     saveGame(terminalKind() || 'unfinished');
@@ -8765,6 +8862,7 @@ const CHESS = (function () {
     uiMove: function (fromText, toText) {
       const from = indexOf(fromText);
       const to = indexOf(toText);
+      if (drill !== null) return drillPlayerMove(from, to);
       const ok = playerMove(from, to);
       if (ok) { refreshBoard(); reply(); }
       return ok;
@@ -8784,6 +8882,10 @@ const CHESS = (function () {
     scanBoard: scanBoard,
     undo: undoMove,
     pgn: pgnText,
+    openings: openingsList,
+    startDrill: startDrill,
+    stopDrill: stopDrill,
+    drill: drillState,
     opening: openingName,
     suggest: suggestLevel,
     ladder: ladderText,
@@ -22389,7 +22491,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -30929,6 +31031,47 @@ function openPhotoReader() {
   panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the photo reader: choose a photo and have it read.';
+}
+
+// --- chess academy: every opening line, with a drill and a mastery mark -------------------------
+function openChessOpenings() {
+  const old = document.getElementById('mindChessOpenings');
+  if (old !== null) { old.remove(); return 'the opening academy closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindChessOpenings';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(231,199,124,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'pick a line. you play the book moves; the board plays the replies; the line is marked learned when you finish it.';
+  let list = [];
+  try { list = typeof window.__massaiChess !== 'undefined' && typeof window.__massaiChess.openings === 'function' ? window.__massaiChess.openings() : []; } catch (error) { list = []; }
+  const learnedCount = function () { return list.filter(function (opening) { return opening.learned === true; }).length; };
+  window.__massaiChessOpenings = function () { return { openings: list.length, learned: learnedCount(), message: message }; };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">CHESS ACADEMY</b><span style="flex:1;color:#8a7c62;font-size:10px">' + learnedCount() + ' of ' + list.length + ' lines learned</span><button id="coClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
+      + list.map(function (opening, index) {
+        return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><b style="flex:1;color:#DCD3C2;font-size:11px">' + storyEsc(opening.name) + '</b>' + (opening.learned === true ? '<span style="color:#7EE2A8;font-size:9px">learned</span>' : '') + '<button data-opening="' + index + '" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">practise</button></div><div style="color:#8a7c62;font-size:9px;line-height:1.5">' + storyEsc(opening.idea) + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px;font-family:ui-monospace,Menlo,monospace">' + storyEsc(opening.moves.map(function (move) { return move.slice(0, 2) + '-' + move.slice(2); }).join(' ')) + '</div></section>';
+      }).join('')
+      + '</div></div>';
+    document.getElementById('coClose').addEventListener('click', function () { panel.remove() });
+    panel.querySelectorAll('[data-opening]').forEach(function (button) { button.addEventListener('click', function () {
+      const opening = list[Number(button.getAttribute('data-opening'))];
+      if (opening === undefined) return;
+      let reply = '';
+      try { reply = window.__massaiChess.startDrill(opening.name); } catch (error) { reply = 'the board is not ready.'; }
+      panel.remove();
+      try { window.__massaiChess.open(); } catch (error) { void error }
+      try { if (typeof say === 'function') say(reply); } catch (error) { void error }
+    }); });
+  };
+  const closeRoom = function () { panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
+  draw();
+  return 'the chess academy: ' + list.length + ' opening lines - ' + learnedCount() + ' learned.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 8;
