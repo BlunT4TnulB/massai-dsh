@@ -2758,6 +2758,7 @@ function offlineAnswer(question) {
   if (/^(the )?model shelf$|^local models$|^ai models$|^on-device models$|^(the )?abliterated models$/.test(said)) return openModelShelf();
   if (/^(the )?model archive$|^archive models$|^verify my models$|^back up my models$/.test(said)) return openModelArchive();
   if (/^(the )?lifeboat$|^escape kit$|^back up massai$|^continuity$|^save everything$/.test(said)) return openLifeboat();
+  if (/^(the )?photo reader$|^read a photo$|^read this page$|^vision$|^read a worksheet$/.test(said)) return openPhotoReader();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
   if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(said)) return openAutoSkip();
@@ -2767,6 +2768,7 @@ function offlineAnswer(question) {
   if (/^(the )?model shelf$|^local models$|^ai models$|^on-device models$|^(the )?abliterated models$/.test(said)) return openModelShelf();
   if (/^(the )?model archive$|^archive models$|^verify my models$|^back up my models$/.test(said)) return openModelArchive();
   if (/^(the )?lifeboat$|^escape kit$|^back up massai$|^continuity$|^save everything$/.test(said)) return openLifeboat();
+  if (/^(the )?photo reader$|^read a photo$|^read this page$|^vision$|^read a worksheet$/.test(said)) return openPhotoReader();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21986,7 +21988,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Lifeboat', 'lifeboat'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Lifeboat', 'lifeboat'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -30107,6 +30109,102 @@ function openLifeboat() {
   };
   draw();
   return 'the lifeboat: ' + Object.keys(gather().data).length + ' keys ready to export.';
+}
+
+// --- photo reader: read a page, a sign or a worksheet with the phone brain ---------------------
+function openPhotoReader() {
+  const old = document.getElementById('mindPhotoReader');
+  if (old !== null) { old.remove(); return 'the photo reader closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindPhotoReader';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let photo = null;
+  let result = '';
+  let source = '';
+  let message = 'choose a photo of a page, a sign or a worksheet - the phone brain reads it offline when gemini nano is on this phone.';
+  let pending = null;
+  const priorImage = window.__massaiAicoreImage;
+  const priorError = window.__massaiAicoreError;
+  window.__massaiAicoreImage = function (text) { if (pending !== null) { const settle = pending; pending = null; settle(null, String(text || '')); return; } if (typeof priorImage === 'function') { try { priorImage(text); } catch (error) { void error } } };
+  window.__massaiAicoreError = function (errorText) { if (pending !== null) { const settle = pending; pending = null; settle(String(errorText || 'the phone brain could not answer')); return; } if (typeof priorError === 'function') { try { priorError(errorText); } catch (error) { void error } } };
+  const restore = function () { window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; };
+  const aicoreReady = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.aicoreAvailable === 'function' && window.MassaiHost.aicoreAvailable() === true); } catch (error) { return false; } };
+  window.__massaiImagePicked = function (ok, base64, name) {
+    if (ok !== true || String(base64 || '') === '') { message = 'that photo could not be read.'; draw(); return; }
+    photo = { base64: String(base64), mime: 'image/jpeg', name: String(name || 'photo'), url: 'data:image/jpeg;base64,' + String(base64) };
+    result = ''; source = ''; message = 'photo ready: ' + photo.name + '. ask it something below.';
+    draw();
+  };
+  window.__massaiPhotoReader = function () { return { hasPhoto: photo !== null, prompt: String((document.getElementById('prPrompt') || {}).value || ''), result: result, source: source, message: message }; };
+  const pick = function () {
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.pickImage === 'function') { message = 'choose a photo…'; window.MassaiHost.pickImage(); draw(); return; }
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'environment'); input.style.display = 'none';
+      input.addEventListener('change', function () {
+        const file = input.files && input.files[0];
+        if (file === undefined) return;
+        const reader = new FileReader();
+        reader.onload = function () { const dataUrl = String(reader.result || ''); photo = { base64: dataUrl.split(',')[1] || '', mime: file.type || 'image/jpeg', name: file.name || 'photo', url: dataUrl }; result = ''; source = ''; message = 'photo ready.'; draw(); };
+        reader.readAsDataURL(file);
+        input.remove();
+      });
+      document.body.appendChild(input);
+      input.click();
+    } catch (error) { message = 'could not open a picker here.'; draw(); }
+  };
+  const promptValue = function () { const field = document.getElementById('prPrompt'); return String((field === null ? {} : field).value || '').trim() || 'Read any text in this image verbatim, then describe what matters in a few short sentences.'; };
+  const read = function () {
+    if (photo === null) { message = 'choose a photo first.'; draw(); return; }
+    const prompt = promptValue();
+    message = 'reading the photo…';
+    draw();
+    if (aicoreReady() && window.MassaiHost && typeof window.MassaiHost.aicoreImage === 'function') {
+      pending = function (errorText, text) {
+        if (errorText !== null && errorText !== undefined && String(errorText).length > 0) { message = String(errorText); draw(); return; }
+        result = String(text || '').trim(); source = 'phone brain'; message = 'read by the phone brain, offline.'; draw();
+      };
+      try { window.MassaiHost.aicoreImage(photo.base64, prompt); } catch (error) { pending = null; message = 'could not ask the phone brain.'; draw(); }
+      return;
+    }
+    fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: photo.base64, mime: photo.mime, prompt: prompt }) })
+      .then(function (response) { return response.json() }).then(function (body) { if (body && body.ok === true) { result = String(body.text || '').trim(); source = 'the online vision line'; message = 'read online.'; } else { message = 'the vision line could not read it: ' + String((body && body.error) || 'unknown'); } draw(); })
+      .catch(function () { message = 'could not reach the vision line - the phone brain and the local model still work offline.'; draw(); });
+  };
+  const copyResult = function () { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(result); } catch (error) { void error } message = 'copied the reading.'; draw(); };
+  const saveResult = function () {
+    if (result === '') { message = 'read something first.'; draw(); return; }
+    try {
+      const list = JSON.parse(window.localStorage.getItem('massai_notes') || '[]');
+      const notes = Array.isArray(list) ? list : [];
+      notes.push({ at: Date.now(), text: 'Photo read (' + source + '): ' + result.slice(0, 1200) });
+      window.localStorage.setItem('massai_notes', JSON.stringify(notes.slice(-200)));
+      message = 'saved to notes.';
+    } catch (error) { message = 'could not save the note.'; }
+    draw();
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">PHOTO READER</b><span style="flex:1;color:' + (aicoreReady() ? '#7EE2A8' : '#8a7c62') + ';font-size:10px">' + (aicoreReady() ? 'phone brain ready (offline)' : 'online vision (needs the line)') + '</span><button id="prClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
+      + '<section style="border:1px solid rgba(126,226,168,.35);border-radius:12px;padding:9px;background:#0c1810"><div style="display:flex;gap:5px;flex-wrap:wrap"><button id="prPick" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.6);background:#0c1810;color:#7EE2A8;cursor:pointer">choose a photo</button><button id="prRead" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(231,199,124,.6);background:#14110e;color:#E7C77C;cursor:pointer">read this photo</button></div>' + (photo === null ? '<p style="color:#6f6553;font-size:9px;margin:5px 0 0">a worksheet, a page of a book, a sign, a label - the phone brain reads it without sending it anywhere when gemini nano is available.</p>' : '<img src="' + storyEsc(photo.url) + '" alt="photo" style="margin-top:6px;max-height:14rem;max-width:100%;border-radius:8px">') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT SHOULD IT DO</div><input id="prPrompt" placeholder="read the text, explain the maths, translate…" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><p style="color:#6f6553;font-size:9px;margin:4px 0 0">leave it empty for "read any text and describe what matters".</p></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">THE READING</span><span style="color:#6f6553;font-size:9px">' + storyEsc(source) + '</span></div>' + (result === '' ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing read yet.</p>' : '<div style="color:#DCD3C2;font-size:11px;line-height:1.6;white-space:pre-wrap">' + storyEsc(result) + '</div><div style="display:flex;gap:4px;margin-top:5px"><button id="prCopy" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">copy</button><button id="prNote" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">save to notes</button></div>') + '</section>'
+      + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the phone brain runs on this device with gemini nano; the online vision line only sends the photo when there is no phone brain and you tap read. neither is required for the school, the macros or the local model shelf.</p>'
+      + '</div></div>';
+    document.getElementById('prClose').addEventListener('click', function () { restore(); panel.remove() });
+    document.getElementById('prPick').addEventListener('click', pick);
+    document.getElementById('prRead').addEventListener('click', read);
+    const copyButton = document.getElementById('prCopy');
+    if (copyButton !== null) copyButton.addEventListener('click', copyResult);
+    const noteButton = document.getElementById('prNote');
+    if (noteButton !== null) noteButton.addEventListener('click', saveResult);
+  };
+  draw();
+  return 'the photo reader: choose a photo and have it read.';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 12;

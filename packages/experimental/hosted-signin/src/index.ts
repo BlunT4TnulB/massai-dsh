@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.91'
+const ASSIST_VERSION = '8.92'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.91'
+const ASSIST_CACHE_KEY = '8.92'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3182,6 +3182,46 @@ Answer as much or as little as you like — every question has an option, and ev
       catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'spotify did not answer' }) }
     },
   })
+  // General photo reading: text, worksheets, signs. Same vision service as the plant shelf.
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/vision', auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') { respond(res, 405, { ok: false, error: 'method not allowed' }); return }
+      const own = isOwnerRequest(req)
+      const member = memberFromCookie(String(req.headers.cookie ?? ''))
+      if (!own && member === '' && creatorFromRequest(req) === '') { respond(res, 403, { ok: false, error: 'sign in first' }); return }
+      const key = process.env.GEMINI_API_KEY ?? ''
+      if (key === '') { respond(res, 503, { ok: false, error: 'no vision service configured' }); return }
+      try {
+        const body = JSON.parse(await readBody(req)) as { image?: unknown; mime?: unknown; prompt?: unknown }
+        const image = String(body.image ?? '')
+        const mime = String(body.mime ?? 'image/jpeg')
+        const prompt = String(body.prompt ?? '').slice(0, 500) || 'Read any text in this image verbatim, then describe what matters in three short sentences. If there is no text, describe the picture plainly.'
+        if (image.length < 512) { respond(res, 400, { ok: false, error: 'no photo' }); return }
+        if (image.length > 8_000_000) { respond(res, 413, { ok: false, error: 'that photo is too large' }); return }
+        const model = process.env.GEMINI_MODEL ?? 'gemini-flash-latest'
+        const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [
+              { text: prompt + ' Answer in plain text only, no markdown.' },
+              { inline_data: { mime_type: mime, data: image } },
+            ] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
+          }),
+          signal: AbortSignal.timeout(60_000),
+        })
+        const text = await gemini.text()
+        if (!gemini.ok) { respond(res, 502, { ok: false, error: 'the vision line did not answer' }); return }
+        let parsed: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } = {}
+        try { parsed = JSON.parse(text) } catch { respond(res, 502, { ok: false, error: 'unreadable answer' }); return }
+        const said = (parsed.candidates?.[0]?.content?.parts ?? []).map(part => String(part.text ?? '')).join('').trim()
+        if (said === '') { respond(res, 502, { ok: false, error: 'the vision line said nothing' }); return }
+        respond(res, 200, { ok: true, text: said.slice(0, 4000) }, { 'cache-control': 'no-store' })
+      } catch (error) { respond(res, 502, { ok: false, error: error instanceof Error ? error.message : 'vision failed' }) }
+    },
+  })
+
   // Plant photo identification: convenience only, with the danger stated everywhere.
   ctx.webServer.register({
     kind: 'exact', path: '/api/plant', auth: 'anonymous',
@@ -4753,7 +4793,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.91 makes the brain shelf adaptive and the lifeboat shareable</b>: dual brain pauses itself on low battery or heat and returns when cool, and a lifeboat can be shared through the family shelf so a new phone restores another phone’s macros, records and model vault in one tap.</p>
+<p class="note"><b>Version 8.92 adds the photo reader</b>: choose a photo of a page, a sign or a worksheet and have it read - by the phone brain offline when Gemini Nano is present, or by the vision line when the phone has none - then copy it or save the reading to notes.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

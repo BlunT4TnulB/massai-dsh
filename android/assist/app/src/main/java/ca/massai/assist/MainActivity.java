@@ -440,6 +440,7 @@ public class MainActivity extends Activity {
   private static final int REQUEST_PICK_MODEL = 4301;
   private static final int REQUEST_EXPORT_MODEL = 4302;
   private static final int REQUEST_SAVE_TEXT = 4303;
+  private static final int REQUEST_PICK_IMAGE = 4304;
   private static volatile boolean DOWNLOAD_CANCEL = false;
   private static volatile String PENDING_EXPORT = "";
   private static volatile String PENDING_SAVE_TEXT = "";
@@ -449,6 +450,34 @@ public class MainActivity extends Activity {
     super.onActivityResult(requestCode, resultCode, data);
     if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
     final android.net.Uri destination = data.getData();
+    if (requestCode == REQUEST_PICK_IMAGE) {
+      new Thread(() -> {
+        try {
+          java.io.InputStream raw = getContentResolver().openInputStream(destination);
+          android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+          options.inJustDecodeBounds = true;
+          android.graphics.BitmapFactory.decodeStream(raw, null, options);
+          try { raw.close(); } catch (Throwable ignored) { }
+          raw = getContentResolver().openInputStream(destination);
+          int sample = 1;
+          int longest = Math.max(options.outWidth, options.outHeight);
+          while (longest / sample > 1200) sample *= 2;
+          options.inJustDecodeBounds = false;
+          options.inSampleSize = sample;
+          android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(raw, null, options);
+          try { raw.close(); } catch (Throwable ignored) { }
+          if (bitmap == null) throw new java.io.IOException("could not read the photo");
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out);
+          String base64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+          String name = displayNameOf(destination);
+          postJs("window.__massaiImagePicked && window.__massaiImagePicked(true," + JSONObject.quote(base64) + "," + JSONObject.quote(name == null ? "photo" : name) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiImagePicked && window.__massaiImagePicked(false,'','')");
+        }
+      }, "massai-image-pick").start();
+      return;
+    }
     if (requestCode == REQUEST_EXPORT_MODEL) {
       final String sourcePath = PENDING_EXPORT;
       PENDING_EXPORT = "";
@@ -2044,6 +2073,20 @@ public class MainActivity extends Activity {
           postJs("window.__massaiModelHashed && window.__massaiModelHashed(" + JSONObject.quote(source) + ",'')");
         }
       }, "massai-model-sha").start();
+    }
+
+    /** Pick a photo for the photo reader; returns a downscaled jpeg as base64. */
+    @JavascriptInterface public void pickImage() {
+      runOnUiThread(() -> {
+        try {
+          Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+          intent.addCategory(Intent.CATEGORY_OPENABLE);
+          intent.setType("image/*");
+          startActivityForResult(intent, REQUEST_PICK_IMAGE);
+        } catch (Throwable error) {
+          postJs("window.__massaiImagePicked && window.__massaiImagePicked(false,'','')");
+        }
+      });
     }
 
     /** Delete a model file from the app's folder to free space. */
