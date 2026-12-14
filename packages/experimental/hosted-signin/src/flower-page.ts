@@ -30229,21 +30229,45 @@ function openPhotoReader() {
   let result = '';
   let source = '';
   let promptText = '';
+  let answer = '';
+  let pendingLocal = null;
+  const priorLocalAnswer = window.__massaiLocalAnswer;
+  const priorLocalError = window.__massaiLocalError;
+  window.__massaiLocalAnswer = function (text) { if (pendingLocal !== null) { const settle = pendingLocal; pendingLocal = null; settle(null, String(text || '')); return; } if (typeof priorLocalAnswer === 'function') { try { priorLocalAnswer(text); } catch (error) { void error } } };
+  window.__massaiLocalError = function (errorText) { if (pendingLocal !== null) { const settle = pendingLocal; pendingLocal = null; settle(String(errorText || 'the local model could not answer')); return; } if (typeof priorLocalError === 'function') { try { priorLocalError(errorText); } catch (error) { void error } } };
   let message = 'choose a photo of a page, a sign or a worksheet - the phone brain reads it offline when gemini nano is on this phone.';
   let pending = null;
   const priorImage = window.__massaiAicoreImage;
   const priorError = window.__massaiAicoreError;
   window.__massaiAicoreImage = function (text) { if (pending !== null) { const settle = pending; pending = null; settle(null, String(text || '')); return; } if (typeof priorImage === 'function') { try { priorImage(text); } catch (error) { void error } } };
   window.__massaiAicoreError = function (errorText) { if (pending !== null) { const settle = pending; pending = null; settle(String(errorText || 'the phone brain could not answer')); return; } if (typeof priorError === 'function') { try { priorError(errorText); } catch (error) { void error } } };
-  const restore = function () { window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; };
+  const restore = function () { window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; window.__massaiLocalAnswer = priorLocalAnswer; window.__massaiLocalError = priorLocalError; };
   const aicoreReady = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.aicoreAvailable === 'function' && window.MassaiHost.aicoreAvailable() === true); } catch (error) { return false; } };
+  const localReady = function () { try { if (!window.MassaiHost || typeof window.MassaiHost.localModelStatus !== 'function') return false; const status = JSON.parse(String(window.MassaiHost.localModelStatus() || '{}')); return status !== null && status.ready === true; } catch (error) { return false; } };
+  const askLocalAboutReading = function () {
+    if (result === '') { message = 'read a photo first - then the local model can explain it.'; draw(); return; }
+    if (localReady() !== true || !window.MassaiHost || typeof window.MassaiHost.localAsk !== 'function') { message = 'load a local model in the model shelf first (easy mode does it), then it can explain readings offline.'; draw(); return; }
+    const field = document.getElementById('prAsk');
+    let question = String((field === null ? {} : field).value || '').trim();
+    if (question === '') question = 'Explain this in plain words, as if teaching a child.';
+    message = 'the local model is reading it…';
+    draw();
+    pendingLocal = function (errorText, text) {
+      if (errorText !== null && errorText !== undefined && String(errorText).length > 0) { message = String(errorText); draw(); return; }
+      answer = String(text || '').trim();
+      message = answer === '' ? 'the local model had nothing to add.' : 'the local model answered.';
+      draw();
+    };
+    try { window.MassaiHost.localAsk('Text read from a photo:\n' + String(result).slice(0, 3000) + '\n\nQuestion: ' + question, 260); } catch (error) { pendingLocal = null; message = 'could not ask the local model.'; draw(); }
+  };
+  const askPromptState = { value: '' };
   window.__massaiImagePicked = function (ok, base64, name) {
     if (ok !== true || String(base64 || '') === '') { message = 'that photo could not be read.'; draw(); return; }
     photo = { base64: String(base64), mime: 'image/jpeg', name: String(name || 'photo'), url: 'data:image/jpeg;base64,' + String(base64) };
     result = ''; source = ''; message = 'photo ready: ' + photo.name + '. ask it something below.';
     draw();
   };
-  window.__massaiPhotoReader = function () { return { hasPhoto: photo !== null, prompt: String((document.getElementById('prPrompt') || {}).value || ''), result: result, source: source, message: message }; };
+  window.__massaiPhotoReader = function () { return { hasPhoto: photo !== null, prompt: String((document.getElementById('prPrompt') || {}).value || ''), result: result, source: source, answer: answer, localReady: localReady(), message: message }; };
   const pick = function () {
     try {
       if (window.MassaiHost && typeof window.MassaiHost.pickImage === 'function') { message = 'choose a photo…'; window.MassaiHost.pickImage(); draw(); return; }
@@ -30326,6 +30350,7 @@ function openPhotoReader() {
       + '<section style="border:1px solid rgba(126,226,168,.35);border-radius:12px;padding:9px;background:#0c1810"><div style="display:flex;gap:5px;flex-wrap:wrap"><button id="prPick" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.6);background:#0c1810;color:#7EE2A8;cursor:pointer">choose a photo</button><button id="prRead" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(231,199,124,.6);background:#14110e;color:#E7C77C;cursor:pointer">read this photo</button></div>' + (photo === null ? '<p style="color:#6f6553;font-size:9px;margin:5px 0 0">a worksheet, a page of a book, a sign, a label - the phone brain reads it without sending it anywhere when gemini nano is available.</p>' : '<img src="' + storyEsc(photo.url) + '" alt="photo" style="margin-top:6px;max-height:14rem;max-width:100%;border-radius:8px">') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT SHOULD IT DO</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px">' + [['read it', 'Read any text in this image verbatim, then describe what matters in a few short sentences.'], ['explain it', 'Explain what this page is teaching, in plain words a child would understand.'], ['the maths', 'Read the maths problems and work through the first three step by step.'], ['translate', 'Read the text and translate it into the language I ask for; default to French.']].map(function (preset) { return '<button data-prpreset="' + storyEsc(preset[1]) + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer;font-size:9px">' + preset[0] + '</button>'; }).join('') + '</div><input id="prPrompt" value="' + storyEsc(promptText) + '" placeholder="read the text, explain the maths, translate…" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><p style="color:#6f6553;font-size:9px;margin:4px 0 0">leave it empty for "read any text and describe what matters".</p></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">THE READING</span><span style="color:#6f6553;font-size:9px">' + storyEsc(source) + '</span></div>' + (result === '' ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing read yet.</p>' : '<div style="color:#DCD3C2;font-size:11px;line-height:1.6;white-space:pre-wrap">' + storyEsc(result) + '</div><div style="display:flex;gap:4px;margin-top:5px"><button id="prCopy" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">copy</button><button id="prNote" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">save to notes</button><button id="prShop" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(231,199,124,.4);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">put it on the shopping list</button><button id="prSheet" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">make it a worksheet</button></div>') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">ASK YOUR LOCAL BRAIN</span><span style="color:' + (localReady() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (localReady() ? 'loaded - offline' : 'no model loaded') + '</span></div><div style="display:flex;gap:4px"><input id="prAsk" value="' + storyEsc(askPromptState.value) + '" placeholder="ask about the reading… (or leave it empty to explain it)" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><button id="prAskBtn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">ask</button></div>' + (answer === '' ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">the downloaded model explains the reading on this phone, no line and no vision service.</p>' : '<div style="margin-top:5px;color:#DCD3C2;font-size:10px;line-height:1.6;white-space:pre-wrap">' + storyEsc(answer) + '</div>') + '</section>'
       + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the phone brain runs on this device with gemini nano; the online vision line only sends the photo when there is no phone brain and you tap read. neither is required for the school, the macros or the local model shelf.</p>'
       + '</div></div>';
     document.getElementById('prClose').addEventListener('click', function () { restore(); panel.remove() });
@@ -30339,6 +30364,10 @@ function openPhotoReader() {
     if (shopButton !== null) shopButton.addEventListener('click', scanShopping);
     const sheetButton = document.getElementById('prSheet');
     if (sheetButton !== null) sheetButton.addEventListener('click', makeWorksheet);
+    const askButton = document.getElementById('prAskBtn');
+    if (askButton !== null) askButton.addEventListener('click', askLocalAboutReading);
+    const askField = document.getElementById('prAsk');
+    if (askField !== null) askField.addEventListener('input', function () { askPromptState.value = String(askField.value || ''); });
     panel.querySelectorAll('[data-prpreset]').forEach(function (button) { button.addEventListener('click', function () { promptText = String(button.getAttribute('data-prpreset') || ''); message = 'asked: ' + String(button.textContent || '') + '.'; draw(); }); });
     const promptField = document.getElementById('prPrompt');
     if (promptField !== null) promptField.addEventListener('input', function () { promptText = String(promptField.value || ''); });
