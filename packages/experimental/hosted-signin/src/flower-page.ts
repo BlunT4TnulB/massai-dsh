@@ -1297,6 +1297,9 @@ function obey(raw) {
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
   if (/^(play|start) chess$/.test(text)) { try { window.obey('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(text)) { try { return reply(window.__massaiChess.review()); } catch (error) { return 'play a game first, then ask me to review it.' } }
+  if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(text)) { try { const stats = window.__massaiChess.stats(); return 'chess: ' + stats.games + ' games recorded, ' + stats.wins + ' wins, ' + stats.losses + ' losses, ' + stats.draws + ' draws. the book has ' + stats.book + ' positions learned. level: ' + stats.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
+  if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(text)) { try { return reply(window.__massaiChess.train(2)); } catch (error) { return 'the chess trainer is not ready.' } }
   // "play solitaire" is a game, not a Spotify search. Say so before the music branch
   // can take the word "play" and the catalogue name after it.
   if (/^(play |start )?solitaire$/.test(text)) { openSolitaire(); return reply('solitaire. tap a card, then tap where it goes.'); }
@@ -3409,6 +3412,9 @@ function offlineAnswer(question) {
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
   if (/^(play|start) chess$/.test(said)) { try { window.obey('chess board'); } catch (error) { void error } return 'chess. you are white — tap a piece or say "pawn to e4".'; }
+  if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(said)) { try { return window.__massaiChess.review(); } catch (error) { return 'play a game first, then ask me to review it.' } }
+  if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(said)) { try { const chessRecord = window.__massaiChess.stats(); return 'chess: ' + chessRecord.games + ' games recorded, ' + chessRecord.wins + ' wins, ' + chessRecord.losses + ' losses, ' + chessRecord.draws + ' draws. the book has ' + chessRecord.book + ' positions learned. level: ' + chessRecord.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
+  if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
@@ -5671,6 +5677,8 @@ function offlineAnswer(question) {
         + '<div class="cg-footer"><div class="cg-status" id="cgStatus"></div>'
         + '<button class="cg-btn" id="cgSkin">skin</button>'
         + '<button class="cg-btn" id="cgHint">hint</button>'
+        + '<button class="cg-btn" id="cgReview">review</button>'
+        + '<button class="cg-btn" id="cgTrain">practice</button>'
         + '<button class="cg-btn" id="cgNew">new</button>'
         + '<button class="cg-btn" id="cgClose">close</button></div>'
         + '</div></div>';
@@ -5679,6 +5687,10 @@ function offlineAnswer(question) {
       document.getElementById('cgClose').addEventListener('click', close);
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
+      const cgReview = document.getElementById('cgReview');
+      if (cgReview !== null) cgReview.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.review()); });
+      const cgTrain = document.getElementById('cgTrain');
+      if (cgTrain !== null) cgTrain.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.train(2)); });
       document.getElementById('cgSkin').addEventListener('click', () => {
         skin = cycleGameSkin();
         skinClass(panel.querySelector('.cg'));
@@ -7807,6 +7819,7 @@ const CHESS = (function () {
   const glyph = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
 
   function parseStart() {
+    gameSaved = false;
     board = new Array(64).fill('');
     const rows = START.split('/');
     for (let r = 0; r < 8; r += 1) {
@@ -8152,6 +8165,62 @@ const CHESS = (function () {
     return legal.find((move) => nameOf(move[0]) + nameOf(move[1]) === name) ?? null;
   }
 
+  const GAMES_KEY = 'massai_chess_games';
+  function gamesLoad() {
+    try { const saved = JSON.parse(window.localStorage.getItem(GAMES_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+  }
+  function gamesSave(list) { try { window.localStorage.setItem(GAMES_KEY, JSON.stringify(list.slice(-60))); } catch (error) { void error } }
+  let gameSaved = false;
+  function saveGame(result) {
+    if (gameSaved || moveLog.length < 4) return;
+    gameSaved = true;
+    const list = gamesLoad();
+    list.push({ at: new Date().toISOString(), level: level, moves: moveLog.slice(), result: result || statusText(), plies: moveLog.length });
+    gamesSave(list);
+  }
+  function terminalKind() {
+    if (legalMoves(turn).length > 0) return '';
+    const king = kingSquare(turn);
+    const check = king >= 0 && attacked(king, turn === 'w' ? 'b' : 'w');
+    return check ? (turn === 'w' ? 'loss' : 'win') : 'draw';
+  }
+  function reviewGame(index) {
+    const list = gamesLoad();
+    if (list.length === 0) return 'no finished games yet - play one out (or say "train your chess") and i will review it.';
+    const game = list[list.length - 1 - Math.max(0, Math.min(list.length - 1, Number(index) || 0))];
+    if (game === null || typeof game !== 'object' || !Array.isArray(game.moves)) return 'that game is not readable.';
+    parseStart();
+    const moments = [];
+    let previous = sign('w') * evaluate();
+    for (let ply = 0; ply < game.moves.length; ply += 1) {
+      const name = String(game.moves[ply] || '');
+      const legal = legalMoves(turn);
+      const found = legal.find(function (move) { return nameOf(move[0]) + nameOf(move[1]) === name.slice(0, 4); });
+      if (found === undefined) break;
+      const mover = turn;
+      const captured = board[found[1]] === '' ? 0 : (values[board[found[1]].toLowerCase()] || 0);
+      apply(found[0], found[1], found[2]);
+      const current = sign('w') * evaluate();
+      const swing = mover === 'w' ? previous - current : current - previous;
+      if (swing < -120 && captured < 300) moments.push({ ply: Math.floor(ply / 2) + 1, move: name, swing: Math.round(swing) });
+      previous = current;
+    }
+    parseStart();
+    moments.sort(function (a, b) { return a.swing - b.swing; });
+    const worst = moments.slice(0, 3).map(function (item) { return 'move ' + item.ply + ' (' + item.move + ') gave away about ' + Math.abs(item.swing) + ' points'; });
+    const record = list.length === 1 ? 'the one game on record' : list.length + ' games on record';
+    return 'review (' + record + ', last result: ' + String(game.result || 'unfinished') + '): '
+      + (worst.length === 0 ? 'no big swings - that was steady play.' : worst.join('; ') + '.')
+      + ' the lesson: before moving, ask what your opponent threatens next.';
+  }
+  function chessStats() {
+    const list = gamesLoad();
+    const wins = list.filter(function (game) { return /win/.test(String(game.result)) && !/i win/.test(String(game.result)); }).length;
+    const losses = list.filter(function (game) { return /i win|loss/.test(String(game.result)); }).length;
+    return { games: list.length, wins: wins, losses: losses, draws: Math.max(0, list.length - wins - losses), book: Object.keys(book).length, level: level };
+  }
+  function savePracticeGame() { try { if (moveLog.length >= 8) { const list = gamesLoad(); list.push({ at: new Date().toISOString(), level: 'practice', moves: moveLog.slice(), result: 'practice', plies: moveLog.length }); gamesSave(list); } } catch (error) { void error } }
+
   let level = 'intermediate';
   let book = {};
   try {
@@ -8309,6 +8378,7 @@ const CHESS = (function () {
       }
     }
     saveBook();
+    savePracticeGame();
     parseStart();
     refreshBoard();
     return 'played ' + played + ' plies against myself and learned ' + recorded + ' positions. book now has ' + Object.keys(book).length + '.';
@@ -8352,6 +8422,8 @@ const CHESS = (function () {
   // module keeps the rules and asks that one panel to repaint after every move.
   let thinking = false;
   function refreshBoard() {
+    const terminal = terminalKind();
+    if (terminal !== '' && !gameSaved) saveGame(terminal);
     const ui = window.__massaiChessUI;
     if (ui && typeof ui.refresh === 'function' && ui.isOpen()) ui.refresh();
   }
@@ -8373,6 +8445,7 @@ const CHESS = (function () {
   function open() { const ui = window.__massaiChessUI; if (ui) ui.open(); }
   function close() { const ui = window.__massaiChessUI; if (ui) ui.close(); }
   function reset() {
+    saveGame(terminalKind() || 'unfinished');
     parseStart();
     thinking = false;
     refreshBoard();
@@ -8403,6 +8476,9 @@ const CHESS = (function () {
     teach: teachingLine,
     selfPlay: selfPlay,
     bookSize: function () { return Object.keys(book).length; },
+    review: reviewGame,
+    stats: chessStats,
+    train: function (games) { return selfPlay(games); },
     opening: function () { const m = openingMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     help: legalHelp,
   };
