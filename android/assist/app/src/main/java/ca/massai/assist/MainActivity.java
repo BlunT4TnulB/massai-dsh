@@ -2182,6 +2182,52 @@ public class MainActivity extends Activity {
       }, "massai-local-ask").start();
     }
 
+    /** Load a second model beside the first; true/false goes back to the page when it lands. */
+    @JavascriptInterface public void localModelLoadSecond(String path) {
+      new Thread(() -> {
+        try {
+          String refusal = path == null ? "no second model" : memoryRefusal(new java.io.File(path));
+          if (refusal != null) {
+            postJs("window.__massaiLocalSecondLoaded && window.__massaiLocalSecondLoaded(false)");
+            return;
+          }
+          int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors()));
+          boolean ok = MassaiLlama.loadSecond(path, threads, 4096);
+          postJs("window.__massaiLocalSecondLoaded && window.__massaiLocalSecondLoaded(" + ok + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiLocalSecondLoaded && window.__massaiLocalSecondLoaded(false)");
+        }
+      }, "massai-local-second-load").start();
+    }
+
+    /** Is the second loaded model ready to answer? */
+    @JavascriptInterface public boolean localModelSecondReady() {
+      try { return MassaiLlama.secondReady(); } catch (Throwable error) { return false; }
+    }
+
+    /** One answer from the second model; the result comes back as a JS callback. */
+    @JavascriptInterface public void localModelAskSecond(String prompt, int maxTokens) {
+      final String question = prompt == null ? "" : prompt;
+      final int limit = maxTokens <= 0 ? 240 : Math.min(600, maxTokens);
+      new Thread(() -> {
+        try {
+          String answer = MassaiLlama.generateSecond(question, limit);
+          if (answer == null || answer.trim().isEmpty()) {
+            postJs("window.__massaiLocalSecondError && window.__massaiLocalSecondError(" + JSONObject.quote("the second model produced nothing") + ")");
+            return;
+          }
+          postJs("window.__massaiLocalSecondAnswer && window.__massaiLocalSecondAnswer(" + JSONObject.quote(answer) + ")");
+        } catch (Throwable error) {
+          postJs("window.__massaiLocalSecondError && window.__massaiLocalSecondError(" + JSONObject.quote(String.valueOf(error)) + ")");
+        }
+      }, "massai-local-second-ask").start();
+    }
+
+    /** Release the second model only; the first model keeps running. */
+    @JavascriptInterface public void localModelUnloadSecond() {
+      try { MassaiLlama.unloadSecond(); } catch (Throwable ignored) { }
+    }
+
     /** Ask for the audio permission Android requires to read the person's music. */
     @JavascriptInterface public boolean localMusicPermission() {
       try {

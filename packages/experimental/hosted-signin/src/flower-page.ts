@@ -3417,6 +3417,13 @@ function offlineAnswer(question) {
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
   if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
   if (/^chess level (beginner|intermediate|advanced|master|club|grandmaster)$/.test(said)) { const which = /^chess level (.+)$/.exec(said) !== null ? /^chess level (.+)$/.exec(said)[1] : 'master'; window.__massaiChess.setLevel(which); return 'chess level: ' + which + '.'; }
+  if (/^chess tutor (on|off)$/.test(said)) { const tutorWanted = /on$/.test(said); window.__massaiChess.setTutor(tutorWanted); return 'chess tutor ' + (tutorWanted ? 'on - i will tell you when a move gives something away.' : 'off - quiet board.'); }
+  if (/^undo my move$|^take that back$|^take back my move$|^undo the move$/.test(said)) return window.__massaiChess.undo();
+  if (/^export (my |the )?chess game$|^chess pgn$|^save the chess game$/.test(said)) { const pgn = window.__massaiChess.pgn(); try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-chess.pgn', pgn); return 'choose where to save the chess game (pgn).'; } } catch (error) { void error } try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn); } catch (error) { void error } return 'the chess game is copied as pgn.'; }
+  if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
+  if (/^chess ladder$|^family chess ladder$/.test(said)) return window.__massaiChess.ladder();
+  if (/^what level should i play$|^suggest a chess level$|^am i ready for a harder chess level$/.test(said)) return window.__massaiChess.suggest();
+  if (/^what opening is this$|^name this opening$/.test(said)) { const opening = window.__massaiChess.opening(); return opening === '' ? 'not far enough into a known opening yet.' : 'this looks like the ' + opening + '.'; }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
@@ -5637,6 +5644,15 @@ function offlineAnswer(question) {
     let panel = null;
     let selected = -1;
     let skin = gameSkin();
+    let timer = null;
+    const clockText = function () {
+      try {
+        const info = window.__massaiChess.clock();
+        if (info === null) return '';
+        const fmt = function (ms) { const total = Math.max(0, Math.round(ms / 1000)); return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0'); };
+        return fmt(info.whiteMs) + ' / ' + fmt(info.blackMs);
+      } catch (error) { return ''; }
+    };
     function skinClass(box) { box.className = 'cg ' + skin; }
     function squareName(i) { return 'abcdefgh'[i % 8] + String(8 - Math.floor(i / 8)); }
     function render() {
@@ -5651,11 +5667,16 @@ function offlineAnswer(question) {
         const last = Array.isArray(snap.last) && (snap.last[0] === i || snap.last[1] === i);
         cell.className = 'cg-sq ' + (light ? 'light' : 'dark') + (selected === i ? ' sel' : '') + (last ? ' last' : '');
         cell.textContent = snap.board[i] === '' ? '' : glyph[snap.board[i]] || '';
-        cell.setAttribute('aria-label', squareName(i));
+        const piece = snap.board[i] === '';
+        const pieceName = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+        const pieceLabel = piece ? 'empty' : ((snap.board[i] === snap.board[i].toUpperCase() ? 'white ' : 'black ') + (pieceName[snap.board[i].toLowerCase()] || 'piece'));
+        cell.setAttribute('aria-label', squareName(i) + ', ' + pieceLabel + (selected === i ? ', selected' : '') + (last ? ', last move' : ''));
         cell.addEventListener('click', () => tap(i));
         boardEl.appendChild(cell);
       }
       document.getElementById('cgStatus').textContent = snap.status;
+      const clockEl = document.getElementById('cgClock');
+      if (clockEl !== null) clockEl.textContent = clockText();
     }
     function tap(i) {
       const snap = window.__massaiChess.snapshot();
@@ -5674,20 +5695,23 @@ function offlineAnswer(question) {
       panel = document.createElement('div');
       panel.id = 'chessPanel';
       panel.innerHTML = '<div class="cg"><div class="cg-frame">'
-        + '<div class="cg-header"><span>♞ chess</span><span id="cgLevel"></span></div>'
+        + '<div class="cg-header"><span>♞ chess</span><span id="cgLevel"></span><span id="cgClock" style="font-size:10px;opacity:.75"></span></div>'
         + '<div class="cg-board" id="cgBoard"></div>'
-        + '<div class="cg-footer"><div class="cg-status" id="cgStatus"></div>'
+        + '<div class="cg-footer"><div class="cg-status" id="cgStatus" aria-live="polite"></div>'
         + '<button class="cg-btn" id="cgSkin">skin</button>'
         + '<button class="cg-btn" id="cgHint">hint</button>'
         + '<button class="cg-btn" id="cgLevelBtn">level</button>'
         + '<button class="cg-btn" id="cgReview">review</button>'
         + '<button class="cg-btn" id="cgTrain">practice</button>'
         + '<button class="cg-btn" id="cgScan">scan</button>'
+        + '<button class="cg-btn" id="cgUndo">undo</button>'
+        + '<button class="cg-btn" id="cgTutor">tutor</button>'
         + '<button class="cg-btn" id="cgNew">new</button>'
         + '<button class="cg-btn" id="cgClose">close</button></div>'
         + '</div></div>';
       document.body.appendChild(panel);
       panel.addEventListener('click', (event) => { if (event.target === panel) close(); });
+      closeOnEscape(panel, close);
       document.getElementById('cgClose').addEventListener('click', close);
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
@@ -5701,6 +5725,10 @@ function offlineAnswer(question) {
       });
       const scanButton = document.getElementById('cgScan');
       if (scanButton !== null) scanButton.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.scanBoard()); });
+      const undoButton = document.getElementById('cgUndo');
+      if (undoButton !== null) undoButton.addEventListener('click', () => { selected = -1; if (typeof say === 'function') say(window.__massaiChess.undo()); render(); });
+      const tutorButton = document.getElementById('cgTutor');
+      if (tutorButton !== null) tutorButton.addEventListener('click', () => { const on = window.__massaiChess.setTutor(!window.__massaiChess.tutorState().on); if (typeof say === 'function') say('tutor ' + (on ? 'on - it will tell you when a move gives something away.' : 'off - quiet board.')); });
       const cgReview = document.getElementById('cgReview');
       if (cgReview !== null) cgReview.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.review()); });
       const cgTrain = document.getElementById('cgTrain');
@@ -5712,8 +5740,9 @@ function offlineAnswer(question) {
       document.getElementById('cgLevel').textContent = window.__massaiChess.level();
       skinClass(panel.querySelector('.cg'));
       render();
+      if (timer === null) timer = setInterval(() => { if (panel === null) { clearInterval(timer); timer = null; return; } try { window.__massaiChess.clockTick(); render(); } catch (error) { void error } }, 500);
     }
-    function close() { if (panel !== null) { panel.remove(); panel = null; } }
+    function close() { if (timer !== null) { clearInterval(timer); timer = null; } try { if (window.__massaiChess && typeof window.__massaiChess.clockPause === 'function') window.__massaiChess.clockPause(); } catch (error) { void error } if (panel !== null) { panel.remove(); panel = null; } }
     window.addEventListener('resize', () => { if (panel !== null) render(); });
     watchGameSkin((name) => {
       skin = name;
@@ -7994,7 +8023,7 @@ const CHESS = (function () {
       placed = color === 'w' ? 'Q' : 'q';
     }
     board[to] = placed;
-    if (promo === 'castleK') { board[to + 2] = ''; board[to - 1] = color === 'w' ? 'R' : 'r'; }
+    if (promo === 'castleK') { board[to + 1] = ''; board[to - 1] = color === 'w' ? 'R' : 'r'; }
     if (promo === 'castleQ') { board[to - 2] = ''; board[to + 1] = color === 'w' ? 'R' : 'r'; }
     if (piece.toLowerCase() === 'k') { if (color === 'w') { castling.K = false; castling.Q = false; } else { castling.k = false; castling.q = false; } }
     if (piece.toLowerCase() === 'r') {
@@ -8020,11 +8049,11 @@ const CHESS = (function () {
     for (let i = 0; i < 64; i += 1) {
       if (board[i] === '' || colorOf(board[i]) !== color) continue;
       for (const [to, promo] of pseudoMoves(i, color)) {
-        const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+        const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
         apply(i, to, promo);
         const king = kingSquare(color);
         if (king < 0 || !attacked(king, color === 'w' ? 'b' : 'w')) out.push([i, to, promo]);
-        board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep;
+        board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove;
         history.pop(); moveLog.pop();
       }
     }
@@ -8087,11 +8116,6 @@ const CHESS = (function () {
 
   // A small transposition table and a capture-only quiescence search: the two cheapest
   // ways to make a shallow engine play like a much deeper one.
-  const TT = new Map();
-  function ttKey() {
-    return board.join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '')
-      + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
-  }
   function quiesce(color, alpha, beta, depth) {
     const stand = sign(color) * evaluate();
     if (depth <= 0 || stand >= beta) return stand;
@@ -8099,10 +8123,10 @@ const CHESS = (function () {
     const moves = legalMoves(color).filter((move) => board[move[1]] !== '' || move[2] === 'ep');
     moves.sort((a, b) => values[board[b[1]] === '' ? 'p' : board[b[1]].toLowerCase()[0]] - values[board[a[1]] === '' ? 'p' : board[a[1]].toLowerCase()[0]]);
     for (const [from, to, promo] of moves.slice(0, 8)) {
-      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
       apply(from, to, promo);
       const score = -quiesce(turn, -beta, -alpha, depth - 1);
-      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop(); moveLog.pop();
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
       if (score >= beta) return beta;
       if (score > alpha) alpha = score;
     }
@@ -8118,7 +8142,8 @@ const CHESS = (function () {
       const check = king >= 0 && attacked(king, color === 'w' ? 'b' : 'w');
       return check ? -99999 : 0;
     }
-    if (depth <= 0 || performance.now() > deadline) return sign(color) * evaluate();
+    if (performance.now() > deadline) return sign(color) * evaluate();
+    if (depth <= 0) return quiesce(color, alpha, beta, 3);
     // Captures and checks first: they are where the tactics are.
     moves.sort((a, b) => {
       const aScore = (board[a[1]] === '' ? 0 : 80) + (a[2] !== '' ? 20 : 0);
@@ -8127,10 +8152,10 @@ const CHESS = (function () {
     });
     let best = -100000;
     for (const [from, to, promo] of moves) {
-      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
       apply(from, to, promo);
       const score = -search(turn, depth - 1, -beta, -alpha, deadline);
-      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop(); moveLog.pop();
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
       if (score > best) best = score;
       if (score > alpha) alpha = score;
       if (alpha >= beta) break;
@@ -8183,16 +8208,19 @@ const CHESS = (function () {
 
   const GAMES_KEY = 'massai_chess_games';
   function gamesLoad() {
-    try { const saved = JSON.parse(window.localStorage.getItem(GAMES_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] }
+    try { const saved = JSON.parse(window.localStorage.getItem(GAMES_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return null }
   }
   function gamesSave(list) { try { window.localStorage.setItem(GAMES_KEY, JSON.stringify(list.slice(-60))); } catch (error) { void error } }
   let gameSaved = false;
   function saveGame(result) {
-    if (gameSaved || moveLog.length < 4) return;
+    if (gameSaved || moveLog.length === 0) return;
+    if (moveLog.length < 4 && (result === 'unfinished' || result === undefined || result === '')) return;
     gameSaved = true;
     const list = gamesLoad();
+    if (list === null) return;
     list.push({ at: new Date().toISOString(), level: level, moves: moveLog.slice(), result: result || statusText(), plies: moveLog.length });
     gamesSave(list);
+    if (result === 'win' || result === 'loss' || result === 'draw') recordLadder(result);
   }
   function terminalKind() {
     if (legalMoves(turn).length > 0) return '';
@@ -8201,10 +8229,11 @@ const CHESS = (function () {
     return check ? (turn === 'w' ? 'loss' : 'win') : 'draw';
   }
   function reviewGame(index) {
-    const list = gamesLoad();
+    const list = gamesLoad() || [];
     if (list.length === 0) return 'no finished games yet - play one out (or say "train your chess") and i will review it.';
     const game = list[list.length - 1 - Math.max(0, Math.min(list.length - 1, Number(index) || 0))];
     if (game === null || typeof game !== 'object' || !Array.isArray(game.moves)) return 'that game is not readable.';
+    const live = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved };
     parseStart();
     const moments = [];
     let previous = sign('w') * evaluate();
@@ -8221,7 +8250,8 @@ const CHESS = (function () {
       if (swing < -120 && captured < 300) moments.push({ ply: Math.floor(ply / 2) + 1, move: name, swing: Math.round(swing) });
       previous = current;
     }
-    parseStart();
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    refreshBoard();
     moments.sort(function (a, b) { return a.swing - b.swing; });
     const worst = moments.slice(0, 3).map(function (item) { return 'move ' + item.ply + ' (' + item.move + ') gave away about ' + Math.abs(item.swing) + ' points'; });
     const record = list.length === 1 ? 'the one game on record' : list.length + ' games on record';
@@ -8230,12 +8260,130 @@ const CHESS = (function () {
       + ' the lesson: before moving, ask what your opponent threatens next.';
   }
   function chessStats() {
-    const list = gamesLoad();
-    const wins = list.filter(function (game) { return /win/.test(String(game.result)) && !/i win/.test(String(game.result)); }).length;
-    const losses = list.filter(function (game) { return /i win|loss/.test(String(game.result)); }).length;
-    return { games: list.length, wins: wins, losses: losses, draws: Math.max(0, list.length - wins - losses), book: Object.keys(book).length, level: level };
+    const list = gamesLoad() || [];
+    const real = list.filter(function (game) { return game.result !== 'practice'; });
+    const wins = real.filter(function (game) { return /win/.test(String(game.result)) && !/i win/.test(String(game.result)); }).length;
+    const losses = real.filter(function (game) { return /i win|loss/.test(String(game.result)); }).length;
+    const draws = real.filter(function (game) { return /draw|stalemate/.test(String(game.result)); }).length;
+    return { games: real.length, wins: wins, losses: losses, draws: draws, practice: list.length - real.length, book: Object.keys(book).length, level: level };
   }
-  function savePracticeGame() { try { if (moveLog.length >= 8) { const list = gamesLoad(); list.push({ at: new Date().toISOString(), level: 'practice', moves: moveLog.slice(), result: 'practice', plies: moveLog.length }); gamesSave(list); } } catch (error) { void error } }
+  function savePracticeGame() { try { if (moveLog.length >= 8) { const list = gamesLoad(); if (list !== null) { list.push({ at: new Date().toISOString(), level: 'practice', moves: moveLog.slice(), result: 'practice', plies: moveLog.length }); gamesSave(list); } } } catch (error) { void error } }
+
+  // --- the tutor: feedback, undo, pgn, clock, openings, adaptive level, ladder --------------------
+  let tutorOn = true;
+  try { tutorOn = window.localStorage.getItem('massai_chess_tutor') !== '0' } catch (error) { tutorOn = true }
+  let lastFeedback = '';
+  let lastSwing = 0;
+  let clock = null;
+  function clockState() {
+    if (clock === null) return null;
+    return { whiteMs: Math.max(0, Math.round(clock.w)), blackMs: Math.max(0, Math.round(clock.b)), incrementMs: Math.round(clock.inc), running: clock.run };
+  }
+  function setClock(minutes, increment) {
+    const mins = Number(minutes);
+    const inc = Number(increment);
+    clock = { w: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, b: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, inc: Number.isFinite(inc) && inc >= 0 ? inc * 1000 : 0, last: performance.now(), run: true };
+    return (clock.w / 60000) + ' minutes' + (clock.inc > 0 ? ' with ' + (clock.inc / 1000) + ' second increments' : '');
+  }
+  function clockPause() { if (clock !== null) clock.last = performance.now(); }
+  function clockTick() {
+    if (clock === null || clock.run !== true) return;
+    const now = performance.now();
+    const elapsed = now - clock.last;
+    clock.last = now;
+    if (turn === 'w') clock.w -= elapsed; else clock.b -= elapsed;
+    if (clock.w <= 0 || clock.b <= 0) {
+      clock.run = false;
+      const loser = clock.w <= 0 ? 'w' : 'b';
+      const result = loser === 'w' ? 'loss' : 'win';
+      saveGame(loser === 'w' ? 'loss' : 'win');
+      if (typeof say === 'function') say('time out - ' + (result === 'loss' ? 'i win on the clock.' : 'you win on the clock.'));
+    }
+  }
+  function undoMove() {
+    if (moveLog.length === 0) return 'nothing to take back yet.';
+    const remove = turn === 'w' && moveLog.length >= 2 ? 2 : 1;
+    const keep = moveLog.slice(0, Math.max(0, moveLog.length - remove));
+    parseStart();
+    for (const name of keep) {
+      const legal = legalMoves(turn);
+      const found = legal.find(function (move) { return nameOf(move[0]) + nameOf(move[1]) === String(name).slice(0, 4); });
+      if (found === undefined) break;
+      apply(found[0], found[1], found[2]);
+    }
+    gameSaved = false;
+    refreshBoard();
+    return 'took back the last move - your move.';
+  }
+  function pgnText() {
+    let out = '[Event "Massai"]\n[Site "offline"]\n[Date "' + new Date().toISOString().slice(0, 10) + '"]\n[White "you"]\n[Black "massai ' + level + '"]\n[Result "*"]\n\n';
+    for (let i = 0; i < moveLog.length; i += 2) {
+      out += (Math.floor(i / 2) + 1) + '. ' + String(moveLog[i] || '');
+      if (moveLog[i + 1] !== undefined) out += ' ' + String(moveLog[i + 1]);
+      out += ' ';
+    }
+    return out.trim() + ' *';
+  }
+  function openingName() {
+    if (moveLog.length < 4 || moveLog.length > 12) return '';
+    const names = ['Italian game', 'Spanish game', 'Sicilian defence', 'Closed Sicilian', 'French defence', 'Caro-Kann defence'];
+    for (let index = 0; index < OPENING_LINES.length; index += 1) {
+      const line = OPENING_LINES[index];
+      let matches = true;
+      for (let ply = 0; ply < moveLog.length && ply < line.length; ply += 1) {
+        if (line[ply] !== moveLog[ply]) { matches = false; break; }
+      }
+      if (matches && moveLog.length >= Math.min(4, line.length)) return names[index] || '';
+    }
+    return '';
+  }
+  function ladderLoad() { try { const saved = JSON.parse(window.localStorage.getItem('massai_chess_ladder') || '{}'); return saved !== null && typeof saved === 'object' ? saved : {} } catch (error) { return {} } }
+  function ladderSave(value) { try { window.localStorage.setItem('massai_chess_ladder', JSON.stringify(value)); } catch (error) { void error } }
+  function recordLadder(result) {
+    try {
+      const family = typeof familyLoad === 'function' ? familyLoad() : null;
+      const name = family !== null && typeof family === 'object' && (family.name || family.code) ? String(family.name || family.code) : 'you';
+      const ladder = ladderLoad();
+      const row = ladder[name] || { games: 0, wins: 0, losses: 0, draws: 0 };
+      row.games += 1;
+      if (result === 'win') row.wins += 1;
+      else if (result === 'loss') row.losses += 1;
+      else row.draws += 1;
+      ladder[name] = row;
+      ladderSave(ladder);
+    } catch (error) { void error }
+  }
+  function ladderText() {
+    const ladder = ladderLoad();
+    const names = Object.keys(ladder);
+    if (names.length === 0) return 'the chess ladder is empty - finish a game and it records itself.';
+    names.sort(function (a, b) { return (ladder[b].wins || 0) - (ladder[a].wins || 0) || (ladder[b].games || 0) - (ladder[a].games || 0); });
+    return 'chess ladder: ' + names.map(function (name) { const row = ladder[name]; return name + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L/' + (row.draws || 0) + 'D (' + (row.games || 0) + ')'; }).join(' · ') + '.';
+  }
+  function suggestLevel() {
+    const list = gamesLoad().filter(function (game) { return game.result !== 'practice'; });
+    if (list.length < 3) return 'play three games and i will suggest the right level for you.';
+    const recent = list.slice(-3);
+    const wins = recent.filter(function (game) { return /win/.test(String(game.result)) && !/i win/.test(String(game.result)); }).length;
+    const losses = recent.filter(function (game) { return /loss|i win/.test(String(game.result)); }).length;
+    const order = ['beginner', 'intermediate', 'advanced', 'master', 'club', 'grandmaster'];
+    const at = order.indexOf(level);
+    if (wins >= 2 && at < order.length - 1) return 'you are beating ' + level + ' - try ' + order[at + 1] + ' next: say "chess level ' + order[at + 1] + '".';
+    if (losses >= 2 && at > 0) return level + ' is a good test right now; if you want breathing room, ' + order[at - 1] + ' is one step kinder.';
+    return level + ' looks like the right level for you for now.';
+  }
+  function tutorMoveFeedback(mover, swing, best) {
+    lastSwing = Math.round(swing);
+    if (tutorOn !== true) { lastFeedback = ''; return; }
+    if (swing <= -150 && best !== null) {
+      lastFeedback = 'that gives away about ' + Math.abs(Math.round(swing)) + ' points - ' + nameOf(best[0]) + ' to ' + nameOf(best[1]) + ' was better.';
+      try { if (typeof say === 'function') say('tutor: ' + lastFeedback); } catch (error) { void error }
+    } else if (swing >= 120) {
+      lastFeedback = 'good move - about +' + Math.round(swing) + ' points.';
+    } else {
+      lastFeedback = 'steady move.';
+    }
+  }
 
   let level = 'intermediate';
   let book = {};
@@ -8245,7 +8393,11 @@ const CHESS = (function () {
   } catch (error) { void error }
   function bookKey() { return board.join('') + '|' + turn; }
   function saveBook() {
-    try { window.localStorage.setItem('massai_chess_book', JSON.stringify(book)) } catch (error) { void error }
+    try {
+      const keys = Object.keys(book);
+      if (keys.length > 4000) keys.slice(0, keys.length - 4000).forEach(function (key) { delete book[key]; });
+      window.localStorage.setItem('massai_chess_book', JSON.stringify(book));
+    } catch (error) { void error }
   }
   function bookMove() {
     const options = book[bookKey()];
@@ -8266,11 +8418,11 @@ const CHESS = (function () {
     let best = null;
     let bestScore = -100000;
     for (const [from, to, promo] of moves) {
-      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep };
+      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
       apply(from, to, promo);
       const score = -search(turn, settings.depth, -100000, 100000, deadline)
         + (Math.random() * 2 - 1) * settings.noise;
-      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; history.pop();
+      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
       if (score > bestScore) { bestScore = score; best = [from, to, promo]; }
     }
     return best;
@@ -8310,12 +8462,29 @@ const CHESS = (function () {
       }
       if (file !== 8) return false;
     }
+    let whiteKings = 0;
+    let blackKings = 0;
+    for (let square = 0; square < 64; square += 1) {
+      const piece = next[square];
+      if (piece === '') continue;
+      if (piece === 'K') whiteKings += 1;
+      if (piece === 'k') blackKings += 1;
+      if (piece.toLowerCase() === 'p' && (Math.floor(square / 8) === 0 || Math.floor(square / 8) === 7)) return false;
+    }
+    if (whiteKings !== 1 || blackKings !== 1) return false;
+    const castleText = match[3];
+    if (/K/.test(castleText) && !(next[60] === 'K' && next[63] === 'R')) return false;
+    if (/Q/.test(castleText) && !(next[60] === 'K' && next[56] === 'R')) return false;
+    if (/k/.test(castleText) && !(next[4] === 'k' && next[7] === 'r')) return false;
+    if (/q/.test(castleText) && !(next[4] === 'k' && next[0] === 'r')) return false;
+    const epText = match[4];
+    const epIndex = epText === '-' ? -1 : indexOf(epText);
+    if (epIndex >= 0) { const epRow = Math.floor(epIndex / 8); if (epRow !== 2 && epRow !== 5) return false; }
     parseStart();
     board = next;
     turn = match[2];
-    const castleText = match[3];
     castling = { K: /K/.test(castleText), Q: /Q/.test(castleText), k: /k/.test(castleText), q: /q/.test(castleText) };
-    ep = match[4] === '-' ? -1 : indexOf(match[4]);
+    ep = epIndex;
     gameSaved = false;
     refreshBoard();
     return true;
@@ -8409,6 +8578,7 @@ const CHESS = (function () {
     if (move !== null) {
       const spoken = announce(move);
       apply(move[0], move[1], move[2]);
+      if (clock !== null && clock.run === true) clock.b += clock.inc;
       refreshBoard();
       if (typeof say === 'function') say(spoken + ' ' + statusText());
     }
@@ -8416,6 +8586,7 @@ const CHESS = (function () {
   }
 
   function selfPlay(games) {
+    saveGame(terminalKind() || 'unfinished');
     const total = Math.max(1, Math.min(30, Number(games) || 1));
     let played = 0;
     let recorded = 0;
@@ -8465,7 +8636,13 @@ const CHESS = (function () {
     const legal = legalMoves(turn);
     const found = legal.find((move) => move[0] === from && move[1] === to);
     if (found === undefined) return false;
+    const mover = turn;
+    const adviceLevel = ['grandmaster', 'club', 'master'].indexOf(level) >= 0 ? 'advanced' : level;
+    const before = tutorOn ? sign(mover) * evaluate() : 0;
+    const advice = tutorOn ? bestMove(adviceLevel) : null;
     apply(found[0], found[1], found[2]);
+    if (tutorOn) tutorMoveFeedback(mover, sign(mover) * evaluate() - before, advice);
+    if (clock !== null && clock.run === true) { if (mover === 'w') clock.w += clock.inc; else clock.b += clock.inc; }
     return true;
   }
 
@@ -8518,7 +8695,9 @@ const CHESS = (function () {
     const priorImage = window.__massaiAicoreImage;
     const priorError = window.__massaiAicoreError;
     let settled = false;
-    const restore = function () { window.__massaiImagePicked = priorPicked; window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; };
+    let cancelTimer = null;
+    const restore = function () { if (cancelTimer !== null) { clearTimeout(cancelTimer); cancelTimer = null; } window.__massaiImagePicked = priorPicked; window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; };
+    cancelTimer = setTimeout(function () { if (settled === false) { settled = true; restore(); try { if (typeof say === 'function') say('no photo came back - the board is unchanged.'); } catch (error) { void error } } }, 90000);
     const applyFen = function (text) {
       if (settled) return;
       const candidate = /[rnbqkpRNBQKP1-8]+(?:\/[rnbqkpRNBQKP1-8]+){7}\s+[wb]\s+[KQkq\-]+\s+(?:[a-h][1-8]|-)(?:\s+\d+\s+\d+)?/.exec(String(text || ''));
@@ -8537,9 +8716,11 @@ const CHESS = (function () {
           return;
         }
       } catch (error) { void error }
-      fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: String(base64 || ''), mime: 'image/jpeg', prompt: prompt }) })
-        .then(function (response) { return response.json() }).then(function (body) { if (body && body.ok === true) applyFen(body.text); else { settled = true; restore(); if (typeof say === 'function') say('the vision line could not read the board.'); } })
-        .catch(function () { settled = true; restore(); if (typeof say === 'function') say('board scan needs the line on this phone, or gemini nano.'); });
+      const scanController = new AbortController();
+      const scanGuard = setTimeout(function () { try { scanController.abort(); } catch (error) { void error } }, 20000);
+      fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: String(base64 || ''), mime: 'image/jpeg', prompt: prompt }), signal: scanController.signal })
+        .then(function (response) { clearTimeout(scanGuard); return response.json() }).then(function (body) { if (body && body.ok === true) applyFen(body.text); else { settled = true; restore(); if (typeof say === 'function') say('the vision line could not read the board.'); } })
+        .catch(function () { clearTimeout(scanGuard); settled = true; restore(); if (typeof say === 'function') say('board scan needs the line on this phone, or gemini nano.'); });
     };
     try { host.pickImage(); return 'choose a photo of the chess board…'; } catch (error) { restore(); return 'could not open the photo picker.'; }
   }
@@ -8574,8 +8755,19 @@ const CHESS = (function () {
     fen: fenOf,
     loadFen: loadFen,
     scanBoard: scanBoard,
+    undo: undoMove,
+    pgn: pgnText,
+    opening: openingName,
+    suggest: suggestLevel,
+    ladder: ladderText,
+    clock: clockState,
+    setClock: setClock,
+    clockTick: clockTick,
+    clockPause: clockPause,
+    setTutor: function (on) { tutorOn = on === true || String(on) === 'on'; try { window.localStorage.setItem('massai_chess_tutor', tutorOn ? '1' : '0'); } catch (error) { void error } return tutorOn; },
+    tutorState: function () { return { on: tutorOn, feedback: lastFeedback, swing: lastSwing }; },
     train: function (games) { return selfPlay(games); },
-    opening: function () { const m = openingMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
+    openingMove: function () { const m = openingMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     help: legalHelp,
   };
   return { open, close, reset, moveVoice: playVoiceMove, spokenMove: spokenMove, setLevel: (name) => { if (LEVELS[name]) level = name; return level }, hint: hint, selfPlay: selfPlay, level: () => level };
@@ -12083,8 +12275,14 @@ function openLog() {
 }
 
 // --- the games room: every board in one place, reachable without asking anyone -----------------
-function closeOnEscape(panel) {
-  const onKey = function (event) { if (event.key === 'Escape') { panel.remove(); document.removeEventListener('keydown', onKey); } };
+function closeOnEscape(panel, onClose) {
+  const onKey = function (event) {
+    if (!document.body.contains(panel)) { document.removeEventListener('keydown', onKey); return; }
+    if (event.key !== 'Escape') return;
+    document.removeEventListener('keydown', onKey);
+    if (typeof onClose === 'function') { try { onClose(); } catch (error) { void error } }
+    else panel.remove();
+  };
   document.addEventListener('keydown', onKey);
 }
 function openGamesRoom() {
@@ -29739,7 +29937,7 @@ const LOCAL_MODELS = [
 ];
 function openModelShelf() {
   const old = document.getElementById('mindModelShelf');
-  if (old !== null) { old.remove(); return 'the model shelf closed.'; }
+  if (old !== null) { try { if (typeof window.__massaiShelfRestore === 'function') window.__massaiShelfRestore(); } catch (error) { void error } old.remove(); return 'the model shelf closed.'; }
   const panel = document.createElement('div');
   panel.id = 'mindModelShelf';
   panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
@@ -29768,6 +29966,7 @@ function openModelShelf() {
   const priorHashed = window.__massaiModelHashed;
   const healthState = {};
   const priorAicoreError = window.__massaiAicoreError;
+  const priorAicoreStatus = window.__massaiAicoreStatus;
   window.__massaiAicoreAnswer = function (text) {
     if (pendingAicore !== null) { const resolve = pendingAicore; pendingAicore = null; resolve(String(text || '')); return; }
     if (typeof priorAicoreAnswer === 'function') { try { priorAicoreAnswer(text); } catch (error) { void error } }
@@ -29804,7 +30003,10 @@ function openModelShelf() {
     window.__massaiAicoreAnswer = priorAicoreAnswer;
     window.__massaiAicoreError = priorAicoreError;
     window.__massaiModelHashed = priorHashed;
+    window.__massaiAicoreStatus = priorAicoreStatus;
+    try { delete window.__massaiShelfRestore; } catch (error) { void error }
   };
+  window.__massaiShelfRestore = restoreCallbacks;
   const askLocal = function (prompt) {
     return new Promise(function (resolve) {
       try {
@@ -30146,6 +30348,9 @@ function openModelShelf() {
     panel.querySelectorAll('[data-mexport]').forEach(function (button) { button.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelExport) { message = 'choose where to keep the copy…'; window.MassaiHost.localModelExport(button.getAttribute('data-mexport')); } } catch (error) { message = 'could not export.'; } draw(); }); });
     panel.querySelectorAll('[data-mdelete]').forEach(function (button) { button.addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelDelete) { const removed = window.MassaiHost.localModelDelete(button.getAttribute('data-mdelete')); message = removed === true ? 'file deleted; the vault entry keeps its name and link.' : 'could not delete that file.'; } } catch (error) { message = 'could not delete that file.'; } draw(); }); });
   };
+  const closeRoom = function () { try { restoreCallbacks(); } catch (error) { void error } panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the model shelf: easy mode downloads, preservation vault and ' + LOCAL_MODELS.length + ' curated models.';
 }
@@ -30260,6 +30465,9 @@ function openModelArchive() {
     panel.querySelectorAll('[data-macopy]').forEach(function (button) { button.addEventListener('click', function () { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(button.getAttribute('data-macopy') || ''); } catch (error) { void error } message = 'link copied.'; draw(); }); });
     panel.querySelectorAll('[data-maopen]').forEach(function (button) { button.addEventListener('click', function () { try { const url = button.getAttribute('data-maopen'); if (window.MassaiHost && window.MassaiHost.openUrl) window.MassaiHost.openUrl(url); else window.open(url, '_blank'); } catch (error) { void error } message = 'opening the source…'; draw(); }); });
   };
+  const closeRoom = function () { window.__massaiModelHashed = priorHashed; panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the model archive: ' + LOCAL_MODELS.length + ' curated sources and your vault.';
 }
@@ -30277,7 +30485,7 @@ function openLifeboat() {
   let familyNote = '';
   const lastExport = function () { try { const value = Number(window.localStorage.getItem('massai_lifeboat_last') || 0); return value > 0 ? value : 0 } catch (error) { return 0 } };
   const exportAge = function () { const at = lastExport(); if (at === 0) return ''; const days = Math.floor((Date.now() - at) / 86400000); return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'; };
-  const LOCAL_KEYS = ['massai_macros', 'massai_macro_log', 'massai_family', 'massai_pets', 'massai_notes', 'massai_lessons', 'massai_learning_days', 'massai_profiles', 'massai_reading_log', 'massai_model_vault', 'massai_music', 'massai_coding', 'massai_spelling_ladder', 'massai_rhythm', 'massai_attendance', 'massai_worksheets', 'massai_typing', 'massai_poetry', 'massai_macro_health', 'massai_brain_choice', 'massai_dual_brain', 'massai_photos', 'massai_dungeon', 'massai_quest', 'massai_reading', 'massai_budget', 'massai_world', 'massai_body'];
+  const LOCAL_KEYS = ['massai_macros', 'massai_macro_log', 'massai_family', 'massai_pets', 'massai_notes', 'massai_lessons', 'massai_learning_days', 'massai_profiles', 'massai_reading_log', 'massai_model_vault', 'massai_music', 'massai_coding', 'massai_spelling_ladder', 'massai_rhythm', 'massai_attendance', 'massai_worksheets', 'massai_typing', 'massai_poetry', 'massai_macro_health', 'massai_brain_choice', 'massai_dual_brain', 'massai_dungeon', 'massai_quest', 'massai_reading', 'massai_budget', 'massai_world', 'massai_body'];
   const familyCodeNow = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' && fam.code ? String(fam.code).replace(/[^A-Z0-9]/g, '') : '' } catch (error) { return '' } };
   const familyMember = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' ? String(fam.id || fam.name || 'device') : 'device' } catch (error) { return 'device' } };
   const shareLifeboat = function () {
@@ -30299,7 +30507,10 @@ function openLifeboat() {
   const restoreKit = function (kit) {
     let restored = 0;
     if (kit === null || kit === undefined || kit.data === null || typeof kit.data !== 'object') return 0;
-    Object.keys(kit.data).forEach(function (key) { if (key.indexOf('massai_') !== 0) return; try { window.localStorage.setItem(key, String(kit.data[key])); restored += 1; } catch (error) { void error } });
+    Object.keys(kit.data).forEach(function (key) {
+      if (key.indexOf('massai_') !== 0) return;
+      try { if (window.localStorage.getItem(key) === null) { window.localStorage.setItem(key, String(kit.data[key])); restored += 1; } } catch (error) { void error }
+    });
     return restored;
   };
   const gather = function () {
@@ -30323,7 +30534,7 @@ function openLifeboat() {
       + '<div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:9px"><span style="color:#6f6553">weekly nudge</span><button id="lbNag" style="padding:2px 7px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:8px">' + ((function () { try { return window.localStorage.getItem('massai_lifeboat_nag_on') !== '0' } catch (error) { return true } })() ? 'on' : 'off') + '</button><span style="color:#6f6553">- a gentle reminder if the lifeboat goes stale.</span></div>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">FAMILY LIFEBOAT</span><span style="color:#6f6553;font-size:9px">' + (familyCodeNow() === '' ? 'not linked' : familyKits.length + ' shared') + '</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="lbShare" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">share my lifeboat</button><button id="lbLoad" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load family lifeboats</button></div>' + (familyNote !== '' ? '<div style="color:#8a7c62;font-size:9px;margin-top:4px">' + storyEsc(familyNote) + '</div>' : '') + (familyKits.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">a lifeboat for each linked phone appears here - one tap restores that phone\'s macros, records and vault on this one.</p>' : familyKits.slice(0, 5).map(function (entry, index) { return '<div style="display:flex;gap:5px;align-items:center;font-size:9px;padding:3px 0;border-top:1px solid #1f1b16"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(entry.name || entry.member || 'family phone')) + ' <span style="color:#6f6553">' + storyEsc(String(entry.at || '').slice(0, 10)) + '</span></span><button data-lbfamily="' + index + '" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">restore</button></div>'; }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT STILL WORKS WITH NO LINE</div><div style="color:#DCD3C2;font-size:9.5px;line-height:1.6">the whole school (reading, spelling, coding, music, poetry, typing, attendance, worksheets, records) · the macro studio (all triggers, conditions, packs, scheduler, logs, device control) · the model shelf: talk to a downloaded model, compare, dual brain with the system brain · the encyclopedia, library, games, notes, reminders, family wall · this lifeboat. <b style="color:#E7C77C">needs the line:</b> the big server mind, spotify streaming, maps, live markets, link/image reading - all optional, never required for the phone\'s own brain.</div></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RESTORE ON A NEW PHONE</div><textarea id="lbImport" placeholder="paste a massai-lifeboat json here…" style="width:100%;box-sizing:border-box;min-height:3.4rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:9px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="lbRestore" style="margin-top:5px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">restore this phone</button><p style="color:#6f6553;font-size:9px;margin:5px 0 0">restore merges the kit into this phone\'s storage (newer values win per key); then install the saved APK and re-download a model from the model archive.</p></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RESTORE ON A NEW PHONE</div><textarea id="lbImport" placeholder="paste a massai-lifeboat json here…" style="width:100%;box-sizing:border-box;min-height:3.4rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:9px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="lbRestore" style="margin-top:5px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">restore this phone</button><p style="color:#6f6553;font-size:9px;margin:5px 0 0">restore only fills keys this phone does not already have (nothing newer is overwritten); then install the saved APK and re-download a model from the model archive.</p></section>'
       + '</div></div>';
     document.getElementById('lbClose').addEventListener('click', function () { panel.remove() });
     document.getElementById('lbNag').addEventListener('click', function () { try { const on = window.localStorage.getItem('massai_lifeboat_nag_on') !== '0'; window.localStorage.setItem('massai_lifeboat_nag_on', on ? '0' : '1'); message = on ? 'weekly nudge off.' : 'weekly nudge on - a gentle reminder if the lifeboat is stale.'; } catch (error) { message = 'could not change the nudge.'; } draw(); });
@@ -30359,6 +30570,9 @@ function openLifeboat() {
       draw();
     });
   };
+  const closeRoom = function () { panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the lifeboat: ' + Object.keys(gather().data).length + ' keys ready to export.';
 }
@@ -30420,6 +30634,9 @@ function openSelfCheck() {
       + '</div></div>';
     document.getElementById('scClose').addEventListener('click', function () { panel.remove() });
   };
+  const closeRoom = function () { panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   message = 'checked ' + report().data.rooms + ' rooms.';
   draw();
   return 'the self check: ' + report().data.rooms + ' rooms, ' + report().data.encyclopedia + ' encyclopedia topics, ' + report().data.school + ' school questions.';
@@ -30455,7 +30672,7 @@ setTimeout(continuityCheck, 4200);
 // --- photo reader: read a page, a sign or a worksheet with the phone brain ---------------------
 function openPhotoReader() {
   const old = document.getElementById('mindPhotoReader');
-  if (old !== null) { old.remove(); return 'the photo reader closed.'; }
+  if (old !== null) { try { if (typeof window.__massaiPhotoReaderRestore === 'function') window.__massaiPhotoReaderRestore(); } catch (error) { void error } old.remove(); return 'the photo reader closed.'; }
   const panel = document.createElement('div');
   panel.id = 'mindPhotoReader';
   panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
@@ -30466,6 +30683,7 @@ function openPhotoReader() {
   let promptText = '';
   let answer = '';
   let pendingLocal = null;
+  const priorPicked = window.__massaiImagePicked;
   const priorLocalAnswer = window.__massaiLocalAnswer;
   const priorLocalError = window.__massaiLocalError;
   window.__massaiLocalAnswer = function (text) { if (pendingLocal !== null) { const settle = pendingLocal; pendingLocal = null; settle(null, String(text || '')); return; } if (typeof priorLocalAnswer === 'function') { try { priorLocalAnswer(text); } catch (error) { void error } } };
@@ -30476,7 +30694,8 @@ function openPhotoReader() {
   const priorError = window.__massaiAicoreError;
   window.__massaiAicoreImage = function (text) { if (pending !== null) { const settle = pending; pending = null; settle(null, String(text || '')); return; } if (typeof priorImage === 'function') { try { priorImage(text); } catch (error) { void error } } };
   window.__massaiAicoreError = function (errorText) { if (pending !== null) { const settle = pending; pending = null; settle(String(errorText || 'the phone brain could not answer')); return; } if (typeof priorError === 'function') { try { priorError(errorText); } catch (error) { void error } } };
-  const restore = function () { window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; window.__massaiLocalAnswer = priorLocalAnswer; window.__massaiLocalError = priorLocalError; };
+  const restore = function () { window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; window.__massaiLocalAnswer = priorLocalAnswer; window.__massaiLocalError = priorLocalError; window.__massaiImagePicked = priorPicked; try { delete window.__massaiPhotoReaderRestore; } catch (error) { void error } };
+  window.__massaiPhotoReaderRestore = restore;
   const aicoreReady = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.aicoreAvailable === 'function' && window.MassaiHost.aicoreAvailable() === true); } catch (error) { return false; } };
   const localReady = function () { try { if (!window.MassaiHost || typeof window.MassaiHost.localModelStatus !== 'function') return false; const status = JSON.parse(String(window.MassaiHost.localModelStatus() || '{}')); return status !== null && status.ready === true; } catch (error) { return false; } };
   const askLocalAboutReading = function () {
@@ -30534,9 +30753,11 @@ function openPhotoReader() {
       try { window.MassaiHost.aicoreImage(photo.base64, prompt); } catch (error) { pending = null; message = 'could not ask the phone brain.'; draw(); }
       return;
     }
-    fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: photo.base64, mime: photo.mime, prompt: prompt }) })
-      .then(function (response) { return response.json() }).then(function (body) { if (body && body.ok === true) { result = String(body.text || '').trim(); source = 'the online vision line'; message = 'read online.'; } else { message = 'the vision line could not read it: ' + String((body && body.error) || 'unknown'); } draw(); })
-      .catch(function () { message = 'could not reach the vision line - the phone brain and the local model still work offline.'; draw(); });
+    const readController = new AbortController();
+    const readGuard = setTimeout(function () { try { readController.abort(); } catch (error) { void error } }, 20000);
+    fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: photo.base64, mime: photo.mime, prompt: prompt }), signal: readController.signal })
+      .then(function (response) { clearTimeout(readGuard); return response.json() }).then(function (body) { if (body && body.ok === true) { result = String(body.text || '').trim(); source = 'the online vision line'; message = 'read online.'; } else { message = 'the vision line could not read it: ' + String((body && body.error) || 'unknown'); } draw(); })
+      .catch(function () { clearTimeout(readGuard); message = 'could not reach the vision line - the phone brain and the local model still work offline.'; draw(); });
   };
   const copyResult = function () { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(result); } catch (error) { void error } message = 'copied the reading.'; draw(); };
   const scanShopping = function () {
@@ -30607,11 +30828,14 @@ function openPhotoReader() {
     const promptField = document.getElementById('prPrompt');
     if (promptField !== null) promptField.addEventListener('input', function () { promptText = String(promptField.value || ''); });
   };
+  const closeRoom = function () { try { restore(); } catch (error) { void error } panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the photo reader: choose a photo and have it read.';
 }
 const PHOTO_KEY = 'massai_photos';
-const PHOTO_MAX = 12;
+const PHOTO_MAX = 8;
 function photoLoad() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(PHOTO_KEY) || '[]');
@@ -30629,13 +30853,13 @@ function photoShrink(file, callback) {
     const image = new Image();
     image.onload = function () {
       try {
-        const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+        const scale = Math.min(1, 600 / Math.max(image.width, image.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.width * scale));
         canvas.height = Math.max(1, Math.round(image.height * scale));
         const context = canvas.getContext('2d');
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        callback(canvas.toDataURL('image/jpeg', 0.72));
+        callback(canvas.toDataURL('image/jpeg', 0.6));
       } catch (error) { callback(String(reader.result || '')); }
     };
     image.onerror = function () { callback(''); };

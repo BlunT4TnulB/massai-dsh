@@ -8,7 +8,11 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class MassaiLlama {
   private static final AtomicLong HANDLE = new AtomicLong(0);
+  /** A second loaded model, so two local minds can answer side by side when RAM allows. */
+  private static final AtomicLong SECOND = new AtomicLong(0);
   private static volatile String modelName = "";
+  /** The file backing the second unit; used only to pick its chat template. */
+  private static volatile String secondModelName = "";
 
   static {
     System.loadLibrary("massai_llama");
@@ -49,7 +53,12 @@ public final class MassaiLlama {
 
   /** Wrap a question in the chat format the loaded model was trained on. */
   private static String template(String question) {
-    String name = modelName.toLowerCase(java.util.Locale.ROOT);
+    return template(question, modelName);
+  }
+
+  /** The same templating for a named model file: the first and second units can differ. */
+  private static String template(String question, String modelPath) {
+    String name = modelPath.toLowerCase(java.util.Locale.ROOT);
     if (name.contains("gemma")) {
       return "<start_of_turn>user\n" + SYSTEM + "\n\n" + question + "<end_of_turn>\n<start_of_turn>model\n";
     }
@@ -84,5 +93,38 @@ public final class MassaiLlama {
     long handle = HANDLE.get();
     if (handle == 0) return "";
     return clean(nativeGenerate(handle, template(prompt), maxTokens));
+  }
+
+  // ---- The second unit: another GGUF beside the first, for phones with RAM to spare. ----
+
+  /** Load the second model, releasing any second model already loaded first. */
+  public static synchronized boolean loadSecond(String path, int threads, int nCtx) {
+    unloadSecond();
+    long handle = nativeLoad(path, threads, nCtx);
+    if (handle == 0) return false;
+    SECOND.set(handle);
+    secondModelName = path == null ? "" : path;
+    return true;
+  }
+
+  /** Is the second unit loaded and able to answer? */
+  public static boolean secondReady() {
+    long handle = SECOND.get();
+    if (handle == 0) return false;
+    return nativeReady(handle);
+  }
+
+  /** Generate one answer from the second model; call from a background thread. */
+  public static String generateSecond(String prompt, int maxTokens) {
+    long handle = SECOND.get();
+    if (handle == 0) return "";
+    return clean(nativeGenerate(handle, template(prompt, secondModelName), maxTokens));
+  }
+
+  /** Release the second model only; the first unit and its backend stay alive. */
+  public static synchronized void unloadSecond() {
+    long old = SECOND.getAndSet(0);
+    secondModelName = "";
+    if (old != 0) nativeFree(old);
   }
 }

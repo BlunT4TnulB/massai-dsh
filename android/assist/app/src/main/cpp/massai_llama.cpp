@@ -3,6 +3,8 @@
 // KV cache can never leak between questions.
 #include <jni.h>
 #include <android/log.h>
+#include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <cstdlib>
@@ -20,16 +22,29 @@ struct Mind {
   int n_ctx = 4096;
 };
 
+// llama.cpp's backend is one process-wide thing shared by every loaded model. Two
+// models can be loaded at once now, so the backend must outlive all of them: count the
+// live models and only start/stop the backend on the 0<->1 edges. Before, every free
+// tore the backend down under whichever other model was still loaded.
+static std::atomic<int> g_backend_refs{0};
+// Guards the 0<->1 transitions so a load can never race a free.
+static std::mutex g_backend_mutex;
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_ca_massai_assist_MassaiLlama_nativeLoad(JNIEnv * env, jobject, jstring path, jint threads, jint n_ctx) {
   const char * cpath = env->GetStringUTFChars(path, nullptr);
   if (cpath == nullptr) return 0;
-  llama_backend_init();
+  std::lock_guard<std::mutex> backend_guard(g_backend_mutex);
+  // The backend has to be up before a model file is read. Start it only when no other
+  // model already holds it; this model takes its reference only if the load succeeds.
+  if (g_backend_refs.load() == 0) llama_backend_init();
   llama_model_params mparams = llama_model_default_params();
   mparams.n_gpu_layers = 0;
   llama_model * model = llama_model_load_from_file(cpath, mparams);
   env->ReleaseStringUTFChars(path, cpath);
   if (model == nullptr) {
+    // Nothing was loaded: if no model held the backend, give it back.
+    if (g_backend_refs.load() == 0) llama_backend_free();
     LOGE("model load failed");
     return 0;
   }
@@ -38,7 +53,8 @@ Java_ca_massai_assist_MassaiLlama_nativeLoad(JNIEnv * env, jobject, jstring path
   mind->vocab = llama_model_get_vocab(model);
   mind->threads = threads > 0 ? threads : 4;
   mind->n_ctx = n_ctx > 0 ? n_ctx : 4096;
-  LOGI("model loaded, n_ctx=%d threads=%d", mind->n_ctx, mind->threads);
+  g_backend_refs.fetch_add(1);
+  LOGI("model loaded, n_ctx=%d threads=%d backend_refs=%d", mind->n_ctx, mind->threads, g_backend_refs.load());
   return reinterpret_cast<jlong>(mind);
 }
 
@@ -111,5 +127,10 @@ Java_ca_massai_assist_MassaiLlama_nativeFree(JNIEnv *, jobject, jlong handle) {
   if (mind == nullptr) return;
   if (mind->model != nullptr) llama_model_free(mind->model);
   delete mind;
-  llama_backend_free();
+  // Drop this model's share of the backend; only the last model stops it.
+  std::lock_guard<std::mutex> backend_guard(g_backend_mutex);
+  if (g_backend_refs.fetch_sub(1) == 1) {
+    llama_backend_free();
+    LOGI("backend freed, no models left");
+  }
 }

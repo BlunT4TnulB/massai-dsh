@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.01'
+const ASSIST_VERSION = '9.02'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.01'
+const ASSIST_CACHE_KEY = '9.02'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4793,7 +4793,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.01 gives the chess board eyes and gears</b>: scan a photo of a real board and it sets up the exact position (FEN), export/load positions by text, and two new strength steps - club and grandmaster - plus a level button on the board.</p>
+<p class="note"><b>Version 9.02 makes the chess board a master tutor</b>: it comments when a move gives something away, takes moves back, exports PGN, runs a real clock (blitz 5+3), names openings, records a family ladder and suggests your next level - with undo and tutor buttons on the board. Under the hood: correct kingside castling, real quiescence search, validated FEN, safer backup restores, smarter photo storage, and native groundwork for running two local models.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
