@@ -2760,6 +2760,7 @@ function offlineAnswer(question) {
   if (/^(the )?lifeboat$|^escape kit$|^back up massai$|^continuity$|^save everything$/.test(said)) return openLifeboat();
   if (/^(the )?photo reader$|^read a photo$|^read this page$|^vision$|^read a worksheet$/.test(said)) return openPhotoReader();
   if (/^(the )?continuity check$|^backup status$|^is my backup fresh$/.test(said)) return openLifeboat();
+  if (/^(the )?self check$|^system check$|^health check$|^inventory$|^is everything here$/.test(said)) return openSelfCheck();
   if (/^(the )?coding corner$|^coding for kids$|^turtle$|^learn to code$/.test(said)) return openCodingCorner();
   if (/^(the )?spelling ladder$|^spelling levels$|^climb the spelling ladder$/.test(said)) return openSpellingLadder();
   if (/^(auto ?skip( ads)?|skip (youtube )?ads|ad skipper|skip ads on youtube)$/.test(said)) return openAutoSkip();
@@ -2771,6 +2772,7 @@ function offlineAnswer(question) {
   if (/^(the )?lifeboat$|^escape kit$|^back up massai$|^continuity$|^save everything$/.test(said)) return openLifeboat();
   if (/^(the )?photo reader$|^read a photo$|^read this page$|^vision$|^read a worksheet$/.test(said)) return openPhotoReader();
   if (/^(the )?continuity check$|^backup status$|^is my backup fresh$/.test(said)) return openLifeboat();
+  if (/^(the )?self check$|^system check$|^health check$|^inventory$|^is everything here$/.test(said)) return openSelfCheck();
   if (/^(the )?school report( card)? room$|^report card room$|^school report card$/.test(said)) return openReportCardPanel();
   if (/^backgammon$|^(play )?back ?gammon$/.test(said)) return openBackgammon();
   if (/^(leaderboards?|my records|high scores?)$/.test(said)) { openLeaderboardPanel(); return 'leaderboards - local records and the optional shared top ten.'; }
@@ -21990,7 +21992,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -30189,6 +30191,67 @@ function openLifeboat() {
   return 'the lifeboat: ' + Object.keys(gather().data).length + ' keys ready to export.';
 }
 
+
+// --- self check: prove the whole offline mind is still here, room by room ----------------------
+function openSelfCheck() {
+  const old = document.getElementById('mindSelfCheck');
+  if (old !== null) { old.remove(); return 'the self check closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindSelfCheck';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'checking that the whole offline mind is still here…';
+  const count = function (value) { try { return value === undefined || value === null ? 0 : value.length; } catch (error) { return 0; } };
+  const spellingWords = function () { try { let total = 0; Object.keys(WB_SPELLING).forEach(function (band) { total += WB_SPELLING[band].length; }); return total; } catch (error) { return 0; } };
+  const storageKeys = function () { try { let total = 0; for (let index = 0; index < window.localStorage.length; index += 1) { const key = window.localStorage.key(index); if (key !== null && key.indexOf('massai_') === 0) total += 1; } return total; } catch (error) { return 0; } };
+  const vaultCount = function () { try { const saved = JSON.parse(window.localStorage.getItem('massai_model_vault') || '[]'); return Array.isArray(saved) ? saved.length : 0; } catch (error) { return 0; } };
+  const installedCount = function () { try { if (window.MassaiHost && window.MassaiHost.localModelInstalledJson) { const parsed = JSON.parse(String(window.MassaiHost.localModelInstalledJson() || '[]')); return Array.isArray(parsed) ? parsed.length : 0; } } catch (error) { void error } return 0; };
+  const lifeboatAge = function () { try { const last = Number(window.localStorage.getItem('massai_lifeboat_last') || 0); if (last === 0) return 'never exported'; const days = Math.floor((Date.now() - last) / 86400000); return days <= 0 ? 'exported today' : days + ' days old'; } catch (error) { return 'unknown'; } };
+  const report = function () {
+    const rooms = Object.keys(window).filter(function (key) { return /^open[A-Z]/.test(key) && typeof window[key] === 'function'; }).length;
+    const data = {
+      library: count(MASSAI_LIBRARY), encyclopedia: count(ENCYCLOPEDIA), school: count(SCHOOL_QA),
+      bible: count(BIBLE_B64), quran: count(QURAN_B64), spelling: spellingWords(), rooms: rooms,
+    };
+    const preserved = { vault: vaultCount(), installed: installedCount(), lifeboat: lifeboatAge(), keys: storageKeys() };
+    const ok = data.encyclopedia >= 18000 && data.school >= 100 && data.bible > 1000 && data.quran > 1000 && data.rooms >= 100 && data.spelling >= 30;
+    return { ok: ok, data: data, preserved: preserved };
+  };
+  window.__massaiSelfCheck = function () {
+    const current = report();
+    return { ok: current.ok, entries: current.data.library, encyclopedia: current.data.encyclopedia, school: current.data.school, bible: current.data.bible, quran: current.data.quran, spelling: current.data.spelling, rooms: current.data.rooms, keys: current.data.keys, vault: current.data.vault, installed: current.data.installed, lifeboat: current.data.lifeboat, message: message };
+  };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const current = report();
+    const row = function (label, value, good) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(label) + '</span><span style="color:' + (good ? '#7EE2A8' : '#E7C77C') + ';font-family:ui-monospace,Menlo,monospace">' + storyEsc(String(value)) + '</span></div>'; };
+    panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(126,226,168,.35);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#7EE2A8;letter-spacing:.16em;font-size:12px">SELF CHECK</b><span style="flex:1;color:' + (current.ok ? '#7EE2A8' : '#E7C77C') + ';font-size:10px">' + (current.ok ? 'everything is here - ' + current.data.rooms + ' rooms' : 'something is missing') + '</span><button id="scClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">THE OFFLINE MIND</div>'
+      + row('encyclopedia topics', current.data.encyclopedia, current.data.encyclopedia >= 18000)
+      + row('library entries', current.data.library, current.data.library > 0)
+      + row('school questions', current.data.school, current.data.school >= 100)
+      + row('bible (base64 bytes)', current.data.bible, current.data.bible > 1000)
+      + row('quran (base64 bytes)', current.data.quran, current.data.quran > 1000)
+      + row('spelling words', current.data.spelling, current.data.spelling >= 30)
+      + row('rooms found', current.data.rooms, current.data.rooms >= 100)
+      + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">YOUR DATA AND COPIES</div>'
+      + row('saved data keys', current.preserved.keys, true)
+      + row('models archived', current.preserved.vault, current.preserved.vault > 0)
+      + row('models on this phone', current.preserved.installed, true)
+      + row('lifeboat', current.preserved.lifeboat, current.preserved.lifeboat !== 'never exported')
+      + '</section>'
+      + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">this check reads only what is inside the app - nothing is sent anywhere. the release suite runs hundreds of deeper checks (every room, macro, game, model tool and backup flow) before each build ships.</p>'
+      + '</div></div>';
+    document.getElementById('scClose').addEventListener('click', function () { panel.remove() });
+  };
+  message = 'checked ' + report().data.rooms + ' rooms.';
+  draw();
+  return 'the self check: ' + report().data.rooms + ' rooms, ' + report().data.encyclopedia + ' encyclopedia topics, ' + report().data.school + ' school questions.';
+}
 // --- continuity: a gentle weekly nudge so the lifeboat never goes stale -------------------------
 const CONTINUITY_KEYS = ['massai_macros', 'massai_family', 'massai_notes', 'massai_lessons', 'massai_model_vault', 'massai_pets', 'massai_reading_log'];
 const continuityState = function () {
