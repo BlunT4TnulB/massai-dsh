@@ -29951,6 +29951,11 @@ function openModelShelf() {
   let busy = false;
   let pendingAsk = null;
   let pendingAicore = null;
+  let pendingSecond = null;
+  let pendingSecondLoad = null;
+  let secondFile = '';
+  let dualLocalOn = false;
+  try { dualLocalOn = window.localStorage.getItem('massai_dual_local') === '1'; } catch (error) { dualLocalOn = false; }
   let exportQueue = null;
   let exportIndex = 0;
   let exportFiles = [];
@@ -29989,6 +29994,21 @@ function openModelShelf() {
     aicoreState = { state: String(state || 'unknown'), note: String(note || '') };
     if (document.body.contains(panel)) draw();
   };
+  const priorSecondLoaded = window.__massaiLocalSecondLoaded;
+  const priorSecondAnswer = window.__massaiLocalSecondAnswer;
+  const priorSecondError = window.__massaiLocalSecondError;
+  window.__massaiLocalSecondLoaded = function (ok) {
+    if (pendingSecondLoad !== null) { const settle = pendingSecondLoad; pendingSecondLoad = null; settle(ok === true); return; }
+    if (typeof priorSecondLoaded === 'function') { try { priorSecondLoaded(ok); } catch (error) { void error } }
+  };
+  window.__massaiLocalSecondAnswer = function (text) {
+    if (pendingSecond !== null) { const settle = pendingSecond; pendingSecond = null; settle(null, String(text || '')); return; }
+    if (typeof priorSecondAnswer === 'function') { try { priorSecondAnswer(text); } catch (error) { void error } }
+  };
+  window.__massaiLocalSecondError = function (errorText) {
+    if (pendingSecond !== null) { const settle = pendingSecond; pendingSecond = null; settle(String(errorText || 'the second model could not answer')); return; }
+    if (typeof priorSecondError === 'function') { try { priorSecondError(errorText); } catch (error) { void error } }
+  };
   window.__massaiLocalAnswer = function (text) {
     if (pendingAsk !== null) { const resolve = pendingAsk; pendingAsk = null; busy = false; resolve(String(text || '')); return; }
     if (typeof priorLocalAnswer === 'function') { try { priorLocalAnswer(text); } catch (error) { void error } }
@@ -30004,6 +30024,9 @@ function openModelShelf() {
     window.__massaiAicoreError = priorAicoreError;
     window.__massaiModelHashed = priorHashed;
     window.__massaiAicoreStatus = priorAicoreStatus;
+    window.__massaiLocalSecondLoaded = priorSecondLoaded;
+    window.__massaiLocalSecondAnswer = priorSecondAnswer;
+    window.__massaiLocalSecondError = priorSecondError;
     try { delete window.__massaiShelfRestore; } catch (error) { void error }
   };
   window.__massaiShelfRestore = restoreCallbacks;
@@ -30046,6 +30069,28 @@ function openModelShelf() {
       } catch (error) { resolve('(could not ask the system brain: ' + String(error) + ')'); }
     });
   };
+  const secondReadyNow = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.localModelSecondReady === 'function' && window.MassaiHost.localModelSecondReady() === true); } catch (error) { return false; } };
+  const loadSecondLocal = function (path) {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.MassaiHost || typeof window.MassaiHost.localModelLoadSecond !== 'function') { resolve(false); return; }
+        pendingSecondLoad = resolve;
+        secondFile = String(path || '');
+        window.MassaiHost.localModelLoadSecond(String(path || ''));
+        setTimeout(function () { if (pendingSecondLoad !== null) { const settle = pendingSecondLoad; pendingSecondLoad = null; settle(false); } }, 150000);
+      } catch (error) { pendingSecondLoad = null; resolve(false); }
+    });
+  };
+  const askLocalSecond = function (prompt) {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.MassaiHost || typeof window.MassaiHost.localModelAskSecond !== 'function') { resolve('(the second model needs the massai android app)'); return; }
+        pendingSecond = function (errorText, text) { resolve(errorText !== null && errorText !== undefined && String(errorText).length > 0 ? '(the second model stumbled: ' + String(errorText) + ')' : String(text || '')); };
+        window.MassaiHost.localModelAskSecond(String(prompt || ''), 240);
+        setTimeout(function () { if (pendingSecond !== null) { const settle = pendingSecond; pendingSecond = null; settle('(the second model took too long)'); } }, 90000);
+      } catch (error) { pendingSecond = null; resolve('(could not ask the second model: ' + String(error) + ')'); }
+    });
+  };
   const VAULT_KEY = 'massai_model_vault';
   const vaultLoad = function () { try { const saved = JSON.parse(window.localStorage.getItem(VAULT_KEY) || '[]'); return Array.isArray(saved) ? saved : [] } catch (error) { return [] } };
   const vaultSave = function (list) { try { window.localStorage.setItem(VAULT_KEY, JSON.stringify(list.slice(-40))) } catch (error) { void error } };
@@ -30074,7 +30119,7 @@ function openModelShelf() {
   window.__massaiModelShelf = function () {
     const state = status();
     const vault = vaultLoad();
-    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, dualActive: dualEnabled && aicoreAvailable() && ecoReason() === '', auto: autoBrain, eco: ecoReason(), device: deviceHeat(), health: healthOf(), choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
+    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, dualActive: dualEnabled && aicoreAvailable() && ecoReason() === '', dualLocal: dualLocalOn, secondReady: secondReadyNow(), secondFile: secondFile, auto: autoBrain, eco: ecoReason(), device: deviceHeat(), health: healthOf(), choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
   };
   const rememberInVault = function (entry, file, url) {
     const vault = vaultLoad().filter(function (item) { return item.file !== file; });
@@ -30195,10 +30240,22 @@ function openModelShelf() {
     if (question === '') { message = 'type something to ask it first.'; draw(); return; }
     const loaded = status().ready === true;
     if (!loaded) { message = 'load a model first (easy mode does it).'; draw(); return; }
-    const useDual = dualEnabled === true && aicoreAvailable() === true && ecoReason() === '';
+    const useDualLocal = dualLocalOn === true && secondReadyNow() === true;
+    const useDual = useDualLocal !== true && dualEnabled === true && aicoreAvailable() === true && ecoReason() === '';
     busy = true;
-    message = useDual ? 'both brains are thinking…' : 'the local model is thinking…';
+    message = useDualLocal ? 'both local models are thinking…' : useDual ? 'both brains are thinking…' : 'the local model is thinking…';
     draw();
+    if (useDualLocal) {
+      Promise.all([askLocal(question), askLocalSecond(question)]).then(function (answers) {
+        chatLog.push({ model: 'local 1 · ' + (status().name || 'model'), question: question, answer: String(answers[0] || '') });
+        chatLog.push({ model: 'local 2 · ' + (secondFile || 'second model'), question: question, answer: String(answers[1] || '') });
+        if (chatLog.length > 8) chatLog = chatLog.slice(-8);
+        busy = false;
+        message = 'both local models answered - compare below.';
+        draw();
+      });
+      return;
+    }
     if (useDual) {
       Promise.all([askLocal(question), askAicore(question)]).then(function (answers) {
         chatLog.push({ model: 'system brain · gemini nano', question: question, answer: String(answers[1] || '') });
@@ -30278,6 +30335,7 @@ function openModelShelf() {
       + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">TALK TO IT</div><div style="display:flex;gap:4px"><input id="mshelfPrompt" value="' + storyEsc(chatPrompt) + '" placeholder="ask the local model anything…" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><button id="mshelfAsk" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">ask</button><button id="mshelfCompare" style="padding:6px 8px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">compare ' + files.length + '</button></div>' + (chatLog.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">load a model, ask it something, or install two and compare the middle choice against the best.</p>' : chatLog.map(function (entry) { return '<div style="border-top:1px solid #1f1b16;padding:3px 0;font-size:9px"><div style="color:#6f6553">' + storyEsc(String(entry.model).slice(0, 40)) + '</div><div style="color:#DCD3C2;white-space:pre-wrap">' + storyEsc(String(entry.answer).slice(0, 600)) + '</div></div>'; }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL BRAIN</span><span style="color:' + (aicoreAvailable() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (aicoreAvailable() ? 'system brain available' : 'no system brain here') + '</span></div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">the strongest setup runs <b>both</b>: the phone\'s own gemini nano and the downloaded abliterated model answer every question, then you pick. ' + (aicoreAvailable() ? '' : 'this phone has no system brain, so the local model answers alone.') + '</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfDual" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:' + (dualEnabled ? '#0c1810' : '#14110e') + ';color:' + (dualEnabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (dualEnabled ? 'run both: on' : 'run both: off') + '</button><button id="mshelfAicore" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check system brain</button><button id="mshelfAuto" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (autoBrain ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">auto by battery/heat: ' + (autoBrain ? 'on' : 'off') + '</button></div>' + (ecoReason() !== '' ? '<div style="color:#E7C77C;font-size:9px;margin-top:4px">eco: ' + storyEsc(ecoReason()) + ' - the local model answers alone until it passes.</div>' : '') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL LOCAL BRAIN</span><span style="color:' + (secondReadyNow() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (secondReadyNow() ? 'second model loaded' : ramMb() >= 12000 ? 'this phone can probably run two' : 'needs a big-RAM phone') + '</span></div><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><select id="mshelfSecondSelect" style="max-width:9rem;padding:3px;border-radius:7px;border:1px solid #3a332a;background:#0d0c0a;color:#DCD3C2;font-size:9px">' + files.map(function (file) { return '<option value="' + storyEsc(file.path) + '">' + storyEsc(file.name) + '</option>'; }).join('') + '</select><button id="mshelfSecondLoad" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">load second</button><button id="mshelfSecondUnload" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:#8a7c62;cursor:pointer;font-size:9px">unload</button><button id="mshelfDualLocal" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:' + (dualLocalOn ? '#0c1810' : '#14110e') + ';color:' + (dualLocalOn ? '#9CCBFF' : '#8a7c62') + ';cursor:pointer;font-size:9px">run both local: ' + (dualLocalOn ? 'on' : 'off') + '</button></div><p style="color:#6f6553;font-size:9px;margin:4px 0 0">runs two downloaded models at the same time when the phone has the memory; each question gets both answers. small phones: use compare instead (one at a time).</p></section>'
       + (function () { const health = healthOf(); return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">MODEL HEALTH</span><span style="color:' + (health.mismatch > 0 ? '#FF9B9B' : health.verified > 0 ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + health.onPhone + ' on phone · ' + health.archived + ' archived</span></div><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><button id="mshelfHealth" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">check integrity</button><span style="color:#6f6553;font-size:9px">' + health.verified + ' verified · ' + health.mismatch + ' mismatch · ' + health.unverified + ' unchecked' + (health.missingOnPhone > 0 ? ' · ' + health.missingOnPhone + ' archived but not here' : '') + '</span></div><p style="color:#6f6553;font-size:9px;margin:4px 0 0">check integrity re-hashes every model on the phone and compares it with the archived sha256 - the fastest way to know your copies are still the real ones.</p></section>'; })()
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">PRESERVATION VAULT</span><span style="color:#6f6553;font-size:9px">' + vault.length + ' saved</span></div><p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0 0 5px">models get taken down. every download records its name, source and sha256 here; keep your own copies with export, and keep the manifest with your backups. a model on your phone cannot be revoked.</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfManifest" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">save preservation manifest</button><button id="mshelfCopyLinks" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">copy all model links</button><button id="mshelfProtect" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">protect everything (export copies + manifest)</button></div>'
       + (vault.length === 0 ? '' : '<div style="margin-top:5px">' + vault.slice(-6).reverse().map(function (item) { return '<div style="display:flex;gap:5px;font-size:9px;padding:2px 0;border-top:1px solid #1f1b16;color:#8a7c62"><span style="flex:1">' + storyEsc(item.file) + ' <span style="color:#6f6553">' + storyEsc(item.repo || '') + (item.sha256 ? ' · sha ' + storyEsc(String(item.sha256).slice(0, 10)) : '') + '</span></span><button data-vaultcopy="' + storyEsc(item.url) + '" style="padding:1px 6px;border-radius:5px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:8px">link</button></div>'; }).join('') + '</div>')
@@ -30309,6 +30367,17 @@ function openModelShelf() {
       installEntry(easyEntry);
     });
     document.getElementById('mshelfSecond').addEventListener('click', function () { installEntry(comparisonEntry()); });
+    document.getElementById('mshelfSecondLoad').addEventListener('click', function () {
+      const select = document.getElementById('mshelfSecondSelect');
+      const path = select === null ? '' : String(select.value || '');
+      const chosen = installedFiles().find(function (file) { return file.path === path; });
+      if (chosen === undefined) { message = 'install a second model first.'; draw(); return; }
+      message = 'loading ' + chosen.name + ' as the second local brain…';
+      draw();
+      loadSecondLocal(path).then(function (ok) { secondFile = ok ? chosen.name : ''; message = ok ? 'the second model is loaded - turn on "run both local".' : 'the phone could not load a second model (memory?).'; draw(); });
+    });
+    document.getElementById('mshelfSecondUnload').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.localModelUnloadSecond) window.MassaiHost.localModelUnloadSecond(); } catch (error) { void error } secondFile = ''; message = 'the second local model is unloaded.'; draw(); });
+    document.getElementById('mshelfDualLocal').addEventListener('click', function () { dualLocalOn = !dualLocalOn; try { window.localStorage.setItem('massai_dual_local', dualLocalOn ? '1' : '0'); } catch (error) { void error } message = dualLocalOn ? 'both local models will answer each question.' : 'only the main local model answers now.'; draw(); });
     document.getElementById('mshelfAuto').addEventListener('click', function () { autoBrain = !autoBrain; try { window.localStorage.setItem('massai_brain_auto', autoBrain ? '1' : '0'); } catch (error) { void error } message = autoBrain ? 'auto mode is on - dual pauses on low battery or heat.' : 'auto mode is off - your switch is the only rule.'; draw(); });
     document.getElementById('mshelfDual').addEventListener('click', function () { dualEnabled = !dualEnabled; try { window.localStorage.setItem('massai_dual_brain', dualEnabled ? '1' : '0'); } catch (error) { void error } message = dualEnabled ? 'both brains will answer - system + abliterated.' : 'only the local model will answer.'; draw(); });
     document.getElementById('mshelfAicore').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.aicoreStatus) { window.MassaiHost.aicoreStatus(); message = 'checking the system brain…'; } else { message = 'the system brain needs the massai android app.'; } } catch (error) { message = 'could not check the system brain.'; } draw(); });
