@@ -29580,6 +29580,8 @@ function openModelShelf() {
   let exportFiles = [];
   let dualEnabled = true;
   try { dualEnabled = window.localStorage.getItem('massai_dual_brain') !== '0'; } catch (error) { dualEnabled = true; }
+  let autoBrain = true;
+  try { autoBrain = window.localStorage.getItem('massai_brain_auto') !== '0'; } catch (error) { autoBrain = true; }
   let brainChoice = '';
   try { brainChoice = String(window.localStorage.getItem('massai_brain_choice') || ''); } catch (error) { brainChoice = ''; }
   const priorLocalAnswer = window.__massaiLocalAnswer;
@@ -29625,6 +29627,22 @@ function openModelShelf() {
     });
   };
   const aicoreAvailable = function () { try { return !!(window.MassaiHost && typeof window.MassaiHost.aicoreAvailable === 'function' && window.MassaiHost.aicoreAvailable() === true); } catch (error) { return false; } };
+  const deviceHeat = function () {
+    const state = { battery: -1, charging: false, thermal: 0 };
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.battery === 'function') state.battery = Number(window.MassaiHost.battery());
+      if (window.MassaiHost && typeof window.MassaiHost.charging === 'function') state.charging = window.MassaiHost.charging() === true;
+      if (window.MassaiHost && typeof window.MassaiHost.thermalStatus === 'function') state.thermal = Number(window.MassaiHost.thermalStatus()) || 0;
+    } catch (error) { void error }
+    return state;
+  };
+  const ecoReason = function () {
+    const state = deviceHeat();
+    if (!autoBrain) return '';
+    if (state.thermal >= 4) return 'the phone is hot - dual brain paused to cool down';
+    if (!state.charging && state.battery >= 0 && state.battery <= 20) return 'battery is low - dual brain paused';
+    return '';
+  };
   const askAicore = function (prompt) {
     return new Promise(function (resolve) {
       try {
@@ -29663,7 +29681,7 @@ function openModelShelf() {
   window.__massaiModelShelf = function () {
     const state = status();
     const vault = vaultLoad();
-    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
+    return { entries: LOCAL_MODELS.length, ready: state.ready === true, name: String(state.name || ''), installed: installedFiles().length, vault: vault.length, ramMb: ramMb(), phase: progress === null ? 'idle' : progress.phase, filter: filterText, comparison: comparisonEntry() === undefined ? '' : comparisonEntry().name, chat: chatLog.length, busy: busy, dual: dualEnabled, dualActive: dualEnabled && aicoreAvailable() && ecoReason() === '', auto: autoBrain, eco: ecoReason(), device: deviceHeat(), choice: effectiveChoice(), aicore: aicoreAvailable(), aicoreState: aicoreState, message: message };
   };
   const rememberInVault = function (entry, file, url) {
     const vault = vaultLoad().filter(function (item) { return item.file !== file; });
@@ -29772,7 +29790,7 @@ function openModelShelf() {
     if (question === '') { message = 'type something to ask it first.'; draw(); return; }
     const loaded = status().ready === true;
     if (!loaded) { message = 'load a model first (easy mode does it).'; draw(); return; }
-    const useDual = dualEnabled === true && aicoreAvailable() === true;
+    const useDual = dualEnabled === true && aicoreAvailable() === true && ecoReason() === '';
     busy = true;
     message = useDual ? 'both brains are thinking…' : 'the local model is thinking…';
     draw();
@@ -29854,7 +29872,7 @@ function openModelShelf() {
       + (progress !== null ? '<div style="margin-top:6px"><div style="height:8px;border-radius:5px;background:#1a1714;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#7EE2A8,#E7C77C)"></div></div><div style="display:flex;gap:6px;align-items:center;margin-top:3px"><span style="flex:1;color:#8a7c62;font-size:9px">' + (progress.phase === 'progress' ? Math.round(progress.received / (1024 * 1024)) + ' / ' + (progress.total > 0 ? Math.round(progress.total / (1024 * 1024)) : '?') + ' MB' : storyEsc(progress.phase)) + '</span><button id="mshelfCancel" style="padding:3px 8px;border-radius:6px;border:1px solid #5a2a1a;background:#1a1714;color:#ff8a7a;cursor:pointer;font-size:9px">cancel</button></div></div>' : '')
       + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">TALK TO IT</div><div style="display:flex;gap:4px"><input id="mshelfPrompt" value="' + storyEsc(chatPrompt) + '" placeholder="ask the local model anything…" style="flex:1;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><button id="mshelfAsk" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">ask</button><button id="mshelfCompare" style="padding:6px 8px;border-radius:8px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">compare ' + files.length + '</button></div>' + (chatLog.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">load a model, ask it something, or install two and compare the middle choice against the best.</p>' : chatLog.map(function (entry) { return '<div style="border-top:1px solid #1f1b16;padding:3px 0;font-size:9px"><div style="color:#6f6553">' + storyEsc(String(entry.model).slice(0, 40)) + '</div><div style="color:#DCD3C2;white-space:pre-wrap">' + storyEsc(String(entry.answer).slice(0, 600)) + '</div></div>'; }).join('')) + '</section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL BRAIN</span><span style="color:' + (aicoreAvailable() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (aicoreAvailable() ? 'system brain available' : 'no system brain here') + '</span></div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">the strongest setup runs <b>both</b>: the phone\'s own gemini nano and the downloaded abliterated model answer every question, then you pick. ' + (aicoreAvailable() ? '' : 'this phone has no system brain, so the local model answers alone.') + '</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfDual" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:' + (dualEnabled ? '#0c1810' : '#14110e') + ';color:' + (dualEnabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (dualEnabled ? 'run both: on' : 'run both: off') + '</button><button id="mshelfAicore" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check system brain</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">DUAL BRAIN</span><span style="color:' + (aicoreAvailable() ? '#7EE2A8' : '#8a7c62') + ';font-size:9px">' + (aicoreAvailable() ? 'system brain available' : 'no system brain here') + '</span></div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">the strongest setup runs <b>both</b>: the phone\'s own gemini nano and the downloaded abliterated model answer every question, then you pick. ' + (aicoreAvailable() ? '' : 'this phone has no system brain, so the local model answers alone.') + '</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfDual" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.4);background:' + (dualEnabled ? '#0c1810' : '#14110e') + ';color:' + (dualEnabled ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">' + (dualEnabled ? 'run both: on' : 'run both: off') + '</button><button id="mshelfAicore" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.4);background:transparent;color:#E7C77C;cursor:pointer;font-size:9px">check system brain</button><button id="mshelfAuto" style="padding:4px 9px;border-radius:7px;border:1px solid #3a332a;background:#14110e;color:' + (autoBrain ? '#7EE2A8' : '#8a7c62') + ';cursor:pointer;font-size:9px">auto by battery/heat: ' + (autoBrain ? 'on' : 'off') + '</button></div>' + (ecoReason() !== '' ? '<div style="color:#E7C77C;font-size:9px;margin-top:4px">eco: ' + storyEsc(ecoReason()) + ' - the local model answers alone until it passes.</div>' : '') + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">PRESERVATION VAULT</span><span style="color:#6f6553;font-size:9px">' + vault.length + ' saved</span></div><p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0 0 5px">models get taken down. every download records its name, source and sha256 here; keep your own copies with export, and keep the manifest with your backups. a model on your phone cannot be revoked.</p><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="mshelfManifest" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">save preservation manifest</button><button id="mshelfCopyLinks" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">copy all model links</button><button id="mshelfProtect" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">protect everything (export copies + manifest)</button></div>'
       + (vault.length === 0 ? '' : '<div style="margin-top:5px">' + vault.slice(-6).reverse().map(function (item) { return '<div style="display:flex;gap:5px;font-size:9px;padding:2px 0;border-top:1px solid #1f1b16;color:#8a7c62"><span style="flex:1">' + storyEsc(item.file) + ' <span style="color:#6f6553">' + storyEsc(item.repo || '') + (item.sha256 ? ' · sha ' + storyEsc(String(item.sha256).slice(0, 10)) : '') + '</span></span><button data-vaultcopy="' + storyEsc(item.url) + '" style="padding:1px 6px;border-radius:5px;border:1px solid #3a332a;background:#14110e;color:#9CCBFF;cursor:pointer;font-size:8px">link</button></div>'; }).join('') + '</div>')
       + '</section>'
@@ -29885,6 +29903,7 @@ function openModelShelf() {
       installEntry(easyEntry);
     });
     document.getElementById('mshelfSecond').addEventListener('click', function () { installEntry(comparisonEntry()); });
+    document.getElementById('mshelfAuto').addEventListener('click', function () { autoBrain = !autoBrain; try { window.localStorage.setItem('massai_brain_auto', autoBrain ? '1' : '0'); } catch (error) { void error } message = autoBrain ? 'auto mode is on - dual pauses on low battery or heat.' : 'auto mode is off - your switch is the only rule.'; draw(); });
     document.getElementById('mshelfDual').addEventListener('click', function () { dualEnabled = !dualEnabled; try { window.localStorage.setItem('massai_dual_brain', dualEnabled ? '1' : '0'); } catch (error) { void error } message = dualEnabled ? 'both brains will answer - system + abliterated.' : 'only the local model will answer.'; draw(); });
     document.getElementById('mshelfAicore').addEventListener('click', function () { try { if (window.MassaiHost && window.MassaiHost.aicoreStatus) { window.MassaiHost.aicoreStatus(); message = 'checking the system brain…'; } else { message = 'the system brain needs the massai android app.'; } } catch (error) { message = 'could not check the system brain.'; } draw(); });
     document.getElementById('mshelfProtect').addEventListener('click', function () { protectEverything(); });
@@ -30004,7 +30023,33 @@ function openLifeboat() {
   panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(126,226,168,.12),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
   document.body.appendChild(panel);
   let message = 'everything that matters here lives on your phone. this room keeps it that way.';
+  let familyKits = [];
+  let familyNote = '';
   const LOCAL_KEYS = ['massai_macros', 'massai_macro_log', 'massai_family', 'massai_pets', 'massai_notes', 'massai_lessons', 'massai_learning_days', 'massai_profiles', 'massai_reading_log', 'massai_model_vault', 'massai_music', 'massai_coding', 'massai_spelling_ladder', 'massai_rhythm', 'massai_attendance', 'massai_worksheets', 'massai_typing', 'massai_poetry', 'massai_macro_health', 'massai_brain_choice', 'massai_dual_brain', 'massai_photos', 'massai_dungeon', 'massai_quest', 'massai_reading', 'massai_budget', 'massai_world', 'massai_body'];
+  const familyCodeNow = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' && fam.code ? String(fam.code).replace(/[^A-Z0-9]/g, '') : '' } catch (error) { return '' } };
+  const familyMember = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' ? String(fam.id || fam.name || 'device') : 'device' } catch (error) { return 'device' } };
+  const shareLifeboat = function () {
+    const code = familyCodeNow();
+    if (code === '') { familyNote = 'link the family first (say "family link"), then a lifeboat can travel.'; return Promise.resolve(false) }
+    const kit = gather();
+    return fetch('/api/family/lifeboat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: familyMember(), name: (familyLoad() || {}).name || 'massai', kit: kit }) })
+      .then(function (response) { return response.json() }).then(function (body) { familyNote = body && body.ok === true ? 'lifeboat shared to the family shelf - ' + Object.keys(kit.data).length + ' keys.' : 'could not share the lifeboat.'; return body && body.ok === true; }).catch(function () { familyNote = 'could not reach the family shelf.'; return false; });
+  };
+  const loadFamilyLifeboats = function () {
+    const code = familyCodeNow();
+    if (code === '') { familyNote = 'link the family first to see family lifeboats.'; return Promise.resolve(false) }
+    return fetch('/api/family/lifeboat?code=' + code).then(function (response) { return response.json() }).then(function (body) {
+      familyKits = body && body.ok === true && Array.isArray(body.devices) ? body.devices : [];
+      familyNote = 'family lifeboats: ' + familyKits.length + '.';
+      return true;
+    }).catch(function () { familyNote = 'could not reach the family shelf.'; return false; });
+  };
+  const restoreKit = function (kit) {
+    let restored = 0;
+    if (kit === null || kit === undefined || kit.data === null || typeof kit.data !== 'object') return 0;
+    Object.keys(kit.data).forEach(function (key) { if (key.indexOf('massai_') !== 0) return; try { window.localStorage.setItem(key, String(kit.data[key])); restored += 1; } catch (error) { void error } });
+    return restored;
+  };
   const gather = function () {
     const data = {};
     LOCAL_KEYS.forEach(function (key) { try { const value = window.localStorage.getItem(key); if (value !== null) data[key] = value; } catch (error) { void error } });
@@ -30012,7 +30057,7 @@ function openLifeboat() {
   };
   window.__massaiLifeboat = function () {
     const kit = gather();
-    return { keys: Object.keys(kit.data).length, bytes: JSON.stringify(kit).length, message: message };
+    return { keys: Object.keys(kit.data).length, bytes: JSON.stringify(kit).length, familyKits: familyKits.length, familyLinked: familyCodeNow() !== '', message: message };
   };
   const draw = function () {
     if (!document.body.contains(panel)) return;
@@ -30023,10 +30068,14 @@ function openLifeboat() {
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid rgba(126,226,168,.4);border-radius:12px;padding:9px;background:#0c1810"><div style="color:#7EE2A8;font-size:10px;letter-spacing:.06em;margin-bottom:3px">YOUR BRAIN IS YOURS</div><p style="color:#DCD3C2;font-size:10px;line-height:1.5;margin:0">the model that answers you can live in this phone\'s storage - no account, no line, no permission from anyone. downloads are hashed and archived; copies export to storage you choose. if a provider changes its rules or disappears, massai keeps answering with the local model and the offline rooms keep working the same day.</p></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">ONE-TAP ESCAPE KIT</div><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="lbExport" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">export everything (json)</button><button id="lbCopy" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:10px">copy it</button><button id="lbApk" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:10px">save the app link</button><button id="lbChecklist" style="padding:6px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer;font-size:10px">recovery checklist</button></div><p style="color:#6f6553;font-size:9px;margin:5px 0 0;line-height:1.5">the export holds your macros, family, records, reading log, models archive and settings. keep it with the saved APK and one exported model, and massai can be rebuilt on a new phone even if every website upstream vanishes.</p></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">FAMILY LIFEBOAT</span><span style="color:#6f6553;font-size:9px">' + (familyCodeNow() === '' ? 'not linked' : familyKits.length + ' shared') + '</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><button id="lbShare" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">share my lifeboat</button><button id="lbLoad" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load family lifeboats</button></div>' + (familyNote !== '' ? '<div style="color:#8a7c62;font-size:9px;margin-top:4px">' + storyEsc(familyNote) + '</div>' : '') + (familyKits.length === 0 ? '<p style="color:#6f6553;font-size:9px;margin:4px 0 0">a lifeboat for each linked phone appears here - one tap restores that phone\'s macros, records and vault on this one.</p>' : familyKits.slice(0, 5).map(function (entry, index) { return '<div style="display:flex;gap:5px;align-items:center;font-size:9px;padding:3px 0;border-top:1px solid #1f1b16"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(entry.name || entry.member || 'family phone')) + ' <span style="color:#6f6553">' + storyEsc(String(entry.at || '').slice(0, 10)) + '</span></span><button data-lbfamily="' + index + '" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:8px">restore</button></div>'; }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT STILL WORKS WITH NO LINE</div><div style="color:#DCD3C2;font-size:9.5px;line-height:1.6">the whole school (reading, spelling, coding, music, poetry, typing, attendance, worksheets, records) · the macro studio (all triggers, conditions, packs, scheduler, logs, device control) · the model shelf: talk to a downloaded model, compare, dual brain with the system brain · the encyclopedia, library, games, notes, reminders, family wall · this lifeboat. <b style="color:#E7C77C">needs the line:</b> the big server mind, spotify streaming, maps, live markets, link/image reading - all optional, never required for the phone\'s own brain.</div></section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">RESTORE ON A NEW PHONE</div><textarea id="lbImport" placeholder="paste a massai-lifeboat json here…" style="width:100%;box-sizing:border-box;min-height:3.4rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:9px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="lbRestore" style="margin-top:5px;padding:6px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:10px">restore this phone</button><p style="color:#6f6553;font-size:9px;margin:5px 0 0">restore merges the kit into this phone\'s storage (newer values win per key); then install the saved APK and re-download a model from the model archive.</p></section>'
       + '</div></div>';
     document.getElementById('lbClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('lbShare').addEventListener('click', function () { shareLifeboat().then(function () { message = familyNote; draw(); }); });
+    document.getElementById('lbLoad').addEventListener('click', function () { loadFamilyLifeboats().then(function () { message = familyNote; draw(); }); });
+    panel.querySelectorAll('[data-lbfamily]').forEach(function (button) { button.addEventListener('click', function () { const entry = familyKits[Number(button.getAttribute('data-lbfamily'))]; if (entry === undefined) return; const restored = restoreKit(entry.kit); message = 'restored ' + restored + ' key(s) from ' + String(entry.name || entry.member || 'a family phone') + '.'; draw(); }); });
     document.getElementById('lbExport').addEventListener('click', function () {
       const kit = gather();
       const text = JSON.stringify(kit, null, 2);
@@ -30051,8 +30100,7 @@ function openLifeboat() {
       let kit = null;
       try { kit = JSON.parse(raw); } catch (error) { kit = null; }
       if (kit === null || kit.kind !== 'massai-lifeboat' || kit.data === null || typeof kit.data !== 'object') { message = 'that does not look like a lifeboat export.'; draw(); return; }
-      let restored = 0;
-      Object.keys(kit.data).forEach(function (key) { if (key.indexOf('massai_') !== 0) return; try { window.localStorage.setItem(key, String(kit.data[key])); restored += 1; } catch (error) { void error } });
+      const restored = restoreKit(kit);
       message = 'restored ' + restored + ' key(s) - reopen rooms to see them.';
       draw();
     });

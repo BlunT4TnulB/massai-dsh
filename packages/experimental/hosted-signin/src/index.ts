@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '8.90'
+const ASSIST_VERSION = '8.91'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '8.90'
+const ASSIST_CACHE_KEY = '8.91'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3802,6 +3802,7 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_reminders_sync (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_recipes (code text NOT NULL, recipe_id text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, recipe_id))') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_lifeboat (id serial PRIMARY KEY, code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chores (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_events (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
@@ -4030,6 +4031,32 @@ the dials panel and the pages below.</p>${sections}
         const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_reminders_sync WHERE code = $1 ORDER BY at DESC', [code]);
         respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], items: JSON.parse(String(row['payload'] || '[]')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'reminders failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/lifeboat', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables()
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? 'device').slice(0, 60);
+          const name = String(body['name'] ?? 'device').slice(0, 40);
+          const payload = JSON.stringify(body['kit'] ?? {});
+          if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+          await runSql('DELETE FROM massai_family_lifeboat WHERE code = $1 AND member = $2', [code, member]);
+          await runSql('INSERT INTO massai_family_lifeboat (code, member, name, payload) VALUES ($1, $2, $3, $4)', [code, member, name, payload]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_family_lifeboat WHERE code = $1 ORDER BY at DESC LIMIT 20', [code]);
+        respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], kit: JSON.parse(String(row['payload'] || '{}')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'lifeboat failed' }) }
     },
   })
 
@@ -4726,7 +4753,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 8.90 adds the lifeboat</b>: a one-tap export of everything that makes your Massai yours - macros, family, records, reading log, model vault and settings - plus a recovery checklist, the saved app link, a plain map of what works with no line, and a restore box for a new phone.</p>
+<p class="note"><b>Version 8.91 makes the brain shelf adaptive and the lifeboat shareable</b>: dual brain pauses itself on low battery or heat and returns when cool, and a lifeboat can be shared through the family shelf so a new phone restores another phone’s macros, records and model vault in one tap.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

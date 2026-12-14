@@ -1136,6 +1136,23 @@ public class MainActivity extends Activity {
       } catch (Throwable ignored) { return false; }
     }
 
+    @JavascriptInterface public int thermalStatus() {
+      try {
+        if (android.os.Build.VERSION.SDK_INT < 29) return 0;
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return power == null ? 0 : power.getCurrentThermalStatus();
+      } catch (Throwable ignored) { return 0; }
+    }
+
+    @JavascriptInterface public boolean charging() {
+      try {
+        android.content.Intent intent = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        if (intent == null) return false;
+        int status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+      } catch (Throwable ignored) { return false; }
+    }
+
     @JavascriptInterface public boolean screenOn() {
       try {
         android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
