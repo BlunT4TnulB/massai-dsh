@@ -3421,8 +3421,10 @@ function offlineAnswer(question) {
   if (/^undo my move$|^take that back$|^take back my move$|^undo the move$/.test(said)) return window.__massaiChess.undo();
   if (/^export (my |the )?chess game$|^chess pgn$|^save the chess game$/.test(said)) { const pgn = window.__massaiChess.pgn(); try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-chess.pgn', pgn); return 'choose where to save the chess game (pgn).'; } } catch (error) { void error } try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn); } catch (error) { void error } return 'the chess game is copied as pgn.'; }
   if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
-  if (/^chess ladder$|^family chess ladder$/.test(said)) return window.__massaiChess.ladder();
+  if (/^chess ladder$/.test(said)) return window.__massaiChess.ladder();
   if (/^opening trainer$|^learn (chess )?openings$|^(practise|practice) (chess )?openings$|^opening academy$|^chess academy$/.test(said)) return openChessOpenings();
+  if (/^family chess ladder$|^chess ladder room$|^sync the chess ladder$|^chess ladder sync$/.test(said)) return openChessLadder();
+  if (/^(review|practise|practice) ((the )?(due|stale|old) )?openings?$|^openings due$|^what openings should i review$/.test(said)) { const due = window.__massaiChess.dueOpenings(); if (due.length === 0) return 'no openings are due for review - learn one in the opening trainer and it will come back after three days.'; const reviewMsg = window.__massaiChess.startDrill(due[0]); try { window.__massaiChess.open(); } catch (error) { void error } return 'review: ' + reviewMsg; }
   if (/^(practise|practice|drill) (the )?(italian|spanish|sicilian|french|caro|scandinavian|alekhine|queens|slav|kings indian|nimzo|english|reti)/.test(said)) { const openingMsg = window.__massaiChess.startDrill(said.replace(/^(practise|practice|drill) (the )?/, '')); try { window.__massaiChess.open(); } catch (error) { void error } return openingMsg; }
   if (/^stop the (opening )?drill$|^stop drilling$/.test(said)) return window.__massaiChess.stopDrill();
   if (/^(my|learned) openings$|^opening mastery$/.test(said)) { const learnedLines = window.__massaiChess.openings().filter(function (opening) { return opening.learned === true; }); return learnedLines.length === 0 ? 'no openings learned yet - say "opening trainer" and pick one.' : 'learned: ' + learnedLines.map(function (opening) { return opening.name; }).join(', ') + '.'; }
@@ -8387,7 +8389,8 @@ const CHESS = (function () {
     const mastery = masteryLoad();
     return OPENING_LINES.map(function (line, index) {
       const name = OPENING_NAMES[index] || ('opening ' + (index + 1));
-      return { name: name, moves: line.slice(), plies: line.length, idea: OPENING_IDEAS[index] || '', learned: mastery[name] !== undefined };
+      const learnedAt = mastery[name] !== undefined ? Date.parse(mastery[name].at || 0) : 0;
+      return { name: name, moves: line.slice(), plies: line.length, idea: OPENING_IDEAS[index] || '', learned: mastery[name] !== undefined, due: learnedAt > 0 && (Date.now() - learnedAt) > 3 * 86400000 };
     });
   }
   function startDrill(which) {
@@ -8463,9 +8466,41 @@ const CHESS = (function () {
   function ladderText() {
     const ladder = ladderLoad();
     const names = Object.keys(ladder);
-    if (names.length === 0) return 'the chess ladder is empty - finish a game and it records itself.';
-    names.sort(function (a, b) { return (ladder[b].wins || 0) - (ladder[a].wins || 0) || (ladder[b].games || 0) - (ladder[a].games || 0); });
-    return 'chess ladder: ' + names.map(function (name) { const row = ladder[name]; return name + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L/' + (row.draws || 0) + 'D (' + (row.games || 0) + ')'; }).join(' · ') + '.';
+    const local = names.sort(function (a, b) { return (ladder[b].wins || 0) - (ladder[a].wins || 0) || (ladder[b].games || 0) - (ladder[a].games || 0); }).map(function (name) { const row = ladder[name]; return name + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L/' + (row.draws || 0) + 'D (' + (row.games || 0) + ')'; });
+    const family = familyChess.map(function (row) { return String(row.name || row.member) + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L (' + (row.games || 0) + ')'; });
+    if (local.length === 0 && family.length === 0) return 'the chess ladder is empty - finish a game and it records itself.';
+    return 'chess ladder: ' + (local.length > 0 ? local.join(' · ') : 'no local results') + (family.length > 0 ? ' · family: ' + family.join(' · ') : '') + '.';
+  }
+  let familyChess = [];
+  const familyCodeOf = function () { try { const fam = typeof familyLoad === 'function' ? familyLoad() : null; return fam !== null && typeof fam === 'object' && fam.code ? String(fam.code).replace(/[^A-Z0-9]/g, '') : '' } catch (error) { return '' } };
+  function familyLadderLoad() {
+    const code = familyCodeOf();
+    if (code === '') return Promise.resolve('link the family first (say "family link") - the ladder travels through it.');
+    return fetch('/api/family/chess?code=' + code).then(function (response) { return response.json() }).then(function (body) {
+      familyChess = body && body.ok === true && Array.isArray(body.players) ? body.players : [];
+      return 'family chess ladder: ' + familyChess.length + ' player(s).';
+    }).catch(function () { return 'could not reach the family ladder.'; });
+  }
+  function familyLadderSync() {
+    const code = familyCodeOf();
+    if (code === '') return Promise.resolve('link the family first (say "family link") - the ladder travels through it.');
+    const local = ladderLoad();
+    const names = Object.keys(local);
+    if (names.length === 0) return Promise.resolve('no local results to sync yet - finish a game first.');
+    let chain = Promise.resolve();
+    names.forEach(function (name) {
+      const row = local[name];
+      const member = ('chess-' + name.toLowerCase().replace(/[^a-z0-9]/g, '')).slice(0, 36);
+      chain = chain.then(function () {
+        return fetch('/api/family/chess', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, member: member, name: name, wins: row.wins || 0, losses: row.losses || 0, draws: row.draws || 0, games: row.games || 0 }) });
+      });
+    });
+    return chain.then(function () { return familyLadderLoad() }).then(function (msg) { return 'synced ' + names.length + ' local player(s). ' + msg; }).catch(function () { return 'could not sync the family ladder.'; });
+  }
+  function dueOpenings() {
+    const now = Date.now();
+    const mastery = masteryLoad();
+    return OPENING_NAMES.filter(function (name, index) { const when = mastery[name]; return when !== undefined && OPENING_LINES[index] !== undefined && (now - Date.parse(when.at || 0)) > 3 * 86400000; });
   }
   function suggestLevel() {
     const list = gamesLoad().filter(function (game) { return game.result !== 'practice'; });
@@ -8889,6 +8924,10 @@ const CHESS = (function () {
     opening: openingName,
     suggest: suggestLevel,
     ladder: ladderText,
+    ladderSync: familyLadderSync,
+    ladderLoadFamily: familyLadderLoad,
+    familyLadder: function () { return familyChess.slice(); },
+    dueOpenings: dueOpenings,
     clock: clockState,
     setClock: setClock,
     clockTick: clockTick,
@@ -22491,7 +22530,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Chess ladder', 'family chess ladder'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -31045,7 +31084,7 @@ function openChessOpenings() {
   let list = [];
   try { list = typeof window.__massaiChess !== 'undefined' && typeof window.__massaiChess.openings === 'function' ? window.__massaiChess.openings() : []; } catch (error) { list = []; }
   const learnedCount = function () { return list.filter(function (opening) { return opening.learned === true; }).length; };
-  window.__massaiChessOpenings = function () { return { openings: list.length, learned: learnedCount(), message: message }; };
+  window.__massaiChessOpenings = function () { return { openings: list.length, learned: learnedCount(), due: list.filter(function (opening) { return opening.due === true; }).length, message: message }; };
   const draw = function () {
     if (!document.body.contains(panel)) return;
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
@@ -31053,7 +31092,7 @@ function openChessOpenings() {
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">' + storyEsc(message) + '</div>'
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
       + list.map(function (opening, index) {
-        return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><b style="flex:1;color:#DCD3C2;font-size:11px">' + storyEsc(opening.name) + '</b>' + (opening.learned === true ? '<span style="color:#7EE2A8;font-size:9px">learned</span>' : '') + '<button data-opening="' + index + '" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">practise</button></div><div style="color:#8a7c62;font-size:9px;line-height:1.5">' + storyEsc(opening.idea) + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px;font-family:ui-monospace,Menlo,monospace">' + storyEsc(opening.moves.map(function (move) { return move.slice(0, 2) + '-' + move.slice(2); }).join(' ')) + '</div></section>';
+        return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><b style="flex:1;color:#DCD3C2;font-size:11px">' + storyEsc(opening.name) + '</b>' + (opening.learned === true ? '<span style="color:#7EE2A8;font-size:9px">learned</span>' : '') + (opening.due === true ? '<span style="color:#E7C77C;font-size:9px">review due</span>' : '') + '<button data-opening="' + index + '" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">practise</button></div><div style="color:#8a7c62;font-size:9px;line-height:1.5">' + storyEsc(opening.idea) + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px;font-family:ui-monospace,Menlo,monospace">' + storyEsc(opening.moves.map(function (move) { return move.slice(0, 2) + '-' + move.slice(2); }).join(' ')) + '</div></section>';
       }).join('')
       + '</div></div>';
     document.getElementById('coClose').addEventListener('click', function () { panel.remove() });
@@ -31072,6 +31111,49 @@ function openChessOpenings() {
   panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
   draw();
   return 'the chess academy: ' + list.length + ' opening lines - ' + learnedCount() + ' learned.';
+}
+
+// --- chess ladder: your results and the family's, side by side ---------------------------------
+function openChessLadder() {
+  const old = document.getElementById('mindChessLadder');
+  if (old !== null) { old.remove(); return 'the chess ladder closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindChessLadder';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:84;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(156,203,255,.10),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'your results stay on this phone; sync puts them on the family shelf so every linked phone can see the ladder.';
+  let localRows = [];
+  let familyRows = [];
+  const refresh = function () {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem('massai_chess_ladder') || '{}');
+      localRows = raw !== null && typeof raw === 'object' ? Object.keys(raw).map(function (name) { const row = raw[name]; return { name: name, wins: row.wins || 0, losses: row.losses || 0, draws: row.draws || 0, games: row.games || 0 }; }) : [];
+    } catch (error) { localRows = []; }
+    try { familyRows = typeof window.__massaiChess.familyLadder === 'function' ? window.__massaiChess.familyLadder() : []; } catch (error) { familyRows = []; }
+    localRows.sort(function (a, b) { return b.wins - a.wins || b.games - a.games; });
+  };
+  window.__massaiChessLadder = function () { refresh(); return { local: localRows.length, family: familyRows.length, message: message }; };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    refresh();
+    const rowHtml = function (row, family) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(row.name || row.member || 'player')) + '</span><span style="color:#7EE2A8">' + (row.wins || 0) + 'W</span><span style="color:#FF9B9B">' + (row.losses || 0) + 'L</span><span style="color:#8a7c62">' + (row.draws || 0) + 'D</span><span style="color:#6f6553">' + (row.games || 0) + ' games' + (family ? ' · family' : '') + '</span></div>'; };
+    panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(156,203,255,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#9CCBFF;letter-spacing:.16em;font-size:12px">CHESS LADDER</b><span style="flex:1;color:#8a7c62;font-size:10px">' + localRows.length + ' local · ' + familyRows.length + ' family</span><button id="clClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">ON THIS PHONE</div>' + (localRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">no finished games yet - play one and it records itself.</p>' : localRows.map(function (row) { return rowHtml(row, false); }).join('')) + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">FAMILY LADDER</div>' + (familyRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing loaded - tap load family ladder.</p>' : familyRows.map(function (row) { return rowHtml(row, true); }).join('')) + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px"><button id="clSync" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">sync my results to the family</button><button id="clLoad" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load family ladder</button></div></section>'
+      + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the family ladder only holds win/loss/draw totals per player - no moves, no chat. it lives inside your family code.</p>'
+      + '</div></div>';
+    document.getElementById('clClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('clSync').addEventListener('click', function () { window.__massaiChess.ladderSync().then(function (reply) { message = reply; draw(); }); });
+    document.getElementById('clLoad').addEventListener('click', function () { window.__massaiChess.ladderLoadFamily().then(function (reply) { message = reply; draw(); }); });
+  };
+  const closeRoom = function () { panel.remove(); };
+  closeOnEscape(panel, closeRoom);
+  panel.addEventListener('click', function (event) { if (event.target === panel) closeRoom(); });
+  draw();
+  return 'the chess ladder: ' + localRows.length + ' local player(s).';
 }
 const PHOTO_KEY = 'massai_photos';
 const PHOTO_MAX = 8;

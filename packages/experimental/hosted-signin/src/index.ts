@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.05'
+const ASSIST_VERSION = '9.06'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.05'
+const ASSIST_CACHE_KEY = '9.06'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -3843,6 +3843,7 @@ the dials panel and the pages below.</p>${sections}
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_list (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_recipes (code text NOT NULL, recipe_id text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, recipe_id))') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_lifeboat (id serial PRIMARY KEY, code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
+      .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chess (code text NOT NULL, member text NOT NULL, name text NOT NULL, wins integer NOT NULL DEFAULT 0, losses integer NOT NULL DEFAULT 0, draws integer NOT NULL DEFAULT 0, games integer NOT NULL DEFAULT 0, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, member))') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_chores (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') })
       .then(function () { return runSql('CREATE TABLE IF NOT EXISTS massai_family_events (code text NOT NULL, member text NOT NULL, name text NOT NULL, payload text NOT NULL, at timestamptz NOT NULL DEFAULT now())') });
   };
@@ -4097,6 +4098,33 @@ the dials panel and the pages below.</p>${sections}
         const rows = await runSql('SELECT member, name, payload, at::text AS at FROM massai_family_lifeboat WHERE code = $1 ORDER BY at DESC LIMIT 20', [code]);
         respond(res, 200, { ok: true, devices: rows.map(function (row) { return { member: row['member'], name: row['name'], kit: JSON.parse(String(row['payload'] || '{}')), at: row['at'] }; }) }, { 'cache-control': 'no-store' });
       } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'lifeboat failed' }) }
+    },
+  })
+
+  ctx.webServer.register({
+    kind: 'exact', path: '/api/family/chess', auth: 'anonymous',
+    handler: async (req, res) => {
+      try {
+        await familyTables()
+        if (req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+          const code = String(body['code'] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          const member = String(body['member'] ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+          const name = String(body['name'] ?? 'player').slice(0, 40);
+          const clamp = function (value: unknown): number { const n = Number(value); return Number.isFinite(n) && n > 0 ? Math.min(100000, Math.floor(n)) : 0 }
+          const wins = clamp(body['wins']); const losses = clamp(body['losses']); const draws = clamp(body['draws']); const games = clamp(body['games']);
+          if (code.length !== 8 || member === '') { respond(res, 400, { ok: false, error: 'code and member are required' }); return }
+          await runSql('DELETE FROM massai_family_chess WHERE code = $1 AND member = $2', [code, member]);
+          await runSql('INSERT INTO massai_family_chess (code, member, name, wins, losses, draws, games, at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())', [code, member, name, wins, losses, draws, games]);
+          respond(res, 200, { ok: true }, { 'cache-control': 'no-store' });
+          return;
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const code = String(url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length !== 8) { respond(res, 400, { ok: false, error: 'code is required' }); return }
+        const rows = await runSql('SELECT member, name, wins, losses, draws, games, at::text AS at FROM massai_family_chess WHERE code = $1 ORDER BY wins DESC, games DESC LIMIT 30', [code]);
+        respond(res, 200, { ok: true, players: rows.map(function (row) { return { member: row['member'], name: row['name'], wins: row['wins'], losses: row['losses'], draws: row['draws'], games: row['games'], at: row['at'] }; }) }, { 'cache-control': 'no-store' });
+      } catch (error) { respond(res, 500, { ok: false, error: error instanceof Error ? error.message : 'chess ladder failed' }) }
     },
   })
 
@@ -4793,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.05 opens the Chess Academy</b>: fourteen named openings with the idea behind each, a guided drill where you play the book moves and the board plays the replies (wrong moves are corrected, finished lines are marked learned), a board flip button, and voice lines like "opening trainer", "drill the sicilian" and "my openings".</p>
+<p class="note"><b>Version 9.06 puts the chess ladder on the family shelf and makes openings come back</b>: sync your win/loss totals through the family code and see every linked phone on the ladder; openings you learned are marked "review due" after three days and "review openings" starts the drill again.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
