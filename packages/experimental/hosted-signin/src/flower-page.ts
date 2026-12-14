@@ -30161,6 +30161,7 @@ function openPhotoReader() {
   let photo = null;
   let result = '';
   let source = '';
+  let promptText = '';
   let message = 'choose a photo of a page, a sign or a worksheet - the phone brain reads it offline when gemini nano is on this phone.';
   let pending = null;
   const priorImage = window.__massaiAicoreImage;
@@ -30193,7 +30194,7 @@ function openPhotoReader() {
       input.click();
     } catch (error) { message = 'could not open a picker here.'; draw(); }
   };
-  const promptValue = function () { const field = document.getElementById('prPrompt'); return String((field === null ? {} : field).value || '').trim() || 'Read any text in this image verbatim, then describe what matters in a few short sentences.'; };
+  const promptValue = function () { return String(promptText || '').trim() || 'Read any text in this image verbatim, then describe what matters in a few short sentences.'; };
   const read = function () {
     if (photo === null) { message = 'choose a photo first.'; draw(); return; }
     const prompt = promptValue();
@@ -30212,6 +30213,16 @@ function openPhotoReader() {
       .catch(function () { message = 'could not reach the vision line - the phone brain and the local model still work offline.'; draw(); });
   };
   const copyResult = function () { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(result); } catch (error) { void error } message = 'copied the reading.'; draw(); };
+  const scanShopping = function () {
+    if (result === '') { message = 'read something first.'; draw(); return; }
+    const before = shopLoad().length;
+    const lines = String(result).split(/\n|;|,(?=\s)/).map(function (line) { return line.replace(/^[\s\-\*\u2022\d\.\)]+/, '').trim() }).filter(function (line) { return line.length >= 2 && line.length <= 80; }).slice(0, 40);
+    if (lines.length === 0) { message = 'no list items found in that reading.'; draw(); return; }
+    lines.forEach(function (line) { try { shopAdd(line, 'photo'); } catch (error) { void error } });
+    const added = shopLoad().length - before;
+    message = 'added ' + added + ' item(s) to the shopping list.';
+    draw();
+  };
   const saveResult = function () {
     if (result === '') { message = 'read something first.'; draw(); return; }
     try {
@@ -30230,8 +30241,8 @@ function openPhotoReader() {
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px">'
       + '<section style="border:1px solid rgba(126,226,168,.35);border-radius:12px;padding:9px;background:#0c1810"><div style="display:flex;gap:5px;flex-wrap:wrap"><button id="prPick" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.6);background:#0c1810;color:#7EE2A8;cursor:pointer">choose a photo</button><button id="prRead" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(231,199,124,.6);background:#14110e;color:#E7C77C;cursor:pointer">read this photo</button></div>' + (photo === null ? '<p style="color:#6f6553;font-size:9px;margin:5px 0 0">a worksheet, a page of a book, a sign, a label - the phone brain reads it without sending it anywhere when gemini nano is available.</p>' : '<img src="' + storyEsc(photo.url) + '" alt="photo" style="margin-top:6px;max-height:14rem;max-width:100%;border-radius:8px">') + '</section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT SHOULD IT DO</div><input id="prPrompt" placeholder="read the text, explain the maths, translate…" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><p style="color:#6f6553;font-size:9px;margin:4px 0 0">leave it empty for "read any text and describe what matters".</p></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">THE READING</span><span style="color:#6f6553;font-size:9px">' + storyEsc(source) + '</span></div>' + (result === '' ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing read yet.</p>' : '<div style="color:#DCD3C2;font-size:11px;line-height:1.6;white-space:pre-wrap">' + storyEsc(result) + '</div><div style="display:flex;gap:4px;margin-top:5px"><button id="prCopy" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">copy</button><button id="prNote" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">save to notes</button></div>') + '</section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">WHAT SHOULD IT DO</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px">' + [['read it', 'Read any text in this image verbatim, then describe what matters in a few short sentences.'], ['explain it', 'Explain what this page is teaching, in plain words a child would understand.'], ['the maths', 'Read the maths problems and work through the first three step by step.'], ['translate', 'Read the text and translate it into the language I ask for; default to French.']].map(function (preset) { return '<button data-prpreset="' + storyEsc(preset[1]) + '" style="padding:3px 8px;border-radius:6px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer;font-size:9px">' + preset[0] + '</button>'; }).join('') + '</div><input id="prPrompt" value="' + storyEsc(promptText) + '" placeholder="read the text, explain the maths, translate…" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font-size:10px"><p style="color:#6f6553;font-size:9px;margin:4px 0 0">leave it empty for "read any text and describe what matters".</p></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;margin-bottom:4px"><span style="flex:1;color:#8a7c62;font-size:10px;letter-spacing:.06em">THE READING</span><span style="color:#6f6553;font-size:9px">' + storyEsc(source) + '</span></div>' + (result === '' ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing read yet.</p>' : '<div style="color:#DCD3C2;font-size:11px;line-height:1.6;white-space:pre-wrap">' + storyEsc(result) + '</div><div style="display:flex;gap:4px;margin-top:5px"><button id="prCopy" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(156,203,255,.4);background:#14110e;color:#9CCBFF;cursor:pointer;font-size:9px">copy</button><button id="prNote" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(126,226,168,.4);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">save to notes</button><button id="prShop" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(231,199,124,.4);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">put it on the shopping list</button></div>') + '</section>'
       + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the phone brain runs on this device with gemini nano; the online vision line only sends the photo when there is no phone brain and you tap read. neither is required for the school, the macros or the local model shelf.</p>'
       + '</div></div>';
     document.getElementById('prClose').addEventListener('click', function () { restore(); panel.remove() });
@@ -30241,6 +30252,11 @@ function openPhotoReader() {
     if (copyButton !== null) copyButton.addEventListener('click', copyResult);
     const noteButton = document.getElementById('prNote');
     if (noteButton !== null) noteButton.addEventListener('click', saveResult);
+    const shopButton = document.getElementById('prShop');
+    if (shopButton !== null) shopButton.addEventListener('click', scanShopping);
+    panel.querySelectorAll('[data-prpreset]').forEach(function (button) { button.addEventListener('click', function () { promptText = String(button.getAttribute('data-prpreset') || ''); message = 'asked: ' + String(button.textContent || '') + '.'; draw(); }); });
+    const promptField = document.getElementById('prPrompt');
+    if (promptField !== null) promptField.addEventListener('input', function () { promptText = String(promptField.value || ''); });
   };
   draw();
   return 'the photo reader: choose a photo and have it read.';
