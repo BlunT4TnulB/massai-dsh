@@ -8100,6 +8100,22 @@ const CHESS = (function () {
     }
     if (whiteBishops >= 2) score += 30;
     if (blackBishops >= 2) score -= 30;
+    // Development and the centre: get the pieces out, take the middle.
+    if (board[57] === 'N') score -= 12;
+    if (board[62] === 'N') score -= 12;
+    if (board[58] === 'B') score -= 12;
+    if (board[61] === 'B') score -= 12;
+    if (board[1] === 'n') score += 12;
+    if (board[6] === 'n') score += 12;
+    if (board[2] === 'b') score += 12;
+    if (board[5] === 'b') score += 12;
+    for (const [square, bonus] of [[27, 14], [28, 14], [26, 8], [29, 6]]) { if (board[square] === 'P') score += bonus; }
+    for (const [square, bonus] of [[35, 14], [36, 14], [34, 8], [37, 6]]) { if (board[square] === 'p') score -= bonus; }
+    for (let square = 0; square < 64; square += 1) {
+      const piece = board[square];
+      if (piece === 'N' && (square % 8 === 0 || square % 8 === 7)) score -= 10;
+      if (piece === 'n' && (square % 8 === 0 || square % 8 === 7)) score += 10;
+    }
     // King safety: castled kings are worth a little, exposed ones cost.
     for (const color of ['w', 'b']) {
       const king = kingSquare(color);
@@ -8116,16 +8132,16 @@ const CHESS = (function () {
 
   // A small transposition table and a capture-only quiescence search: the two cheapest
   // ways to make a shallow engine play like a much deeper one.
-  function quiesce(color, alpha, beta, depth) {
+  function quiesce(color, alpha, beta, depth, deadline) {
     const stand = sign(color) * evaluate();
-    if (depth <= 0 || stand >= beta) return stand;
+    if (depth <= 0 || stand >= beta || performance.now() > deadline) return stand;
     if (stand > alpha) alpha = stand;
     const moves = legalMoves(color).filter((move) => board[move[1]] !== '' || move[2] === 'ep');
     moves.sort((a, b) => values[board[b[1]] === '' ? 'p' : board[b[1]].toLowerCase()[0]] - values[board[a[1]] === '' ? 'p' : board[a[1]].toLowerCase()[0]]);
     for (const [from, to, promo] of moves.slice(0, 8)) {
       const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
       apply(from, to, promo);
-      const score = -quiesce(turn, -beta, -alpha, depth - 1);
+      const score = -quiesce(turn, -beta, -alpha, depth - 1, deadline);
       board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
       if (score >= beta) return beta;
       if (score > alpha) alpha = score;
@@ -8143,7 +8159,7 @@ const CHESS = (function () {
       return check ? -99999 : 0;
     }
     if (performance.now() > deadline) return sign(color) * evaluate();
-    if (depth <= 0) return quiesce(color, alpha, beta, 3);
+    if (depth <= 0) return quiesce(color, alpha, beta, 3, deadline);
     // Captures and checks first: they are where the tactics are.
     moves.sort((a, b) => {
       const aScore = (board[a[1]] === '' ? 0 : 80) + (a[2] !== '' ? 20 : 0);
@@ -8167,10 +8183,10 @@ const CHESS = (function () {
   const LEVELS = {
     beginner: { depth: 1, noise: 140, blunder: 0.30 },
     intermediate: { depth: 2, noise: 45, blunder: 0.08 },
-    advanced: { depth: 3, noise: 8, blunder: 0.01 },
-    master: { depth: 4, noise: 0, blunder: 0, deadline: 900 },
-    club: { depth: 5, noise: 0, blunder: 0, deadline: 1600 },
-    grandmaster: { depth: 6, noise: 0, blunder: 0, deadline: 2600 },
+    advanced: { depth: 3, noise: 8, blunder: 0.01, deadline: 350 },
+    master: { depth: 4, noise: 0, blunder: 0, deadline: 600 },
+    club: { depth: 5, noise: 0, blunder: 0, deadline: 1000 },
+    grandmaster: { depth: 6, noise: 0, blunder: 0, deadline: 1600 },
   };
   // A tiny curated opening library: a few lines per first move, chosen by prefix.
   // This is the real "book": tens of kilobytes instead of gigabytes, and honest.
@@ -8414,16 +8430,27 @@ const CHESS = (function () {
     if (settings.blunder > 0 && Math.random() < settings.blunder) {
       return moves[Math.floor(Math.random() * moves.length)];
     }
-    const deadline = performance.now() + (settings.deadline || 500);
+    const end = performance.now() + (settings.deadline || 500);
     let best = null;
-    let bestScore = -100000;
-    for (const [from, to, promo] of moves) {
-      const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
-      apply(from, to, promo);
-      const score = -search(turn, settings.depth, -100000, 100000, deadline)
-        + (Math.random() * 2 - 1) * settings.noise;
-      board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
-      if (score > bestScore) { bestScore = score; best = [from, to, promo]; }
+    // Iterative deepening: always keep the best move from the last FULLY searched depth. When
+    // the clock runs out mid-iteration we fall back to that move instead of a half-searched one
+    // (which is how a "deeper" engine used to hand away a queen).
+    for (let depth = 1; depth <= settings.depth; depth += 1) {
+      let bestHere = null;
+      let bestScore = -100000;
+      let aborted = false;
+      for (const [from, to, promo] of moves) {
+        if (performance.now() > end) { aborted = true; break; }
+        const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
+        apply(from, to, promo);
+        const score = -search(turn, depth, -100000, 100000, end)
+          + (Math.random() * 2 - 1) * settings.noise;
+        board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
+        if (score > bestScore) { bestScore = score; bestHere = [from, to, promo]; }
+      }
+      const completed = aborted === false && performance.now() <= end;
+      if (bestHere !== null && (completed || best === null)) best = bestHere;
+      if (!completed) break;
     }
     return best;
   }
