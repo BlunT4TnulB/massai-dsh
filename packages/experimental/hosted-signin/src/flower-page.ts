@@ -3415,6 +3415,8 @@ function offlineAnswer(question) {
   if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(said)) { try { return window.__massaiChess.review(); } catch (error) { return 'play a game first, then ask me to review it.' } }
   if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(said)) { try { const chessRecord = window.__massaiChess.stats(); return 'chess: ' + chessRecord.games + ' games recorded, ' + chessRecord.wins + ' wins, ' + chessRecord.losses + ' losses, ' + chessRecord.draws + ' draws. the book has ' + chessRecord.book + ' positions learned. level: ' + chessRecord.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
+  if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
+  if (/^chess level (beginner|intermediate|advanced|master|club|grandmaster)$/.test(said)) { const which = /^chess level (.+)$/.exec(said) !== null ? /^chess level (.+)$/.exec(said)[1] : 'master'; window.__massaiChess.setLevel(which); return 'chess level: ' + which + '.'; }
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
@@ -5677,8 +5679,10 @@ function offlineAnswer(question) {
         + '<div class="cg-footer"><div class="cg-status" id="cgStatus"></div>'
         + '<button class="cg-btn" id="cgSkin">skin</button>'
         + '<button class="cg-btn" id="cgHint">hint</button>'
+        + '<button class="cg-btn" id="cgLevelBtn">level</button>'
         + '<button class="cg-btn" id="cgReview">review</button>'
         + '<button class="cg-btn" id="cgTrain">practice</button>'
+        + '<button class="cg-btn" id="cgScan">scan</button>'
         + '<button class="cg-btn" id="cgNew">new</button>'
         + '<button class="cg-btn" id="cgClose">close</button></div>'
         + '</div></div>';
@@ -5687,6 +5691,16 @@ function offlineAnswer(question) {
       document.getElementById('cgClose').addEventListener('click', close);
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
+      const levelOrder = ['beginner', 'intermediate', 'advanced', 'master', 'club', 'grandmaster'];
+      const levelButton = document.getElementById('cgLevelBtn');
+      if (levelButton !== null) levelButton.addEventListener('click', () => {
+        const next = levelOrder[(levelOrder.indexOf(window.__massaiChess.level()) + 1) % levelOrder.length];
+        window.__massaiChess.setLevel(next);
+        document.getElementById('cgLevel').textContent = next;
+        if (typeof say === 'function') say('chess level: ' + next + '.');
+      });
+      const scanButton = document.getElementById('cgScan');
+      if (scanButton !== null) scanButton.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.scanBoard()); });
       const cgReview = document.getElementById('cgReview');
       if (cgReview !== null) cgReview.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.review()); });
       const cgTrain = document.getElementById('cgTrain');
@@ -8130,6 +8144,8 @@ const CHESS = (function () {
     intermediate: { depth: 2, noise: 45, blunder: 0.08 },
     advanced: { depth: 3, noise: 8, blunder: 0.01 },
     master: { depth: 4, noise: 0, blunder: 0, deadline: 900 },
+    club: { depth: 5, noise: 0, blunder: 0, deadline: 1600 },
+    grandmaster: { depth: 6, noise: 0, blunder: 0, deadline: 2600 },
   };
   // A tiny curated opening library: a few lines per first move, chosen by prefix.
   // This is the real "book": tens of kilobytes instead of gigabytes, and honest.
@@ -8258,6 +8274,51 @@ const CHESS = (function () {
       if (score > bestScore) { bestScore = score; best = [from, to, promo]; }
     }
     return best;
+  }
+
+  // --- FEN: load or export the exact position, so a photo can set up the board ---
+  function fenOf() {
+    const ranks = [];
+    for (let r = 0; r < 8; r += 1) {
+      let rank = '';
+      let empty = 0;
+      for (let c = 0; c < 8; c += 1) {
+        const piece = board[r * 8 + c];
+        if (piece === '') { empty += 1; continue; }
+        if (empty > 0) { rank += String(empty); empty = 0; }
+        rank += piece;
+      }
+      if (empty > 0) rank += String(empty);
+      ranks.push(rank);
+    }
+    const castle = (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '') + (castling.k ? 'k' : '') + (castling.q ? 'q' : '');
+    return ranks.join('/') + ' ' + turn + ' ' + (castle === '' ? '-' : castle) + ' ' + (ep >= 0 ? nameOf(ep) : '-') + ' 0 1';
+  }
+  function loadFen(text) {
+    const raw = String(text || '').trim().replace(/^["']+|["']+$/g, '');
+    const match = /^([rnbqkpRNBQKP1-8\/]+)\s+([wb])\s+([KQkq\-]+)\s+([a-h][1-8]|-)\s*(\d+)?\s*(\d+)?/.exec(raw);
+    if (match === null) return false;
+    const rows = match[1].split('/');
+    if (rows.length !== 8) return false;
+    const next = new Array(64).fill('');
+    for (let r = 0; r < 8; r += 1) {
+      let file = 0;
+      for (const ch of rows[r]) {
+        if (/[1-8]/.test(ch)) file += Number(ch);
+        else if (/[rnbqkpRNBQKP]/.test(ch)) { if (file > 7) return false; next[r * 8 + file] = ch; file += 1; }
+        else return false;
+      }
+      if (file !== 8) return false;
+    }
+    parseStart();
+    board = next;
+    turn = match[2];
+    const castleText = match[3];
+    castling = { K: /K/.test(castleText), Q: /Q/.test(castleText), k: /k/.test(castleText), q: /q/.test(castleText) };
+    ep = match[4] === '-' ? -1 : indexOf(match[4]);
+    gameSaved = false;
+    refreshBoard();
+    return true;
   }
 
   // --- speaking the game ---
@@ -8450,6 +8511,38 @@ const CHESS = (function () {
     thinking = false;
     refreshBoard();
   }
+  function scanBoard() {
+    const host = window.MassaiHost;
+    if (!host || typeof host.pickImage !== 'function') return 'board scan needs the massai android app to pick a photo.';
+    const priorPicked = window.__massaiImagePicked;
+    const priorImage = window.__massaiAicoreImage;
+    const priorError = window.__massaiAicoreError;
+    let settled = false;
+    const restore = function () { window.__massaiImagePicked = priorPicked; window.__massaiAicoreImage = priorImage; window.__massaiAicoreError = priorError; };
+    const applyFen = function (text) {
+      if (settled) return;
+      const candidate = /[rnbqkpRNBQKP1-8]+(?:\/[rnbqkpRNBQKP1-8]+){7}\s+[wb]\s+[KQkq\-]+\s+(?:[a-h][1-8]|-)(?:\s+\d+\s+\d+)?/.exec(String(text || ''));
+      if (candidate === null) { settled = true; restore(); if (typeof say === 'function') say('i could not read a board from that photo - try a clear top-down picture with the whole board in frame.'); return; }
+      const ok = loadFen(candidate[0]);
+      settled = true; restore();
+      if (typeof say === 'function') say(ok ? 'board set from the photo - your move.' : 'that board description looked wrong, so i kept the old one.');
+    };
+    window.__massaiImagePicked = function (ok, base64) {
+      if (ok !== true) { restore(); if (typeof say === 'function') say('no photo picked.'); return; }
+      const prompt = 'Output only the FEN string of the chess position in this image, using standard FEN (8 ranks separated by /, then w or b, castling, en passant). No words, no quotes. If it is not a chess position, output nothing.';
+      try {
+        if (host.aicoreAvailable && host.aicoreAvailable() && host.aicoreImage) {
+          window.__massaiAicoreImage = function (text) { applyFen(text); };
+          host.aicoreImage(String(base64 || ''), prompt);
+          return;
+        }
+      } catch (error) { void error }
+      fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: String(base64 || ''), mime: 'image/jpeg', prompt: prompt }) })
+        .then(function (response) { return response.json() }).then(function (body) { if (body && body.ok === true) applyFen(body.text); else { settled = true; restore(); if (typeof say === 'function') say('the vision line could not read the board.'); } })
+        .catch(function () { settled = true; restore(); if (typeof say === 'function') say('board scan needs the line on this phone, or gemini nano.'); });
+    };
+    try { host.pickImage(); return 'choose a photo of the chess board…'; } catch (error) { restore(); return 'could not open the photo picker.'; }
+  }
   parseStart();
   window.__massaiChess = {
     reset: reset,
@@ -8478,6 +8571,9 @@ const CHESS = (function () {
     bookSize: function () { return Object.keys(book).length; },
     review: reviewGame,
     stats: chessStats,
+    fen: fenOf,
+    loadFen: loadFen,
+    scanBoard: scanBoard,
     train: function (games) { return selfPlay(games); },
     opening: function () { const m = openingMove(); return m === null ? null : [nameOf(m[0]), nameOf(m[1])]; },
     help: legalHelp,
