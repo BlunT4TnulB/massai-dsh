@@ -8273,8 +8273,35 @@ const CHESS = (function () {
     gamesSave(list);
     if (result === 'win' || result === 'loss' || result === 'draw') recordLadder(result);
   }
+  function positionKeyNow() {
+    return board.join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '') + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
+  }
+  function repetitionCount() {
+    if (moveLog.length < 4) return 1;
+    const target = positionKeyNow();
+    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
+    let count = 0;
+    parseStart();
+    if (positionKeyNow() === target) count += 1;
+    for (const name of live.moveLog) {
+      if (applyNamedMove(name) === false) break;
+      if (positionKeyNow() === target) count += 1;
+    }
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    return count;
+  }
+  function materialDraw() {
+    const rest = board.filter(function (piece) { return piece !== '' && piece.toLowerCase() !== 'k'; }).map(function (piece) { return piece.toLowerCase(); });
+    if (rest.length === 0) return true;
+    if (rest.length === 1 && (rest[0] === 'b' || rest[0] === 'n')) return true;
+    return false;
+  }
   function terminalKind() {
-    if (legalMoves(turn).length > 0) return '';
+    if (legalMoves(turn).length > 0) {
+      if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw';
+      if (materialDraw()) return 'draw';
+      return '';
+    }
     const king = kingSquare(turn);
     const check = king >= 0 && attacked(king, turn === 'w' ? 'b' : 'w');
     return check ? (turn === 'w' ? 'loss' : 'win') : 'draw';
@@ -8384,13 +8411,15 @@ const CHESS = (function () {
     return 'loaded ' + played + ' move(s) from the pgn - ' + (turn === 'w' ? 'your move.' : 'the other side is to move.');
   }
   function pgnText() {
-    let out = '[Event "Massai"]\n[Site "offline"]\n[Date "' + new Date().toISOString().slice(0, 10) + '"]\n[White "you"]\n[Black "massai ' + level + '"]\n[Result "*"]\n\n';
+    const ending = terminalKind();
+    const result = ending === '' ? '*' : ending === 'win' ? '1-0' : ending === 'loss' ? '0-1' : '1/2-1/2';
+    let out = '[Event "Massai"]\n[Site "offline"]\n[Date "' + new Date().toISOString().slice(0, 10) + '"]\n[White "you"]\n[Black "massai ' + level + '"]\n[Result "' + result + '"]\n\n';
     for (let i = 0; i < moveLog.length; i += 2) {
       out += (Math.floor(i / 2) + 1) + '. ' + String(moveLog[i] || '');
       if (moveLog[i + 1] !== undefined) out += ' ' + String(moveLog[i + 1]);
       out += ' ';
     }
-    return out.trim() + ' *';
+    return out.trim() + ' ' + result;
   }
   function openingName() {
     if (moveLog.length < 4 || moveLog.length > 12) return '';
@@ -8835,6 +8864,8 @@ const CHESS = (function () {
   }
 
   function statusText() {
+    if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw by repetition.';
+    if (materialDraw()) return 'draw - not enough material.';
     if (legalMoves(turn).length === 0) {
       const king = kingSquare(turn);
       const check = king >= 0 && attacked(king, turn === 'w' ? 'b' : 'w');
