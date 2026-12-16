@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.09'
+const ASSIST_VERSION = '9.10'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.09'
+const ASSIST_CACHE_KEY = '9.10'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.09 makes draws real</b>: threefold repetition and insufficient material are declared draws automatically (archived, rated, and written into the PGN as 1/2-1/2) - so a hard-fought perpetual is a result, not an unfinished game. The rematch against grandmaster ended in exactly that draw by repetition.</p>
+<p class="note"><b>Version 9.10 makes the clock real</b>: running out of time is now a proper loss on the clock - the board says so, no further moves are accepted, the PGN records 0-1 or 1-0, and the result is archived and rated. Found by losing the third game to Massai grandmaster on time.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

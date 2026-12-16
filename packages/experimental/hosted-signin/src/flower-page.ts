@@ -8297,6 +8297,7 @@ const CHESS = (function () {
     return false;
   }
   function terminalKind() {
+    if (clockFlagged !== null) return clockFlagged === 'w' ? 'loss' : 'win';
     if (legalMoves(turn).length > 0) {
       if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw';
       if (materialDraw()) return 'draw';
@@ -8353,6 +8354,7 @@ const CHESS = (function () {
   let lastFeedback = '';
   let lastSwing = 0;
   let clock = null;
+  let clockFlagged = null;
   function clockState() {
     if (clock === null) return null;
     return { whiteMs: Math.max(0, Math.round(clock.w)), blackMs: Math.max(0, Math.round(clock.b)), incrementMs: Math.round(clock.inc), running: clock.run };
@@ -8360,6 +8362,7 @@ const CHESS = (function () {
   function setClock(minutes, increment) {
     const mins = Number(minutes);
     const inc = Number(increment);
+    clockFlagged = null;
     clock = { w: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, b: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, inc: Number.isFinite(inc) && inc >= 0 ? inc * 1000 : 0, last: performance.now(), run: true };
     return (clock.w / 60000) + ' minutes' + (clock.inc > 0 ? ' with ' + (clock.inc / 1000) + ' second increments' : '');
   }
@@ -8373,9 +8376,11 @@ const CHESS = (function () {
     if (clock.w <= 0 || clock.b <= 0) {
       clock.run = false;
       const loser = clock.w <= 0 ? 'w' : 'b';
-      const result = loser === 'w' ? 'loss' : 'win';
-      saveGame(loser === 'w' ? 'loss' : 'win');
-      if (typeof say === 'function') say('time out - ' + (result === 'loss' ? 'i win on the clock.' : 'you win on the clock.'));
+      if (clockFlagged === null) {
+        clockFlagged = loser;
+        saveGame(loser === 'w' ? 'loss' : 'win');
+        if (typeof say === 'function') say('time out - ' + (loser === 'w' ? 'i win on the clock.' : 'you win on the clock.'));
+      }
     }
   }
   function undoMove() {
@@ -8864,6 +8869,7 @@ const CHESS = (function () {
   }
 
   function statusText() {
+    if (clockFlagged !== null) return clockFlagged === 'w' ? 'time out - i win on the clock.' : 'time out - you win on the clock.';
     if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw by repetition.';
     if (materialDraw()) return 'draw - not enough material.';
     if (legalMoves(turn).length === 0) {
@@ -8913,6 +8919,7 @@ const CHESS = (function () {
   }
   function reset() {
     saveGame(terminalKind() || 'unfinished');
+    clockFlagged = null;
     parseStart();
     thinking = false;
     refreshBoard();
@@ -9074,6 +9081,7 @@ const CHESS = (function () {
     uiMove: function (fromText, toText) {
       const from = indexOf(fromText);
       const to = indexOf(toText);
+      if (clockFlagged !== null) return false;
       if (drill !== null) return drillPlayerMove(from, to);
       if (puzzle !== null) return puzzleMove(from, to);
       const ok = playerMove(from, to);
