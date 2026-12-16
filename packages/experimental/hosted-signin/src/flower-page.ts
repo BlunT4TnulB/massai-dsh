@@ -3417,6 +3417,10 @@ function offlineAnswer(question) {
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
   if (/^(run a )?training camp$|^play (\d+ )?practice games?$|^chess camp$/.test(said)) { const countMatch = /(\d+)/.exec(said); try { return window.__massaiChess.camp(countMatch !== null ? Number(countMatch[1]) : 2); } catch (error) { return 'the training camp could not start.' } }
   if (/^coach me$|^what should i practise$|^what should i practice$|^how do i improve at chess$/.test(said)) { try { return window.__massaiChess.coach(); } catch (error) { return 'play a few games and ask again.' } }
+  if (/^blunder report$|^(analyse|analyze) my (chess )?games$|^how do i (lose|blunder) (pieces|games)$/.test(said)) { try { return window.__massaiChess.blunderReport(); } catch (error) { return 'play a game first and i will tag the blunders.' } }
+  if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
+  if (/^puzzle hint$|^hint for the puzzle$/.test(said)) { try { return window.__massaiChess.puzzleHint(); } catch (error) { return 'no puzzle is running.' } }
+  if (/^stop the puzzle$|^close the puzzle$/.test(said)) { try { return window.__massaiChess.stopPuzzle(); } catch (error) { return 'no puzzle is running.' } }
   if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
   if (/^chess level (beginner|intermediate|advanced|master|club|grandmaster)$/.test(said)) { const which = /^chess level (.+)$/.exec(said) !== null ? /^chess level (.+)$/.exec(said)[1] : 'master'; window.__massaiChess.setLevel(which); return 'chess level: ' + which + '.'; }
   if (/^chess tutor (on|off)$/.test(said)) { const tutorWanted = /on$/.test(said); window.__massaiChess.setTutor(tutorWanted); return 'chess tutor ' + (tutorWanted ? 'on - i will tell you when a move gives something away.' : 'off - quiet board.'); }
@@ -8403,6 +8407,7 @@ const CHESS = (function () {
   // --- opening academy: a drill for every line, with mastery kept per opening ----------------------
   let drill = null;
   const MASTERY_KEY = 'massai_chess_openings';
+  const NAME_TO_PIECE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
   function masteryLoad() { try { const saved = JSON.parse(window.localStorage.getItem(MASTERY_KEY) || '{}'); return saved !== null && typeof saved === 'object' ? saved : {} } catch (error) { return {} } }
   function masterySave(value) { try { window.localStorage.setItem(MASTERY_KEY, JSON.stringify(value)); } catch (error) { void error } }
   function openingsList() {
@@ -8480,7 +8485,13 @@ const CHESS = (function () {
       const family = typeof familyLoad === 'function' ? familyLoad() : null;
       const name = family !== null && typeof family === 'object' && (family.name || family.code) ? String(family.name || family.code) : 'you';
       const ladder = ladderLoad();
-      const row = ladder[name] || { games: 0, wins: 0, losses: 0, draws: 0 };
+      const row = ladder[name] || { games: 0, wins: 0, losses: 0, draws: 0, rating: 1000 };
+      const ratings = { beginner: 600, intermediate: 850, advanced: 1050, master: 1250, club: 1400, grandmaster: 1600 };
+      const mine = Number(row.rating) || 1000;
+      const theirs = ratings[level] || 1000;
+      const expect = 1 / (1 + Math.pow(10, (theirs - mine) / 400));
+      const score = result === 'win' ? 1 : result === 'loss' ? 0 : 0.5;
+      row.rating = Math.round(mine + 32 * (score - expect));
       row.games += 1;
       if (result === 'win') row.wins += 1;
       else if (result === 'loss') row.losses += 1;
@@ -8492,7 +8503,7 @@ const CHESS = (function () {
   function ladderText() {
     const ladder = ladderLoad();
     const names = Object.keys(ladder);
-    const local = names.sort(function (a, b) { return (ladder[b].wins || 0) - (ladder[a].wins || 0) || (ladder[b].games || 0) - (ladder[a].games || 0); }).map(function (name) { const row = ladder[name]; return name + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L/' + (row.draws || 0) + 'D (' + (row.games || 0) + ')'; });
+    const local = names.sort(function (a, b) { return (ladder[b].wins || 0) - (ladder[a].wins || 0) || (ladder[b].games || 0) - (ladder[a].games || 0); }).map(function (name) { const row = ladder[name]; return name + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L/' + (row.draws || 0) + 'D (' + (row.games || 0) + ', ' + (Number(row.rating) || 1000) + ')'; });
     const family = familyChess.map(function (row) { return String(row.name || row.member) + ' ' + (row.wins || 0) + 'W/' + (row.losses || 0) + 'L (' + (row.games || 0) + ')'; });
     if (local.length === 0 && family.length === 0) return 'the chess ladder is empty - finish a game and it records itself.';
     return 'chess ladder: ' + (local.length > 0 ? local.join(' · ') : 'no local results') + (family.length > 0 ? ' · family: ' + family.join(' · ') : '') + '.';
@@ -8875,6 +8886,103 @@ const CHESS = (function () {
     thinking = false;
     refreshBoard();
   }
+  // --- blunder tags and tactics puzzles built from your own games -----------------------------
+  let puzzle = null;
+  let puzzlesSolved = 0;
+  function analyzeGames(gamesBack) {
+    const all = (gamesLoad() || []).filter(function (game) { return game.result !== 'practice'; });
+    const take = all.slice(-Math.max(1, Math.min(10, Number(gamesBack) || 5)));
+    const startAt = all.length - take.length;
+    const blunders = [];
+    const tags = {};
+    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
+    take.forEach(function (game, gi) {
+      const moves = Array.isArray(game.moves) ? game.moves : [];
+      for (let ply = 0; ply < moves.length; ply += 1) {
+        parseStart();
+        let valid = true;
+        for (let before = 0; before < ply; before += 1) {
+          if (applyNamedMove(moves[before]) === false) { valid = false; break; }
+        }
+        if (valid === false) break;
+        const name = String(moves[ply] || '').slice(0, 4);
+        const legal = legalMoves(turn);
+        const found = legal.find(function (move) { return nameOf(move[0]) + nameOf(move[1]) === name; });
+        if (found === undefined) break;
+        const mover = turn;
+        const pre = sign(mover) * evaluate();
+        const fenBefore = fenOf();
+        apply(found[0], found[1], found[2]);
+        const immediate = sign(mover) * evaluate();
+        let post = immediate;
+        let walked = false;
+        if (ply + 1 < moves.length) {
+          const reply = String(moves[ply + 1] || '').slice(0, 4);
+          if (reply.length === 4 && reply.slice(2, 4) === nameOf(found[1])) {
+            const replyLegal = legalMoves(turn);
+            const replyFound = replyLegal.find(function (move) { return nameOf(move[0]) + nameOf(move[1]) === reply; });
+            if (replyFound !== undefined) {
+              apply(replyFound[0], replyFound[1], replyFound[2]);
+              post = sign(mover) * evaluate();
+              walked = true;
+            }
+          }
+        }
+        const swing = Math.round(post - pre);
+        if (swing <= -150) {
+          let kind = 'position slip';
+          if (walked && swing <= -180) kind = 'walked into a capture';
+          else if (swing <= -300) kind = 'big material swing';
+          blunders.push({ game: startAt + gi, ply: ply, move: name, swing: swing, kind: kind, fenBefore: fenBefore });
+          tags[kind] = (tags[kind] || 0) + 1;
+        }
+      }
+    });
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    refreshBoard();
+    return { games: take.length, blunders: blunders, tags: tags };
+  }
+  function blunderReport() {
+    const found = analyzeGames(5);
+    if (found.games === 0) return 'no finished games yet - play one and i will tag the blunders.';
+    if (found.blunders.length === 0) return 'no big blunders in your last ' + found.games + ' game(s) - steady play.';
+    const worst = found.blunders.slice().sort(function (a, b) { return a.swing - b.swing; })[0];
+    const tagText = Object.keys(found.tags).map(function (kind) { return kind + ': ' + found.tags[kind]; }).join(', ');
+    return 'blunder report (last ' + found.games + ' game(s)): ' + found.blunders.length + ' blunder(s) - ' + tagText + '. worst: move ' + (Math.floor(worst.ply / 2) + 1) + ' (' + worst.move + ', ' + worst.kind + ', ' + worst.swing + '). fix: before moving, ask what defends the square you are landing on. say "tactics drill" to practise.';
+  }
+  function startPuzzle() {
+    const found = analyzeGames(5);
+    if (found.games === 0) return 'play a game first - the puzzles come from your own blunders.';
+    if (found.blunders.length === 0) return 'no blunders to turn into puzzles - nice play.';
+    const worst = found.blunders.slice().sort(function (a, b) { return a.swing - b.swing; })[0];
+    if (loadFen(worst.fenBefore) !== true) return 'that puzzle position could not be set up.';
+    const best = bestMove('advanced');
+    if (best === null) return 'that position has no move to find.';
+    puzzle = { expected: nameOf(best[0]) + nameOf(best[1]), blunderMove: worst.move, swing: worst.swing, kind: worst.kind, fen: worst.fenBefore };
+    refreshBoard();
+    return 'puzzle from your blunder (' + worst.move + ', ' + worst.kind + '): find the move you should have played. ' + (turn === 'w' ? 'your move.' : 'play the side to move.');
+  }
+  function puzzleHint() {
+    if (puzzle === null) return 'no puzzle is running - say "tactics drill".';
+    return 'hint: look at the ' + NAME_TO_PIECE[board[indexOf(puzzle.expected.slice(0, 2))] || 'p'] + ' on ' + puzzle.expected.slice(0, 2) + ' - it has a better square.';
+  }
+  function stopPuzzle() { puzzle = null; return 'puzzle closed.'; }
+  function puzzleState() { return puzzle === null ? { active: false, solved: puzzlesSolved } : { active: true, expected: puzzle.expected, blunderMove: puzzle.blunderMove, kind: puzzle.kind, solved: puzzlesSolved }; }
+  function puzzleMove(from, to) {
+    if (puzzle === null) return false;
+    const played = nameOf(from) + nameOf(to);
+    if (played !== puzzle.expected.slice(0, 4)) {
+      lastFeedback = 'not the best - try again or ask for a hint.';
+      try { if (typeof say === 'function') say('tutor: not the best move - try again, or say "hint".'); } catch (error) { void error }
+      return false;
+    }
+    applyNamedMove(played);
+    puzzle = null;
+    puzzlesSolved += 1;
+    refreshBoard();
+    try { if (typeof say === 'function') say('solved - that was the move. ' + puzzlesSolved + ' puzzle(s) solved.'); } catch (error) { void error }
+    return true;
+  }
   function camp(rounds) {
     const before = Object.keys(book).length;
     const n = Math.max(1, Math.min(10, Number(rounds) || 2));
@@ -8936,6 +9044,7 @@ const CHESS = (function () {
       const from = indexOf(fromText);
       const to = indexOf(toText);
       if (drill !== null) return drillPlayerMove(from, to);
+      if (puzzle !== null) return puzzleMove(from, to);
       const ok = playerMove(from, to);
       if (ok) { refreshBoard(); reply(); }
       return ok;
@@ -8951,6 +9060,12 @@ const CHESS = (function () {
     review: reviewGame,
     camp: camp,
     coach: coach,
+    analysis: analyzeGames,
+    blunderReport: blunderReport,
+    startPuzzle: startPuzzle,
+    puzzleHint: puzzleHint,
+    stopPuzzle: stopPuzzle,
+    puzzleState: puzzleState,
     stats: chessStats,
     fen: fenOf,
     loadFen: loadFen,
@@ -31178,7 +31293,7 @@ function openChessLadder() {
   const refresh = function () {
     try {
       const raw = JSON.parse(window.localStorage.getItem('massai_chess_ladder') || '{}');
-      localRows = raw !== null && typeof raw === 'object' ? Object.keys(raw).map(function (name) { const row = raw[name]; return { name: name, wins: row.wins || 0, losses: row.losses || 0, draws: row.draws || 0, games: row.games || 0 }; }) : [];
+      localRows = raw !== null && typeof raw === 'object' ? Object.keys(raw).map(function (name) { const row = raw[name]; return { name: name, wins: row.wins || 0, losses: row.losses || 0, draws: row.draws || 0, games: row.games || 0, rating: row.rating || 1000 }; }) : [];
     } catch (error) { localRows = []; }
     try { familyRows = typeof window.__massaiChess.familyLadder === 'function' ? window.__massaiChess.familyLadder() : []; } catch (error) { familyRows = []; }
     localRows.sort(function (a, b) { return b.wins - a.wins || b.games - a.games; });
@@ -31187,17 +31302,21 @@ function openChessLadder() {
   const draw = function () {
     if (!document.body.contains(panel)) return;
     refresh();
-    const rowHtml = function (row, family) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(row.name || row.member || 'player')) + '</span><span style="color:#7EE2A8">' + (row.wins || 0) + 'W</span><span style="color:#FF9B9B">' + (row.losses || 0) + 'L</span><span style="color:#8a7c62">' + (row.draws || 0) + 'D</span><span style="color:#6f6553">' + (row.games || 0) + ' games' + (family ? ' · family' : '') + '</span></div>'; };
+    let report = '';
+    try { report = window.__massaiChess.blunderReport(); } catch (error) { report = 'the blunder report is not ready.'; }
+    const rowHtml = function (row, family) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(row.name || row.member || 'player')) + '</span><span style="color:#7EE2A8">' + (row.wins || 0) + 'W</span><span style="color:#FF9B9B">' + (row.losses || 0) + 'L</span><span style="color:#8a7c62">' + (row.draws || 0) + 'D</span><span style="color:#6f6553">' + (row.games || 0) + ' games' + (family ? ' · family' : (row.rating ? ' · rating ' + row.rating : '')) + '</span></div>'; };
     panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(156,203,255,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#9CCBFF;letter-spacing:.16em;font-size:12px">CHESS LADDER</b><span style="flex:1;color:#8a7c62;font-size:10px">' + localRows.length + ' local · ' + familyRows.length + ' family</span><button id="clClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px;min-height:1.1rem">' + storyEsc(message) + '</div>'
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">ON THIS PHONE</div>' + (localRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">no finished games yet - play one and it records itself.</p>' : localRows.map(function (row) { return rowHtml(row, false); }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">FAMILY LADDER</div>' + (familyRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing loaded - tap load family ladder.</p>' : familyRows.map(function (row) { return rowHtml(row, true); }).join('')) + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px"><button id="clSync" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">sync my results to the family</button><button id="clLoad" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load family ladder</button></div></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">BLUNDER REPORT</div><p style="color:#DCD3C2;font-size:10px;line-height:1.55;margin:0 0 5px">' + storyEsc(report) + '</p><button id="clDrill" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">tactics drill from my blunder</button></section>'
       + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the family ladder only holds win/loss/draw totals per player - no moves, no chat. it lives inside your family code.</p>'
       + '</div></div>';
     document.getElementById('clClose').addEventListener('click', function () { panel.remove() });
     document.getElementById('clSync').addEventListener('click', function () { window.__massaiChess.ladderSync().then(function (reply) { message = reply; draw(); }); });
+    document.getElementById('clDrill').addEventListener('click', function () { let reply = ''; try { reply = window.__massaiChess.startPuzzle(); } catch (error) { reply = 'the puzzle could not start.'; } panel.remove(); try { window.__massaiChess.open(); } catch (error) { void error } try { if (typeof say === 'function') say(reply); } catch (error) { void error } });
     document.getElementById('clLoad').addEventListener('click', function () { window.__massaiChess.ladderLoadFamily().then(function (reply) { message = reply; draw(); }); });
   };
   const closeRoom = function () { panel.remove(); };

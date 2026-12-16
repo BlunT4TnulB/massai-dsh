@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.07'
+const ASSIST_VERSION = '9.08'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.07'
+const ASSIST_CACHE_KEY = '9.08'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.07 continues games, spaces reviews and runs a training camp</b>: paste a coordinate PGN and the board rebuilds the game to continue or analyse; learned openings schedule their own reviews (3, 7, 14, 30 days) and the academy shows the next review day; "training camp" plays practice games and reports what it learned, "coach me" combines the last-game review with a level suggestion, and closing the board archives the game in progress.</p>
+<p class="note"><b>Version 9.08 turns your blunders into lessons</b>: a blunder report tags what went wrong (walked into a capture, big material swing, position slip), tactics drills are built from the worst moment of your own games, the puzzle hints and checks your move, and the chess ladder now carries a rating.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
