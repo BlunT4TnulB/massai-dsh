@@ -3415,6 +3415,8 @@ function offlineAnswer(question) {
   if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(said)) { try { return window.__massaiChess.review(); } catch (error) { return 'play a game first, then ask me to review it.' } }
   if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(said)) { try { const chessRecord = window.__massaiChess.stats(); return 'chess: ' + chessRecord.games + ' games recorded, ' + chessRecord.wins + ' wins, ' + chessRecord.losses + ' losses, ' + chessRecord.draws + ' draws. the book has ' + chessRecord.book + ' positions learned. level: ' + chessRecord.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
+  if (/^(run a )?training camp$|^play (\d+ )?practice games?$|^chess camp$/.test(said)) { const countMatch = /(\d+)/.exec(said); try { return window.__massaiChess.camp(countMatch !== null ? Number(countMatch[1]) : 2); } catch (error) { return 'the training camp could not start.' } }
+  if (/^coach me$|^what should i practise$|^what should i practice$|^how do i improve at chess$/.test(said)) { try { return window.__massaiChess.coach(); } catch (error) { return 'play a few games and ask again.' } }
   if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
   if (/^chess level (beginner|intermediate|advanced|master|club|grandmaster)$/.test(said)) { const which = /^chess level (.+)$/.exec(said) !== null ? /^chess level (.+)$/.exec(said)[1] : 'master'; window.__massaiChess.setLevel(which); return 'chess level: ' + which + '.'; }
   if (/^chess tutor (on|off)$/.test(said)) { const tutorWanted = /on$/.test(said); window.__massaiChess.setTutor(tutorWanted); return 'chess tutor ' + (tutorWanted ? 'on - i will tell you when a move gives something away.' : 'off - quiet board.'); }
@@ -3423,6 +3425,7 @@ function offlineAnswer(question) {
   if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
   if (/^chess ladder$/.test(said)) return window.__massaiChess.ladder();
   if (/^opening trainer$|^learn (chess )?openings$|^(practise|practice) (chess )?openings$|^opening academy$|^chess academy$/.test(said)) return openChessOpenings();
+  if (/^(import|load|continue|open) (a |my |the )?chess (game|pgn)$|^load a pgn$|^continue my chess game$/.test(said)) return openChessOpenings();
   if (/^family chess ladder$|^chess ladder room$|^sync the chess ladder$|^chess ladder sync$/.test(said)) return openChessLadder();
   if (/^(review|practise|practice) ((the )?(due|stale|old) )?openings?$|^openings due$|^what openings should i review$/.test(said)) { const due = window.__massaiChess.dueOpenings(); if (due.length === 0) return 'no openings are due for review - learn one in the opening trainer and it will come back after three days.'; const reviewMsg = window.__massaiChess.startDrill(due[0]); try { window.__massaiChess.open(); } catch (error) { void error } return 'review: ' + reviewMsg; }
   if (/^(practise|practice|drill) (the )?(italian|spanish|sicilian|french|caro|scandinavian|alekhine|queens|slav|kings indian|nimzo|english|reti)/.test(said)) { const openingMsg = window.__massaiChess.startDrill(said.replace(/^(practise|practice|drill) (the )?/, '')); try { window.__massaiChess.open(); } catch (error) { void error } return openingMsg; }
@@ -8359,6 +8362,23 @@ const CHESS = (function () {
     refreshBoard();
     return 'took back the last move - your move.';
   }
+  function loadPgn(text) {
+    const raw = String(text || '').replace(/\[[^\]]*\]/g, ' ');
+    const moves = raw.match(/\b([a-h][1-8][a-h][1-8][qrbn]?)\b/g) || [];
+    if (moves.length === 0) return 'no moves found in that pgn - paste a game like 1. e2e4 e7e5 2. g1f3.';
+    parseStart();
+    drill = null;
+    gameSaved = false;
+    let played = 0;
+    for (const move of moves) {
+      if (applyNamedMove(move) === false) break;
+      played += 1;
+    }
+    if (played === 0) { parseStart(); refreshBoard(); return 'that game could not be replayed from the start position.'; }
+    gameSaved = false;
+    refreshBoard();
+    return 'loaded ' + played + ' move(s) from the pgn - ' + (turn === 'w' ? 'your move.' : 'the other side is to move.');
+  }
   function pgnText() {
     let out = '[Event "Massai"]\n[Site "offline"]\n[Date "' + new Date().toISOString().slice(0, 10) + '"]\n[White "you"]\n[Black "massai ' + level + '"]\n[Result "*"]\n\n';
     for (let i = 0; i < moveLog.length; i += 2) {
@@ -8389,8 +8409,11 @@ const CHESS = (function () {
     const mastery = masteryLoad();
     return OPENING_LINES.map(function (line, index) {
       const name = OPENING_NAMES[index] || ('opening ' + (index + 1));
-      const learnedAt = mastery[name] !== undefined ? Date.parse(mastery[name].at || 0) : 0;
-      return { name: name, moves: line.slice(), plies: line.length, idea: OPENING_IDEAS[index] || '', learned: mastery[name] !== undefined, due: learnedAt > 0 && (Date.now() - learnedAt) > 3 * 86400000 };
+      const learnedAt = mastery[name] !== undefined && mastery[name].at ? Date.parse(mastery[name].at) : 0;
+      const nextRaw = mastery[name] !== undefined && mastery[name].next ? Date.parse(mastery[name].next) : 0;
+      const nextAt = mastery[name] !== undefined ? (nextRaw > 0 ? nextRaw : (learnedAt + 3 * 86400000)) : 0;
+      const learned = mastery[name] !== undefined;
+      return { name: name, moves: line.slice(), plies: line.length, idea: OPENING_IDEAS[index] || '', learned: learned, due: learned && nextAt > 0 && Date.now() > nextAt, nextInDays: learned && nextAt > 0 ? Math.max(0, Math.ceil((nextAt - Date.now()) / 86400000)) : null, reps: learned ? (Number(mastery[name].count) || 1) : 0 };
     });
   }
   function startDrill(which) {
@@ -8435,12 +8458,15 @@ const CHESS = (function () {
     }
     if (drill.index >= drill.line.length) {
       const mastery = masteryLoad();
-      mastery[drill.name] = { at: new Date().toISOString() };
+      const prior = mastery[drill.name];
+      const count = prior !== undefined && Number(prior.count) > 0 ? Number(prior.count) + 1 : 1;
+      const days = [3, 7, 14, 30][Math.min(count - 1, 3)];
+      mastery[drill.name] = { at: new Date().toISOString(), count: count, next: new Date(Date.now() + days * 86400000).toISOString() };
       masterySave(mastery);
       const finished = drill.name;
       drill = null;
       refreshBoard();
-      try { if (typeof say === 'function') say('line complete: ' + finished + ' - one more opening in your head.'); } catch (error) { void error }
+      try { if (typeof say === 'function') say('line complete: ' + finished + ' - one more opening in your head. next review in ' + days + ' days.'); } catch (error) { void error }
       return true;
     }
     refreshBoard();
@@ -8498,9 +8524,7 @@ const CHESS = (function () {
     return chain.then(function () { return familyLadderLoad() }).then(function (msg) { return 'synced ' + names.length + ' local player(s). ' + msg; }).catch(function () { return 'could not sync the family ladder.'; });
   }
   function dueOpenings() {
-    const now = Date.now();
-    const mastery = masteryLoad();
-    return OPENING_NAMES.filter(function (name, index) { const when = mastery[name]; return when !== undefined && OPENING_LINES[index] !== undefined && (now - Date.parse(when.at || 0)) > 3 * 86400000; });
+    return openingsList().filter(function (opening) { return opening.due === true; }).map(function (opening) { return opening.name; });
   }
   function suggestLevel() {
     const list = gamesLoad().filter(function (game) { return game.result !== 'practice'; });
@@ -8840,12 +8864,26 @@ const CHESS = (function () {
     const created = window.__massaiChessUI;
     if (created) created.open();
   }
-  function close() { const ui = window.__massaiChessUI; if (ui) ui.close(); }
+  function close() {
+    saveGame(terminalKind() || 'unfinished');
+    const ui = window.__massaiChessUI;
+    if (ui) ui.close();
+  }
   function reset() {
     saveGame(terminalKind() || 'unfinished');
     parseStart();
     thinking = false;
     refreshBoard();
+  }
+  function camp(rounds) {
+    const before = Object.keys(book).length;
+    const n = Math.max(1, Math.min(10, Number(rounds) || 2));
+    const report = selfPlay(n);
+    const after = Object.keys(book).length;
+    return report + ' training report: +' + (after - before) + ' opening positions, ' + chessStats().games + ' games archived.';
+  }
+  function coach() {
+    return reviewGame() + ' ' + suggestLevel() + ' the opening book holds ' + Object.keys(book).length + ' positions.';
   }
   function scanBoard() {
     const host = window.MassaiHost;
@@ -8911,12 +8949,15 @@ const CHESS = (function () {
     selfPlay: selfPlay,
     bookSize: function () { return Object.keys(book).length; },
     review: reviewGame,
+    camp: camp,
+    coach: coach,
     stats: chessStats,
     fen: fenOf,
     loadFen: loadFen,
     scanBoard: scanBoard,
     undo: undoMove,
     pgn: pgnText,
+    loadPgn: loadPgn,
     openings: openingsList,
     startDrill: startDrill,
     stopDrill: stopDrill,
@@ -31087,15 +31128,25 @@ function openChessOpenings() {
   window.__massaiChessOpenings = function () { return { openings: list.length, learned: learnedCount(), due: list.filter(function (opening) { return opening.due === true; }).length, message: message }; };
   const draw = function () {
     if (!document.body.contains(panel)) return;
+    try { if (typeof window.__massaiChess.openings === 'function') list = window.__massaiChess.openings(); } catch (error) { void error }
     panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">CHESS ACADEMY</b><span style="flex:1;color:#8a7c62;font-size:10px">' + learnedCount() + ' of ' + list.length + ' lines learned</span><button id="coClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
       + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">' + storyEsc(message) + '</div>'
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
       + list.map(function (opening, index) {
-        return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><b style="flex:1;color:#DCD3C2;font-size:11px">' + storyEsc(opening.name) + '</b>' + (opening.learned === true ? '<span style="color:#7EE2A8;font-size:9px">learned</span>' : '') + (opening.due === true ? '<span style="color:#E7C77C;font-size:9px">review due</span>' : '') + '<button data-opening="' + index + '" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">practise</button></div><div style="color:#8a7c62;font-size:9px;line-height:1.5">' + storyEsc(opening.idea) + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px;font-family:ui-monospace,Menlo,monospace">' + storyEsc(opening.moves.map(function (move) { return move.slice(0, 2) + '-' + move.slice(2); }).join(' ')) + '</div></section>';
+        return '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><b style="flex:1;color:#DCD3C2;font-size:11px">' + storyEsc(opening.name) + '</b>' + (opening.learned === true ? '<span style="color:#7EE2A8;font-size:9px">learned</span>' : '') + (opening.due === true ? '<span style="color:#E7C77C;font-size:9px">review due</span>' : '') + (opening.learned === true && opening.due !== true && opening.nextInDays !== null ? '<span style="color:#6f6553;font-size:9px">review in ' + opening.nextInDays + 'd</span>' : '') + (opening.learned === true && opening.reps > 1 ? '<span style="color:#6f6553;font-size:9px">x' + opening.reps + '</span>' : '') + '<button data-opening="' + index + '" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">practise</button></div><div style="color:#8a7c62;font-size:9px;line-height:1.5">' + storyEsc(opening.idea) + '</div><div style="color:#6f6553;font-size:9px;margin-top:3px;font-family:ui-monospace,Menlo,monospace">' + storyEsc(opening.moves.map(function (move) { return move.slice(0, 2) + '-' + move.slice(2); }).join(' ')) + '</div></section>';
       }).join('')
+      + '</div>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:4px">CONTINUE A GAME</div><p style="color:#6f6553;font-size:9px;margin:0 0 4px;line-height:1.5">paste a pgn that uses coordinate moves (like e2e4 e7e5 g1f3) - the massai export format - and the board rebuilds that game to continue, review or analyse.</p><textarea id="coPgn" placeholder="1. e2e4 e7e5 2. g1f3 …" style="width:100%;box-sizing:border-box;min-height:3rem;padding:6px;border-radius:8px;border:1px solid #3a332a;background:#0d0c0a;color:#EDE7DA;font:9px/1.4 ui-monospace,Menlo,monospace"></textarea><button id="coImport" style="margin-top:5px;padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">load the game</button></section>'
       + '</div></div>';
     document.getElementById('coClose').addEventListener('click', function () { panel.remove() });
+    document.getElementById('coImport').addEventListener('click', function () {
+      let reply = '';
+      try { reply = window.__massaiChess.loadPgn(String(document.getElementById('coPgn').value || '')); } catch (error) { reply = 'the game could not be loaded.'; }
+      if (/^loaded/.test(reply)) { panel.remove(); try { window.__massaiChess.open(); } catch (error) { void error } try { if (typeof say === 'function') say(reply); } catch (error) { void error } return; }
+      message = reply;
+      draw();
+    });
     panel.querySelectorAll('[data-opening]').forEach(function (button) { button.addEventListener('click', function () {
       const opening = list[Number(button.getAttribute('data-opening'))];
       if (opening === undefined) return;
