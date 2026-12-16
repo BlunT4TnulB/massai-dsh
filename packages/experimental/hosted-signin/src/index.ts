@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.10'
+const ASSIST_VERSION = '9.11'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.10'
+const ASSIST_CACHE_KEY = '9.11'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.10 makes the clock real</b>: running out of time is now a proper loss on the clock - the board says so, no further moves are accepted, the PGN records 0-1 or 1-0, and the result is archived and rated. Found by losing the third game to Massai grandmaster on time.</p>
+<p class="note"><b>Version 9.11 teaches the engine about draws and queues your tactics</b>: the engine now sees a threefold-repetition draw before it plays it (it avoids the draw when winning and takes it when losing), the fifty-move rule is a draw too; tactics drills work through every blunder in a queue and remember what you solved; and two real bugs found while testing are fixed (position keys that could collide and call a false draw, and opening the board from PGN import while the guest door was asking a name).</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

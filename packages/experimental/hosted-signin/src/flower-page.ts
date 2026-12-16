@@ -1296,7 +1296,7 @@ function obey(raw) {
   const text = String(raw).toLowerCase().trim();
   if (text === '') return;
   const reply = function (line) { try { doorPromptUntil = 0 } catch (error) { void error } say(line); return line };
-  if (/^(play|start) chess$/.test(text)) { try { window.obey('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
+  if (/^(play|start) chess$/.test(text)) { try { (typeof window.__massaiOffline === 'function' ? window.__massaiOffline : window.obey)('chess board'); } catch (error) { void error } return reply('there it is — tap a piece or say "pawn to e4".'); }
   if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(text)) { try { return reply(window.__massaiChess.review()); } catch (error) { return 'play a game first, then ask me to review it.' } }
   if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(text)) { try { const stats = window.__massaiChess.stats(); return 'chess: ' + stats.games + ' games recorded, ' + stats.wins + ' wins, ' + stats.losses + ' losses, ' + stats.draws + ' draws. the book has ' + stats.book + ' positions learned. level: ' + stats.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(text)) { try { return reply(window.__massaiChess.train(2)); } catch (error) { return 'the chess trainer is not ready.' } }
@@ -3411,14 +3411,14 @@ function offlineAnswer(question) {
   // Doors to the rooms: the menu is reachable, and so is the voice.
   if (/^(open )?(the )?(games room|game room)$/.test(said)) { openGamesRoom(); return 'the games room.'; }
   if (/^(play )?pong$|^(play )?ping pong$/.test(said)) { openArcade('pong'); return 'pong. first to seven.'; }
-  if (/^(play|start) chess$/.test(said)) { try { window.obey('chess board'); } catch (error) { void error } return 'chess. you are white — tap a piece or say "pawn to e4".'; }
+  if (/^(play|start) chess$/.test(said)) { try { (typeof window.__massaiOffline === 'function' ? window.__massaiOffline : window.obey)('chess board'); } catch (error) { void error } return 'chess. you are white — tap a piece or say "pawn to e4".'; }
   if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(said)) { try { return window.__massaiChess.review(); } catch (error) { return 'play a game first, then ask me to review it.' } }
   if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(said)) { try { const chessRecord = window.__massaiChess.stats(); return 'chess: ' + chessRecord.games + ' games recorded, ' + chessRecord.wins + ' wins, ' + chessRecord.losses + ' losses, ' + chessRecord.draws + ' draws. the book has ' + chessRecord.book + ' positions learned. level: ' + chessRecord.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
   if (/^(run a )?training camp$|^play (\d+ )?practice games?$|^chess camp$/.test(said)) { const countMatch = /(\d+)/.exec(said); try { return window.__massaiChess.camp(countMatch !== null ? Number(countMatch[1]) : 2); } catch (error) { return 'the training camp could not start.' } }
   if (/^coach me$|^what should i practise$|^what should i practice$|^how do i improve at chess$/.test(said)) { try { return window.__massaiChess.coach(); } catch (error) { return 'play a few games and ask again.' } }
   if (/^blunder report$|^(analyse|analyze) my (chess )?games$|^how do i (lose|blunder) (pieces|games)$/.test(said)) { try { return window.__massaiChess.blunderReport(); } catch (error) { return 'play a game first and i will tag the blunders.' } }
-  if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
+  if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$|^next puzzle$|^another puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
   if (/^puzzle hint$|^hint for the puzzle$/.test(said)) { try { return window.__massaiChess.puzzleHint(); } catch (error) { return 'no puzzle is running.' } }
   if (/^stop the puzzle$|^close the puzzle$/.test(said)) { try { return window.__massaiChess.stopPuzzle(); } catch (error) { return 'no puzzle is running.' } }
   if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
@@ -8274,21 +8274,53 @@ const CHESS = (function () {
     if (result === 'win' || result === 'loss' || result === 'draw') recordLadder(result);
   }
   function positionKeyNow() {
-    return board.join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '') + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
+    // Empty squares must be kept as a placeholder: plain join('') made different positions
+    // collide (empty squares vanishing), which could call a false repetition draw or make the
+    // engine think a fresh move repeats. That bug was found while building the 9.11 guard.
+    return board.map(function (piece) { return piece === '' ? '.' : piece; }).join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '') + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
+  }
+  let historyCache = { sig: null, keys: [], halfmove: 0 };
+  function historyInfo() {
+    const sig = positionKeyNow() + '#' + moveLog.join(',');
+    if (historyCache.sig === sig) return historyCache;
+    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
+    parseStart();
+    const keys = [positionKeyNow()];
+    let halfmove = 0;
+    for (const name of live.moveLog) {
+      const text = String(name || '');
+      const from = indexOf(text.slice(0, 2));
+      const to = indexOf(text.slice(2, 4));
+      const piece = from >= 0 ? board[from] : '';
+      const capture = to >= 0 && board[to] !== '';
+      if (applyNamedMove(text) === false) break;
+      halfmove = (piece !== '' && piece.toLowerCase() === 'p') || capture ? 0 : halfmove + 1;
+      keys.push(positionKeyNow());
+    }
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    historyCache = { sig: sig, keys: keys, halfmove: halfmove };
+    return historyCache;
   }
   function repetitionCount() {
     if (moveLog.length < 4) return 1;
+    const info = historyInfo();
     const target = positionKeyNow();
-    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
     let count = 0;
-    parseStart();
-    if (positionKeyNow() === target) count += 1;
-    for (const name of live.moveLog) {
-      if (applyNamedMove(name) === false) break;
-      if (positionKeyNow() === target) count += 1;
-    }
-    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    for (const key of info.keys) { if (key === target) count += 1; }
     return count;
+  }
+  function wouldRepeat(from, to) {
+    const fromI = indexOf(from);
+    const toI = indexOf(to);
+    if (fromI < 0 || toI < 0) return false;
+    const info = historyInfo();
+    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
+    apply(fromI, toI, 'Q');
+    const nextKey = positionKeyNow();
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
+    let seen = 0;
+    for (const key of info.keys) { if (key === nextKey) seen += 1; }
+    return seen >= 2;
   }
   function materialDraw() {
     const rest = board.filter(function (piece) { return piece !== '' && piece.toLowerCase() !== 'k'; }).map(function (piece) { return piece.toLowerCase(); });
@@ -8299,6 +8331,7 @@ const CHESS = (function () {
   function terminalKind() {
     if (clockFlagged !== null) return clockFlagged === 'w' ? 'loss' : 'win';
     if (legalMoves(turn).length > 0) {
+      if (moveLog.length >= 100 && historyInfo().halfmove >= 100) return 'draw';
       if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw';
       if (materialDraw()) return 'draw';
       return '';
@@ -8626,6 +8659,9 @@ const CHESS = (function () {
       return moves[Math.floor(Math.random() * moves.length)];
     }
     const end = performance.now() + (settings.deadline || 500);
+    // Draw awareness: a move that would repeat a position for the third time scores 0 (draw).
+    // When the engine is winning it avoids the draw; when it is losing it will take the draw.
+    const priorKeys = historyInfo().keys;
     let best = null;
     // Iterative deepening: always keep the best move from the last FULLY searched depth. When
     // the clock runs out mid-iteration we fall back to that move instead of a half-searched one
@@ -8638,8 +8674,12 @@ const CHESS = (function () {
         if (performance.now() > end) { aborted = true; break; }
         const snapshot = { board: board.slice(), turn, castling: Object.assign({}, castling), ep, lastMove };
         apply(from, to, promo);
-        const score = -search(turn, depth, -100000, 100000, end)
+        const nextKey = positionKeyNow();
+        let seenBefore = 0;
+        for (const key of priorKeys) { if (key === nextKey) seenBefore += 1; }
+        let score = -search(turn, depth, -100000, 100000, end)
           + (Math.random() * 2 - 1) * settings.noise;
+        if (seenBefore >= 2) score = 0;
         board = snapshot.board; turn = snapshot.turn; castling = snapshot.castling; ep = snapshot.ep; lastMove = snapshot.lastMove; history.pop(); moveLog.pop();
         if (score > bestScore) { bestScore = score; bestHere = [from, to, promo]; }
       }
@@ -8870,6 +8910,7 @@ const CHESS = (function () {
 
   function statusText() {
     if (clockFlagged !== null) return clockFlagged === 'w' ? 'time out - i win on the clock.' : 'time out - you win on the clock.';
+    if (moveLog.length >= 100 && historyInfo().halfmove >= 100) return 'draw - fifty moves without a pawn move or capture.';
     if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw by repetition.';
     if (materialDraw()) return 'draw - not enough material.';
     if (legalMoves(turn).length === 0) {
@@ -8908,7 +8949,12 @@ const CHESS = (function () {
   function open() {
     const ui = window.__massaiChessUI;
     if (ui) { ui.open(); return; }
-    try { if (typeof obey === 'function') obey('chess board'); } catch (error) { void error }
+    // The top-level obey() goes through the name/guest door and can eat the command while the
+    // door is asking who is there; the offline router always reaches the chess board handler.
+    try {
+      if (typeof window.__massaiOffline === 'function') window.__massaiOffline('chess board');
+      else if (typeof obey === 'function') obey('chess board');
+    } catch (error) { void error }
     const created = window.__massaiChessUI;
     if (created) created.open();
   }
@@ -8988,24 +9034,60 @@ const CHESS = (function () {
     const tagText = Object.keys(found.tags).map(function (kind) { return kind + ': ' + found.tags[kind]; }).join(', ');
     return 'blunder report (last ' + found.games + ' game(s)): ' + found.blunders.length + ' blunder(s) - ' + tagText + '. worst: move ' + (Math.floor(worst.ply / 2) + 1) + ' (' + worst.move + ', ' + worst.kind + ', ' + worst.swing + '). fix: before moving, ask what defends the square you are landing on. say "tactics drill" to practise.';
   }
+  const PUZZLE_KEY = 'massai_chess_puzzles';
+  let lastPuzzleTotal = 0;
+  function solvedPuzzleKeys() {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(PUZZLE_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (error) { return []; }
+  }
+  function puzzleQueue() {
+    const found = analyzeGames(10);
+    const seen = {};
+    const out = [];
+    found.blunders.slice().sort(function (a, b) { return a.swing - b.swing; }).forEach(function (blunder) {
+      const key = blunder.game + ':' + blunder.ply + ':' + blunder.move;
+      if (seen[key] === true) return;
+      seen[key] = true;
+      out.push({ blunder: blunder, key: key });
+    });
+    return out;
+  }
   function startPuzzle() {
-    const found = analyzeGames(5);
-    if (found.games === 0) return 'play a game first - the puzzles come from your own blunders.';
-    if (found.blunders.length === 0) return 'no blunders to turn into puzzles - nice play.';
-    const worst = found.blunders.slice().sort(function (a, b) { return a.swing - b.swing; })[0];
+    const queue = puzzleQueue();
+    if (queue.length === 0) {
+      const found = analyzeGames(5);
+      if (found.games === 0) return 'play a game first - the puzzles come from your own blunders.';
+      return 'no blunders to turn into puzzles - nice play.';
+    }
+    const solved = solvedPuzzleKeys();
+    let pick = null;
+    let position = 0;
+    for (let i = 0; i < queue.length; i += 1) {
+      if (solved.indexOf(queue[i].key) < 0) { pick = queue[i]; position = i; break; }
+    }
+    if (pick === null) { pick = queue[0]; position = 0; }
+    const worst = pick.blunder;
     if (loadFen(worst.fenBefore) !== true) return 'that puzzle position could not be set up.';
     const best = bestMove('advanced');
     if (best === null) return 'that position has no move to find.';
-    puzzle = { expected: nameOf(best[0]) + nameOf(best[1]), blunderMove: worst.move, swing: worst.swing, kind: worst.kind, fen: worst.fenBefore };
+    puzzle = { expected: nameOf(best[0]) + nameOf(best[1]), blunderMove: worst.move, swing: worst.swing, kind: worst.kind, fen: worst.fenBefore, key: pick.key };
+    lastPuzzleTotal = queue.length;
     refreshBoard();
-    return 'puzzle from your blunder (' + worst.move + ', ' + worst.kind + '): find the move you should have played. ' + (turn === 'w' ? 'your move.' : 'play the side to move.');
+    return 'puzzle from your blunder (' + worst.move + ', ' + worst.kind + '): find the move you should have played. queue ' + (position + 1) + ' of ' + queue.length + ' - ' + (turn === 'w' ? 'your move.' : 'play the side to move.');
   }
   function puzzleHint() {
     if (puzzle === null) return 'no puzzle is running - say "tactics drill".';
     return 'hint: look at the ' + NAME_TO_PIECE[board[indexOf(puzzle.expected.slice(0, 2))] || 'p'] + ' on ' + puzzle.expected.slice(0, 2) + ' - it has a better square.';
   }
   function stopPuzzle() { puzzle = null; return 'puzzle closed.'; }
-  function puzzleState() { return puzzle === null ? { active: false, solved: puzzlesSolved } : { active: true, expected: puzzle.expected, blunderMove: puzzle.blunderMove, kind: puzzle.kind, solved: puzzlesSolved }; }
+  function puzzleState() {
+    let done = 0;
+    try { done = solvedPuzzleKeys().length; } catch (error) { done = 0; }
+    if (puzzle === null) return { active: false, solved: puzzlesSolved, done: done, queue: lastPuzzleTotal };
+    return { active: true, expected: puzzle.expected, blunderMove: puzzle.blunderMove, kind: puzzle.kind, solved: puzzlesSolved, done: done, queue: lastPuzzleTotal };
+  }
   function puzzleMove(from, to) {
     if (puzzle === null) return false;
     const played = nameOf(from) + nameOf(to);
@@ -9015,6 +9097,13 @@ const CHESS = (function () {
       return false;
     }
     applyNamedMove(played);
+    try {
+      const solved = solvedPuzzleKeys();
+      if (puzzle.key && solved.indexOf(puzzle.key) < 0) {
+        solved.push(puzzle.key);
+        window.localStorage.setItem(PUZZLE_KEY, JSON.stringify(solved));
+      }
+    } catch (error) { void error }
     puzzle = null;
     puzzlesSolved += 1;
     refreshBoard();
@@ -9101,6 +9190,8 @@ const CHESS = (function () {
     coach: coach,
     analysis: analyzeGames,
     blunderReport: blunderReport,
+    history: function () { const info = historyInfo(); return { keys: info.keys.length, halfmove: info.halfmove, repetition: repetitionCount() }; },
+    wouldRepeat: wouldRepeat,
     startPuzzle: startPuzzle,
     puzzleHint: puzzleHint,
     stopPuzzle: stopPuzzle,
