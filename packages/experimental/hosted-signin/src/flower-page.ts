@@ -3417,6 +3417,8 @@ function offlineAnswer(question) {
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(said)) { try { return window.__massaiChess.train(2); } catch (error) { return 'the chess trainer is not ready.' } }
   if (/^(run a )?training camp$|^play (\d+ )?practice games?$|^chess camp$/.test(said)) { const countMatch = /(\d+)/.exec(said); try { return window.__massaiChess.camp(countMatch !== null ? Number(countMatch[1]) : 2); } catch (error) { return 'the training camp could not start.' } }
   if (/^coach me$|^what should i practise$|^what should i practice$|^how do i improve at chess$/.test(said)) { try { return window.__massaiChess.coach(); } catch (error) { return 'play a few games and ask again.' } }
+  if (/^sparring$|^run a sparring series$|^sparring series$|^match series$|^run a match series$/.test(said)) { const roundsMatch = /(\d+)/.exec(said); try { return window.__massaiChess.series(roundsMatch !== null ? Number(roundsMatch[1]) : 2); } catch (error) { return 'the sparring series could not start.' } }
+  if (/^chess progress$|^am i improving$|^how am i improving at chess$|^show my chess progress$/.test(said)) { try { return window.__massaiChess.progress(); } catch (error) { return 'play a few games and ask again.' } }
   if (/^blunder report$|^(analyse|analyze) my (chess )?games$|^how do i (lose|blunder) (pieces|games)$/.test(said)) { try { return window.__massaiChess.blunderReport(); } catch (error) { return 'play a game first and i will tag the blunders.' } }
   if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$|^next puzzle$|^another puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
   if (/^puzzle hint$|^hint for the puzzle$/.test(said)) { try { return window.__massaiChess.puzzleHint(); } catch (error) { return 'no puzzle is running.' } }
@@ -8559,6 +8561,8 @@ const CHESS = (function () {
       const expect = 1 / (1 + Math.pow(10, (theirs - mine) / 400));
       const score = result === 'win' ? 1 : result === 'loss' ? 0 : 0.5;
       row.rating = Math.round(mine + 32 * (score - expect));
+      row.history = (Array.isArray(row.history) ? row.history : []).slice(-19);
+      row.history.push(row.rating);
       row.games += 1;
       if (result === 'win') row.wins += 1;
       else if (result === 'loss') row.losses += 1;
@@ -8651,14 +8655,14 @@ const CHESS = (function () {
     return legal.find((move) => nameOf(move[0]) + nameOf(move[1]) === name) ?? null;
   }
 
-  function bestMove(chosenLevel) {
+  function bestMove(chosenLevel, capMs) {
     const settings = LEVELS[chosenLevel || level] || LEVELS.intermediate;
     const moves = legalMoves(turn);
     if (moves.length === 0) return null;
     if (settings.blunder > 0 && Math.random() < settings.blunder) {
       return moves[Math.floor(Math.random() * moves.length)];
     }
-    const end = performance.now() + (settings.deadline || 500);
+    const end = performance.now() + (Number.isFinite(capMs) && capMs > 0 ? Math.min(settings.deadline || 500, capMs) : (settings.deadline || 500));
     // Draw awareness: a move that would repeat a position for the third time scores 0 (draw).
     // When the engine is winning it avoids the draw; when it is losing it will take the draw.
     const priorKeys = historyInfo().keys;
@@ -9110,6 +9114,92 @@ const CHESS = (function () {
     try { if (typeof say === 'function') say('solved - that was the move. ' + puzzlesSolved + ' puzzle(s) solved.'); } catch (error) { void error }
     return true;
   }
+  function seriesLoad() {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem('massai_chess_series') || '{}');
+      if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) return { games: Number(raw.games) || 0, aWins: Number(raw.aWins) || 0, bWins: Number(raw.bWins) || 0, draws: Number(raw.draws) || 0, plies: Number(raw.plies) || 0 };
+    } catch (error) { void error }
+    return { games: 0, aWins: 0, bWins: 0, draws: 0, plies: 0 };
+  }
+  function series(rounds) {
+    const n = Math.max(1, Math.min(6, Number(rounds) || 2));
+    const aLevel = 'intermediate';
+    const bLevel = 'advanced';
+    saveGame(terminalKind() || 'unfinished');
+    const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved, clockFlagged: clockFlagged, drill: drill, puzzle: puzzle };
+    const totals = { games: 0, aWins: 0, bWins: 0, draws: 0, plies: 0 };
+    let learned = 0;
+    try {
+      for (let game = 0; game < n; game += 1) {
+        parseStart();
+        clockFlagged = null; drill = null; puzzle = null;
+        const aWhite = game % 2 === 0;
+        let result = 'draw';
+        let plies = 0;
+        for (let ply = 0; ; ply += 1) {
+          const legal = legalMoves(turn);
+          if (legal.length === 0) {
+            const king = kingSquare(turn);
+            const check = king >= 0 && attacked(king, turn === 'w' ? 'b' : 'w');
+            if (check) {
+              const whiteWon = turn === 'b';
+              result = whiteWon === aWhite ? 'a' : 'b';
+            } else result = 'draw';
+            break;
+          }
+          if (materialDraw() || (moveLog.length >= 100 && historyInfo().halfmove >= 100) || (moveLog.length >= 8 && repetitionCount() >= 3)) { result = 'draw'; break; }
+          if (ply >= 60) { result = 'draw'; break; }
+          const lvl = turn === 'w' ? (aWhite ? aLevel : bLevel) : (aWhite ? bLevel : aLevel);
+          const move = bestMove(lvl, lvl === 'advanced' ? 180 : 120);
+          if (move === null) break;
+          if (ply < 4) {
+            const key = bookKey();
+            const name = nameOf(move[0]) + nameOf(move[1]);
+            book[key] = book[key] || [];
+            if (!book[key].includes(name)) { book[key].push(name); learned += 1; }
+          }
+          apply(move[0], move[1], move[2]);
+          plies += 1;
+        }
+        savePracticeGame();
+        totals.games += 1;
+        totals.plies += plies;
+        if (result === 'a') totals.aWins += 1;
+        else if (result === 'b') totals.bWins += 1;
+        else totals.draws += 1;
+      }
+      saveBook();
+      const overall = seriesLoad();
+      overall.games += totals.games;
+      overall.aWins += totals.aWins;
+      overall.bWins += totals.bWins;
+      overall.draws += totals.draws;
+      overall.plies += totals.plies;
+      window.localStorage.setItem('massai_chess_series', JSON.stringify(overall));
+    } catch (error) { void error }
+    board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved; clockFlagged = live.clockFlagged; drill = live.drill; puzzle = live.puzzle;
+    refreshBoard();
+    return 'sparring series: ' + aLevel + ' ' + totals.aWins + ' - ' + bLevel + ' ' + totals.bWins + ', ' + totals.draws + ' draw(s) in ' + totals.games + ' game(s), average ' + Math.round(totals.plies / Math.max(1, totals.games)) + ' plies; learned ' + learned + ' opening positions; book ' + Object.keys(book).length + '.';
+  }
+  function progress() {
+    const stats = chessStats();
+    const ladder = ladderLoad();
+    const names = Object.keys(ladder);
+    const row = names.length > 0 ? ladder[names[0]] : null;
+    const history = row !== null && Array.isArray(row.history) ? row.history : [];
+    const found = analyzeGames(10);
+    const tags = Object.keys(found.tags).map(function (kind) { return kind + ': ' + found.tags[kind]; }).join(', ');
+    let solved = 0;
+    try { solved = solvedPuzzleKeys().length; } catch (error) { solved = 0; }
+    let learned = 0;
+    try { learned = openingsList().filter(function (opening) { return opening.learned === true; }).length; } catch (error) { learned = 0; }
+    const sparring = seriesLoad();
+    let text = 'chess progress: ' + stats.games + ' game(s), ' + stats.wins + 'W/' + stats.losses + 'L/' + stats.draws + 'D';
+    if (row !== null) text += ', rating ' + (Number(row.rating) || 1000) + (history.length > 1 ? ' (' + ((Number(row.rating) || 1000) - history[0] >= 0 ? '+' : '') + ((Number(row.rating) || 1000) - history[0]) + ' over ' + history.length + ' rated games)' : '');
+    text += '; last ' + found.games + ' game(s): ' + found.blunders.length + ' blunder(s)' + (tags !== '' ? ' (' + tags + ')' : '') + '; puzzles solved: ' + solved + '; openings learned: ' + learned + '; book ' + stats.book + ' positions';
+    if (sparring.games > 0) text += '; sparring ' + sparring.aWins + '-' + sparring.bWins + '-' + sparring.draws + ' in ' + sparring.games;
+    return text + '.';
+  }
   function camp(rounds) {
     const before = Object.keys(book).length;
     const n = Math.max(1, Math.min(10, Number(rounds) || 2));
@@ -9188,6 +9278,8 @@ const CHESS = (function () {
     review: reviewGame,
     camp: camp,
     coach: coach,
+    series: series,
+    progress: progress,
     analysis: analyzeGames,
     blunderReport: blunderReport,
     history: function () { const info = historyInfo(); return { keys: info.keys.length, halfmove: info.halfmove, repetition: repetitionCount() }; },
@@ -31434,6 +31526,8 @@ function openChessLadder() {
     refresh();
     let report = '';
     try { report = window.__massaiChess.blunderReport(); } catch (error) { report = 'the blunder report is not ready.'; }
+    let progressText = '';
+    try { progressText = window.__massaiChess.progress(); } catch (error) { progressText = 'the progress report is not ready.'; }
     const rowHtml = function (row, family) { return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-top:1px solid #1f1b16;font-size:10px"><span style="flex:1;color:#DCD3C2">' + storyEsc(String(row.name || row.member || 'player')) + '</span><span style="color:#7EE2A8">' + (row.wins || 0) + 'W</span><span style="color:#FF9B9B">' + (row.losses || 0) + 'L</span><span style="color:#8a7c62">' + (row.draws || 0) + 'D</span><span style="color:#6f6553">' + (row.games || 0) + ' games' + (family ? ' · family' : (row.rating ? ' · rating ' + row.rating : '')) + '</span></div>'; };
     panel.innerHTML = '<div style="width:min(38rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(156,203,255,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:10px">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#9CCBFF;letter-spacing:.16em;font-size:12px">CHESS LADDER</b><span style="flex:1;color:#8a7c62;font-size:10px">' + localRows.length + ' local · ' + familyRows.length + ' family</span><button id="clClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
@@ -31441,7 +31535,7 @@ function openChessLadder() {
       + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px">'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">ON THIS PHONE</div>' + (localRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">no finished games yet - play one and it records itself.</p>' : localRows.map(function (row) { return rowHtml(row, false); }).join('')) + '</section>'
       + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">FAMILY LADDER</div>' + (familyRows.length === 0 ? '<p style="color:#8a7c62;font-size:10px;margin:2px 0">nothing loaded - tap load family ladder.</p>' : familyRows.map(function (row) { return rowHtml(row, true); }).join('')) + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px"><button id="clSync" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer;font-size:9px">sync my results to the family</button><button id="clLoad" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(156,203,255,.4);background:transparent;color:#9CCBFF;cursor:pointer;font-size:9px">load family ladder</button></div></section>'
-      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">BLUNDER REPORT</div><p style="color:#DCD3C2;font-size:10px;line-height:1.55;margin:0 0 5px">' + storyEsc(report) + '</p><button id="clDrill" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">tactics drill from my blunder</button></section>'
+      + '<section style="border:1px solid #241f19;border-radius:12px;padding:8px;background:#11100d"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">BLUNDER REPORT</div><p style="color:#DCD3C2;font-size:10px;line-height:1.55;margin:0 0 5px">' + storyEsc(report) + '</p><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin:6px 0 3px">PROGRESS</div><p style="color:#DCD3C2;font-size:10px;line-height:1.55;margin:0 0 5px">' + storyEsc(progressText) + '</p><button id="clDrill" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(231,199,124,.5);background:#14110e;color:#E7C77C;cursor:pointer;font-size:9px">tactics drill from my blunder</button></section>'
       + '<p style="color:#6f6553;font-size:9px;line-height:1.5;margin:0">the family ladder only holds win/loss/draw totals per player - no moves, no chat. it lives inside your family code.</p>'
       + '</div></div>';
     document.getElementById('clClose').addEventListener('click', function () { panel.remove() });
