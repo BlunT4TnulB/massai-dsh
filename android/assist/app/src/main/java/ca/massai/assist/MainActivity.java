@@ -566,6 +566,13 @@ public class MainActivity extends Activity {
       });
     }
 
+    /** Hush the phone's voice at once - the instant behind tapping the mic in live talk. */
+    @JavascriptInterface public boolean stopSpeaking() {
+      speakingAloud = false;
+      runOnUiThread(() -> { try { if (voice != null) voice.stop(); } catch (Throwable ignored) { } });
+      return true;
+    }
+
     /** Open another app by a spoken name — the beginning of Massai reaching outward. */
     @JavascriptInterface public boolean openApp(String spoken) {
       String wanted = spoken == null ? "" : spoken.trim().toLowerCase(Locale.ROOT);
@@ -1307,6 +1314,9 @@ public class MainActivity extends Activity {
       earsPaused = false;
       earFailures = 0;
       earBackoffUntil = 0;
+      // A tap is a barge-in: the voice stops first, then the ears open.
+      speakingAloud = false;
+      runOnUiThread(() -> { try { if (voice != null) voice.stop(); } catch (Throwable ignored) { } });
       if (recognizer == null) return false;
       try { if (listening) recognizer.cancel(); } catch (Throwable ignored) { }
       listening = false;
