@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.14'
+const ASSIST_VERSION = '9.15'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.14'
+const ASSIST_CACHE_KEY = '9.15'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.14 adds a clock coach and real time controls</b>: "clock plan" turns your remaining time and the increment into a per-move budget with advice; the clock now warns at 30 seconds and 10 seconds; "rapid chess" sets 10+5 and "classical chess" sets 15+10. Built after losing a third game to Massai grandmaster on time (0:00 at move 39, while up the exchange) - the fix is a plan, not just a better clock.</p>
+<p class="note"><b>Version 9.15 lets you resign honestly</b>: the board now has a real resignation - "i resign" ends the game as a rated loss (PGN 0-1, ladder updated, moves refused) instead of leaving it unfinished; reset or setClock starts fresh. Added after game 5 vs Massai grandmaster ended with a lost bishop and no way to resign in the app.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

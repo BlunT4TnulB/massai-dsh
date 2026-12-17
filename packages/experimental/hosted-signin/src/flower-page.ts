@@ -3431,6 +3431,7 @@ function offlineAnswer(question) {
   if (/^export (my |the )?chess game$|^chess pgn$|^save the chess game$/.test(said)) { const pgn = window.__massaiChess.pgn(); try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-chess.pgn', pgn); return 'choose where to save the chess game (pgn).'; } } catch (error) { void error } try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn); } catch (error) { void error } return 'the chess game is copied as pgn.'; }
   if (/^(rapid|10\+5)( chess)?$|^chess 10\+5$/.test(said)) { window.__massaiChess.setClock(10, 5); try { window.__massaiChess.open(); } catch (error) { void error } return 'rapid: ten minutes each with a five second increment.'; }
   if (/^(classical|15\+10)( chess)?$|^chess 15\+10$/.test(said)) { window.__massaiChess.setClock(15, 10); try { window.__massaiChess.open(); } catch (error) { void error } return 'classical: fifteen minutes each with a ten second increment.'; }
+  if (/^resign$|^i resign$|^resign (the )?(chess )?game$|^give up$|^i give up$/.test(said)) { try { return window.__massaiChess.resign(); } catch (error) { return 'there is no game to resign.' } }
   if (/^clock plan$|^time plan$|^time management$|^how much time do i have$|^clock advice$/.test(said)) { try { return window.__massaiChess.clockPlan(); } catch (error) { return 'start a clocked game first.' } }
   if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
   if (/^chess ladder$/.test(said)) return window.__massaiChess.ladder();
@@ -8366,6 +8367,7 @@ const CHESS = (function () {
     return false;
   }
   function terminalKind() {
+    if (resigned === true) return 'loss';
     if (clockFlagged !== null) return clockFlagged === 'w' ? 'loss' : 'win';
     if (legalMoves(turn).length > 0) {
       if (moveLog.length >= 100 && historyInfo().halfmove >= 100) return 'draw';
@@ -8425,6 +8427,7 @@ const CHESS = (function () {
   let lastSwing = 0;
   let clock = null;
   let clockFlagged = null;
+  let resigned = false;
   let clockWarnStep = 3;
   function clockState() {
     if (clock === null) return null;
@@ -8434,6 +8437,7 @@ const CHESS = (function () {
     const mins = Number(minutes);
     const inc = Number(increment);
     clockFlagged = null;
+    resigned = false;
     clockWarnStep = 3;
     clock = { w: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, b: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, inc: Number.isFinite(inc) && inc >= 0 ? inc * 1000 : 0, last: performance.now(), run: true };
     return (clock.w / 60000) + ' minutes' + (clock.inc > 0 ? ' with ' + (clock.inc / 1000) + ' second increments' : '');
@@ -8464,6 +8468,16 @@ const CHESS = (function () {
         if (typeof say === 'function') say('time out - ' + (loser === 'w' ? 'i win on the clock.' : 'you win on the clock.'));
       }
     }
+  }
+  function resign() {
+    if (resigned === true) return 'already resigned.';
+    if (terminalKind() !== '') return 'this game is already over.';
+    const before = moveLog.length;
+    resigned = true;
+    if (clock !== null) clock.run = false;
+    if (before > 0) saveGame('loss');
+    refreshBoard();
+    return 'you resigned - i win.' + (before === 0 ? ' (no moves played, nothing was recorded)' : '');
   }
   function clockPlan() {
     if (clock === null) return 'no clock is running - say "blitz chess" for 5+3, "rapid chess" for 10+5, or set one with setClock.';
@@ -8975,6 +8989,7 @@ const CHESS = (function () {
   }
 
   function statusText() {
+    if (resigned === true) return 'you resigned - i win.';
     if (clockFlagged !== null) return clockFlagged === 'w' ? 'time out - i win on the clock.' : 'time out - you win on the clock.';
     if (moveLog.length >= 100 && historyInfo().halfmove >= 100) return 'draw - fifty moves without a pawn move or capture.';
     if (moveLog.length >= 8 && repetitionCount() >= 3) return 'draw by repetition.';
@@ -9032,6 +9047,7 @@ const CHESS = (function () {
   function reset() {
     saveGame(terminalKind() || 'unfinished');
     clockFlagged = null;
+    resigned = false;
     parseStart();
     thinking = false;
     refreshBoard();
@@ -9339,7 +9355,7 @@ const CHESS = (function () {
     uiMove: function (fromText, toText) {
       const from = indexOf(fromText);
       const to = indexOf(toText);
-      if (clockFlagged !== null) return false;
+      if (clockFlagged !== null || resigned === true) return false;
       if (drill !== null) return drillPlayerMove(from, to);
       if (puzzle !== null) return puzzleMove(from, to);
       const ok = playerMove(from, to);
@@ -9389,6 +9405,7 @@ const CHESS = (function () {
     dueOpenings: dueOpenings,
     clock: clockState,
     clockPlan: clockPlan,
+    resign: resign,
     setClock: setClock,
     clockTick: clockTick,
     clockPause: clockPause,
