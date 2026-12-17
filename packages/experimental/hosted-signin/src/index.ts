@@ -4822,7 +4822,7 @@ look edible.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 9.17 deepens Massai Live</b>: word-boundary lip-sync on the web, listening nods and "mm-hm" backchannels, hands-free barge-in (talk over her and the voice stops), tap-to-interrupt with native stop-speaking on the phone, a picture of which brain answered and how fast, tone-aware expressions, exact on-device counting and repetition (say a 100 times - exactly 100), and gentler live safety edges for a family app. The assistant page also stops leaking its script error. The shell Live button and phone bridge carry over from 9.16.</p>
-<p class="note">A download that still shows <b>27.5 MB</b> is a cached older file, not this one. The button
+<p class="note">A download that still shows <b>27.6 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
