@@ -3421,6 +3421,7 @@ function offlineAnswer(question) {
   if (/^chess progress$|^am i improving$|^how am i improving at chess$|^show my chess progress$/.test(said)) { try { return window.__massaiChess.progress(); } catch (error) { return 'play a few games and ask again.' } }
   if (/^blunder report$|^(analyse|analyze) my (chess )?games$|^how do i (lose|blunder) (pieces|games)$/.test(said)) { try { return window.__massaiChess.blunderReport(); } catch (error) { return 'play a game first and i will tag the blunders.' } }
   if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$|^next puzzle$|^another puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
+  if (/^tactics progress$|^puzzle progress$|^how many puzzles( do i have)?$/.test(said)) { try { return window.__massaiChess.puzzleProgressText(); } catch (error) { return 'play a game first and i will build puzzles from it.' } }
   if (/^puzzle hint$|^hint for the puzzle$/.test(said)) { try { return window.__massaiChess.puzzleHint(); } catch (error) { return 'no puzzle is running.' } }
   if (/^stop the puzzle$|^close the puzzle$/.test(said)) { try { return window.__massaiChess.stopPuzzle(); } catch (error) { return 'no puzzle is running.' } }
   if (/^scan the chess board$|^scan a chess board$|^set up the board from a photo$/.test(said)) return window.__massaiChess.scanBoard();
@@ -8169,7 +8170,23 @@ const CHESS = (function () {
     return alpha;
   }
 
+  let searchPriorHashes = [];
+  let searchPathHashes = [];
   function search(color, depth, alpha, beta, deadline) {
+    // Inside-search repetition awareness: a node whose position already occurred twice
+    // (in the game history or earlier on this search line) is a draw, so the engine does
+    // not count "winning" lines that only repeat into a threefold draw.
+    const node = positionHash();
+    let seen = 0;
+    for (const hash of searchPriorHashes) { if (hash === node) seen += 1; }
+    for (const hash of searchPathHashes) { if (hash === node) seen += 1; }
+    if (seen >= 2) return 0;
+    searchPathHashes.push(node);
+    const value = searchInner(color, depth, alpha, beta, deadline);
+    searchPathHashes.pop();
+    return value;
+  }
+  function searchInner(color, depth, alpha, beta, deadline) {
     // No transposition table: caching values from different windows corrupts a shallow
     // search, and quiescence is the real gain here. Correct beats clever.
     const moves = legalMoves(color);
@@ -8281,13 +8298,27 @@ const CHESS = (function () {
     // engine think a fresh move repeats. That bug was found while building the 9.11 guard.
     return board.map(function (piece) { return piece === '' ? '.' : piece; }).join('') + '|' + turn + '|' + (castling.K ? 'K' : '') + (castling.Q ? 'Q' : '') + (castling.k ? 'k' : '') + (castling.q ? 'q' : '') + '|' + ep;
   }
-  let historyCache = { sig: null, keys: [], halfmove: 0 };
+  function positionHash() {
+    let h = 0;
+    for (let i = 0; i < 64; i += 1) {
+      const piece = board[i];
+      let value = 0;
+      if (piece !== '') value = (piece.charCodeAt(0) * 67 + i * 13 + 1) | 0;
+      h = (Math.imul(h, 31) + value) | 0;
+    }
+    h = (Math.imul(h, 31) + (turn === 'w' ? 1 : 2)) | 0;
+    h = (Math.imul(h, 31) + (castling.K ? 1 : 0) + (castling.Q ? 2 : 0) + (castling.k ? 4 : 0) + (castling.q ? 8 : 0)) | 0;
+    h = (Math.imul(h, 31) + (ep + 2)) | 0;
+    return h | 0;
+  }
+  let historyCache = { sig: null, keys: [], hashes: [], halfmove: 0 };
   function historyInfo() {
     const sig = positionKeyNow() + '#' + moveLog.join(',');
     if (historyCache.sig === sig) return historyCache;
     const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
     parseStart();
     const keys = [positionKeyNow()];
+    const hashes = [positionHash()];
     let halfmove = 0;
     for (const name of live.moveLog) {
       const text = String(name || '');
@@ -8298,9 +8329,10 @@ const CHESS = (function () {
       if (applyNamedMove(text) === false) break;
       halfmove = (piece !== '' && piece.toLowerCase() === 'p') || capture ? 0 : halfmove + 1;
       keys.push(positionKeyNow());
+      hashes.push(positionHash());
     }
     board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
-    historyCache = { sig: sig, keys: keys, halfmove: halfmove };
+    historyCache = { sig: sig, keys: keys, hashes: hashes, halfmove: halfmove };
     return historyCache;
   }
   function repetitionCount() {
@@ -8318,10 +8350,10 @@ const CHESS = (function () {
     const info = historyInfo();
     const live = { board: board.slice(), turn: turn, castling: Object.assign({}, castling), ep: ep, lastMove: lastMove, history: history.slice(), moveLog: moveLog.slice(), gameSaved: gameSaved };
     apply(fromI, toI, 'Q');
-    const nextKey = positionKeyNow();
+    const nextHash = positionHash();
     board = live.board; turn = live.turn; castling = live.castling; ep = live.ep; lastMove = live.lastMove; history = live.history; moveLog = live.moveLog; gameSaved = live.gameSaved;
     let seen = 0;
-    for (const key of info.keys) { if (key === nextKey) seen += 1; }
+    for (const hash of info.hashes) { if (hash === nextHash) seen += 1; }
     return seen >= 2;
   }
   function materialDraw() {
@@ -8666,6 +8698,8 @@ const CHESS = (function () {
     // Draw awareness: a move that would repeat a position for the third time scores 0 (draw).
     // When the engine is winning it avoids the draw; when it is losing it will take the draw.
     const priorKeys = historyInfo().keys;
+    searchPriorHashes = historyInfo().hashes;
+    searchPathHashes = [];
     let best = null;
     // Iterative deepening: always keep the best move from the last FULLY searched depth. When
     // the clock runs out mid-iteration we fall back to that move instead of a half-searched one
@@ -9046,8 +9080,7 @@ const CHESS = (function () {
       return Array.isArray(raw) ? raw : [];
     } catch (error) { return []; }
   }
-  function puzzleQueue() {
-    const found = analyzeGames(10);
+  function puzzleQueueFrom(found) {
     const seen = {};
     const out = [];
     found.blunders.slice().sort(function (a, b) { return a.swing - b.swing; }).forEach(function (blunder) {
@@ -9057,6 +9090,22 @@ const CHESS = (function () {
       out.push({ blunder: blunder, key: key });
     });
     return out;
+  }
+  function puzzleQueue() { return puzzleQueueFrom(analyzeGames(10)); }
+  function puzzleProgressFrom(queue) {
+    const solved = solvedPuzzleKeys();
+    let solvedInQueue = 0;
+    queue.forEach(function (item) { if (solved.indexOf(item.key) >= 0) solvedInQueue += 1; });
+    return { total: queue.length, solved: solvedInQueue, remaining: queue.length - solvedInQueue, percent: queue.length > 0 ? Math.round(100 * solvedInQueue / queue.length) : 0 };
+  }
+  function puzzleProgress() { return puzzleProgressFrom(puzzleQueue()); }
+  function puzzleProgressText() {
+    const found = analyzeGames(10);
+    const queue = puzzleQueueFrom(found);
+    const progress = puzzleProgressFrom(queue);
+    if (progress.total === 0) return 'tactics: no blunder puzzles yet - play a game and i will build them from your worst moves.';
+    if (progress.remaining === 0) return 'tactics: all ' + progress.total + ' blunder puzzles solved (100%) - play another game for fresh ones.';
+    return 'tactics: ' + progress.solved + ' of ' + progress.total + ' blunder puzzles solved (' + progress.percent + '%) - ' + progress.remaining + ' to go. say "next puzzle" to keep going.';
   }
   function startPuzzle() {
     const queue = puzzleQueue();
@@ -9194,9 +9243,11 @@ const CHESS = (function () {
     let learned = 0;
     try { learned = openingsList().filter(function (opening) { return opening.learned === true; }).length; } catch (error) { learned = 0; }
     const sparring = seriesLoad();
+    const queue = puzzleQueueFrom(found);
+    const puzzleCounts = puzzleProgressFrom(queue);
     let text = 'chess progress: ' + stats.games + ' game(s), ' + stats.wins + 'W/' + stats.losses + 'L/' + stats.draws + 'D';
     if (row !== null) text += ', rating ' + (Number(row.rating) || 1000) + (history.length > 1 ? ' (' + ((Number(row.rating) || 1000) - history[0] >= 0 ? '+' : '') + ((Number(row.rating) || 1000) - history[0]) + ' over ' + history.length + ' rated games)' : '');
-    text += '; last ' + found.games + ' game(s): ' + found.blunders.length + ' blunder(s)' + (tags !== '' ? ' (' + tags + ')' : '') + '; puzzles solved: ' + solved + '; openings learned: ' + learned + '; book ' + stats.book + ' positions';
+    text += '; last ' + found.games + ' game(s): ' + found.blunders.length + ' blunder(s)' + (tags !== '' ? ' (' + tags + ')' : '') + '; puzzles solved: ' + solved + ' (' + puzzleCounts.remaining + ' left in the queue); openings learned: ' + learned + '; book ' + stats.book + ' positions';
     if (sparring.games > 0) text += '; sparring ' + sparring.aWins + '-' + sparring.bWins + '-' + sparring.draws + ' in ' + sparring.games;
     return text + '.';
   }
@@ -9285,6 +9336,8 @@ const CHESS = (function () {
     history: function () { const info = historyInfo(); return { keys: info.keys.length, halfmove: info.halfmove, repetition: repetitionCount() }; },
     wouldRepeat: wouldRepeat,
     startPuzzle: startPuzzle,
+    puzzleProgress: puzzleProgress,
+    puzzleProgressText: puzzleProgressText,
     puzzleHint: puzzleHint,
     stopPuzzle: stopPuzzle,
     puzzleState: puzzleState,
