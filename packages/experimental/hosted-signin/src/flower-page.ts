@@ -33381,7 +33381,7 @@ try {
     var text = String(label || '');
     if (text === '') return '';
     if (/offline|on-device|local recall|phone brain|local unit|local coder|remembered/i.test(text)) return 'on-device';
-    if (/over the line/i.test(text)) return 'the mind over the line';
+    if (/over the line/i.test(text)) return 'online';
     return text.replace(/^answered by /, '').slice(0, 28);
   }
   function liveUpdateMeta() {
@@ -33969,11 +33969,10 @@ try {
     livePanel.innerHTML = '<canvas id="mlCanvas" style="position:absolute;inset:0;width:100%;height:100%;display:block"></canvas>'
       + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none">'
       + '<div style="display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(180deg,rgba(7,4,4,.62),rgba(7,4,4,0));pointer-events:auto">'
-      + '<span style="color:#f4e4c8;letter-spacing:.3em;font-size:11px">✦ MASSAI</span>'
-      + '<span style="color:#c9a56a;border:1px solid rgba(231,199,124,.45);border-radius:999px;padding:1px 7px;font-size:9px;letter-spacing:.16em">LIVE</span>'
-      + '<span id="mlState" style="margin-left:auto;color:#e8d7bd;font-size:10px;letter-spacing:.08em;text-shadow:0 1px 8px rgba(0,0,0,.7)">…</span>'
-      + '<span id="mlMeta" style="color:rgba(240,226,203,.62);font-size:9px;letter-spacing:.03em;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.7)"></span>'
-      + '<button id="mlClose" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(247,205,140,.32);background:rgba(12,9,8,.55);color:#f0e2cb;font-size:10px;cursor:pointer;backdrop-filter:blur(6px)">close</button>'
+      + '<span style="color:#f4e4c8;letter-spacing:.26em;font-size:10px;white-space:nowrap;flex:none">✦ MASSAI</span>'
+      + '<span style="color:#c9a56a;border:1px solid rgba(231,199,124,.45);border-radius:999px;padding:1px 7px;font-size:9px;letter-spacing:.16em;flex:none">LIVE</span>'
+      + '<span id="mlState" style="margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e8d7bd;font-size:10px;letter-spacing:.06em;text-shadow:0 1px 8px rgba(0,0,0,.7)">…</span>'
+      + '<button id="mlClose" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(247,205,140,.32);background:rgba(12,9,8,.55);color:#f0e2cb;font-size:10px;cursor:pointer;backdrop-filter:blur(6px);flex:none">close</button>'
       + '</div>'
       + '<div style="padding:0 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(8,5,5,0),rgba(8,5,5,.72) 30%,rgba(8,5,5,.94));pointer-events:auto">'
       + '<div id="mlLog" style="max-height:24vh;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:6px 4px 8px"></div>'
@@ -33982,7 +33981,8 @@ try {
       + '<button id="mlSend" type="button" style="padding:9px 13px;border-radius:999px;border:1px solid rgba(231,199,124,.4);background:rgba(20,15,12,.8);color:#efe0c4;font-size:12px;cursor:pointer">send</button>'
       + '<button id="mlMic" type="button" title="talk" aria-label="talk to Massai" style="width:44px;height:44px;border-radius:50%;border:1px solid rgba(247,205,140,.5);background:radial-gradient(circle at 35% 30%,#c9723a,#7d3a16);color:#fff;font-size:17px;cursor:pointer;box-shadow:0 0 22px rgba(201,114,58,.42)">🎙</button>'
       + '</div>'
-      + '<div id="mlHint" style="margin-top:6px;text-align:center;font-size:9.5px;color:rgba(240,226,203,.52);letter-spacing:.02em"></div>'
+      + '<div id="mlMeta" style="margin-top:5px;min-height:1em;text-align:center;font-size:9px;color:rgba(240,226,203,.5);letter-spacing:.03em"></div>'
+      + '<div id="mlHint" style="margin-top:2px;text-align:center;font-size:9.5px;color:rgba(240,226,203,.52);letter-spacing:.02em"></div>'
       + '</div>'
       + '</div>';
     document.body.appendChild(livePanel);
