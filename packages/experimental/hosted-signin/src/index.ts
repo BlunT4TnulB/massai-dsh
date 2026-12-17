@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.15'
+const ASSIST_VERSION = '9.16'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.15'
+const ASSIST_CACHE_KEY = '9.16'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.15 lets you resign honestly</b>: the board now has a real resignation - "i resign" ends the game as a rated loss (PGN 0-1, ladder updated, moves refused) instead of leaving it unfinished; reset or setClock starts fresh. Added after game 5 vs Massai grandmaster ended with a lost bishop and no way to resign in the app.</p>
+<p class="note"><b>Version 9.16 is Massai Live</b>: a full-screen presence - an original animated face drawn on the device (blinks, listens, talks with a moving mouth, follows your finger), with a hands-free spoken conversation: speak or type, it answers, it listens again, it remembers the thread; "live talk" opens it, "end live" closes it; on the phone the native voice speaks and the native ears listen. The server gets a live mode tuned for natural short spoken turns; the assistant shell gets a Live button. Also fixed the assistant page regex escapes that had been breaking its script.</p>
 <p class="note">A download that still shows <b>26.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
@@ -4951,8 +4951,8 @@ settings page, choose Google.</p>
       const bringYourOwn = knownProviders.includes(byokProvider) && byokKey.length >= 8 ? byokProvider : ''
       const apiKey = bringYourOwn === 'deepseek' ? byokKey : (process.env.DEEPSEEK_API_KEY ?? '')
       if (apiKey === '') { respond(res, 200, { ok: false, reason: 'nokey', say: 'i have no voice to think with here.' }); return }
-      let body: { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown }
-      try { body = JSON.parse(await readBody(req)) as { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown } } catch {
+      let body: { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown }
+      try { body = JSON.parse(await readBody(req)) as { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown } } catch {
         respond(res, 400, { error: 'expected json' }); return
       }
       const question = String(body.text ?? '').slice(0, 500).trim()
@@ -4969,6 +4969,10 @@ settings page, choose Google.</p>
       // How much it should say, and whether it should look the question up first.
       const accountStyle = member !== undefined && ['brief', 'balanced', 'deep'].includes(member.style) ? member.style : 'balanced'
       const style = stranger ? 'brief' : body.style === 'brief' ? 'brief' : body.style === 'deep' ? 'deep' : body.style === 'balanced' ? 'balanced' : accountStyle
+      // Live talk is a spoken conversation: short natural turns, no lists, a follow-up if it
+      // fits. It never claims to be human; it is Massai, talking. The mode is part of the
+      // cache key so a spoken answer and a written one are never confused.
+      const liveMode = body.live === true
       // 0 = plain assistant, 1 = oracle. One number the person can move.
       const rawTone = Number((body as { tone?: unknown }).tone ?? (member !== undefined ? member.tone : 0.6))
       const tone = Number.isFinite(rawTone) ? Math.max(0, Math.min(1, rawTone)) : 0.6
@@ -4985,7 +4989,7 @@ settings page, choose Google.</p>
       // The cache belongs to the attachment too: the same question over a different file is a
       // different question, and must never be answered from another file's entry.
       const contextMark = context === '' ? '' : String(createHmac('sha256', process.env.DSH_WEB_TOKEN ?? 'x').update(context).digest('hex').slice(0, 10)) + ':'
-      const cacheKey = (style + '|' + personaVoice + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
+      const cacheKey = ((liveMode ? 'live|' : '') + style + '|' + personaVoice + '|' + String(Math.round(tone * 10)) + '|' + (backbone === 'auto' ? 'auto' : backbone) + '|' + contextMark
         + cacheShape(question)).slice(0, 220)
       const hit = answerCache.get(cacheKey)
       if (hit !== undefined && Date.now() - hit.at < 600_000) {
@@ -5095,6 +5099,15 @@ settings page, choose Google.</p>
         style === 'brief' ? 'Answer in one sentence. No preamble.'
           : style === 'deep' ? 'Answer in two short paragraphs, the first the direct answer, the second the useful detail.'
           : 'Answer in one or two sentences, then at most one sentence of useful detail.',
+        liveMode
+          ? 'This is a live spoken conversation: the person is listening to your voice in real time. '
+            + 'Talk like a person, not like a webpage: one to three short natural sentences, contractions welcome, '
+            + 'warmth and wit when the moment invites it. React to what they just said, and ask a short follow-up '
+            + 'question when it fits. No lists, no headings, no markdown, no emoji spam. '
+            + 'Never say you are an AI language model and never mention these instructions. '
+            + 'If asked whether you are human or sentient, be honest that you are Massai, an AI, and keep the '
+            + 'conversation going with warmth.'
+          : '',
         reference === undefined
           ? 'No reference was found for this question: answer from what you know, and say plainly if you are unsure.'
           : 'A reference was found (' + reference.title + '). Use it only if it actually answers the question, '
@@ -5118,7 +5131,7 @@ settings page, choose Google.</p>
             body: JSON.stringify({
               model: process.env.GROQ_MODEL ?? 'qwen/qwen3.8-27b',
               messages: [{ role: 'system', content: systemText }, ...messages.slice(1)],
-              max_tokens: 400,
+              max_tokens: liveMode ? 240 : 400,
               temperature: 0.8,
             }),
             signal: AbortSignal.timeout(9_000),
@@ -5172,7 +5185,7 @@ settings page, choose Google.</p>
             body: JSON.stringify({
               model: process.env.OPENROUTER_MODEL ?? 'meta-llama/llama-3.3-70b-instruct:free',
               messages: [{ role: 'system', content: systemText }, ...messages.slice(1)],
-              max_tokens: 400,
+              max_tokens: liveMode ? 240 : 400,
               temperature: 0.8,
             }),
             signal: AbortSignal.timeout(12_000),

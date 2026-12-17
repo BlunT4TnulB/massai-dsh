@@ -56,7 +56,7 @@ export function assistPageHtml(signedIn: boolean): string {
   button.primary{background:linear-gradient(180deg,#c1440e,#96330a);border-color:#c1440e;color:#fff;font-weight:600}
   .row{display:flex;gap:.45rem;justify-content:center;margin-top:.55rem}
   .hint{min-height:1.1em;margin:.5rem 0 0;text-align:center;font-size:.74rem;color:rgba(247,234,210,.4)}
-  body.sleep .stage{opacity:0;transition:opacity .6s ease}
+  body.sleep .stage,body.live .stage{opacity:0;pointer-events:none;transition:opacity .35s ease}
 </style></head><body>
 <iframe id="mind" src="/mind?embed=1&quiet=1&speak=1&voice=0&native=1" title="The Massai mind" allow="autoplay"></iframe>
 <div class="stage">
@@ -70,6 +70,7 @@ export function assistPageHtml(signedIn: boolean): string {
   <div class="row">
     <button id="speak" type="button">Speak</button>
     <button id="again" type="button">Again</button>
+    <button id="live" type="button" title="Live conversation with Massai">Live</button>
   </div>
   <p class="hint" id="hint"></p>
 </div>
@@ -132,7 +133,7 @@ export function assistPageHtml(signedIn: boolean): string {
 
   const ask = async (question) => {
     const said = question.trim()
-    const note = /^note(?: that)?[\s:]+(.+)$/i.exec(said)
+    const note = /^note(?: that)?[\\s:]+(.+)$/i.exec(said)
     if (note !== null && note[1] !== undefined) {
       const list = readNotes(); list.push({ at: Date.now(), text: note[1].trim() }); writeNotes(list)
       hint.textContent = 'noted (' + list.length + ' notes kept on this phone).'
@@ -152,11 +153,11 @@ export function assistPageHtml(signedIn: boolean): string {
       if (window.MassaiHost?.speak) window.MassaiHost.speak('notes cleared.')
       return
     }
-    const open = /^open\s+(?:the\s+)?(.{2,40})$/i.exec(said)
+    const open = /^open\\s+(?:the\\s+)?(.{2,40})$/i.exec(said)
     if (open !== null && open[1] !== undefined) {
       const target = open[1].trim()
       // A URL opens in the browser; an app name goes through the bridge.
-      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(target) && window.MassaiHost?.openUrl) {
+      if (/^[a-z0-9.-]+\\.[a-z]{2,}(\\/|$)/i.test(target) && window.MassaiHost?.openUrl) {
         if (window.MassaiHost.openUrl(target.startsWith('http') ? target : 'https://' + target)) { hint.textContent = 'opening ' + target; return }
       }
       if (window.MassaiHost?.openApp && window.MassaiHost.openApp(target)) { hint.textContent = 'opening ' + target; return }
@@ -212,8 +213,37 @@ export function assistPageHtml(signedIn: boolean): string {
     } catch (error) { $('hint').textContent = 'this browser will not let me listen.'; void error }
   })
 
+  // Live talk lives in the mind iframe; this shell hands the microphone's words across, hides
+  // its own text while it is open, and lets the person end it from here or there.
+  let liveActive = false
+  const liveButton = $('live')
+  const liveToggle = (on) => {
+    liveActive = on === true
+    document.body.classList.toggle('live', liveActive)
+    if (liveButton) liveButton.textContent = liveActive ? 'End live' : 'Live'
+  }
+  liveButton?.addEventListener('click', () => {
+    const next = !liveActive
+    liveToggle(next)
+    try { mind.contentWindow?.postMessage({ type: 'massai:live' }, '*') } catch (error) { void error }
+  })
+  addEventListener('message', (event) => {
+    const incoming = event.data
+    if (incoming === null || typeof incoming !== 'object') return
+    if (incoming.type === 'massai:liveState') liveToggle(incoming.on === true)
+    if (incoming.type === 'massai:live' && incoming.on === false) liveToggle(false)
+  })
   // An installed host can hand a heard question in straight away.
-  window.massai = { ask: (text) => { if (typeof text === 'string') void ask(text.trim()) } }
+  window.massai = { ask: (text) => {
+    if (typeof text !== 'string') return
+    const clean = text.trim()
+    if (clean === '') return
+    if (liveActive) {
+      try { mind.contentWindow?.postMessage({ type: 'massai:liveAsk', text: clean }, '*') } catch (error) { void error }
+      return
+    }
+    void ask(clean)
+  } }
   const params = new URLSearchParams(location.search)
   if (params.get('q')) void ask(String(params.get('q')))
   if (params.get('speak') === '1') $('speak').click()

@@ -2698,6 +2698,13 @@ function addLesson(note, shape) {
 /** The offline brain: everything the mind can do with no line at all. */
 function offlineAnswer(question) {
   const said = question.toLowerCase().replace(/[?!.]+$/g, '').trim();
+  // Live talk: Massai's own animated presence and a hands-free conversation.
+  if (/^(live talk|live conversation|massai live|let'?s talk( live)?|live chat( with me)?|face to face|talk to me live)$/.test(said)) {
+    return typeof window.__massaiLive !== 'undefined' && window.__massaiLive !== null ? window.__massaiLive.open() : 'live talk is not ready yet.';
+  }
+  if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(said)) {
+    return typeof window.__massaiLive !== 'undefined' && window.__massaiLive !== null ? window.__massaiLive.close() : 'live talk is not open.';
+  }
   // The school: teaching, quizzes, flashcards, lesson plans and the report card.
   if (/^stop (the )?quiz$/.test(said)) { window.__massaiQuiz = null; return 'quiz stopped.'; }
   if (/^stop (the )?flashcards$/.test(said)) { window.__massaiFlash = null; return 'flashcards stopped.'; }
@@ -9490,7 +9497,7 @@ function askTheMind(question) {
     body: JSON.stringify({
       text: question, context, history: askHistory,
       style: MIND.answerStyle, lookup: MIND.lookItUp, backbone: MIND.backbone, tone: MIND.presence,
-      persona: PERSONA,
+      persona: PERSONA, live: window.__massaiLiveActive === true,
     }),
   })
     .then(function (response) { return response.json() })
@@ -10002,6 +10009,9 @@ function voiceEl() {
  */
 /** Read a line aloud, with the browser's own voice. Free, local, and never recorded. */
 function speakAloud(text) {
+  // Inside live talk the overlay owns the voice (native TTS or its own utterance), so the
+  // page voice stays quiet and nothing is said twice.
+  if (window.__massaiLiveOwnVoice === true) return;
   // The assistant surface asks for the voice when it opens; that is a property of the
   // surface, not a change to the person's saved settings.
   if (!MIND.voiceOut && !FORCED_VOICE) return;
@@ -10032,6 +10042,7 @@ function say(text) {
   cancelAnimationFrame(speakFrame);
   clearTimeout(speakTail);
   try { if (window.__massaiChatAppend !== undefined && window.__massaiChatAppend !== null) window.__massaiChatAppend('massai', text); } catch (error) { void error }
+  try { if (typeof window.__massaiLiveSay === 'function') window.__massaiLiveSay(text); } catch (error) { void error }
   speaking = true;
   speakText = text;
   speakShown = 0;
@@ -17225,7 +17236,7 @@ function commandList() {
     }
   } catch (error) { void error }
   const extras = [
-    ['Talk', 'who are you'], ['Talk', 'what can you do'], ['Ritual', 'good morning'], ['Ritual', 'good night'],
+    ['Talk', 'who are you'], ['Talk', 'what can you do'], ['Live', 'live talk'], ['Ritual', 'good morning'], ['Ritual', 'good night'],
     ['Mind', 'remember that my keys are in the drawer'], ['Mind', 'what do you remember'],
     ['Mind', 'write a note about the fence'], ['Mind', 'read my notes'],
     ['Music', 'music finder'], ['Music', 'play my music'], ['Music', 'pause my music'],
@@ -33196,6 +33207,724 @@ try {
     update();
   } catch (error) { void error }
 })();
+
+// ---------------------------------------------------------------------------
+// Massai Live: an original animated presence and a hands-free conversation.
+// Everything here is drawn on this device, frame by frame. It is not a likeness of any
+// person and it is not a video; it is Massai's own face, made of light and geometry. The
+// voice is the device's own speech, the mind is Massai's, and the conversation is live:
+// speak, it hears, it answers, it listens again. Say "end live" to close.
+// ---------------------------------------------------------------------------
+(function massaiLiveModule() {
+  var livePanel = null;
+  var liveCanvas = null;
+  var liveCtx = null;
+  var liveRaf = 0;
+  var liveOpenState = false;
+  var liveState = 'idle';
+  var liveMessages = [];
+  var liveRec = null;
+  var liveListening = false;
+  var liveSpeakUntil = 0;
+  var liveWakeAt = 0;
+  var liveThinkUntil = 0;
+  var liveLastAnswer = '';
+  var liveTicker = 0;
+  var liveBlinkAt = 0;
+  var liveBlinkT = 0;
+  var liveMouth = 0;
+  var liveGazeX = 0;
+  var liveGazeY = 0;
+  var liveGazeTX = 0;
+  var liveGazeTY = 0;
+  var livePointerAt = 0;
+  var liveW = 0;
+  var liveH = 0;
+  var liveDpr = 1;
+  var liveNative = false;
+  var liveBridge = null;
+  var liveEls = {};
+  var LIVE_HINT = 'speak or type · say "end live" to close · original animated character, not a real person';
+
+  function liveHost() {
+    try {
+      if (window.MassaiHost) return window.MassaiHost;
+      if (window.parent && window.parent !== window && window.parent.MassaiHost) return window.parent.MassaiHost;
+    } catch (error) { void error }
+    return null;
+  }
+  function liveWebEars() {
+    return typeof (window.SpeechRecognition || window.webkitSpeechRecognition) === 'function';
+  }
+  function liveHint(text) {
+    var el = liveEls.hint;
+    if (el) el.textContent = text === undefined || text === '' ? LIVE_HINT : text;
+  }
+  function liveStatusText() {
+    if (liveState === 'listening') return liveListening ? 'listening…' : 'ready';
+    if (liveState === 'thinking') return 'thinking…';
+    if (liveState === 'speaking') return 'speaking…';
+    return liveListening ? 'listening…' : 'tap the mic or type';
+  }
+  function liveStateNode() {
+    var el = liveEls.state;
+    if (!el) return;
+    el.textContent = liveStatusText();
+    el.style.color = liveState === 'listening' ? '#a9e7c0' : liveState === 'thinking' ? '#e7c77c' : liveState === 'speaking' ? '#f3d7a4' : '#e8d7bd';
+  }
+  function liveAppend(role, text) {
+    var clean = String(text === undefined || text === null ? '' : text).trim();
+    if (clean === '') return;
+    liveMessages.push({ role: role, text: clean, at: Date.now() });
+    if (liveMessages.length > 80) liveMessages.shift();
+    var log = liveEls.log;
+    if (!log) return;
+    try {
+      var line = document.createElement('div');
+      line.style.cssText = 'max-width:92%;font-size:12.5px;line-height:1.45;padding:6px 10px;border-radius:13px;' + (role === 'you'
+        ? 'align-self:flex-end;color:#EFDCA4;border:1px solid rgba(231,199,124,.30);background:rgba(26,22,17,.72);'
+        : 'align-self:flex-start;color:#f6ead6;border:1px solid rgba(156,203,255,.16);background:rgba(15,13,11,.66);');
+      line.textContent = clean;
+      log.appendChild(line);
+      while (log.children.length > 14) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    } catch (error) { void error }
+  }
+  function liveSpeakMs(text) {
+    return Math.max(1500, Math.min(24000, 650 + String(text || '').length * 52));
+  }
+  function liveHush() {
+    try { cancelAnimationFrame(speakFrame); } catch (error) { void error }
+    try { clearTimeout(speakTail); } catch (error) { void error }
+    try { speaking = false; speechTarget = 0; } catch (error) { void error }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) { void error }
+    try { var v = typeof voiceEl === 'function' ? voiceEl() : null; if (v) v.classList.remove('speaking'); } catch (error) { void error }
+  }
+  function liveSpeakWeb(text) {
+    try {
+      var synth = window.speechSynthesis;
+      if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return;
+      synth.cancel();
+      var u = new window.SpeechSynthesisUtterance(String(text));
+      u.rate = 0.96;
+      try { u.pitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94; } catch (error) { u.pitch = 0.94; }
+      u.volume = 0.86;
+      synth.speak(u);
+    } catch (error) { void error }
+  }
+  function liveSay(text) {
+    if (liveOpenState !== true) return;
+    var clean = String(text || '').trim();
+    if (clean === '') return;
+    // The door asks who is there when the page settles; that is not part of the conversation.
+    if (/^(you came back\.|another new guest\?|who is there\?|a guest, or do you have a name here\?|someone new\. guest, or did you bring a word\?|who summons me\?|are you the regular, or someone new\?)$/.test(clean)) return;
+    liveLastAnswer = clean;
+    liveAppend('massai', clean);
+    liveState = 'speaking';
+    liveStateNode();
+    liveSpeakUntil = Date.now() + liveSpeakMs(clean);
+    if (liveBridge && typeof liveBridge.speak === 'function') {
+      try { liveBridge.speak(clean); } catch (error) { liveSpeakWeb(clean); }
+    } else {
+      liveSpeakWeb(clean);
+    }
+    liveHint();
+  }
+  function liveSetState(next) {
+    liveState = next;
+    liveStateNode();
+    if (next === 'listening') {
+      liveHint();
+      if (liveOpenState && liveNative !== true && liveListening !== true) {
+        setTimeout(function () { if (liveOpenState && liveState === 'listening' && liveListening !== true) liveStartListening(); }, 220);
+      }
+    } else if (next === 'speaking') {
+      liveHint();
+    } else if (next === 'thinking') {
+      liveHint('thinking…');
+    } else {
+      liveHint();
+    }
+  }
+  function liveStopListening() {
+    liveListening = false;
+    if (liveRec !== null) {
+      var rec = liveRec;
+      liveRec = null;
+      try { rec.onend = null; rec.onerror = null; rec.onresult = null; } catch (error) { void error }
+      try { rec.stop(); } catch (error) { void error }
+    }
+  }
+  function liveStartListening() {
+    if (liveOpenState !== true || liveState !== 'listening' || liveNative === true || liveRec !== null) return;
+    if (liveWebEars() !== true) { liveSetState('idle'); liveHint('this browser has no ears - type below'); return; }
+    var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var rec = null;
+    var finalText = '';
+    try {
+      rec = new Ctor();
+      rec.lang = navigator.language || 'en-US';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onresult = function (event) {
+        var interim = '';
+        try {
+          for (var i = event.resultIndex; i < event.results.length; i += 1) {
+            var result = event.results[i];
+            var said = result[0] ? String(result[0].transcript || '') : '';
+            if (result.isFinal) finalText += said; else interim += said;
+          }
+        } catch (error) { void error }
+        if (interim !== '') liveHint('"' + interim.trim() + '"');
+      };
+      rec.onerror = function (event) {
+        liveListening = false;
+        if (liveRec === rec) liveRec = null;
+        var code = event && event.error ? String(event.error) : '';
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          liveSetState('idle');
+          liveHint('the microphone was refused - type below');
+          return;
+        }
+        if (liveOpenState && liveState === 'listening') setTimeout(function () { if (liveOpenState && liveState === 'listening') liveStartListening(); }, 900);
+      };
+      rec.onend = function () {
+        liveListening = false;
+        if (liveRec === rec) liveRec = null;
+        var heard = finalText.trim();
+        if (heard !== '') { liveSubmit(heard); return; }
+        if (liveOpenState && liveState === 'listening') setTimeout(function () { if (liveOpenState && liveState === 'listening' && liveListening !== true) liveStartListening(); }, 650);
+      };
+      liveRec = rec;
+      liveListening = true;
+      liveStateNode();
+      rec.start();
+    } catch (error) {
+      liveListening = false;
+      if (liveRec === rec) liveRec = null;
+      liveSetState('idle');
+      liveHint('ears unavailable - type below');
+    }
+  }
+  function liveSubmit(text) {
+    var clean = String(text === undefined || text === null ? '' : text).trim();
+    if (clean === '') return 'say or type something first.';
+    if (liveOpenState !== true) openLive();
+    if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(clean.toLowerCase())) {
+      closeLive();
+      return 'live talk closed.';
+    }
+    liveStopListening();
+    liveHush();
+    liveAppend('you', clean);
+    liveState = 'thinking';
+    liveThinkUntil = Date.now() + 30000;
+    liveStateNode();
+    liveHint('thinking…');
+    try {
+      var out = askTheMind(clean);
+      if (typeof out === 'string' && out !== '' && liveState === 'thinking') {
+        liveState = 'listening';
+      }
+    } catch (error) {
+      liveSay('something caught in my throat there - say that again?');
+      liveSetState('speaking');
+      liveSpeakUntil = Date.now() + 1800;
+    }
+    return 'sent.';
+  }
+  function liveInterrupt() {
+    if (liveOpenState !== true) return;
+    liveHush();
+    liveState = 'listening';
+    liveStateNode();
+    if (liveNative === true) {
+      if (liveBridge && typeof liveBridge.listenNow === 'function') { try { liveBridge.listenNow(); } catch (error) { void error } }
+      liveHint('listening - one turn…');
+    } else {
+      liveStartListening();
+    }
+  }
+  function liveTick() {
+    if (liveOpenState !== true) return;
+    var now = Date.now();
+    if (liveState === 'idle' && now >= liveWakeAt) { liveSetState('listening'); return; }
+    if (liveState === 'speaking' && now >= liveSpeakUntil) {
+      liveSetState('listening');
+      if (liveNative === true && liveBridge && typeof liveBridge.liveChat === 'function') {
+        try { if (liveBridge.liveChat() !== true && typeof liveBridge.setLiveChat === 'function') liveBridge.setLiveChat(true); } catch (error) { void error }
+      }
+      return;
+    }
+    if (liveState === 'thinking' && now > liveThinkUntil) {
+      liveHint('the mind is quiet - ask again');
+      liveSetState('listening');
+    }
+  }
+  function liveSize() {
+    if (!liveCanvas) return;
+    var w = liveCanvas.clientWidth || (livePanel ? livePanel.clientWidth : 0) || window.innerWidth || 360;
+    var h = liveCanvas.clientHeight || (livePanel ? livePanel.clientHeight : 0) || window.innerHeight || 640;
+    var d = Math.min(2, window.devicePixelRatio || 1);
+    if (Math.abs(w - liveW) > 1 || Math.abs(h - liveH) > 1 || d !== liveDpr) {
+      liveW = w; liveH = h; liveDpr = d;
+      liveCanvas.width = Math.max(1, Math.floor(w * d));
+      liveCanvas.height = Math.max(1, Math.floor(h * d));
+    }
+  }
+  function liveDrawFace(now) {
+    if (!liveCtx || liveW <= 0 || liveH <= 0) return;
+    var ctx = liveCtx;
+    var W = liveW;
+    var H = liveH;
+    ctx.setTransform(liveDpr, 0, 0, liveDpr, 0, 0);
+    // background
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#1a0f12'); bg.addColorStop(0.42, '#2a1716'); bg.addColorStop(1, '#0b0707');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < 16; i += 1) {
+      var bx = W * (0.06 + 0.88 * ((i * 0.618 + 0.17) % 1));
+      var by = H * (0.06 + 0.5 * ((i * 0.37 + 0.11) % 1));
+      var br = Math.min(W, H) * (0.05 + 0.05 * ((i * 0.13) % 1));
+      var grain = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      grain.addColorStop(0, 'rgba(255,176,116,0.10)'); grain.addColorStop(1, 'rgba(255,176,116,0)');
+      ctx.fillStyle = grain; ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+    for (var m = 0; m < 24; m += 1) {
+      var mx = ((m * 97.13 + now * (0.006 + (m % 5) * 0.002)) % (W + 40)) - 20;
+      var my = H * 0.82 - ((now * (0.012 + (m % 7) * 0.004) + m * 53) % (H * 0.7));
+      var ma = 0.10 + 0.14 * Math.abs(Math.sin(now * 0.001 + m));
+      ctx.fillStyle = 'rgba(255,214,160,' + ma.toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(mx, my, 0.8 + (m % 3) * 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+    var halo = ctx.createRadialGradient(W / 2, H * 0.40, 10, W / 2, H * 0.40, Math.max(W, H) * 0.62);
+    halo.addColorStop(0, 'rgba(255,186,120,0.20)'); halo.addColorStop(0.55, 'rgba(255,160,100,0.06)'); halo.addColorStop(1, 'rgba(255,160,100,0)');
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+    var listening = liveState === 'listening';
+    var thinking = liveState === 'thinking';
+    var speakingState = liveState === 'speaking';
+    var sway = Math.sin(now * 0.00042) * (listening ? 2.4 : 1.4) + (listening ? -1.5 : 0);
+    var bob = Math.sin(now * 0.0009) * 1.6 + (speakingState ? Math.sin(now * 0.006) * 0.8 : 0);
+    var tilt = Math.sin(now * 0.00031) * 0.014 + (listening ? -0.018 : thinking ? 0.012 : 0);
+    var R = Math.min(W * 0.35, H * 0.20);
+    if (R < 60) R = 60;
+    ctx.save();
+    ctx.translate(W / 2 + sway, H * 0.40 + bob);
+    ctx.rotate(tilt);
+    // hair behind
+    var hair = ctx.createLinearGradient(-R * 1.4, -R * 1.5, R * 1.3, R * 1.6);
+    hair.addColorStop(0, '#2b191a'); hair.addColorStop(0.45, '#1d1012'); hair.addColorStop(1, '#120a0c');
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.02, -R * 1.62);
+    ctx.bezierCurveTo(-R * 1.25, -R * 1.5, -R * 1.72, -R * 0.6, -R * 1.52, R * 0.42);
+    ctx.bezierCurveTo(-R * 1.62, R * 1.15, -R * 1.2, R * 1.85, -R * 0.78, R * 2.1);
+    ctx.lineTo(R * 0.78, R * 2.1);
+    ctx.bezierCurveTo(R * 1.2, R * 1.85, R * 1.62, R * 1.15, R * 1.52, R * 0.42);
+    ctx.bezierCurveTo(R * 1.72, -R * 0.6, R * 1.25, -R * 1.5, R * 0.02, -R * 1.62);
+    ctx.closePath(); ctx.fill();
+    // shoulders
+    var cloth = ctx.createLinearGradient(0, R * 1.4, 0, R * 2.5);
+    cloth.addColorStop(0, '#3a2026'); cloth.addColorStop(1, '#170d10');
+    ctx.fillStyle = cloth;
+    ctx.beginPath();
+    ctx.moveTo(-R * 2.1, R * 2.55);
+    ctx.bezierCurveTo(-R * 1.9, R * 1.55, -R * 0.95, R * 1.42, 0, R * 1.40);
+    ctx.bezierCurveTo(R * 0.95, R * 1.42, R * 1.9, R * 1.55, R * 2.1, R * 2.55);
+    ctx.closePath(); ctx.fill();
+    // neck
+    var neck = ctx.createLinearGradient(0, R * 0.7, 0, R * 1.7);
+    neck.addColorStop(0, '#b1765c'); neck.addColorStop(0.5, '#d29b7e'); neck.addColorStop(1, '#b47c61');
+    ctx.fillStyle = neck;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.40, R * 0.72);
+    ctx.bezierCurveTo(-R * 0.42, R * 1.02, -R * 0.56, R * 1.26, -R * 0.72, R * 1.42);
+    ctx.bezierCurveTo(-R * 0.25, R * 1.56, R * 0.25, R * 1.56, R * 0.72, R * 1.42);
+    ctx.bezierCurveTo(R * 0.56, R * 1.26, R * 0.42, R * 1.02, R * 0.40, R * 0.72);
+    ctx.closePath(); ctx.fill();
+    var shadow = ctx.createLinearGradient(0, R * 0.76, 0, R * 1.12);
+    shadow.addColorStop(0, 'rgba(70,36,28,0.62)'); shadow.addColorStop(1, 'rgba(70,36,28,0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath(); ctx.ellipse(0, R * 0.9, R * 0.46, R * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    // face
+    var skin = ctx.createLinearGradient(-R * 0.8, -R * 1.1, R * 0.8, R * 1.3);
+    skin.addColorStop(0, '#f2c3a2'); skin.addColorStop(0.42, '#e3a985'); skin.addColorStop(0.78, '#c88a6a'); skin.addColorStop(1, '#a86c53');
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 1.24);
+    ctx.bezierCurveTo(R * 0.74, -R * 1.22, R * 1.02, -R * 0.55, R * 0.99, R * 0.06);
+    ctx.bezierCurveTo(R * 0.97, R * 0.62, R * 0.62, R * 1.12, R * 0.08, R * 1.22);
+    ctx.bezierCurveTo(-R * 0.62, R * 1.12, -R * 0.97, R * 0.62, -R * 0.99, R * 0.06);
+    ctx.bezierCurveTo(-R * 1.02, -R * 0.55, -R * 0.74, -R * 1.22, 0, -R * 1.24);
+    ctx.closePath(); ctx.fill();
+    var cheekGlow = ctx.createRadialGradient(-R * 0.46, R * 0.02, 0, -R * 0.46, R * 0.02, R * 0.62);
+    cheekGlow.addColorStop(0, 'rgba(255,224,198,0.30)'); cheekGlow.addColorStop(1, 'rgba(255,224,198,0)');
+    ctx.fillStyle = cheekGlow; ctx.beginPath(); ctx.ellipse(-R * 0.46, R * 0.02, R * 0.62, R * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+    var blush = ctx.createRadialGradient(-R * 0.56, R * 0.36, 0, -R * 0.56, R * 0.36, R * 0.42);
+    blush.addColorStop(0, 'rgba(214,112,104,0.30)'); blush.addColorStop(1, 'rgba(214,112,104,0)');
+    ctx.fillStyle = blush; ctx.beginPath(); ctx.arc(-R * 0.56, R * 0.36, R * 0.42, 0, Math.PI * 2); ctx.fill();
+    var blush2 = ctx.createRadialGradient(R * 0.56, R * 0.36, 0, R * 0.56, R * 0.36, R * 0.42);
+    blush2.addColorStop(0, 'rgba(214,112,104,0.24)'); blush2.addColorStop(1, 'rgba(214,112,104,0)');
+    ctx.fillStyle = blush2; ctx.beginPath(); ctx.arc(R * 0.56, R * 0.36, R * 0.42, 0, Math.PI * 2); ctx.fill();
+    var side = ctx.createLinearGradient(R * 0.1, 0, R * 1.05, 0);
+    side.addColorStop(0, 'rgba(68,36,28,0)'); side.addColorStop(1, 'rgba(68,36,28,0.32)');
+    ctx.fillStyle = side;
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 1.24);
+    ctx.bezierCurveTo(R * 0.74, -R * 1.22, R * 1.02, -R * 0.55, R * 0.99, R * 0.06);
+    ctx.bezierCurveTo(R * 0.97, R * 0.62, R * 0.62, R * 1.12, R * 0.08, R * 1.22);
+    ctx.lineTo(R * 0.08, -R * 1.24); ctx.closePath(); ctx.fill();
+    // freckles
+    var freckles = [[-0.52, 0.18], [-0.42, 0.26], [-0.58, 0.30], [-0.36, 0.14], [0.50, 0.20], [0.58, 0.28], [0.44, 0.30], [0.03, 0.02], [-0.05, 0.10], [0.08, 0.13]];
+    ctx.fillStyle = 'rgba(150,88,62,0.42)';
+    for (var f = 0; f < freckles.length; f += 1) { ctx.beginPath(); ctx.arc(freckles[f][0] * R, freckles[f][1] * R + R * 0.22, R * 0.018, 0, Math.PI * 2); ctx.fill(); }
+    // brows
+    var browRaise = listening ? R * 0.035 : thinking ? R * 0.06 : speakingState ? R * 0.015 : 0;
+    ctx.strokeStyle = '#3a2420'; ctx.lineCap = 'round'; ctx.lineWidth = R * 0.055;
+    var browY = -R * 0.42 - browRaise;
+    ctx.beginPath(); ctx.moveTo(-R * 0.72, browY + R * 0.05); ctx.bezierCurveTo(-R * 0.58, browY - R * 0.07, -R * 0.36, browY - R * 0.08, -R * 0.17, browY + R * 0.01); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(R * 0.17, browY + R * 0.01); ctx.bezierCurveTo(R * 0.36, browY - R * 0.08, R * 0.58, browY - R * 0.07, R * 0.72, browY + R * 0.05); ctx.stroke();
+    // eyes
+    var blink = 0;
+    if (now > liveBlinkAt) { liveBlinkT = now; liveBlinkAt = now + 2400 + Math.random() * 3600; }
+    var blinkElapsed = now - liveBlinkT;
+    if (blinkElapsed >= 0 && blinkElapsed < 150) blink = Math.sin(Math.PI * (blinkElapsed / 150));
+    var eyeOpen = (1 - blink * 0.94) * (listening ? 1.08 : thinking ? 0.94 : speakingState ? 0.92 : 1.0);
+    var eyeY = -R * 0.13;
+    var eyeDX = R * 0.42;
+    var eyeW = R * 0.23;
+    var eyeH = R * 0.13 * eyeOpen;
+    var gazeX = liveGazeX * R * 0.042 + (thinking ? R * 0.03 : 0);
+    var gazeY = liveGazeY * R * 0.028 + (thinking ? -R * 0.028 : 0);
+    for (var e = 0; e < 2; e += 1) {
+      var ex = e === 0 ? -eyeDX : eyeDX;
+      ctx.save();
+      ctx.translate(ex, eyeY);
+      var lidGlow = ctx.createLinearGradient(0, -eyeH * 1.8, 0, eyeH * 1.4);
+      lidGlow.addColorStop(0, 'rgba(120,68,58,0.30)'); lidGlow.addColorStop(1, 'rgba(120,68,58,0)');
+      ctx.fillStyle = lidGlow; ctx.beginPath(); ctx.ellipse(0, -eyeH * 0.3, eyeW * 1.2, eyeH * 1.9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f6ede4';
+      ctx.beginPath(); ctx.ellipse(0, 0, eyeW, Math.max(1.5, eyeH), 0, 0, Math.PI * 2); ctx.fill();
+      if (eyeOpen > 0.2) {
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(0, 0, eyeW, Math.max(1.5, eyeH), 0, 0, Math.PI * 2); ctx.clip();
+        var irisR = R * 0.108;
+        var iris = ctx.createRadialGradient(gazeX - irisR * 0.25, gazeY - irisR * 0.25, 1, gazeX, gazeY, irisR);
+        iris.addColorStop(0, '#b58a4c'); iris.addColorStop(0.55, '#8a5e2d'); iris.addColorStop(1, '#4b2f16');
+        ctx.fillStyle = iris; ctx.beginPath(); ctx.arc(gazeX, gazeY, irisR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1a100c'; ctx.beginPath(); ctx.arc(gazeX, gazeY, irisR * 0.44, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.beginPath(); ctx.arc(gazeX - irisR * 0.32, gazeY - irisR * 0.34, irisR * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#2a1614'; ctx.lineWidth = R * 0.055; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-eyeW * 1.08, eyeH * 0.08); ctx.quadraticCurveTo(0, -eyeH * 1.35 - R * 0.055, eyeW * 1.08, eyeH * 0.08); ctx.stroke();
+      ctx.strokeStyle = 'rgba(90,52,40,0.45)'; ctx.lineWidth = R * 0.022;
+      ctx.beginPath(); ctx.moveTo(-eyeW * 0.86, eyeH * 0.1); ctx.quadraticCurveTo(0, eyeH * 1.22, eyeW * 0.9, eyeH * 0.05); ctx.stroke();
+      ctx.strokeStyle = '#2a1614'; ctx.lineWidth = R * 0.028;
+      if (e === 0) { ctx.beginPath(); ctx.moveTo(-eyeW * 1.0, -eyeH * 0.2); ctx.lineTo(-eyeW * 1.24, -eyeH * 0.62); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(eyeW * 1.0, -eyeH * 0.2); ctx.lineTo(eyeW * 1.24, -eyeH * 0.62); ctx.stroke(); }
+      ctx.restore();
+    }
+    // nose
+    ctx.strokeStyle = 'rgba(120,72,52,0.34)'; ctx.lineWidth = R * 0.03; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-R * 0.035, -R * 0.08); ctx.bezierCurveTo(-R * 0.075, R * 0.12, -R * 0.10, R * 0.28, -R * 0.04, R * 0.36); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,224,198,0.26)'; ctx.beginPath(); ctx.ellipse(-R * 0.03, R * 0.02, R * 0.035, R * 0.26, -0.08, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(90,52,40,0.38)';
+    ctx.beginPath(); ctx.ellipse(-R * 0.075, R * 0.41, R * 0.032, R * 0.022, 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(R * 0.075, R * 0.41, R * 0.032, R * 0.022, -0.2, 0, Math.PI * 2); ctx.fill();
+    // mouth
+    var smile = listening ? 0.30 : thinking ? 0.18 : speakingState ? 0.42 : 0.36;
+    var mouthY = R * 0.66;
+    var mouthW = R * 0.40;
+    var open = speakingState ? liveMouth : 0.06 + 0.03 * Math.sin(now * 0.0016);
+    if (open < 0.02) open = 0.02;
+    if (open > 0.11) {
+      ctx.fillStyle = '#3a1518';
+      ctx.beginPath();
+      ctx.moveTo(-mouthW * 0.82, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + open * R * 0.42, mouthW * 0.82, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + open * R * 0.16, -mouthW * 0.82, mouthY);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(250,240,226,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(-mouthW * 0.62, mouthY + R * 0.015);
+      ctx.quadraticCurveTo(0, mouthY + open * R * 0.13, mouthW * 0.62, mouthY + R * 0.015);
+      ctx.quadraticCurveTo(0, mouthY + open * R * 0.05, -mouthW * 0.62, mouthY + R * 0.015);
+      ctx.closePath(); ctx.fill();
+    }
+    var lipTop = ctx.createLinearGradient(0, mouthY - R * 0.14, 0, mouthY + R * 0.05);
+    lipTop.addColorStop(0, '#c56b72'); lipTop.addColorStop(1, '#9a3d4a');
+    ctx.fillStyle = lipTop;
+    ctx.beginPath();
+    ctx.moveTo(-mouthW, mouthY - R * 0.005);
+    ctx.bezierCurveTo(-mouthW * 0.62, mouthY - R * 0.14 - smile * R * 0.02, -mouthW * 0.2, mouthY - R * 0.09, 0, mouthY - R * 0.055);
+    ctx.bezierCurveTo(mouthW * 0.2, mouthY - R * 0.09, mouthW * 0.62, mouthY - R * 0.14 - smile * R * 0.02, mouthW, mouthY - R * 0.005);
+    ctx.bezierCurveTo(mouthW * 0.6, mouthY + R * 0.03, -mouthW * 0.6, mouthY + R * 0.03, -mouthW, mouthY - R * 0.005);
+    ctx.closePath(); ctx.fill();
+    var lipBot = ctx.createLinearGradient(0, mouthY + R * 0.02, 0, mouthY + R * 0.3);
+    lipBot.addColorStop(0, '#b5515d'); lipBot.addColorStop(0.5, '#c96a70'); lipBot.addColorStop(1, '#8f3442');
+    ctx.fillStyle = lipBot;
+    ctx.beginPath();
+    ctx.moveTo(-mouthW * 0.86, mouthY + R * 0.03);
+    ctx.bezierCurveTo(-mouthW * 0.5, mouthY + open * R * 0.30 + R * 0.10, mouthW * 0.5, mouthY + open * R * 0.30 + R * 0.10, mouthW * 0.86, mouthY + R * 0.03);
+    ctx.bezierCurveTo(mouthW * 0.5, mouthY + open * R * 0.55 + R * 0.13, -mouthW * 0.5, mouthY + open * R * 0.55 + R * 0.13, -mouthW * 0.86, mouthY + R * 0.03);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,220,214,0.30)';
+    ctx.beginPath(); ctx.ellipse(R * 0.06, mouthY + open * R * 0.24 + R * 0.115, mouthW * 0.26, R * 0.022, -0.05, 0, Math.PI * 2); ctx.fill();
+    // front hair: a soft cap over the crown, then the two locks
+    var frontHair = ctx.createLinearGradient(0, -R * 1.6, 0, R * 0.9);
+    frontHair.addColorStop(0, '#3a2221'); frontHair.addColorStop(0.6, '#241416'); frontHair.addColorStop(1, '#1b0f11');
+    ctx.fillStyle = frontHair;
+    ctx.beginPath();
+    ctx.moveTo(-R * 1.06, -R * 1.02);
+    ctx.bezierCurveTo(-R * 0.96, -R * 1.48, -R * 0.48, -R * 1.68, R * 0.02, -R * 1.68);
+    ctx.bezierCurveTo(R * 0.48, -R * 1.68, R * 0.96, -R * 1.48, R * 1.06, -R * 1.02);
+    ctx.bezierCurveTo(R * 0.78, -R * 1.30, R * 0.40, -R * 1.24, R * 0.16, -R * 0.96);
+    ctx.bezierCurveTo(R * 0.06, -R * 0.86, -R * 0.06, -R * 0.86, -R * 0.16, -R * 0.96);
+    ctx.bezierCurveTo(-R * 0.40, -R * 1.24, -R * 0.78, -R * 1.30, -R * 1.06, -R * 1.02);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.04, -R * 1.54);
+    ctx.bezierCurveTo(-R * 0.92, -R * 1.5, -R * 1.36, -R * 0.82, -R * 1.14, -R * 0.06);
+    ctx.bezierCurveTo(-R * 1.02, -R * 0.52, -R * 0.72, -R * 0.86, -R * 0.22, -R * 1.02);
+    ctx.bezierCurveTo(-R * 0.3, -R * 1.25, -R * 0.16, -R * 1.42, -R * 0.04, -R * 1.54);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(R * 0.04, -R * 1.54);
+    ctx.bezierCurveTo(R * 0.92, -R * 1.5, R * 1.36, -R * 0.82, R * 1.14, -R * 0.06);
+    ctx.bezierCurveTo(R * 1.02, -R * 0.52, R * 0.72, -R * 0.86, R * 0.22, -R * 1.02);
+    ctx.bezierCurveTo(R * 0.3, -R * 1.25, R * 0.16, -R * 1.42, R * 0.04, -R * 1.54);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,92,72,0.30)'; ctx.lineWidth = R * 0.035; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-R * 0.9, -R * 1.18); ctx.bezierCurveTo(-R * 1.16, -R * 0.72, -R * 1.08, -R * 0.32, -R * 1.0, -R * 0.14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(R * 0.92, -R * 1.15); ctx.bezierCurveTo(R * 1.12, -R * 0.7, R * 1.06, -R * 0.34, R * 1.0, -R * 0.16); ctx.stroke();
+    // earrings
+    ctx.strokeStyle = 'rgba(240,205,138,0.9)'; ctx.lineWidth = R * 0.03;
+    ctx.beginPath(); ctx.arc(-R * 1.02, R * 0.36, R * 0.085, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(R * 1.02, R * 0.36, R * 0.085, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    // vignette
+    var vg = ctx.createRadialGradient(W / 2, H * 0.42, Math.min(W, H) * 0.28, W / 2, H * 0.42, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.72, 'rgba(0,0,0,0.10)'); vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    var bottom = ctx.createLinearGradient(0, H * 0.64, 0, H);
+    bottom.addColorStop(0, 'rgba(8,5,5,0)'); bottom.addColorStop(0.55, 'rgba(8,5,5,0.70)'); bottom.addColorStop(1, 'rgba(8,5,5,0.96)');
+    ctx.fillStyle = bottom; ctx.fillRect(0, H * 0.6, W, H * 0.4);
+    if (listening || speakingState) {
+      var aura = ctx.createRadialGradient(W / 2, H * 0.4, Math.min(W, H) * 0.12, W / 2, H * 0.4, Math.min(W, H) * 0.52);
+      aura.addColorStop(0, 'rgba(255,190,120,0)');
+      aura.addColorStop(0.82, listening ? 'rgba(126,226,168,0.07)' : 'rgba(255,190,120,0.09)');
+      aura.addColorStop(1, 'rgba(255,190,120,0)');
+      ctx.fillStyle = aura; ctx.fillRect(0, 0, W, H);
+    }
+  }
+  function liveLoop(now) {
+    if (liveOpenState !== true) return;
+    liveSize();
+    var sincePointer = Date.now() - livePointerAt;
+    if (sincePointer > 1800) {
+      liveGazeTX = 0.20 * Math.sin(now * 0.0007);
+      liveGazeTY = 0.10 * Math.sin(now * 0.0005 + 1);
+    }
+    liveGazeX += (liveGazeTX - liveGazeX) * 0.09;
+    liveGazeY += (liveGazeTY - liveGazeY) * 0.09;
+    var target = 0.04;
+    if (liveState === 'speaking') {
+      var t = now * 0.001;
+      target = Math.min(0.80, 0.18 + 0.28 * Math.abs(Math.sin(t * 9.5)) + 0.15 * Math.abs(Math.sin(t * 17.3 + 1.2)) + 0.08 * Math.abs(Math.sin(t * 27.1 + 0.4)));
+    } else if (liveState === 'listening') {
+      target = 0.09 + 0.03 * Math.sin(now * 0.0021);
+    }
+    liveMouth += (target - liveMouth) * 0.22;
+    liveDrawFace(now);
+    liveRaf = requestAnimationFrame(liveLoop);
+  }
+  function liveTellParent(on) {
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'massai:liveState', on: on === true }, '*'); } catch (error) { void error }
+  }
+  function openLive(silent) {
+    if (liveOpenState === true) return 'live talk is already open.';
+    var old = document.getElementById('massaiLive');
+    if (old) old.remove();
+    livePanel = document.createElement('div');
+    livePanel.id = 'massaiLive';
+    livePanel.setAttribute('role', 'dialog');
+    livePanel.setAttribute('aria-label', 'Massai live conversation');
+    livePanel.style.cssText = 'position:fixed;inset:0;z-index:96;background:#0c0808;overflow:hidden;font-family:system-ui,-apple-system,sans-serif';
+    livePanel.innerHTML = '<canvas id="mlCanvas" style="position:absolute;inset:0;width:100%;height:100%;display:block"></canvas>'
+      + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none">'
+      + '<div style="display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(180deg,rgba(7,4,4,.62),rgba(7,4,4,0));pointer-events:auto">'
+      + '<span style="color:#f4e4c8;letter-spacing:.3em;font-size:11px">✦ MASSAI</span>'
+      + '<span style="color:#c9a56a;border:1px solid rgba(231,199,124,.45);border-radius:999px;padding:1px 7px;font-size:9px;letter-spacing:.16em">LIVE</span>'
+      + '<span id="mlState" style="margin-left:auto;color:#e8d7bd;font-size:10px;letter-spacing:.08em;text-shadow:0 1px 8px rgba(0,0,0,.7)">…</span>'
+      + '<button id="mlClose" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(247,205,140,.32);background:rgba(12,9,8,.55);color:#f0e2cb;font-size:10px;cursor:pointer;backdrop-filter:blur(6px)">close</button>'
+      + '</div>'
+      + '<div style="padding:0 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(8,5,5,0),rgba(8,5,5,.72) 30%,rgba(8,5,5,.94));pointer-events:auto">'
+      + '<div id="mlLog" style="max-height:24vh;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:6px 4px 8px"></div>'
+      + '<div style="display:flex;gap:6px;align-items:center">'
+      + '<input id="mlInput" type="text" autocomplete="off" placeholder="say it, or type it…" aria-label="say something to Massai live" style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(247,205,140,.26);background:rgba(14,11,10,.78);color:#f7ead2;font:14px system-ui;outline:none;backdrop-filter:blur(8px)">'
+      + '<button id="mlSend" type="button" style="padding:9px 13px;border-radius:999px;border:1px solid rgba(231,199,124,.4);background:rgba(20,15,12,.8);color:#efe0c4;font-size:12px;cursor:pointer">send</button>'
+      + '<button id="mlMic" type="button" title="talk" aria-label="talk to Massai" style="width:44px;height:44px;border-radius:50%;border:1px solid rgba(247,205,140,.5);background:radial-gradient(circle at 35% 30%,#c9723a,#7d3a16);color:#fff;font-size:17px;cursor:pointer;box-shadow:0 0 22px rgba(201,114,58,.42)">🎙</button>'
+      + '</div>'
+      + '<div id="mlHint" style="margin-top:6px;text-align:center;font-size:9.5px;color:rgba(240,226,203,.52);letter-spacing:.02em"></div>'
+      + '</div>'
+      + '</div>';
+    document.body.appendChild(livePanel);
+    liveCanvas = document.getElementById('mlCanvas');
+    liveCtx = liveCanvas ? liveCanvas.getContext('2d') : null;
+    liveEls = {
+      state: document.getElementById('mlState'),
+      log: document.getElementById('mlLog'),
+      input: document.getElementById('mlInput'),
+      send: document.getElementById('mlSend'),
+      mic: document.getElementById('mlMic'),
+      close: document.getElementById('mlClose'),
+      hint: document.getElementById('mlHint'),
+    };
+    liveOpenState = true;
+    liveState = 'idle';
+    liveMessages = [];
+    liveLastAnswer = '';
+    liveListening = false;
+    liveRec = null;
+    liveMouth = 0;
+    liveBlinkAt = performance.now() + 1800;
+    liveBlinkT = -1000;
+    liveGazeX = 0; liveGazeY = 0; liveGazeTX = 0; liveGazeTY = 0; livePointerAt = 0;
+    liveW = 0; liveH = 0; liveDpr = 1;
+    liveWakeAt = Date.now() + 1200;
+    liveThinkUntil = 0;
+    window.__massaiLiveActive = true;
+    window.__massaiLiveOwnVoice = true;
+    window.__massaiLiveSay = liveSay;
+    liveBridge = liveHost();
+    liveNative = !!(liveBridge && typeof liveBridge.setLiveChat === 'function');
+    if (liveBridge && typeof liveBridge.setLiveChat === 'function') { try { liveBridge.setLiveChat(true); } catch (error) { void error } }
+    liveHint(LIVE_HINT);
+    liveStateNode();
+    if (liveEls.close) liveEls.close.addEventListener('click', function () { closeLive(); });
+    if (liveEls.send) liveEls.send.addEventListener('click', function () {
+      var input = liveEls.input;
+      var value = input ? String(input.value || '').trim() : '';
+      if (input) input.value = '';
+      liveSubmit(value);
+    });
+    if (liveEls.input) {
+      liveEls.input.addEventListener('keydown', function (event) {
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          var value = String(liveEls.input.value || '').trim();
+          liveEls.input.value = '';
+          liveSubmit(value);
+        }
+        if (event.key === 'Escape') { event.preventDefault(); closeLive(); }
+      });
+    }
+    if (liveEls.mic) {
+      liveEls.mic.addEventListener('click', function () {
+        if (liveState === 'speaking' || liveState === 'thinking') { liveInterrupt(); return; }
+        if (liveNative === true) {
+          if (liveBridge && typeof liveBridge.listenNow === 'function') { try { liveBridge.listenNow(); } catch (error) { void error } }
+          liveHint('listening - one turn…');
+          return;
+        }
+        if (liveListening === true) {
+          liveStopListening();
+          liveState = 'idle';
+          liveStateNode();
+          liveHint();
+          return;
+        }
+        liveHush();
+        liveSetState('listening');
+        liveStartListening();
+      });
+    }
+    livePanel.addEventListener('pointermove', function (event) {
+      livePointerAt = Date.now();
+      var w = liveW || 360;
+      var h = liveH || 640;
+      liveGazeTX = Math.max(-1, Math.min(1, (event.clientX - w / 2) / (w * 0.55)));
+      liveGazeTY = Math.max(-1, Math.min(1, (event.clientY - h * 0.42) / (h * 0.35)));
+    });
+    livePanel.addEventListener('pointerdown', function (event) {
+      livePointerAt = Date.now();
+      if (event.target === livePanel) { /* tapping the face also wakes listening */ liveInterrupt(); }
+    });
+    liveTellParent(true);
+    liveRaf = requestAnimationFrame(liveLoop);
+    liveTicker = setInterval(liveTick, 240);
+    if (silent !== true) {
+      setTimeout(function () {
+        if (liveOpenState === true && liveMessages.length === 0) {
+          try { say("hey. i'm here. what's on your mind?"); } catch (error) { void error }
+        }
+      }, 480);
+    }
+    return 'live talk is open.';
+  }
+  function closeLive() {
+    if (liveOpenState !== true) return 'live talk is not open.';
+    liveOpenState = false;
+    liveStopListening();
+    liveHush();
+    window.__massaiLiveActive = false;
+    window.__massaiLiveOwnVoice = false;
+    window.__massaiLiveSay = null;
+    if (liveBridge && typeof liveBridge.setLiveChat === 'function' && liveNative === true) { try { liveBridge.setLiveChat(false); } catch (error) { void error } }
+    if (liveTicker) { clearInterval(liveTicker); liveTicker = 0; }
+    if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (error) { void error }
+    if (livePanel) { livePanel.remove(); livePanel = null; }
+    liveCanvas = null; liveCtx = null; liveEls = {};
+    liveTellParent(false);
+    return 'live talk closed.';
+  }
+  function liveStateInfo() {
+    return {
+      open: liveOpenState,
+      state: liveState,
+      messages: liveMessages.slice(),
+      listening: liveListening,
+      native: liveNative,
+      lastAnswer: liveLastAnswer,
+      hint: liveEls.hint ? liveEls.hint.textContent : '',
+      hasEars: liveWebEars(),
+    };
+  }
+  window.__massaiLive = {
+    open: function () { return openLive(false); },
+    close: function () { return closeLive(); },
+    submit: liveSubmit,
+    ask: liveSubmit,
+    hear: liveSubmit,
+    interrupt: liveInterrupt,
+    state: liveStateInfo,
+    openSilent: function () { return openLive(true); },
+  };
+  try {
+    if (typeof window.massai === 'undefined') {
+      window.massai = { ask: function (text) {
+        if (typeof text !== 'string') return;
+        var saidText = text.trim();
+        if (saidText === '') return;
+        if (liveOpenState === true) { liveSubmit(saidText); return; }
+        try { var out = askTheMind(saidText); return out; } catch (error) { void error }
+      } };
+    }
+  } catch (error) { void error }
+  addEventListener('message', function (event) {
+    var incoming = event.data;
+    if (incoming === null || typeof incoming !== 'object') return;
+    if (incoming.type === 'massai:live') { if (liveOpenState === true) closeLive(); else openLive(false); return; }
+    if (incoming.type === 'massai:liveAsk' && typeof incoming.text === 'string') { liveSubmit(incoming.text); return; }
+  });
+  addEventListener('keydown', function (event) {
+    if (liveOpenState === true && event.key === 'Escape') { event.preventDefault(); closeLive(); }
+  });
+})();
 `
 
 /**
@@ -33389,6 +34118,7 @@ body.screensaver .voice.speaking { opacity: .9; }
 <a class="skip" href="/access">skip to the workshop</a>
 <div id="mindBar" aria-label="Massai controls">
   <button id="mindMic" type="button" title="Speak to it (V)">🎙<span>speak</span></button>
+  <button id="mindLive" type="button" title="Live conversation with Massai">✦<span>live</span></button>
   <button id="mindMenuBtn" type="button" title="Every path (M)">☰<span>menu</span></button>
 </div>
 <button id="mindTalk" type="button" aria-label="Talk to Massai" title="Talk to Massai">✎</button>
@@ -33553,6 +34283,10 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
   });
   document.getElementById('mindMic').addEventListener('click', function () {
     try { if (typeof startWakeWord === 'function') startWakeWord(); else openSay() } catch (error) { void error }
+  });
+  var liveBtn = document.getElementById('mindLive');
+  if (liveBtn !== null) liveBtn.addEventListener('click', function () {
+    try { if (window.__massaiLive) window.__massaiLive.open(); else if (typeof say === 'function') say('live talk is not ready yet.'); } catch (error) { void error }
   });
   document.addEventListener('keydown', function (event) {
     if (event.key === 'm' || event.key === 'M') { menu.hidden = !menu.hidden; if (!menu.hidden) bar.classList.add('open') }
