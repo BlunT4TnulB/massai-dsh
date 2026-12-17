@@ -2705,6 +2705,10 @@ function offlineAnswer(question) {
   if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(said)) {
     return typeof window.__massaiLive !== 'undefined' && window.__massaiLive !== null ? window.__massaiLive.close() : 'live talk is not open.';
   }
+  // Coach mode: Massai asks, the learner answers out loud. Works typed or in live talk.
+  if (/^(?:coach me|coach mode|quiz time|test me|practice with me)$/.test(said)) {
+    return 'coach mode: i ask, you answer out loud. try "quiz me on fractions", "times table drill", "fraction drill", "spelling quiz", "vocabulary quiz", or "comprehension quiz on water". say "repeat", "hint", "skip" or "stop quiz" any time.';
+  }
   // Counting and repetition, exact and instant on the device. This is the thing a
   // speech-to-speech model is famously prone to lose track of; here it is arithmetic.
   const STEP_WORDS = { ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6, sevens: 7, eights: 8, nines: 9, tens: 10, elevens: 11, twelves: 12 };
@@ -2748,7 +2752,15 @@ function offlineAnswer(question) {
   // The school: teaching, quizzes, flashcards, lesson plans and the report card.
   if (/^stop (the )?quiz$/.test(said)) { window.__massaiQuiz = null; return 'quiz stopped.'; }
   if (/^stop (the )?flashcards$/.test(said)) { window.__massaiFlash = null; return 'flashcards stopped.'; }
-  if (window.__massaiQuiz && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
+  // A spoken quiz needs a few commands that always win over "that was my answer":
+  // repeat the question, a hint, a skip. Then an answer is normalised for speech.
+  if (window.__massaiQuiz) {
+    if (/^(?:repeat(?: the question)?|say (?:that|it) again|again|come again|what was the question|what is the question)$/.test(said)) return quizAsk();
+    if (/^(?:hint|a hint|give me a hint|clue)$/.test(said)) return quizHint();
+    if (/^(?:skip|pass|next|next question|i(?:'m| am)? not sure|not sure|i (?:don'?t|do not) know|no idea)$/.test(said)) return quizSkip();
+  }
+  const quizStarter = /^(?:coach me|coach mode|quiz time|test me|practice with me|quiz me|new quiz|another quiz|start (?:a )?(?:new )?quiz|spelling (?:quiz|drill|test)|vocabulary quiz|comprehension quiz|reading quiz|reading practice|reading passages|times tables?|times table drill|fraction drill|mental math|arithmetic drill|math facts|math trainer|word of the day|class mode|speed round)/.test(said);
+  if (window.__massaiQuiz && !quizStarter && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return quizAnswer(said);
   }
   if (window.__massaiFlash && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
@@ -16571,7 +16583,9 @@ function startDrill(kind) {
       const b = 2 + Math.floor(Math.random() * 7); const a = 1 + Math.floor(Math.random() * (b - 1));
       const c = 2 + Math.floor(Math.random() * 7); const d = 1 + Math.floor(Math.random() * (c - 1));
       const top = a * d + c * b; const bottom = b * d;
-      questions.push({ q: 'What is ' + a + '/' + b + ' + ' + c + '/' + d + '? (simplify)', a: top + '/' + bottom });
+      let gx = top, gy = bottom; while (gy !== 0) { const gt = gy; gy = gx % gy; gx = gt; }
+      const up = top / gx; const down = bottom / gx;
+      questions.push({ q: 'What is ' + a + '/' + b + ' + ' + c + '/' + d + '? (simplify)', a: down === 1 ? String(up) : up + '/' + down });
     }
   } else {
     for (let i = 0; i < 5; i += 1) {
@@ -16767,14 +16781,93 @@ function quizAsk() {
   const question = quiz.questions[quiz.index];
   return 'question ' + (quiz.index + 1) + ' of ' + quiz.total + ': ' + question.q + ' (say the answer, or "stop quiz")';
 }
+/** Spoken words to a number: "three" 3, "twenty seven" 27, "minus five" -5. */
+function quizNumberFromWords(text) {
+  const SMALL = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const raw = String(text === undefined || text === null ? '' : text).toLowerCase().replace(/-/g, ' ').trim();
+  if (raw === '') return null;
+  if (/^-?\d+$/.test(raw)) return Number(raw);
+  if (/^-?\d*\.\d+$/.test(raw)) return Number(raw);
+  const parts = raw.split(/\s+/);
+  let total = 0, current = 0, seen = false, negative = false;
+  for (const part of parts) {
+    if (part === 'minus' || part === 'negative') { negative = true; continue; }
+    if (part === 'and') continue;
+    if (part === 'a' || part === 'an') { if (current === 0 && !seen) { current = 1; seen = true; } continue; }
+    if (SMALL[part] !== undefined) { current += SMALL[part]; seen = true; continue; }
+    if (TENS[part] !== undefined) { current += TENS[part]; seen = true; continue; }
+    if (part === 'hundred') { current = Math.max(1, current) * 100; seen = true; continue; }
+    if (part === 'thousand') { total += Math.max(1, current) * 1000; current = 0; seen = true; continue; }
+    return null;
+  }
+  if (!seen) return null;
+  total += current;
+  return negative ? -total : total;
+}
+
+/** Turn what a learner said into something the quiz checker can compare fairly. */
+function normalizeQuizSpeech(said) {
+  let s = String(said === undefined || said === null ? '' : said).toLowerCase().trim();
+  for (let i = 0; i < 5; i += 1) {
+    const stripped = s.replace(/^(?:um+|uh+|er+|erm+|well|okay|ok|so|i think|i believe|i guess|maybe|probably|i said|my answer is|the answer is|answer is|it'?s|it is|is it|that'?s)\b[,\s]*/, '').trim();
+    if (stripped === s) break;
+    s = stripped;
+  }
+  if (/^(?:[a-z] ){2,}[a-z]$/.test(s)) s = s.replace(/ /g, '');
+  const DEN = { half: 2, halves: 2, third: 3, thirds: 3, quarter: 4, quarters: 4, fourth: 4, fourths: 4, fifth: 5, fifths: 5, sixth: 6, sixths: 6, seventh: 7, sevenths: 7, eighth: 8, eighths: 8, ninth: 9, ninths: 9, tenth: 10, tenths: 10, eleventh: 11, elevenths: 11, twelfth: 12, twelfths: 12 };
+  s = s.replace(/\b((?:minus|negative) [a-z]+|[a-z]+) (half|halves|third|thirds|quarter|quarters|fourth|fourths|fifth|fifths|sixth|sixths|seventh|sevenths|eighth|eighths|ninth|ninths|tenth|tenths|eleventh|elevenths|twelfth|twelfths)\b/g, function (whole, numWord, denWord) {
+    const n = quizNumberFromWords(numWord);
+    return n === null ? whole : String(n) + '/' + String(DEN[denWord]);
+  });
+  s = s.replace(/\b((?:minus|negative) [a-z]+|[a-z]+|\d+) (?:over|upon) ([a-z]+|\d+)\b/g, function (whole, numWord, denWord) {
+    const n = quizNumberFromWords(numWord);
+    const d = quizNumberFromWords(denWord);
+    return n === null || d === null || d === 0 ? whole : String(n) + '/' + String(d);
+  });
+  s = s.replace(/\s*\/\s*/g, '/');
+  s = s.replace(/\b((?:minus|negative) [a-z]+|[a-z]+(?: [a-z]+)*)\b/g, function (whole) {
+    const n = quizNumberFromWords(whole);
+    return n === null ? whole : String(n);
+  });
+  return s;
+}
+
+/** A gentle clue for the current quiz question, never the answer itself. */
+function quizHint() {
+  const quiz = window.__massaiQuiz;
+  if (!quiz) return 'no quiz is running.';
+  const question = quiz.questions[quiz.index];
+  const answer = String(question.a).trim();
+  const low = answer.toLowerCase();
+  if (/^-?\d+$/.test(answer)) return 'hint: the answer is a number with ' + answer.replace('-', '').length + ' digit' + (answer.replace('-', '').length === 1 ? '' : 's') + ', starting with ' + answer.replace('-', '').charAt(0) + '.';
+  if (/^\d+\/\d+$/.test(answer)) { const parts = answer.split('/'); return 'hint: the answer is a fraction; the top starts with ' + parts[0].charAt(0) + ' and the bottom starts with ' + parts[1].charAt(0) + '.'; }
+  return 'hint: the answer starts with "' + low.charAt(0) + '"' + (low.length > 1 ? ' and ends with "' + low.charAt(low.length - 1) + '"' : '') + '.';
+}
+
+/** Move on without pretending the answer was right. */
+function quizSkip() {
+  if (!window.__massaiQuiz) return 'no quiz is running.';
+  return 'skipped. ' + quizAnswer('');
+}
+
 function quizAnswer(said) {
   const quiz = window.__massaiQuiz;
   if (!quiz) return '';
   const question = quiz.questions[quiz.index];
-  const want = String(question.a).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
-  const got = String(said).toLowerCase().replace(/[^a-z0-9$%./ ]/g, '').trim();
-  const numeric = function (value) { const n = parseFloat(String(value).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : NaN; };
-  const right = got === want || (got.length > 0 && want.indexOf(got) >= 0) || numeric(got) === numeric(want);
+  const want = normalizeQuizSpeech(question.a).replace(/[^a-z0-9$%./ -]/g, '').trim();
+  const got = normalizeQuizSpeech(said).replace(/[^a-z0-9$%./ -]/g, '').trim();
+  const numeric = function (value) {
+    const text = String(value).trim();
+    if (/^-?\d+\/\d+$/.test(text)) { const parts = text.split('/'); const d = Number(parts[1]); return d === 0 ? NaN : Number(parts[0]) / d; }
+    const n = parseFloat(text.replace(/[^0-9.\-]/g, ''));
+    return isFinite(n) ? n : NaN;
+  };
+  const wantNum = numeric(want);
+  const gotNum = numeric(got);
+  const bothNumbers = isFinite(wantNum) && isFinite(gotNum);
+  const right = got === want
+    || (bothNumbers ? wantNum === gotNum : (got.length > 0 && want.indexOf(got) >= 0));
   if (right) quiz.correct += 1;
   schoolRecord(quiz.topic === 'drill' ? 'math-drills' : quiz.topic, right ? 'correct' : 'asked');
   const verdict = right ? 'correct.' : 'not quite - the answer is ' + question.a + '.';
@@ -17278,7 +17371,7 @@ function commandList() {
     }
   } catch (error) { void error }
   const extras = [
-    ['Talk', 'who are you'], ['Talk', 'what can you do'], ['Live', 'live talk'], ['Ritual', 'good morning'], ['Ritual', 'good night'],
+    ['Talk', 'who are you'], ['Talk', 'what can you do'], ['Live', 'live talk'], ['Live', 'coach me'], ['Ritual', 'good morning'], ['Ritual', 'good night'],
     ['Mind', 'remember that my keys are in the drawer'], ['Mind', 'what do you remember'],
     ['Mind', 'write a note about the fence'], ['Mind', 'read my notes'],
     ['Music', 'music finder'], ['Music', 'play my music'], ['Music', 'pause my music'],
@@ -33322,11 +33415,19 @@ try {
   function liveWebEars() {
     return typeof (window.SpeechRecognition || window.webkitSpeechRecognition) === 'function';
   }
+  function liveDefaultHint() {
+    if (window.__massaiQuiz) return 'answer out loud · "repeat", "hint", "skip" · "stop quiz" ends it';
+    return LIVE_HINT;
+  }
   function liveHint(text) {
     var el = liveEls.hint;
-    if (el) el.textContent = text === undefined || text === '' ? LIVE_HINT : text;
+    if (el) el.textContent = text === undefined || text === '' ? liveDefaultHint() : text;
   }
   function liveStatusText() {
+    if (window.__massaiQuiz && liveState === 'listening') {
+      var quiz = window.__massaiQuiz;
+      return 'quiz ' + (quiz.index + 1) + ' of ' + quiz.total + (liveListening ? ' · your turn' : '') + (liveMm ? ' · mm-hm' : '');
+    }
     if (liveState === 'listening') return (liveListening ? 'listening…' : 'ready') + (liveMm ? ' · mm-hm' : '');
     if (liveState === 'thinking') return 'thinking…';
     if (liveState === 'speaking') return 'speaking…';
@@ -33435,6 +33536,8 @@ try {
     liveBargeSince = 0;
     liveMouthUntil = 0;
     liveExpression = liveTone(clean);
+    if (/^not quite\b/i.test(clean) || /^skipped\./i.test(clean)) liveExpression = 'soft';
+    else if (/^correct\./i.test(clean) || /quiz done:/i.test(clean)) liveExpression = 'bright';
     if (liveAskAt > 0) {
       liveLatency = Math.max(0, Date.now() - liveAskAt);
       liveAskAt = 0;
@@ -34083,7 +34186,7 @@ try {
     if (silent !== true) {
       setTimeout(function () {
         if (liveOpenState === true && liveMessages.length === 0) {
-          try { say("hey. i'm here. what's on your mind?"); } catch (error) { void error }
+          try { say("hey. i'm here. what's on your mind? or say quiz me on fractions to practise."); } catch (error) { void error }
         }
       }, 480);
     }
@@ -34133,6 +34236,7 @@ try {
       source: liveSourceLabel,
       expression: liveExpression,
       meta: liveEls.meta ? liveEls.meta.textContent : '',
+      quiz: window.__massaiQuiz ? { topic: window.__massaiQuiz.topic, index: window.__massaiQuiz.index, total: window.__massaiQuiz.total, correct: window.__massaiQuiz.correct } : null,
     };
   }
   window.__massaiLive = {
