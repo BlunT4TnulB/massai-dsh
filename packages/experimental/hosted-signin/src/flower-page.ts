@@ -3429,6 +3429,9 @@ function offlineAnswer(question) {
   if (/^chess tutor (on|off)$/.test(said)) { const tutorWanted = /on$/.test(said); window.__massaiChess.setTutor(tutorWanted); return 'chess tutor ' + (tutorWanted ? 'on - i will tell you when a move gives something away.' : 'off - quiet board.'); }
   if (/^undo my move$|^take that back$|^take back my move$|^undo the move$/.test(said)) return window.__massaiChess.undo();
   if (/^export (my |the )?chess game$|^chess pgn$|^save the chess game$/.test(said)) { const pgn = window.__massaiChess.pgn(); try { if (window.MassaiHost && window.MassaiHost.saveTextFile) { window.MassaiHost.saveTextFile('massai-chess.pgn', pgn); return 'choose where to save the chess game (pgn).'; } } catch (error) { void error } try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn); } catch (error) { void error } return 'the chess game is copied as pgn.'; }
+  if (/^(rapid|10\+5)( chess)?$|^chess 10\+5$/.test(said)) { window.__massaiChess.setClock(10, 5); try { window.__massaiChess.open(); } catch (error) { void error } return 'rapid: ten minutes each with a five second increment.'; }
+  if (/^(classical|15\+10)( chess)?$|^chess 15\+10$/.test(said)) { window.__massaiChess.setClock(15, 10); try { window.__massaiChess.open(); } catch (error) { void error } return 'classical: fifteen minutes each with a ten second increment.'; }
+  if (/^clock plan$|^time plan$|^time management$|^how much time do i have$|^clock advice$/.test(said)) { try { return window.__massaiChess.clockPlan(); } catch (error) { return 'start a clocked game first.' } }
   if (/^blitz chess$|^clocked chess$|^chess with a clock$/.test(said)) { window.__massaiChess.setClock(5, 3); try { window.__massaiChess.open(); } catch (error) { void error } return 'blitz: five minutes each with three second increments - your move.'; }
   if (/^chess ladder$/.test(said)) return window.__massaiChess.ladder();
   if (/^opening trainer$|^learn (chess )?openings$|^(practise|practice) (chess )?openings$|^opening academy$|^chess academy$/.test(said)) return openChessOpenings();
@@ -8422,6 +8425,7 @@ const CHESS = (function () {
   let lastSwing = 0;
   let clock = null;
   let clockFlagged = null;
+  let clockWarnStep = 3;
   function clockState() {
     if (clock === null) return null;
     return { whiteMs: Math.max(0, Math.round(clock.w)), blackMs: Math.max(0, Math.round(clock.b)), incrementMs: Math.round(clock.inc), running: clock.run };
@@ -8430,6 +8434,7 @@ const CHESS = (function () {
     const mins = Number(minutes);
     const inc = Number(increment);
     clockFlagged = null;
+    clockWarnStep = 3;
     clock = { w: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, b: Number.isFinite(mins) && mins > 0 ? mins * 60000 : 5 * 60000, inc: Number.isFinite(inc) && inc >= 0 ? inc * 1000 : 0, last: performance.now(), run: true };
     return (clock.w / 60000) + ' minutes' + (clock.inc > 0 ? ' with ' + (clock.inc / 1000) + ' second increments' : '');
   }
@@ -8440,6 +8445,16 @@ const CHESS = (function () {
     const elapsed = now - clock.last;
     clock.last = now;
     if (turn === 'w') clock.w -= elapsed; else clock.b -= elapsed;
+    if (clock.w > 0 && clock.b > 0) {
+      const leftNow = turn === 'w' ? clock.w : clock.b;
+      if (clockWarnStep >= 2 && leftNow <= 30000) {
+        clockWarnStep = 1;
+        try { if (typeof say === 'function') say('clock: 30 seconds left - move quickly.'); } catch (error) { void error }
+      } else if (clockWarnStep >= 1 && leftNow <= 10000) {
+        clockWarnStep = 0;
+        try { if (typeof say === 'function') say('clock: 10 seconds left.'); } catch (error) { void error }
+      }
+    }
     if (clock.w <= 0 || clock.b <= 0) {
       clock.run = false;
       const loser = clock.w <= 0 ? 'w' : 'b';
@@ -8449,6 +8464,19 @@ const CHESS = (function () {
         if (typeof say === 'function') say('time out - ' + (loser === 'w' ? 'i win on the clock.' : 'you win on the clock.'));
       }
     }
+  }
+  function clockPlan() {
+    if (clock === null) return 'no clock is running - say "blitz chess" for 5+3, "rapid chess" for 10+5, or set one with setClock.';
+    if (clockFlagged !== null) return 'the clock already decided this game.';
+    const mine = turn === 'w' ? clock.w : clock.b;
+    const est = Math.max(5, Math.min(30, Math.ceil((60 - moveLog.length) / 2)));
+    const inc = clock.inc / 1000;
+    const budget = Math.max(1, Math.round((Math.max(0, mine) / 1000 + est * inc) / est));
+    const total = Math.max(0, Math.round(mine / 1000));
+    const shown = Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+    const lead = turn === 'w' ? 'you have ' : 'the engine has ';
+    const pace = budget < 8 ? ' move fast in quiet positions - spend seconds only on forcing lines.' : ' play quiet moves in under ' + Math.max(3, Math.round(inc)) + 's and save the rest for forcing lines.';
+    return 'clock plan: ' + lead + shown + ' for about ' + est + ' move(s) left; that is about ' + budget + 's per move including the +' + inc + 's increment.' + pace + (clock.run === true ? '' : ' (clock paused)');
   }
   function undoMove() {
     if (moveLog.length === 0) return 'nothing to take back yet.';
@@ -9360,6 +9388,7 @@ const CHESS = (function () {
     familyLadder: function () { return familyChess.slice(); },
     dueOpenings: dueOpenings,
     clock: clockState,
+    clockPlan: clockPlan,
     setClock: setClock,
     clockTick: clockTick,
     clockPause: clockPause,
