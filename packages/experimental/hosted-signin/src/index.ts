@@ -5139,14 +5139,15 @@ settings page, choose Google.</p>
       // answers in one piece, so an old client or a flaky stream still gets an answer.
       if (wantsStream && groqKey !== '' && (backbone === 'auto' || backbone === 'groq')) {
         const streamStartedAt = Date.now()
-        let streamHeadersSent = false
+        const streamState = { headersSent: false, clientGone: false }
+        const streamSentFlag = (): boolean => streamState.headersSent
+        const streamGoneFlag = (): boolean => streamState.clientGone
         let streamText = ''
         let streamDone = false
-        let clientGone = false
         const streamWrite = (event: unknown): void => {
-          if (res.writableEnded || res.destroyed) { clientGone = true; return }
-          if (streamHeadersSent !== true) {
-            streamHeadersSent = true
+          if (res.writableEnded || res.destroyed) { streamState.clientGone = true; return }
+          if (streamSentFlag() !== true) {
+            streamState.headersSent = true
             res.writeHead(200, {
               'content-type': 'text/event-stream; charset=utf-8',
               'cache-control': 'no-cache, no-transform',
@@ -5174,7 +5175,7 @@ settings page, choose Google.</p>
             const decoder = new TextDecoder()
             let buffer = ''
             let firstDelta = true
-            while (streamDone !== true && clientGone !== true) {
+            while (streamDone !== true && streamGoneFlag() !== true) {
               const read = await reader.read()
               if (read.done === true) break
               buffer += decoder.decode(read.value, { stream: true })
@@ -5197,7 +5198,7 @@ settings page, choose Google.</p>
                     }
                     streamText += delta
                     streamWrite({ type: 'delta', text: delta })
-                    if (clientGone === true) break
+                    if (streamGoneFlag() === true) break
                   }
                 } catch (chunkError) {
                   if (chunkError instanceof Error && chunkError.message === 'stream error') throw chunkError
@@ -5205,24 +5206,24 @@ settings page, choose Google.</p>
               }
             }
             try { await reader.cancel() } catch { /* the stream is already over */ }
-            if (clientGone !== true && streamText.trim() !== '') {
+            if (streamGoneFlag() !== true && streamText.trim() !== '') {
               const clipped = streamText.trim().slice(0, 600)
               const source = reference === undefined ? undefined : { title: reference.title, url: reference.url }
               noteProvider('groq', true, 'streamed')
               noteAsk('groq', Date.now() - streamStartedAt, 0)
               rememberAnswer(clipped, source)
-              if (streamHeadersSent !== true) streamWrite({ type: 'start', via: 'groq' })
+              if (streamSentFlag() !== true) streamWrite({ type: 'start', via: 'groq' })
               streamWrite({ type: 'done', ok: true, answer: clipped, via: 'groq', backbone, ...(source === undefined ? {} : { source }) })
               if (res.writableEnded !== true) res.end()
               return
             }
-            if (clientGone !== true) noteProvider('groq', false, 'empty stream')
+            if (streamGoneFlag() !== true) noteProvider('groq', false, 'empty stream')
           } else {
             noteProvider('groq', false, 'stream http ' + String(response.status))
           }
         } catch (streamError) {
-          if (streamHeadersSent === true) {
-            if (clientGone !== true && res.writableEnded !== true) {
+          if (streamSentFlag() === true) {
+            if (streamGoneFlag() !== true && res.writableEnded !== true) {
               try {
                 streamWrite({ type: 'error', say: 'the line went quiet. ask me again.' })
                 res.end()
