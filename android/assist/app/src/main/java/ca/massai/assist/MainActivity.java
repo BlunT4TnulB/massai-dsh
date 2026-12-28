@@ -175,8 +175,22 @@ public class MainActivity extends Activity {
             voice.setLanguage(Locale.getDefault());
             voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
               @Override public void onStart(String id) { speakingAloud = true; }
-              @Override public void onDone(String id) { speakingAloud = false; restartEars(); }
-              @Override public void onError(String id) { speakingAloud = false; restartEars(); }
+              @Override public void onDone(String id) {
+                // A streamed answer queues several sentences; only give the ears back when the
+                // voice has really finished, not after each sentence.
+                new android.os.Handler(getMainLooper()).postDelayed(() -> {
+                  if (voice != null && voice.isSpeaking()) return;
+                  speakingAloud = false;
+                  restartEars();
+                }, 160);
+              }
+              @Override public void onError(String id) {
+                new android.os.Handler(getMainLooper()).postDelayed(() -> {
+                  if (voice != null && voice.isSpeaking()) return;
+                  speakingAloud = false;
+                  restartEars();
+                }, 160);
+              }
             });
           } catch (Throwable ignored) { }
         }
@@ -563,6 +577,14 @@ public class MainActivity extends Activity {
       if (text == null || text.isEmpty() || voice == null) return;
       runOnUiThread(() -> {
         try { voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "massai-answer"); } catch (Throwable ignored) { }
+      });
+    }
+
+    /** Queue one more sentence of a streamed answer, so the voice keeps flowing. */
+    @JavascriptInterface public void speakQueue(String text) {
+      if (text == null || text.isEmpty() || voice == null) return;
+      runOnUiThread(() -> {
+        try { speakingAloud = true; voice.speak(text, TextToSpeech.QUEUE_ADD, null, "massai-answer"); } catch (Throwable ignored) { }
       });
     }
 

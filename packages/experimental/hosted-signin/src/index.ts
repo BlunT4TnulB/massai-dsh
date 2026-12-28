@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.18'
+const ASSIST_VERSION = '9.19'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.18'
+const ASSIST_CACHE_KEY = '9.19'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.18 turns Massai Live into a coach</b>: say "quiz me on fractions", "times table drill", "fraction drill", "spelling quiz", "vocabulary quiz" or "comprehension quiz on water" inside live talk and Massai asks, listens, marks and encourages aloud - with quiz progress and "your turn" in the status, a bright or soft face for right and wrong, and spoken controls ("repeat", "hint", "skip", "stop quiz"). Spoken answers are understood as words, digits, fractions ("three fourths", "three over four", 0.75) and spelled-out letters; filler like "um the answer is" is ignored; answers that start with a digit no longer pass for a longer number. Fraction drill questions now really are simplified (1/3 + 5/3 = 2, not 18/9).</p>
+<p class="note"><b>Version 9.19 streams Massai Live</b>: the first sentence is shown and spoken while the rest of the answer is still being written. The live request asks the server for a stream; Groq answers word by word, the presence fills the same bubble as tokens arrive, speaks complete sentences in order and lips move on word boundaries; if streaming is unavailable the reply falls back to a normal one-piece answer with no visible seam. The phone queues streamed sentences through the native voice and only gives the ears back when the voice has really finished. The footer now shows time-to-first-word (e.g. "0.6s · via groq").</p>
 <p class="note">A download that still shows <b>27.6 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
@@ -4951,8 +4951,8 @@ settings page, choose Google.</p>
       const bringYourOwn = knownProviders.includes(byokProvider) && byokKey.length >= 8 ? byokProvider : ''
       const apiKey = bringYourOwn === 'deepseek' ? byokKey : (process.env.DEEPSEEK_API_KEY ?? '')
       if (apiKey === '') { respond(res, 200, { ok: false, reason: 'nokey', say: 'i have no voice to think with here.' }); return }
-      let body: { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown }
-      try { body = JSON.parse(await readBody(req)) as { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown } } catch {
+      let body: { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown; stream?: unknown }
+      try { body = JSON.parse(await readBody(req)) as { text?: unknown; context?: unknown; history?: unknown; style?: unknown; lookup?: unknown; backbone?: unknown; tone?: unknown; live?: unknown; stream?: unknown } } catch {
         respond(res, 400, { error: 'expected json' }); return
       }
       const question = String(body.text ?? '').slice(0, 500).trim()
@@ -4973,6 +4973,10 @@ settings page, choose Google.</p>
       // fits. It never claims to be human; it is Massai, talking. The mode is part of the
       // cache key so a spoken answer and a written one are never confused.
       const liveMode = body.live === true
+      // Streaming is a live-talk nicety: the first words are spoken while the rest is still
+      // being written. It is Groq-only for now; every other path answers as one JSON reply,
+      // and the client handles both transparently.
+      const wantsStream = body.stream === true
       // 0 = plain assistant, 1 = oracle. One number the person can move.
       const rawTone = Number((body as { tone?: unknown }).tone ?? (member !== undefined ? member.tone : 0.6))
       const tone = Number.isFinite(rawTone) ? Math.max(0, Math.min(1, rawTone)) : 0.6
@@ -5129,6 +5133,109 @@ settings page, choose Google.</p>
 
       // 1. Groq, whose free tier is generous and fast.
       const groqKey = bringYourOwn === 'groq' ? byokKey : (process.env.GROQ_API_KEY ?? '')
+
+      // 0. Streaming: send the first words as they are generated. If anything fails before
+      // the first word leaves, no headers have been written and the ordinary chain below
+      // answers in one piece, so an old client or a flaky stream still gets an answer.
+      if (wantsStream && groqKey !== '' && (backbone === 'auto' || backbone === 'groq')) {
+        const streamStartedAt = Date.now()
+        let streamHeadersSent = false
+        let streamText = ''
+        let streamDone = false
+        let clientGone = false
+        const streamWrite = (event: unknown): void => {
+          if (res.writableEnded || res.destroyed) { clientGone = true; return }
+          if (streamHeadersSent !== true) {
+            streamHeadersSent = true
+            res.writeHead(200, {
+              'content-type': 'text/event-stream; charset=utf-8',
+              'cache-control': 'no-cache, no-transform',
+              connection: 'keep-alive',
+              'x-accel-buffering': 'no',
+            })
+          }
+          res.write('data: ' + JSON.stringify(event) + '\n\n')
+        }
+        try {
+          const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${groqKey}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              model: process.env.GROQ_MODEL ?? 'qwen/qwen3.8-27b',
+              messages: [{ role: 'system', content: systemText }, ...messages.slice(1)],
+              max_tokens: liveMode ? 240 : 400,
+              temperature: 0.8,
+              stream: true,
+            }),
+            signal: AbortSignal.timeout(20_000),
+          })
+          if (response.ok && response.body !== null) {
+            const reader = response.body.getReader()
+            const decoder = new TextDecoder()
+            let buffer = ''
+            let firstDelta = true
+            while (streamDone !== true && clientGone !== true) {
+              const read = await reader.read()
+              if (read.done === true) break
+              buffer += decoder.decode(read.value, { stream: true })
+              let newline = buffer.indexOf('\n')
+              while (newline >= 0) {
+                const line = buffer.slice(0, newline).trim()
+                buffer = buffer.slice(newline + 1)
+                newline = buffer.indexOf('\n')
+                if (line === '' || !line.startsWith('data:')) continue
+                const raw = line.slice(5).trim()
+                if (raw === '[DONE]') { streamDone = true; break }
+                try {
+                  const chunk = JSON.parse(raw) as { choices?: Array<{ delta?: { content?: string } }>; error?: { message?: string } }
+                  if (chunk.error !== undefined) throw new Error(chunk.error.message ?? 'stream error')
+                  const delta = chunk.choices?.[0]?.delta?.content ?? ''
+                  if (delta !== '') {
+                    if (firstDelta) {
+                      firstDelta = false
+                      streamWrite({ type: 'start', via: 'groq' })
+                    }
+                    streamText += delta
+                    streamWrite({ type: 'delta', text: delta })
+                    if (clientGone === true) break
+                  }
+                } catch (chunkError) {
+                  if (chunkError instanceof Error && chunkError.message === 'stream error') throw chunkError
+                }
+              }
+            }
+            try { await reader.cancel() } catch { /* the stream is already over */ }
+            if (clientGone !== true && streamText.trim() !== '') {
+              const clipped = streamText.trim().slice(0, 600)
+              const source = reference === undefined ? undefined : { title: reference.title, url: reference.url }
+              noteProvider('groq', true, 'streamed')
+              noteAsk('groq', Date.now() - streamStartedAt, 0)
+              rememberAnswer(clipped, source)
+              if (streamHeadersSent !== true) streamWrite({ type: 'start', via: 'groq' })
+              streamWrite({ type: 'done', ok: true, answer: clipped, via: 'groq', backbone, ...(source === undefined ? {} : { source }) })
+              if (res.writableEnded !== true) res.end()
+              return
+            }
+            if (clientGone !== true) noteProvider('groq', false, 'empty stream')
+          } else {
+            noteProvider('groq', false, 'stream http ' + String(response.status))
+          }
+        } catch (streamError) {
+          if (streamHeadersSent === true) {
+            if (clientGone !== true && res.writableEnded !== true) {
+              try {
+                streamWrite({ type: 'error', say: 'the line went quiet. ask me again.' })
+                res.end()
+              } catch { /* the client is already gone */ }
+            }
+            noteAsk('failed', Date.now() - streamStartedAt, 0)
+            return
+          }
+          noteProvider('groq', false, 'stream transport')
+          void streamError
+        }
+      }
+
       if (answer === '' && groqKey !== '' && (backbone === 'auto' || backbone === 'groq')) {
         try {
           const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {

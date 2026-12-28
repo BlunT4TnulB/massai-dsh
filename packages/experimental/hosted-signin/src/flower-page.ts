@@ -9542,6 +9542,15 @@ function askTheMind(question) {
       + 'a note, a reminder, music, calls, texts, an alarm, the torch, the battery, an app, or a riddle.');
     return;
   }
+  // Live talk streams the server's words: it can start speaking the first sentence before
+  // the rest has arrived. Any failure before the first word falls back to the normal reply.
+  if (window.__massaiLiveActive === true && typeof window.__massaiLiveStreamAsk === 'function' && navigator.onLine !== false) {
+    const streaming = window.__massaiLiveStreamAsk(question, {
+      context: context, history: askHistory, style: MIND.answerStyle, lookup: MIND.lookItUp,
+      backbone: MIND.backbone, tone: MIND.presence, persona: PERSONA,
+    });
+    if (streaming === true) return;
+  }
   flashNote('thinking…');
   fetch('/api/mind/ask', {
     method: 'POST',
@@ -33519,6 +33528,377 @@ try {
       synth.speak(u);
     } catch (error) { void error }
   }
+
+  // --- streaming: the first sentence is spoken while the rest is still being written ---
+  var liveStreamActive = false;
+  var liveStreamAbort = null;
+  var liveStreamText = '';
+  var liveStreamSpoken = 0;
+  var liveStreamBubble = null;
+  var liveStreamMessage = null;
+  var liveStreamQueue = 0;
+  var liveStreamDone = false;
+  var liveStreamFirstAt = 0;
+  var liveStreamQuestion = '';
+  var liveStreamVia = '';
+  var liveStreamEndsAt = 0;
+  var liveStreamLegacyNative = false;
+
+  function liveAbortStream() {
+    liveStreamActive = false;
+    if (liveStreamAbort !== null) {
+      try { liveStreamAbort.abort(); } catch (error) { void error }
+      liveStreamAbort = null;
+    }
+    liveStreamText = '';
+    liveStreamSpoken = 0;
+    liveStreamBubble = null;
+    liveStreamMessage = null;
+    liveStreamQueue = 0;
+    liveStreamDone = true;
+    liveStreamFirstAt = 0;
+    liveStreamQuestion = '';
+    liveStreamEndsAt = 0;
+    liveStreamLegacyNative = false;
+  }
+
+  function liveSpeakStreamChunk(text, last) {
+    var clean = String(text || '').trim();
+    if (clean === '') return;
+    if (liveBridge && typeof liveBridge.speakQueue === 'function') {
+      liveLipSyncMode = 'estimate';
+      try { liveBridge.speakQueue(clean); } catch (error) { void error }
+      liveStreamEndsAt = Math.max(Date.now(), liveStreamEndsAt) + liveSpeakMs(clean);
+      liveSpeakUntil = liveStreamEndsAt + 300;
+      liveSpeakCap = Math.max(liveSpeakCap, liveStreamEndsAt + 4000);
+      return;
+    }
+    if (liveStreamLegacyNative === true) return;
+    liveLipSyncMode = 'boundary';
+    try {
+      var synth = window.speechSynthesis;
+      if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { liveLipSyncMode = 'estimate'; return; }
+      var u = new window.SpeechSynthesisUtterance(clean);
+      u.rate = 0.96;
+      try { u.pitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94; } catch (error) { u.pitch = 0.94; }
+      u.volume = 0.86;
+      liveStreamQueue += 1;
+      u.onstart = function () { if (liveOpenState === true) { liveSpeakUntil = Date.now() + 90000; liveSpeakCap = Date.now() + 90000; } };
+      u.onboundary = function () { liveBoundaryAt = Date.now(); };
+      u.onend = function () {
+        if (liveOpenState !== true) return;
+        liveStreamQueue = Math.max(0, liveStreamQueue - 1);
+        if (liveStreamDone === true && liveStreamQueue === 0) liveSpeakUntil = Date.now() + 140;
+      };
+      u.onerror = function () {
+        liveStreamQueue = Math.max(0, liveStreamQueue - 1);
+        if (liveStreamDone === true && liveStreamQueue === 0) liveSpeakUntil = Date.now() + 140;
+      };
+      synth.speak(u);
+    } catch (error) {
+      liveStreamQueue = Math.max(0, liveStreamQueue - 1);
+    }
+  }
+
+  function liveDrainStreamSpeech(final) {
+    var pending = liveStreamText.slice(liveStreamSpoken);
+    if (pending.trim() === '') return;
+    var cut = -1;
+    if (final === true) {
+      cut = pending.length;
+    } else {
+      for (var i = 0; i < pending.length; i += 1) {
+        var ch = pending.charAt(i);
+        if ((ch === '.' || ch === '!' || ch === '?' || ch === '\n') && (i + 1 >= pending.length || /\s/.test(pending.charAt(i + 1)) || i + 1 === pending.length)) {
+          if (i + 1 >= pending.length || /\s/.test(pending.charAt(i + 1))) cut = i + 1;
+        }
+      }
+      if (cut < 0 && pending.length >= 140) {
+        var sp = pending.lastIndexOf(' ', 140);
+        if (sp > 40) cut = sp + 1;
+      }
+    }
+    if (cut <= 0) return;
+    var chunk = pending.slice(0, cut).trim();
+    liveStreamSpoken += cut;
+    if (chunk !== '') liveSpeakStreamChunk(chunk, final === true && cut >= pending.length);
+  }
+
+  function liveStreamDelta(delta) {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    if (liveStreamFirstAt === 0) {
+      liveStreamFirstAt = Date.now();
+      liveLatency = Math.max(0, liveStreamFirstAt - liveAskAt);
+      liveAskAt = 0;
+      liveVia = liveStreamVia;
+      liveState = 'speaking';
+      liveSpeakStartedAt = Date.now();
+      liveSpeakCap = Date.now() + 90000;
+      liveSpeakUntil = Date.now() + 90000;
+      liveBargeSince = 0;
+      liveBoundaryAt = 0;
+      liveHint();
+      liveStateNode();
+      liveUpdateMeta();
+    }
+    liveStreamText += delta;
+    if (liveStreamBubble === null) {
+      liveAppend('massai', liveStreamText);
+      liveStreamBubble = liveEls.log ? liveEls.log.lastElementChild : null;
+      liveStreamMessage = liveMessages.length > 0 ? liveMessages[liveMessages.length - 1] : null;
+    } else {
+      if (liveStreamBubble) liveStreamBubble.textContent = liveStreamText;
+      if (liveStreamMessage) liveStreamMessage.text = liveStreamText;
+      try { if (liveEls.log) liveEls.log.scrollTop = liveEls.log.scrollHeight; } catch (error) { void error }
+    }
+    liveExpression = liveTone(liveStreamText);
+    liveDrainStreamSpeech(false);
+  }
+
+  function liveStreamDoneEvent(evt) {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    liveStreamActive = false;
+    liveStreamAbort = null;
+    var full = evt !== null && typeof evt === 'object' && typeof evt.answer === 'string' && evt.answer.trim() !== '' ? evt.answer.trim() : liveStreamText.trim();
+    if (full === '') { liveStreamError('the line went quiet. ask me again.'); return; }
+    if (liveStreamBubble === null) {
+      liveStreamText = full;
+      liveAppend('massai', full);
+      liveStreamBubble = liveEls.log ? liveEls.log.lastElementChild : null;
+      liveStreamMessage = liveMessages.length > 0 ? liveMessages[liveMessages.length - 1] : null;
+      if (liveStreamFirstAt === 0) {
+        liveStreamFirstAt = Date.now();
+        liveLatency = Math.max(0, liveStreamFirstAt - liveAskAt);
+        liveAskAt = 0;
+        liveState = 'speaking';
+        liveSpeakStartedAt = Date.now();
+        liveSpeakCap = Date.now() + 90000;
+        liveSpeakUntil = Date.now() + 90000;
+        liveStateNode();
+      }
+    } else if (full !== liveStreamText) {
+      liveStreamText = full;
+      if (liveStreamBubble) liveStreamBubble.textContent = full;
+      if (liveStreamMessage) liveStreamMessage.text = full;
+      try { if (liveEls.log) liveEls.log.scrollTop = liveEls.log.scrollHeight; } catch (error) { void error }
+    }
+    liveLastAnswer = full;
+    liveStreamDone = true;
+    if (evt !== null && typeof evt === 'object' && typeof evt.via === 'string' && evt.via !== '') liveStreamVia = evt.via;
+    liveVia = liveStreamVia;
+    if (liveLatency < 0) { liveLatency = Math.max(0, Date.now() - liveAskAt); liveAskAt = 0; }
+    var sourceTitle = evt !== null && typeof evt === 'object' && evt.source !== null && typeof evt.source === 'object' && typeof evt.source.title === 'string' ? String(evt.source.title) : '';
+    liveSourceLabel = sourceTitle !== '' ? sourceTitle : 'the mind over the line';
+    liveUpdateMeta();
+    liveExpression = liveTone(full);
+    liveHint();
+    liveDrainStreamSpeech(true);
+    if (liveStreamLegacyNative === true && liveBridge && typeof liveBridge.speak === 'function') {
+      try { liveBridge.speak(full); } catch (error) { void error }
+      liveSpeakUntil = Date.now() + liveSpeakMs(full) + 300;
+      liveSpeakCap = liveSpeakUntil + 4000;
+    }
+    var hasSpeech = (liveBridge && (typeof liveBridge.speakQueue === 'function' || typeof liveBridge.speak === 'function')) || (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function');
+    if (hasSpeech !== true) {
+      liveSpeakUntil = Date.now() + 260;
+    } else if (liveStreamLegacyNative !== true && !(liveBridge && typeof liveBridge.speakQueue === 'function')) {
+      if (liveStreamQueue === 0) liveSpeakUntil = Date.now() + 140;
+    }
+    try { rememberTurn('user', liveStreamQuestion); rememberTurn('assistant', full); } catch (error) { void error }
+    try { showSource(sourceTitle !== '' ? sourceTitle : 'the mind over the line'); } catch (error) { void error }
+    liveStateNode();
+  }
+
+  function liveStreamError(message) {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    liveStreamActive = false;
+    liveStreamAbort = null;
+    var note = String(message || 'the line went quiet. ask me again.');
+    if (liveStreamBubble === null || liveStreamText.trim() === '') {
+      liveStreamDone = true;
+      liveStreamText = '';
+      liveStreamSpoken = 0;
+      liveAppend('massai', note);
+      liveLastAnswer = note;
+      liveExpression = 'soft';
+      liveState = 'speaking';
+      liveStateNode();
+      liveHint(note);
+      liveSpeakStartedAt = Date.now();
+      liveSpeakCap = Date.now() + 8000;
+      liveSpeakUntil = Date.now() + liveSpeakMs(note) + 200;
+      if (liveBridge && typeof liveBridge.speakQueue === 'function') { try { liveBridge.speakQueue(note); } catch (error) { void error } liveSpeakUntil = Date.now() + liveSpeakMs(note) + 300; }
+      else if (liveBridge && typeof liveBridge.speak === 'function') { try { liveBridge.speak(note); } catch (error) { void error } }
+      else { liveSpeakStreamChunk(note, true); }
+      return;
+    }
+    liveStreamDone = true;
+    liveLastAnswer = liveStreamText;
+    liveDrainStreamSpeech(true);
+    liveHint(note);
+    if (!(liveBridge && typeof liveBridge.speakQueue === 'function') && !(window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function')) liveSpeakUntil = Date.now() + 140;
+    if (liveStreamQueue === 0 && liveStreamBubble !== null) liveSpeakUntil = Date.now() + 140;
+  }
+
+  function liveStreamHandleJson(body, question) {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    liveStreamActive = false;
+    liveStreamAbort = null;
+    liveStreamDone = true;
+    if (body !== null && typeof body === 'object' && body.ok === true && typeof body.answer === 'string') {
+      var source = body.source !== null && typeof body.source === 'object' && typeof body.source.title === 'string' ? body.source : null;
+      try { window.__massaiLastVia = typeof body.via === 'string' ? body.via : ''; } catch (error) { void error }
+      try { showSource(source === null ? 'the mind over the line' : String(source.title)); } catch (error) { void error }
+      try { rememberTurn('user', question); rememberTurn('assistant', body.answer); } catch (error) { void error }
+      liveSay(body.answer);
+      return;
+    }
+    if (body !== null && typeof body === 'object' && typeof body.say === 'string') { liveSay(body.say); return; }
+    liveSay('the line went quiet. ask me again.');
+  }
+
+  function liveStreamFinishRemote() {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    if (liveStreamText.trim() !== '') {
+      liveStreamDoneEvent({ answer: liveStreamText, via: liveStreamVia });
+      return;
+    }
+    liveStreamError('the line went quiet. ask me again.');
+  }
+
+  function liveStreamEvent(evt) {
+    if (liveOpenState !== true || liveStreamActive !== true) return;
+    if (evt === null || typeof evt !== 'object') return;
+    if (evt.type === 'start') { if (typeof evt.via === 'string') liveStreamVia = evt.via; return; }
+    if (evt.type === 'delta' && typeof evt.text === 'string') { liveStreamDelta(evt.text); return; }
+    if (evt.type === 'done') { liveStreamDoneEvent(evt); return; }
+    if (evt.type === 'error') { liveStreamError(typeof evt.say === 'string' ? evt.say : 'the line went quiet. ask me again.'); return; }
+  }
+
+  function liveStreamPayload(question, opts, withStream) {
+    var payload = {
+      text: String(question || ''),
+      context: opts && opts.context ? String(opts.context) : '',
+      history: opts && Array.isArray(opts.history) ? opts.history : [],
+      style: opts ? opts.style : undefined,
+      lookup: opts ? opts.lookup : undefined,
+      backbone: opts ? opts.backbone : undefined,
+      tone: opts ? opts.tone : undefined,
+      persona: opts ? opts.persona : undefined,
+      live: true,
+    };
+    if (withStream === true) payload.stream = true;
+    return payload;
+  }
+
+  function liveStreamFallback(question, opts, controller) {
+    if (liveOpenState !== true || liveStreamActive !== true || liveStreamAbort !== controller) return;
+    fetch('/api/mind/ask', {
+      method: 'POST',
+      headers: keyHeaders(),
+      body: JSON.stringify(liveStreamPayload(question, opts, false)),
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (body) { liveStreamHandleJson(body, question); })
+      .catch(function () {
+        if (liveOpenState !== true || liveStreamActive !== true) return;
+        liveStreamActive = false;
+        liveStreamAbort = null;
+        liveSay('the line went quiet. ask me again.');
+      });
+  }
+
+  function liveStreamAsk(question, opts) {
+    if (liveOpenState !== true) return false;
+    liveAbortStream();
+    liveStopListening();
+    liveHush();
+    liveState = 'thinking';
+    liveStateNode();
+    liveHint('thinking…');
+    liveAskAt = Date.now();
+    liveLatency = -1;
+    liveVia = '';
+    liveSourceLabel = '';
+    liveUpdateMeta();
+    liveStreamActive = true;
+    liveStreamDone = false;
+    liveStreamText = '';
+    liveStreamSpoken = 0;
+    liveStreamBubble = null;
+    liveStreamMessage = null;
+    liveStreamQueue = 0;
+    liveStreamFirstAt = 0;
+    liveStreamVia = '';
+    liveStreamEndsAt = 0;
+    liveStreamQuestion = String(question || '');
+    liveStreamLegacyNative = !!(liveBridge && typeof liveBridge.speak === 'function' && typeof liveBridge.speakQueue !== 'function');
+    var controller = new AbortController();
+    liveStreamAbort = controller;
+    var headers = keyHeaders();
+    fetch('/api/mind/ask', {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify(liveStreamPayload(liveStreamQuestion, opts, true)),
+      signal: controller.signal,
+    })
+      .then(function (response) {
+        if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+        var contentType = String(response.headers.get('content-type') || '');
+        if (response.ok !== true || contentType.indexOf('text/event-stream') < 0 || response.body === null) {
+          return response.text().then(function (raw) {
+            if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+            var parsed = null;
+            try { parsed = JSON.parse(raw); } catch (error) { parsed = null; }
+            if (parsed !== null && typeof parsed === 'object') { liveStreamHandleJson(parsed, liveStreamQuestion); return; }
+            liveStreamFallback(liveStreamQuestion, opts, controller);
+          });
+        }
+        var reader = response.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+        var consume = function () {
+          var newline = buffer.indexOf('\n');
+          while (newline >= 0) {
+            var line = buffer.slice(0, newline).trim();
+            buffer = buffer.slice(newline + 1);
+            newline = buffer.indexOf('\n');
+            if (line === '' || line.indexOf('data:') !== 0) continue;
+            var raw = line.slice(5).trim();
+            if (raw === '' || raw === '[DONE]') continue;
+            try { liveStreamEvent(JSON.parse(raw)); } catch (error) { void error }
+            if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+          }
+        };
+        var pump = function () {
+          return reader.read().then(function (result) {
+            if (liveStreamActive !== true || liveStreamAbort !== controller) { try { reader.cancel(); } catch (error) { void error } return; }
+            if (result.done === true) {
+              try { buffer += decoder.decode(); } catch (error) { void error }
+              consume();
+              liveStreamFinishRemote();
+              return;
+            }
+            buffer += decoder.decode(result.value, { stream: true });
+            consume();
+            if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+            return pump();
+          });
+        };
+        return pump().catch(function (error) {
+          if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+          if (error && error.name === 'AbortError') return;
+          liveStreamError('the line went quiet. ask me again.');
+        });
+      })
+      .catch(function (error) {
+        if (liveStreamActive !== true || liveStreamAbort !== controller) return;
+        if (error && error.name === 'AbortError') return;
+        liveStreamFallback(liveStreamQuestion, opts, controller);
+      });
+    return true;
+  }
+
   function liveSay(text) {
     if (liveOpenState !== true) return;
     var clean = String(text || '').trim();
@@ -33637,6 +34017,7 @@ try {
       closeLive();
       return 'live talk closed.';
     }
+    liveAbortStream();
     liveStopListening();
     liveHush();
     liveAppend('you', clean);
@@ -33663,6 +34044,7 @@ try {
   }
   function liveInterrupt() {
     if (liveOpenState !== true) return;
+    liveAbortStream();
     liveHush();
     liveState = 'listening';
     liveStateNode();
@@ -33728,6 +34110,7 @@ try {
   function liveBargeIn() {
     if (liveOpenState !== true) return;
     liveBargeCount += 1;
+    liveAbortStream();
     liveHush();
     liveState = 'listening';
     liveStateNode();
@@ -34119,10 +34502,14 @@ try {
     liveLipSyncMode = 'estimate'; liveBoundaryAt = 0; liveWordPulse = 0; liveMouthUntil = 0;
     liveAskAt = 0; liveLatency = -1; liveVia = ''; liveSourceLabel = ''; liveExpression = 'warm';
     liveMicState = 'off'; liveStream = null; liveAnalyser = null; liveAudioCtx = null; liveVadBuf = null;
+    liveStreamActive = false; liveStreamAbort = null; liveStreamText = ''; liveStreamSpoken = 0;
+    liveStreamBubble = null; liveStreamMessage = null; liveStreamQueue = 0; liveStreamDone = true;
+    liveStreamFirstAt = 0; liveStreamQuestion = ''; liveStreamVia = ''; liveStreamEndsAt = 0; liveStreamLegacyNative = false;
     window.__massaiLiveActive = true;
     window.__massaiLiveOwnVoice = true;
     window.__massaiLiveSay = liveSay;
     window.__massaiLiveSource = liveSource;
+    window.__massaiLiveStreamAsk = liveStreamAsk;
     liveBridge = liveHost();
     liveNative = !!(liveBridge && typeof liveBridge.setLiveChat === 'function');
     if (liveBridge && typeof liveBridge.setLiveChat === 'function') { try { liveBridge.setLiveChat(true); } catch (error) { void error } }
@@ -34195,6 +34582,7 @@ try {
   function closeLive() {
     if (liveOpenState !== true) return 'live talk is not open.';
     liveOpenState = false;
+    liveAbortStream();
     liveStopListening();
     liveHush();
     liveStopVad();
@@ -34202,6 +34590,7 @@ try {
     window.__massaiLiveOwnVoice = false;
     window.__massaiLiveSay = null;
     window.__massaiLiveSource = null;
+    window.__massaiLiveStreamAsk = null;
     try { delete window.__massaiLastVia; } catch (error) { void error }
     liveEnergy = 0; liveNod = 0; liveNodTarget = 0; liveMm = false; liveLatency = -1; liveVia = ''; liveSourceLabel = '';
     if (liveBridge && typeof liveBridge.setLiveChat === 'function' && liveNative === true) { try { liveBridge.setLiveChat(false); } catch (error) { void error } }
@@ -34237,6 +34626,7 @@ try {
       expression: liveExpression,
       meta: liveEls.meta ? liveEls.meta.textContent : '',
       quiz: window.__massaiQuiz ? { topic: window.__massaiQuiz.topic, index: window.__massaiQuiz.index, total: window.__massaiQuiz.total, correct: window.__massaiQuiz.correct } : null,
+      streaming: liveStreamActive,
     };
   }
   window.__massaiLive = {
