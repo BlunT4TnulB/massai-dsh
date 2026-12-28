@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.19'
+const ASSIST_VERSION = '9.20'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.19'
+const ASSIST_CACHE_KEY = '9.20'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -1846,12 +1846,12 @@ document.querySelectorAll('[data-do]').forEach(function (button) {
     if (what === 'files') {
       out.textContent = 'looking…';
       fetch('/api/drive/files').then(function (r) { return r.json() }).then(function (b) {
-        out.textContent = b.ok ? ((b.files || []).map(function (f) { return f.name + '  ' + f.modified; }).join('\n') || 'no files yet.') : (b.error || 'no');
+        out.textContent = b.ok ? ((b.files || []).map(function (f) { return f.name + '  ' + f.modified; }).join('\\n') || 'no files yet.') : (b.error || 'no');
       }).catch(function () { out.textContent = 'no answer.' });
       return;
     }
     var list = what === 'notes' ? read('massai_notes') : read('massai_memos');
-    var text = list.map(function (item) { return (item.text || item.summary || '') + (item.at ? '  (' + new Date(item.at).toISOString().slice(0, 16) + ')' : ''); }).join('\n');
+    var text = list.map(function (item) { return (item.text || item.summary || '') + (item.at ? '  (' + new Date(item.at).toISOString().slice(0, 16) + ')' : ''); }).join('\\n');
     if (text.trim() === '') { out.textContent = 'nothing saved on this device yet.'; return }
     out.textContent = 'uploading…';
     fetch('/api/drive/note', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.19 streams Massai Live</b>: the first sentence is shown and spoken while the rest of the answer is still being written. The live request asks the server for a stream; Groq answers word by word, the presence fills the same bubble as tokens arrive, speaks complete sentences in order and lips move on word boundaries; if streaming is unavailable the reply falls back to a normal one-piece answer with no visible seam. The phone queues streamed sentences through the native voice and only gives the ears back when the voice has really finished. The footer now shows time-to-first-word (e.g. "0.6s · via groq").</p>
+<p class="note"><b>Version 9.20 wraps up the side missions</b>: the sign-in page script on /access actually runs again (a newline and apostrophes eaten by the template literal had been killing Clerk sign-in), the Google Drive backup page runs again (same newline bug), the chess board has a <b>safety check</b> button and voice command ("safety check", "what's hanging") that names your hanging pieces, attacked-but-defended pieces and loose enemy pieces; Massai Live remembers the last talk on this device ("recap", "what did we talk about", "forget the recap"), and the phone now speaks non-live answers with its native voice. All public pages were crawled for script errors.</p>
 <p class="note">A download that still shows <b>27.6 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

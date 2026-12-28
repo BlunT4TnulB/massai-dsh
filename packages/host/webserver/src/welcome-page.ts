@@ -601,7 +601,7 @@ function clerkScript(publishableKey: string): string {
   const step = (message) => {
     if (debug && new URLSearchParams(location.search).has('clerkdebug')) {
       debug.style.display = 'block'
-      debug.textContent += message + '\n'
+      debug.textContent += message + '\\n'
     }
   }
   step('key: ' + pk.slice(0, 12) + '…')
@@ -616,13 +616,13 @@ function clerkScript(publishableKey: string): string {
     host = decoded.split('$')[0].trim()
   } catch { /* fall through to the failure path */ }
   step('host: ' + host)
-  if (!/^[a-z0-9.-]+[.][a-z]{2,}$/i.test(host)) { fail('Sign-in is unavailable right now — the field below wants the sign-in service's key (pk_…), not a model key. For a model key see /keys.'); return }
+  if (!/^[a-z0-9.-]+[.][a-z]{2,}$/i.test(host)) { fail('Sign-in is unavailable right now — the field below wants the sign-in service’s key (pk_…), not a model key. For a model key see /keys.'); return }
   const script = document.createElement('script')
   script.src = 'https://' + host + '/npm/@clerk/clerk-js@5/dist/clerk.browser.js'
   script.async = true
   script.setAttribute('data-clerk-publishable-key', pk)
   step('loading clerk-js…')
-  script.onerror = () => { step('clerk-js FAILED to load from ' + host); fail('Sign-in could not load (' + host + ') — the field below wants the sign-in service's key (pk_…). Model keys live at /keys.') }
+  script.onerror = () => { step('clerk-js FAILED to load from ' + host); fail('Sign-in could not load (' + host + ') — the field below wants the sign-in service’s key (pk_…). Model keys live at /keys.') }
   script.onload = async () => {
     try {
       const clerk = window.Clerk
@@ -640,13 +640,13 @@ function clerkScript(publishableKey: string): string {
           body: JSON.stringify({ token }),
         })
         if (response.ok) { exchanged = true; location.href = '/start'; return }
-        fail('Sign-in could not be completed — the field below wants the sign-in service's key (pk_…). Model keys live at /keys.')
+        fail('Sign-in could not be completed — the field below wants the sign-in service’s key (pk_…). Model keys live at /keys.')
       }
       if (clerk.session) { step('exchanging existing session…'); await exchange(); return }
       clerk.addListener((resources) => { if (resources.session) { step('session appeared — exchanging…'); void exchange() } })
       for (const button of document.querySelectorAll('[data-clerk]')) {
         button.addEventListener('click', () => {
-          try { step('openSignIn()'); clerk.openSignIn(); step('modal requested') } catch (error) { step('openSignIn threw: ' + String(error)); fail('Sign-in could not open — the field below wants the sign-in service's key (pk_…). Model keys live at /keys.') }
+          try { step('openSignIn()'); clerk.openSignIn(); step('modal requested') } catch (error) { step('openSignIn threw: ' + String(error)); fail('Sign-in could not open — the field below wants the sign-in service’s key (pk_…). Model keys live at /keys.') }
         })
       }
     } catch (error) { step('load threw: ' + String(error)); fail('Sign-in could not start — paste a key below.') }

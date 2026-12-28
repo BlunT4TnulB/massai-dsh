@@ -1300,6 +1300,7 @@ function obey(raw) {
   if (/^(review|analyses?|analyse|analyze) (my |the )?chess( game)?$|^chess review$|^review the chess$/.test(text)) { try { return reply(window.__massaiChess.review()); } catch (error) { return 'play a game first, then ask me to review it.' } }
   if (/^chess (stats|record|score)$|^how am i doing at chess$/.test(text)) { try { const stats = window.__massaiChess.stats(); return 'chess: ' + stats.games + ' games recorded, ' + stats.wins + ' wins, ' + stats.losses + ' losses, ' + stats.draws + ' draws. the book has ' + stats.book + ' positions learned. level: ' + stats.level + '.'; } catch (error) { return 'the chess record is empty so far.' } }
   if (/^train (your |the )?chess$|^practice (your |the )?chess$|^play yourself$/.test(text)) { try { return reply(window.__massaiChess.train(2)); } catch (error) { return 'the chess trainer is not ready.' } }
+  if (/^(safety check|check my safety|what'?s hanging|whats hanging|what is hanging|is anything hanging|is anything of mine hanging|scan for blunders|blunder check|is my piece safe|before i move)$/.test(text)) { try { return reply(window.__massaiChess.safety()); } catch (error) { return 'open the chess board first, then ask for a safety check.'; } }
   // "play solitaire" is a game, not a Spotify search. Say so before the music branch
   // can take the word "play" and the catalogue name after it.
   if (/^(play |start )?solitaire$/.test(text)) { openSolitaire(); return reply('solitaire. tap a card, then tap where it goes.'); }
@@ -3479,6 +3480,7 @@ function offlineAnswer(question) {
   if (/^sparring$|^run a sparring series$|^sparring series$|^match series$|^run a match series$/.test(said)) { const roundsMatch = /(\d+)/.exec(said); try { return window.__massaiChess.series(roundsMatch !== null ? Number(roundsMatch[1]) : 2); } catch (error) { return 'the sparring series could not start.' } }
   if (/^chess progress$|^am i improving$|^how am i improving at chess$|^show my chess progress$/.test(said)) { try { return window.__massaiChess.progress(); } catch (error) { return 'play a few games and ask again.' } }
   if (/^blunder report$|^(analyse|analyze) my (chess )?games$|^how do i (lose|blunder) (pieces|games)$/.test(said)) { try { return window.__massaiChess.blunderReport(); } catch (error) { return 'play a game first and i will tag the blunders.' } }
+  if (/^(safety check|check my safety|what'?s hanging|whats hanging|what is hanging|is anything hanging|is anything of mine hanging|scan for blunders|blunder check|is my piece safe|before i move)$/.test(said)) { try { return window.__massaiChess.safety(); } catch (error) { return 'open the chess board first, then ask for a safety check.'; } }
   if (/^tactics drill$|^puzzle me$|^(practise|practice) my blunders$|^chess puzzle$|^next puzzle$|^another puzzle$/.test(said)) { let puzzleReply = ''; try { puzzleReply = window.__massaiChess.startPuzzle(); } catch (error) { puzzleReply = 'the puzzle could not start.'; } if (/^puzzle from/.test(puzzleReply)) { try { window.__massaiChess.open(); } catch (error) { void error } } return puzzleReply; }
   if (/^tactics progress$|^puzzle progress$|^how many puzzles( do i have)?$/.test(said)) { try { return window.__massaiChess.puzzleProgressText(); } catch (error) { return 'play a game first and i will build puzzles from it.' } }
   if (/^puzzle hint$|^hint for the puzzle$/.test(said)) { try { return window.__massaiChess.puzzleHint(); } catch (error) { return 'no puzzle is running.' } }
@@ -5781,6 +5783,7 @@ function offlineAnswer(question) {
         + '<div class="cg-footer"><div class="cg-status" id="cgStatus" aria-live="polite"></div>'
         + '<button class="cg-btn" id="cgSkin">skin</button>'
         + '<button class="cg-btn" id="cgHint">hint</button>'
+        + '<button class="cg-btn" id="cgSafety">safety</button>'
         + '<button class="cg-btn" id="cgLevelBtn">level</button>'
         + '<button class="cg-btn" id="cgReview">review</button>'
         + '<button class="cg-btn" id="cgTrain">practice</button>'
@@ -5797,6 +5800,8 @@ function offlineAnswer(question) {
       document.getElementById('cgClose').addEventListener('click', close);
       document.getElementById('cgNew').addEventListener('click', () => { window.__massaiChess.reset(); selected = -1; render(); });
       document.getElementById('cgHint').addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.hint()); });
+      const cgSafety = document.getElementById('cgSafety');
+      if (cgSafety !== null) cgSafety.addEventListener('click', () => { if (typeof say === 'function') say(window.__massaiChess.safety()); });
       const levelOrder = ['beginner', 'intermediate', 'advanced', 'master', 'club', 'grandmaster'];
       const levelButton = document.getElementById('cgLevelBtn');
       if (levelButton !== null) levelButton.addEventListener('click', () => {
@@ -8087,6 +8092,38 @@ const CHESS = (function () {
     return false;
   }
 
+  /** Every piece of byColor that attacks a square (for the safety check, never the search). */
+  function attackersOf(sq, byColor) {
+    const out = [];
+    const targetRow = Math.floor(sq / 8);
+    const targetCol = sq % 8;
+    for (let i = 0; i < 64; i += 1) {
+      const piece = board[i];
+      if (piece === '' || colorOf(piece) !== byColor) continue;
+      const kind = piece.toLowerCase();
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      const dr = Math.abs(row - targetRow);
+      const dc = Math.abs(col - targetCol);
+      if (kind === 'k') { if (dr <= 1 && dc <= 1 && (dr + dc) > 0) out.push(i); continue; }
+      if (kind === 'p') { const dir = byColor === 'w' ? -1 : 1; if (row + dir === targetRow && dc === 1) out.push(i); continue; }
+      if (kind === 'n') { if ((dr === 1 && dc === 2) || (dr === 2 && dc === 1)) out.push(i); continue; }
+      const dirs = kind === 'b' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+        : kind === 'r' ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        : [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const [ddr, ddc] of dirs) {
+        let r = row + ddr;
+        let c = col + ddc;
+        while (r >= 0 && r < 8 && c >= 0 && c < 8) {
+          if (r === targetRow && c === targetCol) { out.push(i); break; }
+          if (board[r * 8 + c] !== '') break;
+          r += ddr; c += ddc;
+        }
+      }
+    }
+    return out;
+  }
+
   function kingSquare(color) {
     const king = color === 'w' ? 'K' : 'k';
     for (let i = 0; i < 64; i += 1) if (board[i] === king) return i;
@@ -8961,6 +8998,55 @@ const CHESS = (function () {
     return 'you can play: ' + moves.slice(0, 14).map((move) => nameOf(move[0]) + '-' + nameOf(move[1])).join(', ') + (moves.length > 14 ? '…' : '') + '.';
   }
 
+  /** Before you move: what is attacked, what is hanging, what can you win. White's view. */
+  function safetyCheck() {
+    if (resigned === true || clockFlagged !== null) return 'the game is over. ' + statusText();
+    if (terminalKind() !== '') return 'the game is over. ' + statusText();
+    const me = 'w';
+    const foe = 'b';
+    const hanging = [];
+    const attackedList = [];
+    const prey = [];
+    const kingSq = kingSquare(me);
+    const inCheck = kingSq >= 0 && attacked(kingSq, foe);
+    for (let i = 0; i < 64; i += 1) {
+      const piece = board[i];
+      if (piece === '' || colorOf(piece) !== me) continue;
+      const kind = piece.toLowerCase();
+      if (kind === 'k') continue;
+      const attackers = attackersOf(i, foe);
+      if (attackers.length === 0) continue;
+      const defenders = attackersOf(i, me);
+      const cheapest = attackers.map(sq => ({ sq, kind: board[sq].toLowerCase(), value: values[board[sq].toLowerCase()] })).sort((a, b) => a.value - b.value)[0];
+      const attackedBy = pieceNames[cheapest.kind] + ' on ' + nameOf(cheapest.sq);
+      const name = pieceNames[kind] + ' on ' + nameOf(i);
+      if (defenders.length === 0) hanging.push(name + ' (attacked by ' + attackedBy + ', undefended)');
+      else if (cheapest.value < values[kind]) attackedList.push(name + ' (attacked by ' + attackedBy + ', defended by ' + defenders.map(sq => pieceNames[board[sq].toLowerCase()] + ' on ' + nameOf(sq)).join(', ') + ')');
+      else attackedList.push(name + ' (attacked by ' + attackedBy + ', defended)');
+    }
+    for (let i = 0; i < 64; i += 1) {
+      const piece = board[i];
+      if (piece === '' || colorOf(piece) !== foe) continue;
+      const kind = piece.toLowerCase();
+      if (kind === 'k') continue;
+      const attackers = attackersOf(i, me);
+      if (attackers.length === 0) continue;
+      const defenders = attackersOf(i, foe);
+      const cheapest = attackers.map(sq => values[board[sq].toLowerCase()]).sort((a, b) => a - b)[0];
+      if (defenders.length === 0) prey.push(pieceNames[kind] + ' on ' + nameOf(i) + ' is undefended');
+      else if (cheapest < values[kind]) prey.push(pieceNames[kind] + ' on ' + nameOf(i) + ' can be won with a cheaper attacker');
+    }
+    let text = 'safety check' + (turn === 'w' ? ' (your move)' : ' (after my reply)') + ': ';
+    if (inCheck) text += 'your king is in check! ';
+    if (hanging.length > 0) text += 'hanging: ' + hanging.slice(0, 4).join('; ') + '. ';
+    else text += 'nothing is hanging. ';
+    if (attackedList.length > 0) text += 'attacked but defended: ' + attackedList.slice(0, 4).join('; ') + '. ';
+    if (prey.length > 0) text += 'their loose pieces: ' + prey.slice(0, 4).join('; ') + '. ';
+    if (!inCheck && hanging.length === 0 && attackedList.length === 0 && prey.length === 0) text += 'no immediate threats or captures. ';
+    text += 'before you move, check the square is defended and nothing else is left hanging.';
+    return text;
+  }
+
   function hint() {
     const move = bestMove(level === 'master' ? 'advanced' : level);
     if (move === null) return 'no move left.';
@@ -9426,6 +9512,7 @@ const CHESS = (function () {
     setLevel: function (name) { if (LEVELS[name]) { level = name; return level; } return level; },
     level: function () { return level; },
     hint: hint,
+    safety: safetyCheck,
     teach: teachingLine,
     selfPlay: selfPlay,
     bookSize: function () { return Object.keys(book).length; },
@@ -10077,6 +10164,15 @@ function speakAloud(text) {
   // The assistant surface asks for the voice when it opens; that is a property of the
   // surface, not a change to the person's saved settings.
   if (!MIND.voiceOut && !FORCED_VOICE) return;
+  // On the phone, the native voice is the one people expect - and the offline WebView is
+  // not guaranteed to have a browser voice at all. No double speech: the browser stays quiet.
+  try {
+    const host = window.MassaiHost;
+    if (host !== null && host !== undefined && typeof host.speak === 'function') {
+      host.speak(String(text));
+      return;
+    }
+  } catch (error) { void error }
   try {
     const synth = window.speechSynthesis;
     if (synth === null || synth === undefined) return;
@@ -33413,6 +33509,9 @@ try {
   var liveVia = '';
   var liveSourceLabel = '';
   var liveExpression = 'warm';
+  var livePrevious = [];
+  var liveForgotten = false;
+  var LIVE_LOG_KEY = 'massai_live_log';
 
   function liveHost() {
     try {
@@ -33508,6 +33607,33 @@ try {
     if (liveOpenState !== true) return;
     liveSourceLabel = String(label || '');
     liveUpdateMeta();
+  }
+  /** The last live talk is kept on this device only, so the presence can remember the thread. */
+  function liveSaveLog() {
+    if (liveForgotten === true) return;
+    try {
+      var turns = liveMessages.filter(function (m) { return m !== null && m !== undefined && typeof m.text === 'string' && m.text.trim() !== ''; }).map(function (m) { return { role: (m.role === 'you' || m.role === 'user') ? 'user' : 'assistant', text: m.text.slice(0, 800), at: m.at || 0 }; });
+      if (turns.length <= 1) return;
+      window.localStorage.setItem(LIVE_LOG_KEY, JSON.stringify(turns.slice(-40)));
+    } catch (error) { void error }
+  }
+  function liveLoadLog() {
+    try {
+      var raw = JSON.parse(window.localStorage.getItem(LIVE_LOG_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(function (m) { return m !== null && m !== undefined && (m.role === 'user' || m.role === 'assistant' || m.role === 'you' || m.role === 'massai') && typeof m.text === 'string'; }).map(function (m) { return { role: (m.role === 'you' || m.role === 'user') ? 'user' : 'assistant', text: m.text, at: m.at || 0 }; }).slice(-40);
+    } catch (error) { return []; }
+  }
+  function liveRecapText() {
+    var turns = (livePrevious !== null && livePrevious !== undefined && livePrevious.length > 0 ? livePrevious : liveMessages.slice(0, -1)).filter(function (m) { return m !== null && m !== undefined && typeof m.text === 'string' && m.text.trim() !== '' && !/^hey\. i'm here/.test(m.text) && !/^forgotten\./.test(m.text); });
+    var asked = turns.filter(function (m) { return m.role === 'user' || m.role === 'you'; }).slice(-3).map(function (m) { return '"' + m.text.slice(0, 90) + '"'; });
+    var replies = turns.filter(function (m) { return m.role === 'assistant' || m.role === 'massai'; });
+    var lastReply = replies.length > 0 ? replies[replies.length - 1] : null;
+    if (asked.length === 0 && lastReply === null) return 'we have not talked in live talk yet - no recap is saved on this device.';
+    var text = livePrevious !== null && livePrevious !== undefined && livePrevious.length > 0 ? 'last time in live talk' : 'earlier in this talk';
+    if (asked.length > 0) text += ': you asked ' + asked.join(', ');
+    if (lastReply !== null) text += (asked.length > 0 ? ', and ' : ': ') + 'i said "' + lastReply.text.slice(0, 180) + '"';
+    return text + '. ask the next thing, or say continue where we left off.';
   }
   function liveSpeakWeb(text) {
     liveLipSyncMode = 'estimate';
@@ -33706,6 +33832,7 @@ try {
     }
     try { rememberTurn('user', liveStreamQuestion); rememberTurn('assistant', full); } catch (error) { void error }
     try { showSource(sourceTitle !== '' ? sourceTitle : 'the mind over the line'); } catch (error) { void error }
+    liveSaveLog();
     liveStateNode();
   }
 
@@ -33735,6 +33862,7 @@ try {
     liveStreamDone = true;
     liveLastAnswer = liveStreamText;
     liveDrainStreamSpeech(true);
+    liveSaveLog();
     liveHint(note);
     if (!(liveBridge && typeof liveBridge.speakQueue === 'function') && !(window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function')) liveSpeakUntil = Date.now() + 140;
     if (liveStreamQueue === 0 && liveStreamBubble !== null) liveSpeakUntil = Date.now() + 140;
@@ -33907,6 +34035,7 @@ try {
     if (/^(you came back\.|another new guest\?|who is there\?|a guest, or do you have a name here\?|someone new\. guest, or did you bring a word\?|who summons me\?|are you the regular, or someone new\?)$/.test(clean)) return;
     liveLastAnswer = clean;
     liveAppend('massai', clean);
+    liveSaveLog();
     liveState = 'speaking';
     liveStateNode();
     liveSpeakUntil = Date.now() + liveSpeakMs(clean);
@@ -34013,14 +34142,46 @@ try {
     var clean = String(text === undefined || text === null ? '' : text).trim();
     if (clean === '') return 'say or type something first.';
     if (liveOpenState !== true) openLive();
-    if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(clean.toLowerCase())) {
+    const lower = clean.toLowerCase();
+    if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(lower)) {
       closeLive();
       return 'live talk closed.';
+    }
+    // Recap and forget are local: no model call, nothing leaves the device.
+    if (/^(recap|what did we talk about( last time)?|what did we talk about before|where were we|what do you remember( from last time)?|remind me what we talked about)$/.test(lower)) {
+      liveAbortStream();
+      liveStopListening();
+      liveHush();
+      liveAppend('you', clean);
+      liveSaveLog();
+      liveAskAt = 0;
+      liveState = 'speaking';
+      liveStateNode();
+      liveHint();
+      liveSay(liveRecapText());
+      return 'recap.';
+    }
+    if (/^(forget (the )?(recap|live (talk )?memory|what we talked about)|clear (the )?live (talk )?memory|forget our live talks)$/.test(lower)) {
+      liveAbortStream();
+      liveStopListening();
+      liveHush();
+      liveAppend('you', clean);
+      livePrevious = [];
+      liveForgotten = true;
+      try { window.localStorage.removeItem(LIVE_LOG_KEY); } catch (error) { void error }
+      liveAskAt = 0;
+      liveSaveLog();
+      liveState = 'speaking';
+      liveStateNode();
+      liveHint();
+      liveSay('forgotten. the live recaps saved on this device are cleared.');
+      return 'recap cleared.';
     }
     liveAbortStream();
     liveStopListening();
     liveHush();
     liveAppend('you', clean);
+    liveSaveLog();
     liveState = 'thinking';
     liveThinkUntil = Date.now() + 30000;
     liveAskAt = Date.now();
@@ -34487,6 +34648,8 @@ try {
     liveOpenState = true;
     liveState = 'idle';
     liveMessages = [];
+    livePrevious = liveLoadLog();
+    liveForgotten = false;
     liveLastAnswer = '';
     liveListening = false;
     liveRec = null;
@@ -34573,7 +34736,7 @@ try {
     if (silent !== true) {
       setTimeout(function () {
         if (liveOpenState === true && liveMessages.length === 0) {
-          try { say("hey. i'm here. what's on your mind? or say quiz me on fractions to practise."); } catch (error) { void error }
+          try { say("hey. i'm here. what's on your mind? or say quiz me on fractions to practise." + (livePrevious.length > 0 ? ' we can pick up where we left off - say recap.' : '')); } catch (error) { void error }
         }
       }, 480);
     }
@@ -34582,6 +34745,7 @@ try {
   function closeLive() {
     if (liveOpenState !== true) return 'live talk is not open.';
     liveOpenState = false;
+    liveSaveLog();
     liveAbortStream();
     liveStopListening();
     liveHush();
@@ -34627,6 +34791,7 @@ try {
       meta: liveEls.meta ? liveEls.meta.textContent : '',
       quiz: window.__massaiQuiz ? { topic: window.__massaiQuiz.topic, index: window.__massaiQuiz.index, total: window.__massaiQuiz.total, correct: window.__massaiQuiz.correct } : null,
       streaming: liveStreamActive,
+      previousTurns: livePrevious.length,
     };
   }
   window.__massaiLive = {
