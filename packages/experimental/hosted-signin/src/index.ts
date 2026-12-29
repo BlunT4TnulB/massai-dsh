@@ -4822,7 +4822,7 @@ look edible.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 9.20 wraps up the side missions</b>: the sign-in page script on /access actually runs again (a newline and apostrophes eaten by the template literal had been killing Clerk sign-in), the Google Drive backup page runs again (same newline bug), the chess board has a <b>safety check</b> button and voice command ("safety check", "what's hanging") that names your hanging pieces, attacked-but-defended pieces and loose enemy pieces; Massai Live remembers the last talk on this device ("recap", "what did we talk about", "forget the recap"), and the phone now speaks non-live answers with its native voice. All public pages were crawled for script errors.</p>
-<p class="note">A download that still shows <b>27.6 MB</b> is a cached older file, not this one. The button
+<p class="note">A download that still shows <b>28.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
