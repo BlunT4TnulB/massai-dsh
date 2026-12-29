@@ -21569,7 +21569,8 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '2.93';
+const APP_PAGE_VERSION = '9.21';
+try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
   if (old !== null) { old.remove(); return 'update panel closed.' }
@@ -26347,7 +26348,7 @@ function dailyDigestText() {
     const day = Math.max(1, Math.min(28, Number(bill.day) || 1));
     const due = new Date(now.getFullYear(), now.getMonth(), day, 12);
     const diff = (due.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0).getTime()) / 864e5;
-    return diff >= 0 && diff <= 7;
+    return diff >= -7 && diff <= 7;
   });
   const chores = choreLoad();
   const overdue = chores.filter(function (chore) { return choreOverdue(chore); }).length;
@@ -26394,7 +26395,7 @@ function openFamilyWall() {
     const now = new Date();
     const due = new Date(now.getFullYear(), now.getMonth(), day, 12);
     const diff = (due.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0).getTime()) / 864e5;
-    return diff >= 0 && diff <= 7;
+    return diff >= -7 && diff <= 7;
   });
   const wallNight = gameNightLoad();
   const wallChoreList = choreLoad();

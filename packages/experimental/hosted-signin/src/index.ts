@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.20'
+const ASSIST_VERSION = '9.21'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.20'
+const ASSIST_CACHE_KEY = '9.21'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.20 wraps up the side missions</b>: the sign-in page script on /access actually runs again (a newline and apostrophes eaten by the template literal had been killing Clerk sign-in), the Google Drive backup page runs again (same newline bug), the chess board has a <b>safety check</b> button and voice command ("safety check", "what's hanging") that names your hanging pieces, attacked-but-defended pieces and loose enemy pieces; Massai Live remembers the last talk on this device ("recap", "what did we talk about", "forget the recap"), and the phone now speaks non-live answers with its native voice. All public pages were crawled for script errors.</p>
+<p class="note"><b>Version 9.21 is the audit patch</b>: the "check for updates" page had been stuck on version 2.93 and always claimed a newer build existed - it now knows it is 9.21 (and the release helper keeps APP_PAGE_VERSION in step with the assistant version). The CI image build now retries a flaky GHCR push (the old known flake). Every public page and all 151 menu phrases were swept: 0 script errors, 0 thrown phrases (5 phrases navigate to their own pages by design). Also fixed a month-end bug found by the audit: an unpaid recurring bill disappeared from the family wall and daily digest the day after it was due; overdue bills now stay visible for 7 days.</p>
 <p class="note">A download that still shows <b>28.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

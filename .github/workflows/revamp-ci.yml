@@ -107,8 +107,19 @@ jobs:
           # Tag by commit as well as :latest. Render's image service can serve a
           # stale :latest digest; a unique tag makes a deploy deterministic.
           docker build -t ghcr.io/blunt4tnulb/massai:${{ github.sha }} -t ghcr.io/blunt4tnulb/massai:latest .
-          docker push ghcr.io/blunt4tnulb/massai:${{ github.sha }}
-          docker push ghcr.io/blunt4tnulb/massai:latest
+          # GHCR has dropped a push mid-stream with EOF before; retry the push, never the build.
+          for attempt in 1 2 3; do
+            if docker push ghcr.io/blunt4tnulb/massai:${{ github.sha }} \
+              && docker push ghcr.io/blunt4tnulb/massai:latest; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "docker push failed after 3 attempts"
+              exit 1
+            fi
+            echo "docker push attempt $attempt failed - retrying in 10s"
+            sleep 10
+          done
 
       - name: Smoke-test the image (bind + /healthz)
         run: |
