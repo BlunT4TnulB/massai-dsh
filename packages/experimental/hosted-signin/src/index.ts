@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.22'
+const ASSIST_VERSION = '9.23'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.22'
+const ASSIST_CACHE_KEY = '9.23'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.22 adds a read-aloud coach inside Massai Live</b>: say "reading coach" (or "read with me", "let me read") and Massai picks a story from the reading corner, reads line 1, then listens while the child reads each line aloud. A line read clearly (85%+ of words matched in order, with words, misses and retries) advances with praise; a missed word gets a gentle retry with the missed word named; "repeat", "skip", "start over", "next story" and "stop reading" always work. Finishing logs the story and minutes in the reading log, awards a reading star, and saves massai_readaloud stats. The live presence shows reading progress and "your turn", with bright and soft faces for right and wrong.</p>
+<p class="note"><b>Version 9.23 adds a voice picker and phone word-range lip-sync.</b> Open settings &rarr; Voice picker, or say "voice picker" / "next voice" / "use voice 2" / "default voice" (the picker also opens from inside live talk). On the web it lists this browser's voices; on the phone it lists Android's voices and previews the choice through the real TTS. The choice is saved on the device and used by the page voice, live talk, read-along, bedtime stories, storybook reading and the read-aloud coach. On Android, every spoken word range now drives the live mouth (lip-sync mode "range", word pulse) instead of only an estimate.</p>
 <p class="note">A download that still shows <b>28.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

@@ -2713,6 +2713,27 @@ function offlineAnswer(question) {
   if (/^(?:reading coach|read with me|let me read( to you)?|listen to me read|read aloud coach|read to you)$/.test(said)) {
     return 'reading coach lives in live talk - open live talk and say "reading coach". you read a line out loud, i listen and help.';
   }
+  // Voice: choose the voice Massai reads and speaks with. Works from the menu or by voice.
+  if (/^(?:voice picker|voice|voices|choose (?:a |my )?voice|change voice|use another voice|voice settings|what voice)$/.test(said)) {
+    return openVoicePicker();
+  }
+  if (/^(?:next voice|switch voice)$/.test(said)) {
+    const picked = massaiVoiceNext();
+    return 'voice: ' + picked.label + '.';
+  }
+  if (/^use voice (\d+)$/.test(said)) {
+    const index = Number(/^use voice (\d+)$/.exec(said)[1]);
+    const choice = massaiVoiceChoices()[index];
+    if (choice === undefined) return 'there is no voice ' + index + ' - say "voice picker" to see the list.';
+    massaiVoiceChoose(index);
+    massaiVoicePreview('hello. this is the voice i will use.');
+    return 'voice: ' + choice.label + '.';
+  }
+  if (/^(?:use )?(?:the )?default voice$/.test(said)) {
+    massaiVoiceChoose(0);
+    massaiVoicePreview('hello. this is the device default voice.');
+    return 'voice: the device default voice.';
+  }
   // Counting and repetition, exact and instant on the device. This is the thing a
   // speech-to-speech model is famously prone to lose track of; here it is arithmetic.
   const STEP_WORDS = { ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6, sevens: 7, eights: 8, nines: 9, tens: 10, elevens: 11, twelves: 12 };
@@ -10159,6 +10180,194 @@ function voiceEl() {
  * Say one line, letter by letter.
  * @param text - what to say; defaults to the next line in the sequence.
  */
+
+// --- voice picker: choose the voice Massai reads and speaks with -----------------------------
+const VOICE_KEY = 'massai_voice';
+function massaiVoiceLoad() {
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(VOICE_KEY) || 'null');
+    if (saved !== null && typeof saved === 'object' && (saved.mode === 'web' || saved.mode === 'native') && typeof saved.name === 'string' && saved.name !== '') {
+      return { mode: saved.mode, name: saved.name, uri: typeof saved.uri === 'string' ? saved.uri : '', lang: typeof saved.lang === 'string' ? saved.lang : '' };
+    }
+  } catch (error) { void error }
+  return { mode: 'default', name: '', uri: '', lang: '' };
+}
+function massaiVoiceSave(choice) {
+  try {
+    if (choice && choice.mode !== 'default' && typeof choice.name === 'string' && choice.name !== '') {
+      window.localStorage.setItem(VOICE_KEY, JSON.stringify({ mode: choice.mode, name: choice.name, uri: typeof choice.uri === 'string' ? choice.uri : '', lang: typeof choice.lang === 'string' ? choice.lang : '' }));
+    } else {
+      window.localStorage.removeItem(VOICE_KEY);
+    }
+  } catch (error) { void error }
+}
+function massaiNativeVoices() {
+  try {
+    var host = window.MassaiHost;
+    if (host !== null && host !== undefined && typeof host.listVoices === 'function') {
+      var raw = host.listVoices();
+      var list = typeof raw === 'string' ? JSON.parse(raw === '' ? '[]' : raw) : raw;
+      if (Array.isArray(list)) return list;
+    }
+  } catch (error) { void error }
+  return null;
+}
+function massaiWebVoices() {
+  try { return window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : []; } catch (error) { return [] }
+}
+function massaiVoiceChoices() {
+  var nativeList = massaiNativeVoices();
+  if (nativeList !== null) {
+    var nativeOut = [{ mode: 'default', name: '', uri: '', lang: '', label: 'the phone default voice' }];
+    nativeList.forEach(function (entry) {
+      if (entry === null || entry === undefined || typeof entry.name !== 'string' || entry.name === '') return;
+      var label = typeof entry.label === 'string' && entry.label !== '' ? entry.label : (String(entry.locale || 'voice') + ' · ' + entry.name);
+      nativeOut.push({ mode: 'native', name: entry.name, uri: '', lang: typeof entry.lang === 'string' ? entry.lang : '', label: label });
+    });
+    return nativeOut;
+  }
+  var voices = massaiWebVoices();
+  var ordered = voices.slice().sort(function (a, b) {
+    var aEn = /^en/i.test(String(a.lang || '')) ? 0 : 1;
+    var bEn = /^en/i.test(String(b.lang || '')) ? 0 : 1;
+    if (aEn !== bEn) return aEn - bEn;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  var webOut = [{ mode: 'default', name: '', uri: '', lang: '', label: 'the device default voice' }];
+  ordered.forEach(function (entry) {
+    if (entry === null || entry === undefined || typeof entry.name !== 'string' || entry.name === '') return;
+    webOut.push({ mode: 'web', name: entry.name, uri: String(entry.voiceURI || ''), lang: String(entry.lang || ''), label: String(entry.name || 'voice') + (entry.lang ? ' · ' + String(entry.lang) : '') });
+  });
+  return webOut;
+}
+function massaiVoiceApply(utterance) {
+  try {
+    if (utterance === null || utterance === undefined) return;
+    var choice = massaiVoiceLoad();
+    if (choice.mode !== 'web') return;
+    var voices = massaiWebVoices();
+    var found = voices.find(function (entry) { return choice.uri !== '' && String(entry.voiceURI || '') === choice.uri; });
+    if (found === undefined || found === null) found = voices.find(function (entry) { return String(entry.name || '') === choice.name; });
+    if (found !== undefined && found !== null) { utterance.voice = found; if (found.lang) utterance.lang = found.lang; }
+  } catch (error) { void error }
+}
+function massaiVoicePreview(text) {
+  var clean = String(text === undefined || text === null ? 'hello. this is my voice now.' : text).trim();
+  try {
+    var host = window.MassaiHost;
+    if (massaiNativeVoices() !== null && host !== null && host !== undefined && typeof host.speak === 'function') { host.speak(clean); return; }
+    var synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return;
+    synth.cancel();
+    var utterance = new window.SpeechSynthesisUtterance(clean);
+    utterance.rate = 0.95;
+    utterance.volume = 0.8;
+    massaiVoiceApply(utterance);
+    synth.speak(utterance);
+  } catch (error) { void error }
+}
+function massaiVoiceChoose(index) {
+  var choices = massaiVoiceChoices();
+  var choice = choices[index];
+  if (choice === undefined || choice === null) return null;
+  if (choice.mode === 'native') {
+    try { var host = window.MassaiHost; if (host !== null && host !== undefined && typeof host.setVoice === 'function') host.setVoice(choice.name); } catch (error) { void error }
+    massaiVoiceSave(choice);
+  } else if (choice.mode === 'web') {
+    massaiVoiceSave(choice);
+  } else {
+    massaiVoiceSave({ mode: 'default', name: '', uri: '', lang: '' });
+    try { var host2 = window.MassaiHost; if (host2 !== null && host2 !== undefined && typeof host2.setVoice === 'function') host2.setVoice(''); } catch (error) { void error }
+  }
+  uiBeep('confirm'); uiHaptic(8);
+  return choice;
+}
+function massaiVoiceCurrent() {
+  var choice = massaiVoiceLoad();
+  var choices = massaiVoiceChoices();
+  var match = choices.find(function (entry) { return entry.mode === choice.mode && entry.name === choice.name; });
+  return match !== undefined && match !== null ? match.label : (choice.mode === 'default' ? choices[0].label : choice.name);
+}
+function massaiVoiceNext() {
+  var choices = massaiVoiceChoices();
+  if (choices.length <= 1) return { label: massaiVoiceCurrent(), choice: null };
+  var current = massaiVoiceLoad();
+  var index = choices.findIndex(function (entry) { return entry.mode === current.mode && entry.name === current.name; });
+  var nextIndex = (index + 1) % choices.length;
+  var choice = massaiVoiceChoose(nextIndex);
+  massaiVoicePreview('hello. this is the voice i will use.');
+  return { label: choices[nextIndex].label, choice: choice };
+}
+function openVoicePicker() {
+  const old = document.getElementById('mindVoicePicker');
+  if (old !== null) { old.remove(); return 'voice picker closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindVoicePicker';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Voice picker');
+  panel.style.cssText = 'position:fixed;inset:0;z-index:98;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.9);backdrop-filter:blur(10px);padding:10px';
+  document.body.appendChild(panel);
+  let message = 'pick the voice Massai reads and speaks with.';
+  let watching = false;
+  const close = function () { panel.remove(); };
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const choices = massaiVoiceChoices();
+    const current = massaiVoiceLoad();
+    const activeIndex = choices.findIndex(function (entry) { return entry.mode === current.mode && entry.name === current.name; });
+    const nativeMode = massaiNativeVoices() !== null;
+    panel.innerHTML = '<div style="width:min(34rem,96vw);max-height:94vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">VOICE</b>'
+      + '<span style="flex:1;color:#8a7c62;font-size:10px">' + (nativeMode ? 'voices from this phone' : 'voices from this browser') + '</span>'
+      + '<button id="vpClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:6px">' + storyEsc(message) + '</div>'
+      + '<div style="border:1px solid #241f19;border-radius:12px;padding:9px;background:#11100d"><div style="color:#8a7c62;font-size:9px;letter-spacing:.16em">NOW SPEAKING WITH</div>'
+      + '<div style="color:#EFDCA4;font-size:15px;margin-top:2px">' + storyEsc(massaiVoiceCurrent()) + '</div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-top:4px">' + (nativeMode ? 'Android voices come from the phone; online voices need a line.' : 'browser voices come from this browser - some may need a line.') + '</div></div>'
+      + '<div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-right:2px">'
+      + (choices.length <= 1 ? '<p style="color:#8a7c62;font-size:11px;margin:4px 0">the voice list is not ready yet - wait a moment and reopen.</p>' : choices.map(function (entry, index) {
+        return '<button data-voice="' + index + '" style="text-align:left;padding:8px 10px;border-radius:10px;border:1px solid ' + (index === activeIndex ? 'rgba(231,199,124,.65)' : '#2a2620') + ';background:' + (index === activeIndex ? '#1b1710' : '#100e0b') + ';color:#EDE7DA;cursor:pointer;font:inherit"><span style="color:' + (index === activeIndex ? '#EFDCA4' : '#DCD3C2') + '">' + storyEsc(entry.label) + '</span>' + (index === activeIndex ? ' <span style="color:#7EE2A8;font-size:10px">· current</span>' : '') + '</button>';
+      }).join('')) + '</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button id="vpHear" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">hear it</button>'
+      + '<button id="vpDefault" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">device default</button>'
+      + '<span style="flex:1"></span><span style="color:#6f6553;font-size:10px;align-self:center">saved on this device</span></div></div>';
+    document.getElementById('vpClose').addEventListener('click', close);
+    document.getElementById('vpHear').addEventListener('click', function () { massaiVoicePreview('hello. this is the voice i will use.'); message = 'playing a sample.'; draw(); });
+    document.getElementById('vpDefault').addEventListener('click', function () { massaiVoiceChoose(0); message = 'using the device default voice.'; massaiVoicePreview('hello. this is the device default voice.'); draw(); });
+    panel.querySelectorAll('[data-voice]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const chosen = massaiVoiceChoose(Number(button.getAttribute('data-voice')));
+        if (chosen === null) return;
+        message = chosen.mode === 'default' ? 'using the device default voice.' : 'voice: ' + chosen.label + '.';
+        massaiVoicePreview('hello. this is the voice i will use.');
+        draw();
+      });
+    });
+  };
+  panel.addEventListener('click', function (event) { if (event.target === panel) close(); });
+  closeOnEscape(panel);
+  draw();
+  if (watching !== true) {
+    watching = true;
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.addEventListener === 'function') window.speechSynthesis.addEventListener('voiceschanged', function () { if (document.body.contains(panel)) draw(); });
+    } catch (error) { void error }
+  }
+  return 'voice picker: ' + (massaiVoiceChoices().length - 1) + ' voice(s) listed.';
+}
+try {
+  window.__massaiVoice = {
+    open: openVoicePicker,
+    options: massaiVoiceChoices,
+    current: massaiVoiceLoad,
+    choose: massaiVoiceChoose,
+    next: massaiVoiceNext,
+    preview: massaiVoicePreview,
+    apply: massaiVoiceApply,
+    label: massaiVoiceCurrent,
+  };
+} catch (error) { void error }
+
 /** Read a line aloud, with the browser's own voice. Free, local, and never recorded. */
 function speakAloud(text) {
   // Inside live talk the overlay owns the voice (native TTS or its own utterance), so the
@@ -10186,6 +10395,7 @@ function speakAloud(text) {
     const basePitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94;
     utterance.pitch = Math.min(1.6, basePitch + (MIND.temperament === 'gremlin' ? 0.18 : 0));
     utterance.volume = 0.7;
+    massaiVoiceApply(utterance);
     synth.speak(utterance);
   } catch (error) { void error; }
 }
@@ -17487,7 +17697,7 @@ function commandList() {
     ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
     ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'meal plan'], ['Room', 'chore chart'], ['Room', 'family calendar'], ['Room', 'notes room'], ['Room', 'chat log'],
-    ['Room', 'settings'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
+    ['Room', 'settings'], ['Room', 'voice picker'], ['Room', 'prompt builder'], ['Room', 'local models'], ['Room', 'workshop'],
     ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
     ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
     ['Game', 'play battleship'], ['Game', 'play yahtzee'], ['Game', 'play sudoku'], ['Game', 'play hangman'],
@@ -21572,7 +21782,7 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '9.22';
+const APP_PAGE_VERSION = '9.23';
 try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
@@ -23270,7 +23480,7 @@ const MASS_MODES = [
   { id: 'tools', name: 'Tools & Workshop', emoji: '🛠️', desc: 'code, market, units, the workshop', items: [['The workshop', 'open the workshop'], ['Coding brain', 'coding brain'], ['Code reference', 'code reference fetch'], ['Prompt builder', 'prompt builder'], ['Python (offline)', 'python console'], ['Market today', 'how is the market doing today'], ['Pull a ticker', 'pull up AAPL'], ['Convert units', 'convert 5 miles to km'], ['Money math', 'tip 80 at 18%'], ['Timer', 'set a timer for 10 minutes'], ['First aid', 'first aid']] },
   { id: 'craftside', name: 'Craftside', emoji: '⛏️', desc: 'Minecraft commands, builds, crafting', items: [['Craftside workshop', 'craftside'], ['Give me an item', 'give me a minecraft command'], ['Build something', 'build me a house in minecraft'], ['Crafting recipes', 'minecraft recipes'], ['Summon a mob', 'summon a minecraft mob']] },
   { id: 'media', name: 'Music & Library', emoji: '🎵', desc: 'the player, the shelves, books', items: [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder', 'music finder'], ['Library', 'library'], ['The shelves', 'library'], ['Dictionary', 'define serendipity'], ['Thesaurus', 'synonyms for happy'], ['Word of the day', 'word of the day'], ['Poetry', 'poetry']] },
-  { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Quiet mode', 'quiet mode'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
+  { id: 'settings', name: 'Massai settings', emoji: '⚙️', desc: 'you: account, help, this device', items: [['Open settings', 'settings'], ['Quiet mode', 'quiet mode'], ['Local recall', 'local recall'], ['Themes', 'themes'], ['My account', 'my account'], ['Security', 'security'], ['Install the app', 'install the app'], ['Check for updates', 'check for updates'], ['The guide', 'the guide'], ['The map', 'map'], ['Performance mode', 'performance mode'], ['Voice picker', 'voice picker'], ['Run a self test', 'run a self test'], ['Feedback', 'feedback']] },
 ];
 function kodiStatusLine() {
   try {
@@ -25808,6 +26018,8 @@ function storyRead(text) {
       if (String(settings.voice || '') !== '') {
         const chosen = window.speechSynthesis.getVoices().find(function (entry) { return entry.name === settings.voice; });
         if (chosen !== undefined) voice.voice = chosen;
+      } else {
+        massaiVoiceApply(voice);
       }
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(voice);
@@ -27446,6 +27658,7 @@ function openReadingCorner() {
     try {
       const utterance = new SpeechSynthesisUtterance(story.lines.join(' '));
       utterance.rate = 0.92;
+      massaiVoiceApply(utterance);
       utterance.onend = function () { if (readAlong.active) raComplete(); };
       utterance.onboundary = function (event) {
         if (!readAlong.active) return;
@@ -29012,6 +29225,7 @@ function openBedtimeStory(story) {
       say = new SpeechSynthesisUtterance(chosen.lines.join(' '));
       say.rate = 0.82;
       say.pitch = 0.95;
+      massaiVoiceApply(say);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(say);
     } catch (error) { void error }
@@ -33517,6 +33731,18 @@ try {
   var liveForgotten = false;
   var LIVE_LOG_KEY = 'massai_live_log';
 
+  // The phone's TextToSpeech reports each spoken word range; this is the lip-sync signal on a
+  // device, so the mouth follows the real voice instead of an estimate.
+  try {
+    window.__massaiSpeakRange = function (start, end) {
+      if (liveOpenState !== true) return;
+      liveLipSyncMode = 'range';
+      liveBoundaryAt = Date.now();
+      liveWordPulse = 1;
+      liveMouthUntil = Date.now() + 320;
+    };
+  } catch (error) { void error }
+
   function liveHost() {
     try {
       if (window.MassaiHost) return window.MassaiHost;
@@ -33653,6 +33879,7 @@ try {
       u.rate = 0.96;
       try { u.pitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94; } catch (error) { u.pitch = 0.94; }
       u.volume = 0.86;
+      massaiVoiceApply(u);
       liveLipSyncMode = 'boundary';
       liveBoundaryAt = 0;
       u.onstart = function () { if (liveOpenState === true) liveSpeakUntil = Date.now() + 60000; };
@@ -33716,6 +33943,7 @@ try {
       u.rate = 0.96;
       try { u.pitch = PERSONA === 'feminine' ? 1.12 : PERSONA === 'masculine' ? 0.74 : 0.94; } catch (error) { u.pitch = 0.94; }
       u.volume = 0.86;
+      massaiVoiceApply(u);
       liveStreamQueue += 1;
       u.onstart = function () { if (liveOpenState === true) { liveSpeakUntil = Date.now() + 90000; liveSpeakCap = Date.now() + 90000; } };
       u.onboundary = function () { liveBoundaryAt = Date.now(); };
@@ -34318,6 +34546,16 @@ try {
     if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(lower)) {
       closeLive();
       return 'live talk closed.';
+    }
+    if (/^(voice picker|voices|choose (a |my )?voice|change voice|voice settings)$/.test(lower)) {
+      liveAbortStream();
+      liveStopListening();
+      liveHush();
+      liveAppend('you', clean);
+      liveSaveLog();
+      const opened = openVoicePicker();
+      liveSay('voice picker is open above - choose a voice, then close it.');
+      return opened;
     }
     // Reading coach: begin a story to read aloud, or treat what was said as the child's reading.
     if (liveReading.active !== true && /^(reading coach|read with me|let me read( to you)?|listen to me read|read aloud coach|read to you)$/.test(lower)) {
@@ -35018,6 +35256,7 @@ try {
       streaming: liveStreamActive,
       previousTurns: livePrevious.length,
       reading: liveReadingInfo(),
+      voice: (function () { try { return massaiVoiceCurrent(); } catch (error) { return ''; } })(),
     };
   }
   window.__massaiLive = {
@@ -35341,7 +35580,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
     ['Help', [['What to say', 'what can you do'], ['The guide', 'guide'], ['Map', 'map'], ['Commands', 'commands'], ['Check for updates', 'check for updates'], ['Run a self test', 'run a self test'], ['Limits', 'limits'], ['Feedback', 'feedback']]],
-    ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Backup & restore', 'backup room'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
+    ['Settings', [['Local recall', 'local recall'], ['Open settings', 'settings'], ['Voice picker', 'voice picker'], ['Backup & restore', 'backup room'], ['Themes', 'themes'], ['Next board skin', 'next skin']]],
   ];
   var menu = document.getElementById('mindMenu');
   var groups = menu.querySelector('.mm-groups');

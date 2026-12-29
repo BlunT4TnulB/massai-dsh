@@ -1,6 +1,7 @@
 package ca.massai.assist;
 
 import android.Manifest;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import android.os.Environment;
 import android.app.Activity;
@@ -54,6 +55,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.os.Build;
 import android.view.KeyEvent;
 import android.view.View;
@@ -92,6 +94,7 @@ public class MainActivity extends Activity {
   private WebView web;
   private SpeechRecognizer recognizer;
   private TextToSpeech voice;
+  private volatile String voiceListJson = "[]";
   private boolean listening;
   /** Set once the parking-page check has rescued the view, so it cannot loop. */
   private boolean parkingRescueDone;
@@ -173,8 +176,24 @@ public class MainActivity extends Activity {
         if (status == TextToSpeech.SUCCESS && voice != null) {
           try {
             voice.setLanguage(Locale.getDefault());
+            String savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE).getString("voice_name", "");
+            if (!savedVoice.isEmpty()) applyVoiceName(savedVoice);
+            refreshVoiceList();
             voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
               @Override public void onStart(String id) { speakingAloud = true; }
+              @Override public void onRangeStart(String id, int start, int end, int frame) {
+                // Follow the real voice: the page's mouth pulses as each word is spoken.
+                try {
+                  if (web == null) return;
+                  final int from = start;
+                  final int to = end;
+                  new android.os.Handler(getMainLooper()).post(() -> {
+                    try {
+                      if (web != null) web.evaluateJavascript("try { if (window.__massaiSpeakRange) window.__massaiSpeakRange(" + from + "," + to + "); } catch (e) { }", null);
+                    } catch (Throwable ignored) { }
+                  });
+                } catch (Throwable ignored) { }
+              }
               @Override public void onDone(String id) {
                 // A streamed answer queues several sentences; only give the ears back when the
                 // voice has really finished, not after each sentence.
@@ -445,6 +464,52 @@ public class MainActivity extends Activity {
     }
   }
 
+  /** Pick a phone voice by its Android name; an empty name means the phone default. */
+  private boolean applyVoiceName(String wanted) {
+    if (voice == null) return false;
+    if (wanted == null || wanted.isEmpty()) {
+      try { voice.setLanguage(Locale.getDefault()); return true; } catch (Throwable ignored) { return false; }
+    }
+    try {
+      List<Voice> voices = voice.getVoices();
+      if (voices != null) {
+        for (Voice candidate : voices) {
+          if (candidate != null && wanted.equals(candidate.getName())) {
+            voice.setVoice(candidate);
+            return true;
+          }
+        }
+      }
+    } catch (Throwable ignored) { }
+    return false;
+  }
+
+  /** Build the voice list the page's voice picker reads (name, locale, readable label). */
+  private void refreshVoiceList() {
+    try {
+      if (voice == null) return;
+      List<Voice> voices = voice.getVoices();
+      JSONArray items = new JSONArray();
+      if (voices != null) {
+        for (Voice candidate : voices) {
+          try {
+            if (candidate == null) continue;
+            JSONObject item = new JSONObject();
+            item.put("name", candidate.getName());
+            Locale locale = candidate.getLocale();
+            item.put("locale", locale == null ? "" : locale.toString());
+            item.put("lang", locale == null ? "" : locale.getLanguage());
+            String label = (locale == null ? "" : locale.getDisplayName()) + " · " + candidate.getName();
+            if (candidate.isNetworkConnectionRequired()) label += " · online";
+            item.put("label", label.trim());
+            items.put(item);
+          } catch (Throwable ignored) { }
+        }
+      }
+      voiceListJson = items.toString();
+    } catch (Throwable ignored) { }
+  }
+
   /** Speak if there is a voice, without ever throwing. */
   private void speakSafely(String text) {
     if (voice == null) return;
@@ -592,6 +657,31 @@ public class MainActivity extends Activity {
     @JavascriptInterface public boolean stopSpeaking() {
       speakingAloud = false;
       runOnUiThread(() -> { try { if (voice != null) voice.stop(); } catch (Throwable ignored) { } });
+      return true;
+    }
+
+    /** The phone's voices, as JSON, for the page's voice picker. */
+    @JavascriptInterface public String listVoices() { return voiceListJson; }
+
+    /** The phone voice chosen for Massai (empty = the phone default). */
+    @JavascriptInterface public String currentVoice() {
+      try { return getSharedPreferences(PREFS, MODE_PRIVATE).getString("voice_name", ""); } catch (Throwable ignored) { return ""; }
+    }
+
+    /** Choose a phone voice by its Android name; an empty name returns to the phone default. */
+    @JavascriptInterface public boolean setVoice(String name) {
+      final String wanted = name == null ? "" : name.trim();
+      runOnUiThread(() -> {
+        try {
+          SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+          if (wanted.isEmpty()) {
+            prefs.edit().remove("voice_name").apply();
+            if (voice != null) { try { voice.setLanguage(Locale.getDefault()); } catch (Throwable ignored) { } }
+            return;
+          }
+          if (applyVoiceName(wanted)) prefs.edit().putString("voice_name", wanted).apply();
+        } catch (Throwable ignored) { }
+      });
       return true;
     }
 
