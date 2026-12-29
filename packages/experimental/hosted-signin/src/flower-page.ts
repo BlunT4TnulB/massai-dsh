@@ -21572,7 +21572,7 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '9.21';
+const APP_PAGE_VERSION = '9.22';
 try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
