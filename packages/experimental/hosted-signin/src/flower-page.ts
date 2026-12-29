@@ -2710,6 +2710,9 @@ function offlineAnswer(question) {
   if (/^(?:coach me|coach mode|quiz time|test me|practice with me)$/.test(said)) {
     return 'coach mode: i ask, you answer out loud. try "quiz me on fractions", "times table drill", "fraction drill", "spelling quiz", "vocabulary quiz", or "comprehension quiz on water". say "repeat", "hint", "skip" or "stop quiz" any time.';
   }
+  if (/^(?:reading coach|read with me|let me read( to you)?|listen to me read|read aloud coach|read to you)$/.test(said)) {
+    return 'reading coach lives in live talk - open live talk and say "reading coach". you read a line out loud, i listen and help.';
+  }
   // Counting and repetition, exact and instant on the device. This is the thing a
   // speech-to-speech model is famously prone to lose track of; here it is arithmetic.
   const STEP_WORDS = { ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6, sevens: 7, eights: 8, nines: 9, tens: 10, elevens: 11, twelves: 12 };
@@ -2760,7 +2763,7 @@ function offlineAnswer(question) {
     if (/^(?:hint|a hint|give me a hint|clue)$/.test(said)) return quizHint();
     if (/^(?:skip|pass|next|next question|i(?:'m| am)? not sure|not sure|i (?:don'?t|do not) know|no idea)$/.test(said)) return quizSkip();
   }
-  const quizStarter = /^(?:coach me|coach mode|quiz time|test me|practice with me|quiz me|new quiz|another quiz|start (?:a )?(?:new )?quiz|spelling (?:quiz|drill|test)|vocabulary quiz|comprehension quiz|reading quiz|reading practice|reading passages|times tables?|times table drill|fraction drill|mental math|arithmetic drill|math facts|math trainer|word of the day|class mode|speed round)/.test(said);
+  const quizStarter = /^(?:coach me|coach mode|quiz time|test me|practice with me|reading coach|read with me|let me read|listen to me read|quiz me|new quiz|another quiz|start (?:a )?(?:new )?quiz|spelling (?:quiz|drill|test)|vocabulary quiz|comprehension quiz|reading quiz|reading practice|reading passages|times tables?|times table drill|fraction drill|mental math|arithmetic drill|math facts|math trainer|word of the day|class mode|speed round)/.test(said);
   if (window.__massaiQuiz && !quizStarter && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return quizAnswer(said);
   }
@@ -33526,6 +33529,7 @@ try {
   }
   function liveDefaultHint() {
     if (window.__massaiQuiz) return 'answer out loud · "repeat", "hint", "skip" · "stop quiz" ends it';
+    if (liveReading.active === true) return 'read the line aloud · "repeat", "skip", "start over" · "stop reading" ends it';
     return LIVE_HINT;
   }
   function liveHint(text) {
@@ -33533,6 +33537,9 @@ try {
     if (el) el.textContent = text === undefined || text === '' ? liveDefaultHint() : text;
   }
   function liveStatusText() {
+    if (liveReading.active === true && liveState === 'listening') {
+      return 'reading · line ' + (liveReading.lineIndex + 1) + ' of ' + liveReading.lines.length + (liveListening ? ' · your turn' : '') + (liveMm ? ' · mm-hm' : '');
+    }
     if (window.__massaiQuiz && liveState === 'listening') {
       var quiz = window.__massaiQuiz;
       return 'quiz ' + (quiz.index + 1) + ' of ' + quiz.total + (liveListening ? ' · your turn' : '') + (liveMm ? ' · mm-hm' : '');
@@ -34139,6 +34146,170 @@ try {
       liveHint('ears unavailable - type below');
     }
   }
+
+  // --- reading coach: the child reads a simple story aloud, Massai listens and helps --------
+  var liveReading = { active: false, story: null, lines: [], lineIndex: 0, attempts: 0, correctWords: 0, totalWords: 0, startedAt: 0, lastAccuracy: 0, lastHeard: '', skipped: 0 };
+
+  function liveReadingNorm(text) {
+    return String(text === undefined || text === null ? '' : text).toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(function (word) { return word !== ''; });
+  }
+
+  function liveReadingCompare(expectedText, heardText) {
+    var expected = liveReadingNorm(expectedText);
+    var heard = liveReadingNorm(heardText);
+    var rows = expected.length + 1;
+    var cols = heard.length + 1;
+    var dp = [];
+    for (var row = 0; row < rows; row += 1) dp.push(new Array(cols).fill(0));
+    for (var a = 1; a < rows; a += 1) {
+      for (var b = 1; b < cols; b += 1) {
+        dp[a][b] = expected[a - 1] === heard[b - 1] ? dp[a - 1][b - 1] + 1 : Math.max(dp[a - 1][b], dp[a][b - 1]);
+      }
+    }
+    var matched = [];
+    var missed = [];
+    var x = expected.length;
+    var y = heard.length;
+    while (x > 0 || y > 0) {
+      if (x > 0 && y > 0 && expected[x - 1] === heard[y - 1]) { matched.unshift(expected[x - 1]); x -= 1; y -= 1; }
+      else if (y > 0 && (x === 0 || dp[x][y - 1] >= dp[x - 1][y])) { y -= 1; }
+      else { missed.unshift(expected[x - 1]); x -= 1; }
+    }
+    return { expected: expected.length, heard: heard.length, matched: matched.length, missed: missed, accuracy: expected.length === 0 ? 0 : matched.length / expected.length };
+  }
+
+  function liveReadingStats() {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem('massai_readaloud') || '{}');
+      return saved !== null && typeof saved === 'object' ? saved : {};
+    } catch (error) { return {}; }
+  }
+
+  function liveReadingInfo() {
+    if (liveReading.active !== true) return null;
+    return {
+      story: liveReading.story ? liveReading.story.title : '',
+      line: liveReading.lineIndex + 1,
+      lines: liveReading.lines.length,
+      accuracy: Math.round(liveReading.lastAccuracy * 100) / 100,
+      correctWords: liveReading.correctWords,
+      totalWords: liveReading.totalWords,
+    };
+  }
+
+  function liveReadingLine() { return liveReading.lines[liveReading.lineIndex] || ''; }
+
+  function liveReadingStart(next) {
+    if (liveOpenState !== true) openLive(true);
+    liveAbortStream();
+    liveStopListening();
+    liveHush();
+    window.__massaiQuiz = null;
+    window.__massaiGymActive = '';
+    var stories = typeof READING_STORIES !== 'undefined' && READING_STORIES.length > 0 ? READING_STORIES : [];
+    if (stories.length === 0) { liveSay('there are no reading stories loaded.'); return 'no stories.'; }
+    var stats = liveReadingStats();
+    var index = Math.abs(Number(stats.sessions) || 0) % stories.length;
+    if (next === true) index = (index + 1) % stories.length;
+    var story = stories[index];
+    liveReading = { active: true, story: story, lines: story.lines.slice(), lineIndex: 0, attempts: 0, correctWords: 0, totalWords: 0, startedAt: Date.now(), lastAccuracy: 0, lastHeard: '', skipped: 0 };
+    liveHint('read the line aloud · "repeat", "skip", "start over" · "stop reading" ends it');
+    liveSay('reading coach: let us read "' + story.title + '". line 1: "' + liveReadingLine() + '"');
+    liveExpression = 'bright';
+    return 'reading coach.';
+  }
+
+  function liveReadingFinish(prefix) {
+    var story = liveReading.story;
+    var total = liveReading.totalWords;
+    var correct = liveReading.correctWords;
+    var pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+    var minutes = Math.max(1, Math.round((Date.now() - liveReading.startedAt) / 60000));
+    try {
+      var log = readingLogLoad();
+      log.entries.push({ id: 'ra' + Date.now(), title: (story ? story.title : 'story') + ' (read aloud)', minutes: minutes, pages: 1, date: readingLogDayKey(0), at: new Date().toISOString(), note: 'read aloud' });
+      readingLogSave(log);
+    } catch (error) { void error }
+    try { learningLogStars('reading', 1); } catch (error) { void error }
+    try {
+      var stats = liveReadingStats();
+      stats.sessions = (Number(stats.sessions) || 0) + 1;
+      stats.stars = (Number(stats.stars) || 0) + 1;
+      stats.last = new Date().toISOString();
+      stats.totalWords = (Number(stats.totalWords) || 0) + total;
+      stats.correctWords = (Number(stats.correctWords) || 0) + correct;
+      window.localStorage.setItem('massai_readaloud', JSON.stringify(stats));
+    } catch (error) { void error }
+    liveReading.active = false;
+    liveReading.lastAccuracy = total > 0 ? correct / total : 0;
+    var message = (prefix ? prefix + ' ' : '') + 'you read "' + (story ? story.title : 'the story') + '" - ' + correct + ' of ' + total + ' words (' + pct + '%).' + (pct >= 80 ? ' lovely reading - reading logged.' : ' good effort - try it again another time. reading logged.');
+    liveHint();
+    liveSay(message);
+    liveExpression = pct >= 80 ? 'bright' : 'warm';
+  }
+
+  function liveReadingMoveOn(prefix) {
+    if (liveReading.lineIndex + 1 >= liveReading.lines.length) { liveReadingFinish(prefix || ''); return; }
+    liveReading.lineIndex += 1;
+    liveReading.attempts = 0;
+    liveSay((prefix ? prefix + ' ' : '') + 'next line: "' + liveReadingLine() + '"');
+    liveExpression = 'bright';
+  }
+
+  function liveReadingHear(said) {
+    if (liveReading.active !== true) return;
+    var expectedText = liveReadingLine();
+    var result = liveReadingCompare(expectedText, said);
+    liveReading.lastAccuracy = result.accuracy;
+    liveReading.lastHeard = String(said || '');
+    if (result.heard === 0) {
+      liveReading.attempts += 1;
+      liveHint('"repeat" to hear the line, "skip" to move on, "stop reading" to stop');
+      liveSay('i did not catch that. read the line again, or say skip.');
+      liveExpression = 'soft';
+      return;
+    }
+    if (result.accuracy >= 0.85) {
+      liveReading.correctWords += result.matched;
+      liveReading.totalWords += result.expected;
+      var praise = result.matched >= result.expected ? 'great reading - every word!' : 'good reading - ' + result.matched + ' of ' + result.expected + ' words.';
+      liveReadingMoveOn(praise);
+      return;
+    }
+    liveReading.attempts += 1;
+    var missedText = result.missed.length > 0 ? ' i missed: ' + result.missed.slice(0, 4).join(', ') + '.' : '';
+    if (liveReading.attempts >= 2) {
+      liveReading.correctWords += result.matched;
+      liveReading.totalWords += result.expected;
+      liveReadingMoveOn('good try - ' + result.matched + ' of ' + result.expected + ' words.' + missedText + ' let us move on.');
+      liveExpression = 'soft';
+      return;
+    }
+    liveHint('read the line aloud · "repeat", "skip", "start over" · "stop reading" ends it');
+    liveSay('good try - ' + result.matched + ' of ' + result.expected + ' words.' + missedText + ' let us try that line again: "' + expectedText + '"');
+    liveExpression = 'soft';
+  }
+
+  function liveReadingSkip() {
+    var expected = liveReadingNorm(liveReadingLine());
+    liveReading.totalWords += expected.length;
+    liveReading.attempts = 0;
+    liveReading.skipped += 1;
+    liveReading.lastAccuracy = 0;
+    if (liveReading.lineIndex + 1 >= liveReading.lines.length) { liveReadingFinish('line skipped.'); return; }
+    liveReading.lineIndex += 1;
+    liveSay('line skipped. next line: "' + liveReadingLine() + '"');
+    liveExpression = 'warm';
+  }
+
+  function liveReadingEnd(message) {
+    liveReading.active = false;
+    liveReading.lastAccuracy = 0;
+    liveHint();
+    if (message !== '') liveSay(message);
+    liveExpression = 'warm';
+  }
+
   function liveSubmit(text) {
     var clean = String(text === undefined || text === null ? '' : text).trim();
     if (clean === '') return 'say or type something first.';
@@ -34147,6 +34318,57 @@ try {
     if (/^(end live|close live|end live talk|stop live|exit live|leave live)$/.test(lower)) {
       closeLive();
       return 'live talk closed.';
+    }
+    // Reading coach: begin a story to read aloud, or treat what was said as the child's reading.
+    if (liveReading.active !== true && /^(reading coach|read with me|let me read( to you)?|listen to me read|read aloud coach|read to you)$/.test(lower)) {
+      liveAbortStream();
+      liveStopListening();
+      liveHush();
+      liveAppend('you', clean);
+      liveSaveLog();
+      liveReadingStart(false);
+      return 'reading coach.';
+    }
+    if (liveReading.active === true) {
+      if (/^(recap|what did we talk about( last time)?|what did we talk about before|where were we|what do you remember( from last time)?|remind me what we talked about|forget (the )?(recap|live (talk )?memory|what we talked about)|clear (the )?live (talk )?memory|forget our live talks|quiz me.*|coach me|times table drill|fraction drill|spelling (quiz|drill|test)|vocabulary quiz|comprehension quiz.*)$/.test(lower)) {
+        liveReading.active = false;
+      } else {
+        liveAbortStream();
+        liveStopListening();
+        liveHush();
+        liveAppend('you', clean);
+        liveSaveLog();
+        if (/^(stop reading|stop the reading|stop coach|exit reading|end reading)$/.test(lower)) {
+          liveReadingEnd('reading stopped. say reading coach when you want another go.');
+          return 'reading stopped.';
+        }
+        if (/^(repeat|repeat the line|say that again|what is the line|read it to me)$/.test(lower)) {
+          liveSay('the line is: "' + liveReadingLine() + '". read it when you are ready.');
+          liveExpression = 'warm';
+          return 'repeating.';
+        }
+        if (/^(skip|pass|next line|next)$/.test(lower)) {
+          liveReadingSkip();
+          return 'skipped.';
+        }
+        if (/^(start over|restart|restart story|start again)$/.test(lower)) {
+          liveReading.lineIndex = 0;
+          liveReading.attempts = 0;
+          liveReading.correctWords = 0;
+          liveReading.totalWords = 0;
+          liveReading.skipped = 0;
+          liveReading.startedAt = Date.now();
+          liveSay('starting over. line 1: "' + liveReadingLine() + '"');
+          liveExpression = 'warm';
+          return 'starting over.';
+        }
+        if (/^(next story|another story|new story)$/.test(lower)) {
+          liveReadingStart(true);
+          return 'next story.';
+        }
+        liveReadingHear(clean);
+        return 'reading.';
+      }
     }
     // Recap and forget are local: no model call, nothing leaves the device.
     if (/^(recap|what did we talk about( last time)?|what did we talk about before|where were we|what do you remember( from last time)?|remind me what we talked about)$/.test(lower)) {
@@ -34669,6 +34891,7 @@ try {
     liveStreamActive = false; liveStreamAbort = null; liveStreamText = ''; liveStreamSpoken = 0;
     liveStreamBubble = null; liveStreamMessage = null; liveStreamQueue = 0; liveStreamDone = true;
     liveStreamFirstAt = 0; liveStreamQuestion = ''; liveStreamVia = ''; liveStreamEndsAt = 0; liveStreamLegacyNative = false;
+    liveReading = { active: false, story: null, lines: [], lineIndex: 0, attempts: 0, correctWords: 0, totalWords: 0, startedAt: 0, lastAccuracy: 0, lastHeard: '', skipped: 0 };
     window.__massaiLiveActive = true;
     window.__massaiLiveOwnVoice = true;
     window.__massaiLiveSay = liveSay;
@@ -34737,7 +34960,7 @@ try {
     if (silent !== true) {
       setTimeout(function () {
         if (liveOpenState === true && liveMessages.length === 0) {
-          try { say("hey. i'm here. what's on your mind? or say quiz me on fractions to practise." + (livePrevious.length > 0 ? ' we can pick up where we left off - say recap.' : '')); } catch (error) { void error }
+          try { say("hey. i'm here. what's on your mind? say quiz me on fractions to practise, or reading coach to read to me." + (livePrevious.length > 0 ? ' we can pick up where we left off - say recap.' : '')); } catch (error) { void error }
         }
       }, 480);
     }
@@ -34746,6 +34969,7 @@ try {
   function closeLive() {
     if (liveOpenState !== true) return 'live talk is not open.';
     liveOpenState = false;
+    liveReading.active = false;
     liveSaveLog();
     liveAbortStream();
     liveStopListening();
@@ -34793,6 +35017,7 @@ try {
       quiz: window.__massaiQuiz ? { topic: window.__massaiQuiz.topic, index: window.__massaiQuiz.index, total: window.__massaiQuiz.total, correct: window.__massaiQuiz.correct } : null,
       streaming: liveStreamActive,
       previousTurns: livePrevious.length,
+      reading: liveReadingInfo(),
     };
   }
   window.__massaiLive = {
@@ -34803,6 +35028,7 @@ try {
     hear: liveSubmit,
     interrupt: liveInterrupt,
     state: liveStateInfo,
+    startReading: function () { return liveReadingStart(false); },
     openSilent: function () { return openLive(true); },
     simulateVoice: function (level, ms) {
       liveFakeEnergy = Math.max(0, Math.min(1, Number(level) || 0));
