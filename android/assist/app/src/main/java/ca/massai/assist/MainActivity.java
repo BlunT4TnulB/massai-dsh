@@ -471,7 +471,7 @@ public class MainActivity extends Activity {
       try { voice.setLanguage(Locale.getDefault()); return true; } catch (Throwable ignored) { return false; }
     }
     try {
-      List<Voice> voices = voice.getVoices();
+      java.util.Set<Voice> voices = voice.getVoices();
       if (voices != null) {
         for (Voice candidate : voices) {
           if (candidate != null && wanted.equals(candidate.getName())) {
@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
   private void refreshVoiceList() {
     try {
       if (voice == null) return;
-      List<Voice> voices = voice.getVoices();
+      java.util.Set<Voice> voices = voice.getVoices();
       JSONArray items = new JSONArray();
       if (voices != null) {
         for (Voice candidate : voices) {
