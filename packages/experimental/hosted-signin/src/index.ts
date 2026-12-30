@@ -4822,7 +4822,7 @@ look edible.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
 <p class="note"><b>Version 9.26 finally opens Euchre</b>, the oldest unbuilt game suggestion. Say "play euchre" (or use the Games room / Games menu), and north is your AI partner against west and east. The game has the real 24-card deck, two bidding rounds, dealer pickup and discard, right and left bowers, follow-suit, five-trick hands, maker scoring (3-4 tricks = 1 point, 5 = 2, a euchre = 2 for defenders) and first to 10. Tap your cards and bid buttons; "euchre rules" explains it. Local wins/losses are saved. Alone/stick-the-dealer variants are intentionally omitted for now.</p>
-<p class="note">A download that still shows <b>28.0 MB</b> is a cached older file, not this one. The button
+<p class="note">A download that still shows <b>28.1 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>
 <p class="note">If you are <b>updating</b> an older Massai you installed before, uninstall it first
