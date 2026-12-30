@@ -2738,6 +2738,16 @@ function offlineAnswer(question) {
     massaiVoicePreview('hello. this is the device default voice.');
     return 'voice: the device default voice.';
   }
+  if (/^(?:barge[- ]?in|interrupting) (?:on|off)$|^(?:stop|start) barging in$/.test(said)) {
+    const wanted = / on$|^start /.test(said);
+    try {
+      if (window.MassaiHost && typeof window.MassaiHost.setBargeIn === 'function') {
+        window.MassaiHost.setBargeIn(wanted);
+        return 'phone barge-in is ' + (wanted ? 'on - talk over me in live chat and i will stop.' : 'off - tap the mic to interrupt on this phone.');
+      }
+    } catch (error) { void error }
+    return wanted ? 'barge-in is always on in this browser - just talk over me.' : 'barge-in is always on in this browser.';
+  }
   // Counting and repetition, exact and instant on the device. This is the thing a
   // speech-to-speech model is famously prone to lose track of; here it is arithmetic.
   const STEP_WORDS = { ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6, sevens: 7, eights: 8, nines: 9, tens: 10, elevens: 11, twelves: 12 };
@@ -21787,7 +21797,7 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '9.24';
+const APP_PAGE_VERSION = '9.25';
 try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
@@ -33988,6 +33998,14 @@ try {
       liveBoundaryAt = Date.now();
       liveWordPulse = 1;
       liveMouthUntil = Date.now() + 320;
+    };
+  } catch (error) { void error }
+
+  // The phone's VAD calls this when someone talks over the voice in live chat.
+  try {
+    window.__massaiBarge = function () {
+      if (liveOpenState !== true) return;
+      liveBargeIn();
     };
   } catch (error) { void error }
 

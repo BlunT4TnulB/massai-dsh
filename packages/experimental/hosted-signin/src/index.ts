@@ -67,9 +67,9 @@ const SCOPE = 'massai-user'
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const MARK_PATH = '/massai-mark.jpg'
 const CREST_PATH = '/massai-crest.svg'
-const ASSIST_VERSION = '9.24'
+const ASSIST_VERSION = '9.25'
 // Bump only when the APK bytes change: keeps the version label stable while busting the CDN cache.
-const ASSIST_CACHE_KEY = '9.24'
+const ASSIST_CACHE_KEY = '9.25'
 
 /**
  * Read one brand asset beside the built package. Served anonymously because
@@ -4821,7 +4821,7 @@ look edible.</p>
 <p class="note"><b>What to say:</b> the whole command list is at <a href="/commands">/commands</a>.</p>
 <p class="note"><b>Connections</b>: <a href="/setup">/setup</a> shows whether Google sign-in, Google Drive,
 Spotify and YouTube are switched on, and the exact redirect URIs / keys to register.</p>
-<p class="note"><b>Version 9.24 adds a parent weekly letter and advanced read-aloud passages.</b> Say "parent weekly letter" / "weekly letter" / "parent letter" or open School &rarr; Weekly letter for a plain, editable letter home built on-device from this week's records: stars by room, reading minutes/books/streak, read-aloud sessions and accuracy, school streak and quiz strengths/gaps, the weekly challenge, a gentle next step, copy/print/download/save-to-records. In live talk, "read a passage" (or "advanced reading", "read a science passage") opens the read-aloud coach on the four science passages, with "next passage"/"easy story" to switch; read-aloud stats count advanced sessions separately.</p>
+<p class="note"><b>Version 9.25 adds native hands-free barge-in.</b> On the phone, while live talk is speaking, a quiet echo-cancelled mic monitor listens for someone talking over the voice; about 320 ms of speech stops the voice and hands the page’s barge callback the ears, so you can interrupt Massai without tapping. It runs only in live chat, only when echo cancellation is available on the phone (otherwise tapping the mic remains the way to interrupt), and can be switched off with "barge-in off" (on again with "barge-in on"); tapping the mic still works. The web already had VAD barge-in; the phone now matches it. Native VAD is compiled and the JS callback/toggle paths are tested; a real-phone voice-over pass is still recommended.</p>
 <p class="note">A download that still shows <b>28.0 MB</b> is a cached older file, not this one. The button
 above is versioned, so it can never hand you yesterday's copy — if it persists, pull the page down to
 refresh, or open it in a private tab.</p>

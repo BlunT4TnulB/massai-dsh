@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
             if (!savedVoice.isEmpty()) applyVoiceName(savedVoice);
             refreshVoiceList();
             voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-              @Override public void onStart(String id) { speakingAloud = true; }
+              @Override public void onStart(String id) { speakingAloud = true; startBargeMonitor(); }
               @Override public void onRangeStart(String id, int start, int end, int frame) {
                 // Follow the real voice: the page's mouth pulses as each word is spoken.
                 try {
@@ -200,6 +200,7 @@ public class MainActivity extends Activity {
                 new android.os.Handler(getMainLooper()).postDelayed(() -> {
                   if (voice != null && voice.isSpeaking()) return;
                   speakingAloud = false;
+                  stopBargeMonitor();
                   restartEars();
                 }, 160);
               }
@@ -207,6 +208,7 @@ public class MainActivity extends Activity {
                 new android.os.Handler(getMainLooper()).postDelayed(() -> {
                   if (voice != null && voice.isSpeaking()) return;
                   speakingAloud = false;
+                  stopBargeMonitor();
                   restartEars();
                 }, 160);
               }
@@ -341,6 +343,12 @@ public class MainActivity extends Activity {
   private boolean holdTalking = false;
   /** True while the phone is speaking: the ears must not hear their own voice. */
   private boolean speakingAloud = false;
+  /** Native barge-in: a quiet mic monitor while the phone speaks in live chat. */
+  private volatile boolean bargeMonitoring = false;
+  private volatile Thread bargeThread = null;
+  private volatile AudioRecord bargeRecorder = null;
+  private static final int BARGE_RATE = 16000;
+  private static final double BARGE_RMS = 2000;
   /** The voice memo in progress, and where it is being written. */
   private MediaRecorder recorder = null;
   private File memoFile = null;
@@ -449,6 +457,7 @@ public class MainActivity extends Activity {
     } else {
       try { if (recognizer != null) recognizer.cancel(); } catch (Throwable ignored) { }
       listening = false;
+      stopBargeMonitor();
     }
   }
 
@@ -508,6 +517,99 @@ public class MainActivity extends Activity {
       }
       voiceListJson = items.toString();
     } catch (Throwable ignored) { }
+  }
+
+  /**
+   * Native hands-free barge-in: while the phone is speaking in live chat, listen on a quiet
+   * AudioRecord with echo cancellation. If the person talks over the voice for about 300 ms,
+   * stop the voice and hand the page a chance to open its ears (window.__massaiBarge).
+   * It is off outside live chat (handsFree false) and can be disabled with setBargeIn(false).
+   */
+  private void startBargeMonitor() {
+    if (!handsFree || bargeMonitoring || voice == null) return;
+    try {
+      if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("barge_in", true)) return;
+      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+      // Without echo cancellation the voice itself would trigger the monitor; tap-to-interrupt stays.
+      try { if (!AcousticEchoCanceler.isAvailable()) return; } catch (Throwable ignored) { return; }
+      int minimum = AudioRecord.getMinBufferSize(BARGE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+      if (minimum <= 0) minimum = 4096;
+      final AudioRecord record = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, BARGE_RATE,
+          AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minimum, 8192));
+      if (record.getState() != AudioRecord.STATE_INITIALIZED) { try { record.release(); } catch (Throwable ignored) { } return; }
+      try { if (AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler aec = AcousticEchoCanceler.create(record.getAudioSessionId()); if (aec != null) aec.setEnabled(true); } } catch (Throwable ignored) { }
+      try { if (NoiseSuppressor.isAvailable()) { NoiseSuppressor ns = NoiseSuppressor.create(record.getAudioSessionId()); if (ns != null) ns.setEnabled(true); } } catch (Throwable ignored) { }
+      record.startRecording();
+      bargeRecorder = record;
+      bargeMonitoring = true;
+      final long startedAt = System.currentTimeMillis();
+      bargeThread = new Thread(() -> {
+        byte[] buffer = new byte[2560];
+        int voicedChunks = 0;
+        while (bargeMonitoring) {
+          int read;
+          try { read = record.read(buffer, 0, buffer.length); } catch (Throwable error) { break; }
+          if (read <= 0) {
+            try { Thread.sleep(20); } catch (InterruptedException error) { break; }
+            continue;
+          }
+          double sum = 0;
+          int count = 0;
+          for (int i = 0; i + 1 < read; i += 2) {
+            int sample = (short) ((buffer[i] & 0xFF) | (buffer[i + 1] << 8));
+            sum += (double) sample * sample;
+            count += 1;
+          }
+          double rms = count > 0 ? Math.sqrt(sum / count) : 0;
+          long now = System.currentTimeMillis();
+          // Ignore the first 600 ms: the voice's onset can leak past echo cancellation.
+          if (now - startedAt > 600 && rms > BARGE_RMS) voicedChunks += 1;
+          else if (rms < BARGE_RMS * 0.6) voicedChunks = 0;
+          if (voicedChunks >= 4) {
+            voicedChunks = 0;
+            bargeMonitoring = false;
+            nativeBargeIn();
+            break;
+          }
+          try { Thread.sleep(10); } catch (InterruptedException error) { break; }
+        }
+      }, "massai-barge");
+      bargeThread.start();
+    } catch (Throwable error) {
+      stopBargeMonitor();
+    }
+  }
+
+  /** Stop and release the barge monitor. Safe to call from any thread (including itself). */
+  private void stopBargeMonitor() {
+    bargeMonitoring = false;
+    Thread thread = bargeThread;
+    AudioRecord record = bargeRecorder;
+    boolean current = thread == Thread.currentThread();
+    if (thread != null && !current) {
+      try { if (record != null) record.stop(); } catch (Throwable ignored) { }
+      try { thread.join(200); } catch (Throwable ignored) { }
+    }
+    if (record != null) {
+      try { if (record.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) record.stop(); } catch (Throwable ignored) { }
+      try { record.release(); } catch (Throwable ignored) { }
+    }
+    if (!current) { bargeRecorder = null; bargeThread = null; }
+  }
+
+  /** Someone spoke over the voice: hush it, tell the page, and give the ears back. */
+  private void nativeBargeIn() {
+    stopBargeMonitor();
+    speakingAloud = false;
+    runOnUiThread(() -> {
+      try { if (voice != null) voice.stop(); } catch (Throwable ignored) { }
+      try {
+        if (web != null) web.evaluateJavascript("try { if (window.__massaiBarge) window.__massaiBarge(); } catch (e) { }", null);
+      } catch (Throwable ignored) { }
+    });
+    new android.os.Handler(getMainLooper()).postDelayed(() -> {
+      if (!listening && !speakingAloud) restartEars();
+    }, 300);
   }
 
   /** Speak if there is a voice, without ever throwing. */
@@ -630,6 +732,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onDestroy() {
     if (INSTANCE == this) INSTANCE = null;
+    stopBargeMonitor();
     if (recognizer != null) recognizer.destroy();
     if (voice != null) { voice.stop(); voice.shutdown(); }
     if (web != null) web.destroy();
@@ -656,6 +759,7 @@ public class MainActivity extends Activity {
     /** Hush the phone's voice at once - the instant behind tapping the mic in live talk. */
     @JavascriptInterface public boolean stopSpeaking() {
       speakingAloud = false;
+      stopBargeMonitor();
       runOnUiThread(() -> { try { if (voice != null) voice.stop(); } catch (Throwable ignored) { } });
       return true;
     }
@@ -666,6 +770,17 @@ public class MainActivity extends Activity {
     /** The phone voice chosen for Massai (empty = the phone default). */
     @JavascriptInterface public String currentVoice() {
       try { return getSharedPreferences(PREFS, MODE_PRIVATE).getString("voice_name", ""); } catch (Throwable ignored) { return ""; }
+    }
+
+    /** Native barge-in: talk over the voice in live chat to interrupt it. On by default. */
+    @JavascriptInterface public boolean setBargeIn(boolean on) {
+      try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("barge_in", on).apply(); } catch (Throwable ignored) { }
+      if (!on) stopBargeMonitor();
+      return true;
+    }
+
+    @JavascriptInterface public boolean bargeInEnabled() {
+      try { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("barge_in", true); } catch (Throwable ignored) { return true; }
     }
 
     /** Choose a phone voice by its Android name; an empty name returns to the phone default. */
@@ -1428,6 +1543,7 @@ public class MainActivity extends Activity {
       earBackoffUntil = 0;
       // A tap is a barge-in: the voice stops first, then the ears open.
       speakingAloud = false;
+      stopBargeMonitor();
       runOnUiThread(() -> { try { if (voice != null) voice.stop(); } catch (Throwable ignored) { } });
       if (recognizer == null) return false;
       try { if (listening) recognizer.cancel(); } catch (Throwable ignored) { }
