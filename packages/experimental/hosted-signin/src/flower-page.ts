@@ -2225,6 +2225,7 @@ function obey(raw) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(text)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(text)) return openBedtimeStory(null);
   if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(text)) return openParentNote();
+  if (/^(the )?parent weekly letter$|^weekly letter$|^parent letter$|^letter to (the )?parents?$|^letter home$/.test(text)) return openParentLetter();
   if (/^(quiet mode|calm mode|quiet on)$/.test(text)) return quietSet(true);
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(text)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(text)) return openWeeklyChallenge();
@@ -2711,7 +2712,10 @@ function offlineAnswer(question) {
     return 'coach mode: i ask, you answer out loud. try "quiz me on fractions", "times table drill", "fraction drill", "spelling quiz", "vocabulary quiz", or "comprehension quiz on water". say "repeat", "hint", "skip" or "stop quiz" any time.';
   }
   if (/^(?:reading coach|read with me|let me read( to you)?|listen to me read|read aloud coach|read to you)$/.test(said)) {
-    return 'reading coach lives in live talk - open live talk and say "reading coach". you read a line out loud, i listen and help.';
+    return 'reading coach lives in live talk - open live talk and say "reading coach". you read a line out loud, i listen and help. for the four science passages say "read a passage".';
+  }
+  if (/^(?:advanced reading|reading coach advanced|reading coach passages?|read a passage|read a science passage|let me read a passage|science reading|passage coach)$/.test(said)) {
+    return 'reading coach passages live in live talk - open live talk and say "read a passage". you read a line out loud, i listen and help.';
   }
   // Voice: choose the voice Massai reads and speaks with. Works from the menu or by voice.
   if (/^(?:voice picker|voice|voices|choose (?:a |my )?voice|change voice|use another voice|voice settings|what voice)$/.test(said)) {
@@ -2784,7 +2788,7 @@ function offlineAnswer(question) {
     if (/^(?:hint|a hint|give me a hint|clue)$/.test(said)) return quizHint();
     if (/^(?:skip|pass|next|next question|i(?:'m| am)? not sure|not sure|i (?:don'?t|do not) know|no idea)$/.test(said)) return quizSkip();
   }
-  const quizStarter = /^(?:coach me|coach mode|quiz time|test me|practice with me|reading coach|read with me|let me read|listen to me read|quiz me|new quiz|another quiz|start (?:a )?(?:new )?quiz|spelling (?:quiz|drill|test)|vocabulary quiz|comprehension quiz|reading quiz|reading practice|reading passages|times tables?|times table drill|fraction drill|mental math|arithmetic drill|math facts|math trainer|word of the day|class mode|speed round)/.test(said);
+  const quizStarter = /^(?:coach me|coach mode|quiz time|test me|practice with me|reading coach|read with me|let me read|listen to me read|advanced reading|read a passage|science reading|passage coach|quiz me|new quiz|another quiz|start (?:a )?(?:new )?quiz|spelling (?:quiz|drill|test)|vocabulary quiz|comprehension quiz|reading quiz|reading practice|reading passages|times tables?|times table drill|fraction drill|mental math|arithmetic drill|math facts|math trainer|word of the day|class mode|speed round)/.test(said);
   if (window.__massaiQuiz && !quizStarter && !/^(stop|teach|lesson|explain|quiz me|my |report|review|make |build |flashcards?|teaching|what |how |why |the school|school|curriculum|grade school|high school|college|study|exam|parent|leaderboard|macro|reminder|convert|units|tip|loan|days |add |set |run |fix|code|market|big|any |pull |is the|class|spell|vocab|word|random|read |bible|venn|compare|trading|exam|progress|notes|settings|theme|skin|help|open |play |show |go |tell |remember|note)/.test(said)) {
     return quizAnswer(said);
   }
@@ -2823,6 +2827,7 @@ function offlineAnswer(question) {
   if (/^(the )?speed rounds?$|^speed round$|^math sprint$|^spelling sprint$|^60 second challenge$/.test(said)) return openSpeedRounds();
   if (/^(the )?bedtime story$|^bedtime mode$|^bedtime$/.test(said)) return openBedtimeStory(null);
   if (/^(the )?parent note$|^weekly note$|^write a (parent )?note$/.test(said)) return openParentNote();
+  if (/^(the )?parent weekly letter$|^weekly letter$|^parent letter$|^letter to (the )?parents?$|^letter home$/.test(said)) return openParentLetter();
   if (/^(quiet mode|calm mode|quiet on)$/.test(said)) return quietSet(true);
   if (/^(quiet off|loud mode|calm off|sounds back on)$/.test(said)) return quietSet(false);
   if (/^(the )?weekly challenge$|^family challenge$|^challenge goal$/.test(said)) return openWeeklyChallenge();
@@ -17693,7 +17698,7 @@ function commandList() {
     ['Mind', 'remember that my keys are in the drawer'], ['Mind', 'what do you remember'],
     ['Mind', 'write a note about the fence'], ['Mind', 'read my notes'],
     ['Music', 'music finder'], ['Music', 'play my music'], ['Music', 'pause my music'],
-    ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'],
+    ['School', 'the school'], ['School', 'teach me fractions'], ['School', 'my report card'], ['School', 'parent weekly letter'],
     ['Code', 'coding brain'], ['Code', 'code reference fetch'], ['Code', 'fix this error'],
     ['Code', 'make me a landing page'], ['Code', 'explain this code'], ['Code', 'improve this code'],
     ['Room', 'games room'], ['Room', 'reminders room'], ['Room', 'shopping list'], ['Room', 'recipe box'], ['Room', 'meal plan'], ['Room', 'chore chart'], ['Room', 'family calendar'], ['Room', 'notes room'], ['Room', 'chat log'],
@@ -21782,7 +21787,7 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '9.23';
+const APP_PAGE_VERSION = '9.24';
 try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
@@ -23472,7 +23477,7 @@ function openWilds() {
 const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
-  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Chess ladder', 'family chess ladder'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
+  { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Chess ladder', 'family chess ladder'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Weekly letter', 'parent weekly letter'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
   { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
@@ -28412,6 +28417,249 @@ function learningWeekSummaryText() {
   const thisWeek = 'Week summary for ' + active.name + ': ' + week + ' star' + (week === 1 ? '' : 's') + ' over the last seven days. Today: ' + today + '. Best day: ' + (best > 0 ? bestKey.slice(5) + ' with ' + best : 'not yet') + '. ' + (parts.length > 0 ? 'By room: ' + parts.join(', ') + '.' : 'No practice logged yet this week.') + ' Keep going!';
   return { text: thisWeek, profile: active.name, week: week, today: today };
 }
+
+// --- parent weekly letter: a letter home, built on this device from the week's records -------
+const PARENT_LETTER_KEY = 'massai_parent_letters';
+function parentLettersLoad() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PARENT_LETTER_KEY) || '[]');
+    if (Array.isArray(saved)) return saved;
+  } catch (error) { void error }
+  return [];
+}
+function parentLettersSave(list) { try { window.localStorage.setItem(PARENT_LETTER_KEY, JSON.stringify(list.slice(-20))) } catch (error) { void error } }
+function parentLetterData() {
+  const profiles = profilesLoad();
+  const active = profiles.profiles[profiles.active] || profiles.profiles['__device'] || { name: 'this learner' };
+  const childName = active.name && active.name !== 'this device' ? active.name : 'your learner';
+  let days = {};
+  try { days = JSON.parse(window.localStorage.getItem('massai_learning_days') || '{}') || {}; } catch (error) { days = {}; }
+  const rooms = ['reading', 'math', 'spelling', 'writing', 'science', 'chores', 'rhythm'];
+  const labels = { reading: 'reading', math: 'math', spelling: 'spelling', writing: 'writing', science: 'science', chores: 'chores', rhythm: 'rhythm blocks' };
+  const keys = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    keys.push(date.toISOString().slice(0, 10));
+  }
+  const byRoom = {};
+  rooms.forEach(function (room) { byRoom[room] = 0; });
+  let week = 0;
+  let best = 0;
+  let bestKey = '';
+  keys.forEach(function (key) {
+    const entry = days[key] || {};
+    let total = 0;
+    rooms.forEach(function (room) {
+      const value = Number(entry[room]) || 0;
+      byRoom[room] += value;
+      total += value;
+    });
+    week += total;
+    if (total > best) { best = total; bestKey = key; }
+  });
+  const todayEntry = days[keys[keys.length - 1]] || {};
+  const today = rooms.reduce(function (sum, room) { return sum + (Number(todayEntry[room]) || 0); }, 0);
+  // Reading log (whole-device log; this week is what matters here).
+  let readingState = { entries: [] };
+  try { readingState = readingLogLoad(); } catch (error) { readingState = { entries: [] }; }
+  let reading = { week: 0, entries: 0, books: 0, totalMinutes: 0, streak: 0, titles: [] };
+  try {
+    const stats = readingLogStats(readingState);
+    const titles = [];
+    (readingState.entries || []).forEach(function (entry) {
+      if (keys.indexOf(String(entry.date)) >= 0 && entry.title && titles.indexOf(String(entry.title)) < 0) titles.push(String(entry.title));
+    });
+    reading = { week: stats.week, entries: stats.weekEntries, books: stats.books, totalMinutes: stats.totalMinutes, streak: stats.streak, titles: titles.slice(0, 4) };
+  } catch (error) { void error }
+  // Read-aloud coach stats.
+  let ra = {};
+  try { ra = JSON.parse(window.localStorage.getItem('massai_readaloud') || '{}') || {}; } catch (error) { ra = {}; }
+  const raSessions = Number(ra.sessions) || 0;
+  const raTotalWords = Number(ra.totalWords) || 0;
+  const raCorrectWords = Number(ra.correctWords) || 0;
+  const readAloud = { sessions: raSessions, stars: Number(ra.stars) || 0, totalWords: raTotalWords, correctWords: raCorrectWords, percent: raTotalWords > 0 ? Math.round(100 * raCorrectWords / raTotalWords) : 0 };
+  // School quizzes and topics.
+  let school = {};
+  try { school = schoolLoad() || {}; } catch (error) { school = {}; }
+  const meta = school.meta || {};
+  const topicNames = Object.keys(school).filter(function (name) { return name !== 'cards' && name !== 'meta' && TEACH[name] !== undefined; });
+  let quizAsked = 0;
+  let quizCorrect = 0;
+  const quizTopics = [];
+  topicNames.forEach(function (name) {
+    const row = school[name] || {};
+    const asked = Number(row.asked) || 0;
+    const correct = Number(row.correct) || 0;
+    if (asked > 0) quizTopics.push({ title: TEACH[name].title, asked: asked, correct: correct });
+    quizAsked += asked;
+    quizCorrect += correct;
+  });
+  const byAccuracy = quizTopics.slice().sort(function (a, b) { return (b.correct / b.asked) - (a.correct / a.asked); });
+  const strongest = byAccuracy.length > 0 ? byAccuracy[0] : null;
+  const weakest = byAccuracy.length > 0 ? byAccuracy[byAccuracy.length - 1] : null;
+  let challengeStars = 0;
+  let challengeGoal = 0;
+  try { challengeGoal = Number(challengeLoad().goal) || 0; challengeStars = challengeWeekStars(); } catch (error) { void error }
+  const learningRooms = ['reading', 'math', 'spelling', 'writing', 'science'];
+  const strongestRoom = learningRooms.slice().sort(function (a, b) { return byRoom[b] - byRoom[a]; })[0];
+  const nextRoom = learningRooms.slice().sort(function (a, b) { return byRoom[a] - byRoom[b] || learningRooms.indexOf(a) - learningRooms.indexOf(b); })[0];
+  const weekEnding = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return {
+    profile: childName,
+    weekEnding: weekEnding,
+    week: week,
+    today: today,
+    best: best,
+    bestKey: bestKey,
+    byRoom: byRoom,
+    roomLabels: labels,
+    strongRoom: byRoom[strongestRoom] > 0 ? strongestRoom : '',
+    nextRoom: nextRoom,
+    reading: reading,
+    readAloud: readAloud,
+    school: { streak: Number(meta.streak) || 0, last: String(meta.date || ''), asked: quizAsked, correct: quizCorrect, strongest: strongest ? strongest.title : '', weakest: weakest ? weakest.title : '' },
+    challenge: { stars: challengeStars, goal: challengeGoal },
+  };
+}
+function parentLetterText(data) {
+  const d = data || parentLetterData();
+  const lines = [];
+  lines.push('Dear parent,');
+  lines.push('');
+  lines.push('Week ending ' + d.weekEnding + ' - ' + d.profile + '.');
+  lines.push('');
+  if (d.week > 0) {
+    lines.push('This week: ' + d.week + ' star' + (d.week === 1 ? '' : 's') + ' across the last seven days' + (d.today > 0 ? ', ' + d.today + ' today' : '') + (d.best > 0 ? ', best day ' + d.bestKey.slice(5) + ' with ' + d.best : '') + '.');
+    if (d.strongRoom) lines.push('What went well: ' + d.roomLabels[d.strongRoom] + ' led with ' + d.byRoom[d.strongRoom] + ' star' + (d.byRoom[d.strongRoom] === 1 ? '' : 's') + '.');
+  } else {
+    lines.push('It was a quiet week in the records: no stars are logged yet. That is not a failure - it just means the week has not started here.');
+  }
+  if (d.reading.week > 0 || d.reading.entries > 0) {
+    let sentence = 'Reading: ' + d.reading.week + ' minute' + (d.reading.week === 1 ? '' : 's') + ' logged this week across ' + d.reading.entries + ' session' + (d.reading.entries === 1 ? '' : 's');
+    if (d.reading.titles.length > 0) sentence += ', including "' + d.reading.titles.join('", "') + '"';
+    sentence += '.';
+    if (d.reading.streak > 0) sentence += ' Reading streak: ' + d.reading.streak + ' day' + (d.reading.streak === 1 ? '' : 's') + '.';
+    lines.push(sentence);
+  } else if (d.reading.totalMinutes > 0) {
+    lines.push('Reading: no minutes logged this week yet; ' + d.reading.totalMinutes + ' minute' + (d.reading.totalMinutes === 1 ? '' : 's') + ' across ' + d.reading.books + ' book' + (d.reading.books === 1 ? '' : 's') + ' in the record so far.');
+  }
+  if (d.readAloud.sessions > 0) {
+    lines.push('Read aloud: ' + d.readAloud.sessions + ' session' + (d.readAloud.sessions === 1 ? '' : 's') + ' with ' + d.readAloud.correctWords + ' of ' + d.readAloud.totalWords + ' words matched' + (d.readAloud.percent > 0 ? ' (' + d.readAloud.percent + '%)' : '') + '.');
+  }
+  if (d.school.asked > 0 || d.school.streak > 0) {
+    let sentence = 'School: ';
+    sentence += d.school.streak > 0 ? d.school.streak + '-day streak' : 'practice logged';
+    if (d.school.asked > 0) sentence += ', ' + d.school.correct + ' of ' + d.school.asked + ' quiz answers correct';
+    sentence += '.';
+    if (d.school.strongest) sentence += ' Strongest topic: ' + d.school.strongest + '.';
+    if (d.school.weakest && d.school.weakest !== d.school.strongest) sentence += ' Worth a little practice: ' + d.school.weakest + '.';
+    lines.push(sentence);
+  }
+  if (d.challenge.goal > 0 && d.challenge.stars > 0) lines.push('Weekly challenge: ' + d.challenge.stars + ' of ' + d.challenge.goal + ' stars toward this week.');
+  if (d.nextRoom) {
+    lines.push('');
+    lines.push('A gentle next step: one short ' + d.roomLabels[d.nextRoom] + ' session this week - five or ten minutes counts. Keep sessions short and end by asking ' + (d.profile === 'your learner' ? 'the learner' : d.profile) + ' to teach one idea back.');
+  }
+  lines.push('');
+  lines.push('You are doing the steady work. I will keep the records honest and the practice kind.');
+  lines.push('');
+  lines.push('- Massai');
+  return lines.join('\n');
+}
+function openParentLetter() {
+  const old = document.getElementById('mindParentLetter');
+  if (old !== null) { old.remove(); return 'the parent letter closed.'; }
+  const panel = document.createElement('div');
+  panel.id = 'mindParentLetter';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:86;display:flex;align-items:center;justify-content:center;background:radial-gradient(60rem 40rem at 50% -10%,rgba(193,68,14,.16),transparent 70%),rgba(4,3,6,.96);backdrop-filter:blur(10px);padding:8px';
+  document.body.appendChild(panel);
+  let message = 'a letter home, built from this week on this device. edit it before sending.';
+  let currentText = null;
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const data = parentLetterData();
+    const generated = currentText !== null ? currentText : parentLetterText(data);
+    const saved = parentLettersLoad();
+    const chips = [
+      data.week + ' stars this week',
+      data.reading.week + ' min reading',
+      data.readAloud.sessions + ' read-aloud session' + (data.readAloud.sessions === 1 ? '' : 's'),
+      data.school.streak + '-day streak',
+    ];
+    panel.innerHTML = '<div style="width:min(40rem,97vw);max-height:95vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#12100d,#0a0908);color:#EDE7DA;font:13px system-ui;padding:12px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:3px"><b style="color:#EFDCA4;letter-spacing:.16em;font-size:12px">PARENT WEEKLY LETTER</b><span style="flex:1"></span><button id="plClose" style="padding:4px 10px;border-radius:8px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div id="plStatus" style="color:#8a7c62;font-size:10px;margin-bottom:4px;min-height:1.1em">' + storyEsc(message) + '</div>'
+      + '<div style="color:#8a7c62;font-size:10px;margin-bottom:5px">Dear parent - built on this device from the week\'s records; edit it before sharing. No model call, nothing leaves the device.</div>'
+      + '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px;font-size:10px;color:#c9b389">' + chips.map(function (chip) { return '<span style="padding:3px 8px;border-radius:999px;border:1px solid #2a2620;background:#14110e">' + storyEsc(chip) + '</span>'; }).join('') + '</div>'
+      + '<textarea id="plText" spellcheck="false" style="width:100%;box-sizing:border-box;min-height:16rem;resize:vertical;padding:10px;border-radius:10px;border:1px solid #3a332a;background:#0d0c0a;color:#DCD3C2;font:12.5px/1.65 Georgia,serif">' + storyEsc(generated) + '</textarea>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"><button id="plCopy" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(156,203,255,.5);background:transparent;color:#9CCBFF;cursor:pointer">copy letter</button>'
+      + '<button id="plPrint" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.5);background:transparent;color:#E7C77C;cursor:pointer">print letter</button>'
+      + '<button id="plDownload" style="padding:6px 11px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">download .txt</button>'
+      + '<button id="plSave" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">save to records</button>'
+      + '<button id="plRefresh" style="padding:6px 10px;border-radius:9px;border:1px solid #3a332a;background:#1a1714;color:#DCD3C2;cursor:pointer">refresh from records</button></div>'
+      + (saved.length === 0 ? '<p style="color:#6f6553;font-size:11px;margin:8px 0 0">no letters saved yet.</p>' : '<div style="margin-top:8px;border-top:1px solid #1f1b16;padding-top:6px"><div style="color:#8a7c62;font-size:10px;letter-spacing:.06em;margin-bottom:3px">SAVED LETTERS</div>' + saved.slice().reverse().slice(0, 3).map(function (entry) { return '<div style="display:flex;gap:6px;font-size:10px;margin-top:3px"><span style="color:#6f6553;flex:none">' + String(entry.at || '').slice(5, 10) + '</span><span style="color:#DCD3C2;flex:1">' + storyEsc(String(entry.text || '').slice(0, 110)) + (String(entry.text || '').length > 110 ? '…' : '') + '</span></div>'; }).join('') + '</div>')
+      + '</div>';
+    const field = document.getElementById('plText');
+    const textNow = function () { return String(field !== null ? field.value : generated); };
+    field.addEventListener('input', function () { currentText = field.value; });
+    document.getElementById('plClose').addEventListener('click', function () { panel.remove(); });
+    document.getElementById('plCopy').addEventListener('click', function () {
+      const text = textNow();
+      const fallback = function () {
+        try { field.focus(); field.select(); if (document.execCommand('copy')) message = 'letter copied to the clipboard.'; else message = 'select the text and copy it.'; } catch (error) { message = 'select the text and copy it.'; }
+        draw();
+      };
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () { message = 'letter copied to the clipboard.'; draw(); }).catch(fallback);
+        } else { fallback(); }
+      } catch (error) { fallback(); }
+    });
+    document.getElementById('plPrint').addEventListener('click', function () {
+      const text = textNow();
+      const html = '<h2 style="margin:0 0 2px">Weekly letter</h2><p style="margin:0 0 12px;font-size:12px;color:#555">Massai · ' + storyEsc(data.profile) + ' · week ending ' + storyEsc(data.weekEnding) + '</p><pre style="white-space:pre-wrap;font-family:Georgia,serif;font-size:13px;line-height:1.6">' + storyEsc(text) + '</pre>';
+      message = printSheetHtml(html) ? 'print dialog opened.' : 'this device would not open the print dialog.';
+      draw();
+    });
+    document.getElementById('plDownload').addEventListener('click', function () {
+      const text = textNow();
+      try {
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'weekly-letter-' + data.weekEnding.replace(/[^0-9A-Za-z]+/g, '-').replace(/^-+|-+$/g, '') + '.txt';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (error) { void error } }, 1500);
+        message = 'letter download started.';
+      } catch (error) { message = 'this device would not download the letter.'; }
+      draw();
+    });
+    document.getElementById('plSave').addEventListener('click', function () {
+      const text = textNow().trim();
+      if (text === '') { message = 'write something first.'; draw(); return; }
+      const next = parentLettersLoad();
+      next.push({ id: 'pl' + Date.now(), profile: data.profile, at: new Date().toISOString(), weekEnding: data.weekEnding, text: text.slice(0, 4000) });
+      parentLettersSave(next);
+      currentText = text;
+      uiBeep('confirm'); uiHaptic(8);
+      message = 'letter saved to records on this device.';
+      draw();
+    });
+    document.getElementById('plRefresh').addEventListener('click', function () { currentText = null; message = 'regenerated from this week\'s records.'; draw(); });
+  };
+  panel.addEventListener('click', function (event) { if (event.target === panel) panel.remove(); });
+  closeOnEscape(panel);
+  draw();
+  return 'the parent weekly letter: built from this week, editable before sending.';
+}
+try {
+  window.__massaiParentLetter = { open: openParentLetter, data: parentLetterData, text: parentLetterText };
+} catch (error) { void error }
+
 function openParentNote() {
   const old = document.getElementById('mindParentNote');
   if (old !== null) { old.remove(); return 'the parent note closed.' }
@@ -31668,7 +31916,7 @@ function openLifeboat() {
   let familyNote = '';
   const lastExport = function () { try { const value = Number(window.localStorage.getItem('massai_lifeboat_last') || 0); return value > 0 ? value : 0 } catch (error) { return 0 } };
   const exportAge = function () { const at = lastExport(); if (at === 0) return ''; const days = Math.floor((Date.now() - at) / 86400000); return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'; };
-  const LOCAL_KEYS = ['massai_macros', 'massai_macro_log', 'massai_family', 'massai_pets', 'massai_notes', 'massai_lessons', 'massai_learning_days', 'massai_profiles', 'massai_reading_log', 'massai_model_vault', 'massai_music', 'massai_coding', 'massai_spelling_ladder', 'massai_rhythm', 'massai_attendance', 'massai_worksheets', 'massai_typing', 'massai_poetry', 'massai_macro_health', 'massai_brain_choice', 'massai_dual_brain', 'massai_dungeon', 'massai_quest', 'massai_reading', 'massai_budget', 'massai_world', 'massai_body'];
+  const LOCAL_KEYS = ['massai_macros', 'massai_macro_log', 'massai_family', 'massai_pets', 'massai_notes', 'massai_lessons', 'massai_learning_days', 'massai_profiles', 'massai_reading_log', 'massai_model_vault', 'massai_music', 'massai_coding', 'massai_spelling_ladder', 'massai_rhythm', 'massai_attendance', 'massai_worksheets', 'massai_typing', 'massai_poetry', 'massai_macro_health', 'massai_brain_choice', 'massai_dual_brain', 'massai_dungeon', 'massai_quest', 'massai_reading', 'massai_budget', 'massai_world', 'massai_body', 'massai_parent_letters', 'massai_parent_notes', 'massai_readaloud'];
   const familyCodeNow = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' && fam.code ? String(fam.code).replace(/[^A-Z0-9]/g, '') : '' } catch (error) { return '' } };
   const familyMember = function () { try { const fam = familyLoad(); return fam !== null && typeof fam === 'object' ? String(fam.id || fam.name || 'device') : 'device' } catch (error) { return 'device' } };
   const shareLifeboat = function () {
@@ -34413,6 +34661,39 @@ try {
     } catch (error) { return {}; }
   }
 
+  function liveReadingSentences(text) {
+    var clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean === '') return [];
+    var parts = clean.match(/[^.!?]+[.!?]+(?:\s+|$)/g) || [clean];
+    var out = [];
+    parts.forEach(function (part) { var line = String(part).trim(); if (line !== '') out.push(line); });
+    if (out.length === 0) out = [clean];
+    return out;
+  }
+
+  function liveReadingLibrary(advanced) {
+    var list = [];
+    if (advanced === true) {
+      try {
+        if (typeof READINGS !== 'undefined' && READINGS !== null) {
+          Object.keys(READINGS).forEach(function (key) {
+            var entry = READINGS[key];
+            if (entry === null || entry === undefined || typeof entry.passage !== 'string') return;
+            var lines = liveReadingSentences(entry.passage);
+            if (lines.length > 0) list.push({ title: entry.title || key, lines: lines, level: 'advanced' });
+          });
+        }
+      } catch (error) { void error }
+    } else {
+      try {
+        (typeof READING_STORIES !== 'undefined' ? READING_STORIES : []).forEach(function (story) {
+          if (story !== null && story !== undefined && Array.isArray(story.lines) && story.lines.length > 0) list.push({ title: story.title || 'story', lines: story.lines.slice(), level: 'easy' });
+        });
+      } catch (error) { void error }
+    }
+    return list;
+  }
+
   function liveReadingInfo() {
     if (liveReading.active !== true) return null;
     return {
@@ -34422,29 +34703,33 @@ try {
       accuracy: Math.round(liveReading.lastAccuracy * 100) / 100,
       correctWords: liveReading.correctWords,
       totalWords: liveReading.totalWords,
+      level: liveReading.advanced === true ? 'advanced' : 'easy',
     };
   }
 
   function liveReadingLine() { return liveReading.lines[liveReading.lineIndex] || ''; }
 
-  function liveReadingStart(next) {
+  function liveReadingStart(next, advanced) {
     if (liveOpenState !== true) openLive(true);
     liveAbortStream();
     liveStopListening();
     liveHush();
     window.__massaiQuiz = null;
     window.__massaiGymActive = '';
-    var stories = typeof READING_STORIES !== 'undefined' && READING_STORIES.length > 0 ? READING_STORIES : [];
-    if (stories.length === 0) { liveSay('there are no reading stories loaded.'); return 'no stories.'; }
+    var advancedMode = advanced === true;
+    var library = liveReadingLibrary(advancedMode);
+    if (library.length === 0) { library = liveReadingLibrary(false); advancedMode = false; }
+    if (library.length === 0) { liveSay('there are no reading stories loaded.'); return 'no stories.'; }
     var stats = liveReadingStats();
-    var index = Math.abs(Number(stats.sessions) || 0) % stories.length;
-    if (next === true) index = (index + 1) % stories.length;
-    var story = stories[index];
-    liveReading = { active: true, story: story, lines: story.lines.slice(), lineIndex: 0, attempts: 0, correctWords: 0, totalWords: 0, startedAt: Date.now(), lastAccuracy: 0, lastHeard: '', skipped: 0 };
+    var cursor = advancedMode ? (Number(stats.advancedSessions) || 0) : (Number(stats.sessions) || 0);
+    var index = Math.abs(cursor) % library.length;
+    if (next === true) index = (index + 1) % library.length;
+    var story = library[index];
+    liveReading = { active: true, story: story, lines: story.lines.slice(), lineIndex: 0, attempts: 0, correctWords: 0, totalWords: 0, startedAt: Date.now(), lastAccuracy: 0, lastHeard: '', skipped: 0, advanced: advancedMode };
     liveHint('read the line aloud · "repeat", "skip", "start over" · "stop reading" ends it');
     liveSay('reading coach: let us read "' + story.title + '". line 1: "' + liveReadingLine() + '"');
     liveExpression = 'bright';
-    return 'reading coach.';
+    return advancedMode ? 'reading coach passage.' : 'reading coach.';
   }
 
   function liveReadingFinish(prefix) {
@@ -34462,6 +34747,7 @@ try {
     try {
       var stats = liveReadingStats();
       stats.sessions = (Number(stats.sessions) || 0) + 1;
+      if (liveReading.advanced === true) stats.advancedSessions = (Number(stats.advancedSessions) || 0) + 1;
       stats.stars = (Number(stats.stars) || 0) + 1;
       stats.last = new Date().toISOString();
       stats.totalWords = (Number(stats.totalWords) || 0) + total;
@@ -34564,8 +34850,17 @@ try {
       liveHush();
       liveAppend('you', clean);
       liveSaveLog();
-      liveReadingStart(false);
+      liveReadingStart(false, false);
       return 'reading coach.';
+    }
+    if (liveReading.active !== true && /^(advanced reading|reading coach advanced|reading coach passages?|read a passage|read a science passage|let me read a passage|science reading|passage coach)$/.test(lower)) {
+      liveAbortStream();
+      liveStopListening();
+      liveHush();
+      liveAppend('you', clean);
+      liveSaveLog();
+      liveReadingStart(false, true);
+      return 'reading coach passage.';
     }
     if (liveReading.active === true) {
       if (/^(recap|what did we talk about( last time)?|what did we talk about before|where were we|what do you remember( from last time)?|remind me what we talked about|forget (the )?(recap|live (talk )?memory|what we talked about)|clear (the )?live (talk )?memory|forget our live talks|quiz me.*|coach me|times table drill|fraction drill|spelling (quiz|drill|test)|vocabulary quiz|comprehension quiz.*)$/.test(lower)) {
@@ -34600,8 +34895,16 @@ try {
           liveExpression = 'warm';
           return 'starting over.';
         }
-        if (/^(next story|another story|new story)$/.test(lower)) {
-          liveReadingStart(true);
+        if (/^(advanced passage|read a passage|passage coach)$/.test(lower)) {
+          liveReadingStart(true, true);
+          return 'advanced passage.';
+        }
+        if (/^(easy story|simple story)$/.test(lower)) {
+          liveReadingStart(true, false);
+          return 'easy story.';
+        }
+        if (/^(next story|another story|new story|next passage|another passage)$/.test(lower)) {
+          liveReadingStart(true, liveReading.advanced === true || /passage/.test(lower));
           return 'next story.';
         }
         liveReadingHear(clean);
@@ -35575,7 +35878,7 @@ body.chatting #mindBar,#mindBar.open{opacity:.85;pointer-events:auto}
     ['Markets', [['Market today', 'how is the market doing today'], ['Scanner ideas', 'any good buys'], ['Big moves', 'big moves'], ['Pull a ticker', 'pull up AAPL'], ['Scanner status', 'is the scanner working']]],
     ['Scripture', [['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['Verse lookup', 'read john 3:16'], ['Read a chapter', 'read psalm 23'], ['Verses about hope', 'verses about hope'], ['Who was Moses', 'who was moses'], ['Book summary', 'what is genesis about'], ['Random verse', 'random bible verse'], ['Bible overview', 'bible overview']]],
     ['Lore', [['Nikola Tesla', 'nikola tesla'], ['Flat earth debate', 'flat earth debate'], ['Tartarus', 'tartarus'], ['Aether and energy', 'aether energy'], ['Vortex math 3-6-9', 'vortex math'], ['Terrence Howard table', 'terrence howard elemental table'], ['Hinduism', 'hinduism'], ['Buddhism', 'buddhism'], ['Judaism', 'judaism'], ['The true name', 'the true name yhwh'], ['Pineal & chakras', 'pineal gland chakras'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Quran & the Kaaba', 'quran and the kaaba'], ['Venn: heliocentric vs stationary', 'venn diagram heliocentric stationary']]],
-    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
+    ['School', [['Daily workbook', 'daily workbook'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homework help', 'school questions'], ['My quest', 'my quest'], ['Trophy room', 'my trophies'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Homeschool planner', 'homeschool planner'], ['Curriculum map', 'curriculum map'], ['Grade school', 'grade school curriculum'], ['High school', 'high school curriculum'], ['College', 'college curriculum'], ['Study skills', 'study skills and exam prep'], ['Parent report', 'parent report'], ['Parent weekly letter', 'parent weekly letter'], ['My report card', 'my report card'], ['Teaching toolkit', 'teaching toolkit']]],
     ['Music', [['The player', 'open the player'], ['Spotify', 'spotify'], ['Music finder (listen)', 'what is this song'], ["What's playing", "what's playing on my phone"], ['Play my music', 'play my music'], ['Pause my music', 'pause my music'], ['Next local song', 'next local song'], ['Equaliser', 'equaliser'], ['Ambience: rain', 'play rain'], ['Ambience: ocean', 'play ocean'], ['Ambience: space', 'play space'], ['Healing tone 432 Hz', 'play 432 hz'], ['Music mode on', 'music mode on'], ['Music mode off', 'music mode off'], ['Stop the sound', 'stop the sound']]],
     ['Phone', [['Automation', 'enable automation'], ['Macros panel', 'macro panel'], ['My macros', 'my macros'], ['Local models', 'local models'], ['Permissions', 'permissions'], ['Root tools', 'root tools'], ['Clean the cache', 'clean the cache'], ['Device health', 'device health'], ['Am I rooted', 'am i rooted'], ['Install', 'install'], ['Record a memo', 'record a memo']]],
     ['Account', [['My user id', 'my user id'], ['Sign in', 'sign in'], ['Your account', 'account'], ['Security and words', 'security'], ['Personalise', 'personalise'], ['Connect Spotify', 'spotify']]],
