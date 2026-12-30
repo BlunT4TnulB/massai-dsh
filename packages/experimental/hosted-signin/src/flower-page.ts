@@ -1304,6 +1304,10 @@ function obey(raw) {
   // "play solitaire" is a game, not a Spotify search. Say so before the music branch
   // can take the word "play" and the catalogue name after it.
   if (/^(play |start )?solitaire$/.test(text)) { openSolitaire(); return reply('solitaire. tap a card, then tap where it goes.'); }
+  if (/^(play |start )?euchre$|^euchre rules$/.test(text)) {
+    if (/rules$/.test(text)) { try { return reply(window.__massaiEuchre.rules()); } catch (error) { return reply('euchre is not ready.'); } }
+    return reply(openEuchre());
+  }
   if (/^(leaderboards?|my records|high scores?)$/.test(text)) { openLeaderboardPanel(); return reply('leaderboards - local records, and the shared top ten if you want it.'); }
   const topSaid = /^(?:top scores?|leaderboard) (?:for |on )?(.+)$/.exec(text);
   if (topSaid !== null) { openLeaderboardPanel(); return reply('leaderboard for ' + topSaid[1] + '.'); }
@@ -3204,7 +3208,7 @@ function offlineAnswer(question) {
   // "do you want to play chess", "can i play minesweeper", "what kind of game should we play" -
   // one router understands the invitation, the request and the choice even when no command word
   // is used, then hands the ordinary game handlers the canonical play command.
-  const CANONICAL_PLAY = /^(play|start) (chess|checkers|draughts|go|war|battleship|yahtzee|scrabble|sudoku|minesweeper|mastermind|sos|2048|hangman|tic tac toe|go fish|word search|word scramble|rock paper scissors|snakes and ladders|memory game|quick maths|pattern puzzles)$/;
+  const CANONICAL_PLAY = /^(play|start) (chess|checkers|draughts|go|war|battleship|yahtzee|scrabble|sudoku|minesweeper|mastermind|sos|2048|hangman|tic tac toe|go fish|word search|word scramble|rock paper scissors|snakes and ladders|memory game|quick maths|pattern puzzles|euchre)$/;
   const GAME_STARTS = [
     ['minesweeper', 'play minesweeper'], ['mine sweeper', 'play minesweeper'], ['minefield', 'play minesweeper'],
     ['tic tac toe', 'tic tac toe'], ['tic-tac-toe', 'tic tac toe'], ['noughts and crosses', 'tic tac toe'],
@@ -3217,7 +3221,7 @@ function offlineAnswer(question) {
     ['hangman', 'play hangman'], ['rock paper scissors', 'rock paper scissors'], ['rps', 'rock paper scissors'],
     ['snakes and ladders', 'snakes and ladders'], ['snakes & ladders', 'snakes and ladders'],
     ['memory game', 'memory game'], ['memory', 'memory game'], ['quick maths', 'quick maths'], ['maths', 'quick maths'],
-    ['pattern puzzles', 'pattern puzzles'], ['war', 'play war'], ['go', 'play go'],
+    ['pattern puzzles', 'pattern puzzles'], ['war', 'play war'], ['go', 'play go'], ['euchre', 'play euchre'],
   ];
   if (!CANONICAL_PLAY.test(said) && !/^games? look/.test(said) && !/skin/.test(said) && !/^(build|make|create|code|design|program|write)\b/.test(said)
     && !/mario|pokemon|platformer|monster rpg|gameboy|rpg game|style game|arcade|pong|invaders|pac.man/.test(said)
@@ -3547,6 +3551,10 @@ function offlineAnswer(question) {
   if (/^(play )?tetris$/.test(said)) { openTetris(); return 'tetris. arrows move, up rotates, space drops.'; }
   if (/^(play )?snake$/.test(said)) { openSnake(); return 'snake. arrows or swipe; eat and grow.'; }
   if (/^(play )?solitaire$/.test(said)) { openSolitaire(); return 'solitaire. tap a card, then tap where it goes.'; }
+  if (/^(play |start )?euchre$|^euchre rules$/.test(said)) {
+    if (/rules$/.test(said)) { try { return window.__massaiEuchre.rules(); } catch (error) { return 'euchre is not ready.'; } }
+    return openEuchre();
+  }
   if (/^(play )?pinball$/.test(said)) { openPinball(); return 'pinball. arrows flip, space launches.'; }
   if (/^(play )?breakout$|^(play )?arkanoid$/.test(said)) { openBreakout(); return 'breakout. drag or arrows, tap or space to launch.'; }
   if (/^(play )?asteroids$/.test(said)) { openAsteroids(); return 'asteroids. arrows turn and thrust, space fires.'; }
@@ -13341,7 +13349,7 @@ function openGamesRoom() {
     ['Scrabble', 'play scrabble'], ['Go 9x9', 'play go'], ['Checkers', 'play checkers'],
     ['Battleship', 'play battleship'], ['Yahtzee', 'play yahtzee'], ['Sudoku', 'play sudoku'],
     ['Word search', 'make a word search'], ['Hangman', 'play hangman'], ['War', 'play war'],
-    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mancala', 'play mancala'], ['Nonogram', 'play nonogram'], ['Dominoes', 'play dominoes'], ['Pong 2P', 'play two player pong'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
+    ['Go fish', 'play go fish'], ['Tic tac toe', 'tic tac toe'], ['Pong', 'play pong'], ['Space Invaders', 'play space invaders'], ['Tetris', 'play tetris'], ['Snake', 'play snake'], ['Solitaire', 'play solitaire'], ['Pinball', 'play pinball'], ['Breakout', 'play breakout'], ['Euchre', 'play euchre'], ['Asteroids', 'play asteroids'], ['Flappy', 'play flappy'], ['Simon', 'play simon'], ['Lights out', 'play lights out'], ['Reversi', 'play reversi'], ['Darts', 'play darts'], ['Pocket Tanks', 'play pocket tanks'], ['Mancala', 'play mancala'], ['Nonogram', 'play nonogram'], ['Dominoes', 'play dominoes'], ['Pong 2P', 'play two player pong'], ['Mario-style platformer', 'play mario game'], ['Pac-Man maze', 'play pacman'], ['Monster duel', 'play pokemon game'], ['Snakes and ladders', 'snakes and ladders'],
     ['Memory game', 'memory game'], ['Quick maths', 'quick maths'], ['Pattern puzzles', 'pattern puzzles'],
   ];
   const cards = games.map(function (entry) {
@@ -13827,6 +13835,558 @@ function openSnake() {
   const close = function () { cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); panel.remove(); CLASSIC_CLOSE = null; };
   CLASSIC_CLOSE = close;
   placeFood(); raf = requestAnimationFrame(frame);
+}
+
+/* Euchre engine: 24-card deck, four seats (you, west, north, east), you+north vs west+east.
+   Simplified but real rules: two bidding rounds, dealer pickup/discard, bowers, follow suit,
+   five tricks, maker scores 1 (3-4 tricks) or 2 (5), defenders score 2 on a euchre, first to 10. */
+(function (root) {
+  var SUITS = ['clubs', 'diamonds', 'hearts', 'spades'];
+  var RANKS = ['9', '10', 'J', 'Q', 'K', 'A'];
+  var SEAT_LABEL = ['you', 'west', 'north', 'east'];
+  var TEAM = [0, 1, 0, 1];
+  var TEAM_LABEL = ['you + north', 'west + east'];
+  var SUIT_SYMBOL = { clubs: '\u2663', diamonds: '\u2666', hearts: '\u2665', spades: '\u2660' };
+  var LEFT = { clubs: 'spades', spades: 'clubs', hearts: 'diamonds', diamonds: 'hearts' };
+  var RANK_VALUE = { '9': 1, '10': 2, 'J': 3, 'Q': 4, 'K': 5, 'A': 6 };
+  var state = null;
+  var rng = Math.random;
+
+  function copyCard(card) { return { rank: card.rank, suit: card.suit }; }
+  function suitWord(suit) { return suit === undefined || suit === null ? '' : String(suit); }
+  function cardText(card) { return card === null || card === undefined ? '' : (card.rank === '10' ? '10' : card.rank) + SUIT_SYMBOL[card.suit]; }
+  function cardLong(card) { return card === null || card === undefined ? '' : (card.rank === '10' ? 'ten' : card.rank) + ' of ' + card.suit; }
+  function makeRngth(seed) {
+    var s = (Number(seed) >>> 0) || 0x6d2b79f5;
+    return function () {
+      s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+  function buildDeck() {
+    var deck = [];
+    SUITS.forEach(function (suit) { RANKS.forEach(function (rank) { deck.push({ rank: rank, suit: suit }); }); });
+    return deck;
+  }
+  function shuffle(deck) {
+    for (var i = deck.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(rng() * (i + 1));
+      var swap = deck[i]; deck[i] = deck[j]; deck[j] = swap;
+    }
+    return deck;
+  }
+  function effSuit(card, trump) {
+    if (card.rank === 'J' && (card.suit === trump || card.suit === LEFT[trump])) return trump;
+    return card.suit;
+  }
+  function trumpValue(card, trump) {
+    if (card.rank === 'J') {
+      if (card.suit === trump) return 100;
+      if (card.suit === LEFT[trump]) return 90;
+    }
+    var value = RANK_VALUE[card.rank] || 0;
+    return effSuit(card, trump) === trump ? 60 + value : value;
+  }
+  function rankValue(card) { return RANK_VALUE[card.rank] || 0; }
+  function playStrength(card, trump) {
+    return effSuit(card, trump) === trump ? 100 + trumpValue(card, trump) : rankValue(card);
+  }
+  function sortHand(hand, trump) {
+    var suitOrder = { clubs: 0, diamonds: 1, hearts: 2, spades: 3 };
+    hand.sort(function (a, b) {
+      var at = effSuit(a, trump) === trump ? 0 : 1;
+      var bt = effSuit(b, trump) === trump ? 0 : 1;
+      if (at !== bt) return at - bt;
+      var sa = suitOrder[effSuit(a, trump)] - suitOrder[effSuit(b, trump)];
+      if (sa !== 0) return sa;
+      return trumpValue(b, trump) - trumpValue(a, trump);
+    });
+  }
+  function sortAllHands(trump) { if (trump !== null && trump !== undefined) state.hands.forEach(function (hand) { sortHand(hand, trump); }); }
+  function legalCards(hand, leadSuit, trump) {
+    var all = [];
+    hand.forEach(function (card, index) { all.push(index); });
+    if (leadSuit === null || leadSuit === undefined) return all;
+    var follow = [];
+    hand.forEach(function (card, index) { if (effSuit(card, trump) === leadSuit) follow.push(index); });
+    return follow.length > 0 ? follow : all;
+  }
+  function winnerOfTrick(trick, trump, leadSuit) {
+    var best = null;
+    for (var i = 0; i < trick.length; i += 1) {
+      var card = trick[i].card;
+      var eff = effSuit(card, trump);
+      var score;
+      if (eff === trump) score = 1000 + trumpValue(card, trump);
+      else if (eff === leadSuit) score = 100 + rankValue(card);
+      else continue;
+      if (best === null || score > best.score) best = { seat: trick[i].seat, score: score };
+    }
+    return best === null ? trick[0].seat : best.seat;
+  }
+  function statsLoad() {
+    try {
+      var saved = JSON.parse(root.localStorage.getItem('massai_euchre') || '{}');
+      if (saved !== null && typeof saved === 'object') return { games: Number(saved.games) || 0, wins: Number(saved.wins) || 0, losses: Number(saved.losses) || 0, last: typeof saved.last === 'string' ? saved.last : '' };
+    } catch (error) { /* storage may be off */ }
+    return { games: 0, wins: 0, losses: 0, last: '' };
+  }
+  function statsSave(stats) { try { root.localStorage.setItem('massai_euchre', JSON.stringify(stats)); } catch (error) { /* ignore */ } }
+  function recordGame(won) {
+    var stats = statsLoad();
+    stats.games += 1;
+    if (won) stats.wins += 1; else stats.losses += 1;
+    stats.last = new Date().toISOString();
+    statsSave(stats);
+    return stats;
+  }
+  function freshState(seed) {
+    rng = typeof seed === 'number' ? makeRngth(seed) : Math.random;
+    state = {
+      phase: 'bid1', dealer: 3, scores: [0, 0], hands: [[], [], [], []], upCard: null, upCardDown: false,
+      trump: null, maker: null, makerTeam: null, turn: 0, leader: 0, bidRound: 1, passes: 0,
+      trick: [], leadSuit: null, trickNumber: 1, tricksWon: [0, 0], tricks: [],
+      lastHand: null, message: 'pick a suit or pass.', gameOver: false, winner: null,
+    };
+  }
+  function dealHand(fresh, message) {
+    var deck = shuffle(buildDeck());
+    var kept = state.scores.slice();
+    var dealer = state.dealer;
+    state.phase = 'bid1';
+    state.dealer = dealer;
+    state.scores = kept;
+    state.hands = [[], [], [], []];
+    for (var seat = 0; seat < 4; seat += 1) state.hands[seat] = deck.splice(0, 5);
+    state.upCard = deck.pop();
+    state.upCardDown = false;
+    state.trump = null;
+    state.maker = null;
+    state.makerTeam = null;
+    state.turn = (dealer + 1) % 4;
+    state.leader = (dealer + 1) % 4;
+    state.bidRound = 1;
+    state.passes = 0;
+    state.trick = [];
+    state.leadSuit = null;
+    state.trickNumber = 1;
+    state.tricksWon = [0, 0];
+    state.tricks = [];
+    state.lastHand = null;
+    state.gameOver = false;
+    state.winner = null;
+    state.message = message || (SEAT_LABEL[state.turn] + ' bids first. up card: ' + cardText(state.upCard) + '.');
+    sortHand(state.hands[0], state.upCard.suit);
+    sortHand(state.hands[1], state.upCard.suit);
+    sortHand(state.hands[2], state.upCard.suit);
+    sortHand(state.hands[3], state.upCard.suit);
+  }
+  function start(seed) {
+    freshState(seed);
+    dealHand(true);
+    advanceBids();
+    return snapshot();
+  }
+  function nextHand() {
+    if (state === null || state.phase !== 'handover') return snapshot();
+    state.dealer = (state.dealer + 1) % 4;
+    dealHand(false);
+    advanceBids();
+    return snapshot();
+  }
+  function suitCounts(hand, suit) {
+    var info = { count: 0, bowers: 0, high: 0, offAces: 0, offKings: 0, score: 0 };
+    hand.forEach(function (card) {
+      if (effSuit(card, suit) === suit) {
+        info.count += 1;
+        if (card.rank === 'J') info.bowers += 1;
+        else if (card.rank === 'A') info.high += 2;
+        else if (card.rank === 'K') info.high += 1;
+      } else {
+        if (card.rank === 'A') info.offAces += 1;
+        if (card.rank === 'K') info.offKings += 1;
+      }
+    });
+    info.score = info.count * 2 + info.bowers * 3 + info.high + info.offAces * 1.2 + info.offKings * 0.4;
+    return info;
+  }
+  function aiOrdersUp(seat) {
+    var info = suitCounts(state.hands[seat], state.upCard.suit);
+    if (info.count >= 3) return true;
+    if (info.count === 2 && (info.bowers >= 1 || info.high >= 2 || info.offAces >= 1)) return true;
+    if (info.count >= 2 && info.score >= 8) return true;
+    return false;
+  }
+  function aiCallsSuit(seat) {
+    var best = null;
+    SUITS.forEach(function (suit) {
+      if (suit === state.upCard.suit) return;
+      var info = suitCounts(state.hands[seat], suit);
+      if (info.count < 2) return;
+      var good = info.bowers >= 1 || info.high >= 1 || info.count >= 3 || info.offAces >= 1;
+      if (!good) return;
+      if (best === null || info.score > best.score) best = { suit: suit, score: info.score };
+    });
+    return best === null ? null : best.suit;
+  }
+  function startPlay() {
+    state.phase = 'play';
+    state.leader = (state.dealer + 1) % 4;
+    state.turn = state.leader;
+    state.trick = [];
+    state.leadSuit = null;
+    state.trickNumber = 1;
+    state.tricksWon = [0, 0];
+    state.tricks = [];
+    state.lastHand = null;
+    state.message = 'trump: ' + suitWord(state.trump) + '. ' + SEAT_LABEL[state.maker] + ' called; ' + TEAM_LABEL[TEAM[state.maker]] + ' are makers. ' + (state.turn === 0 ? 'your lead.' : SEAT_LABEL[state.turn] + ' leads.');
+  }
+  function aiDiscard(seat) {
+    var hand = state.hands[seat];
+    var bestIndex = 0;
+    var bestScore = Infinity;
+    hand.forEach(function (card, index) {
+      var score = effSuit(card, state.trump) === state.trump ? 100 + trumpValue(card, state.trump) : rankValue(card);
+      if (score < bestScore) { bestScore = score; bestIndex = index; }
+    });
+    hand.splice(bestIndex, 1);
+  }
+  function applyOrderUp(seat) {
+    state.trump = state.upCard.suit;
+    state.maker = seat;
+    state.makerTeam = TEAM[seat];
+    state.upCardDown = false;
+    state.hands[state.dealer].push(state.upCard);
+    sortAllHands(state.trump);
+    if (state.dealer === 0) {
+      state.phase = 'discard';
+      state.turn = 0;
+      state.message = 'you are the dealer - pick one card to discard.';
+      return;
+    }
+    aiDiscard(state.dealer);
+    startPlay();
+    advancePlay();
+  }
+  function applyCall(seat, suit) {
+    state.trump = suit;
+    state.maker = seat;
+    state.makerTeam = TEAM[seat];
+    state.upCardDown = true;
+    sortAllHands(state.trump);
+    startPlay();
+    advancePlay();
+  }
+  function applyPass(seat) {
+    state.passes += 1;
+    state.message = SEAT_LABEL[seat] + ' passed.';
+    if (state.passes >= 4) {
+      if (state.phase === 'bid1') {
+        state.phase = 'bid2';
+        state.bidRound = 2;
+        state.upCardDown = true;
+        state.passes = 0;
+        state.turn = (state.dealer + 1) % 4;
+        state.message = 'everyone passed - call any suit except ' + suitWord(state.upCard.suit) + '.';
+        return;
+      }
+      state.dealer = (state.dealer + 1) % 4;
+      dealHand(false, 'everyone passed twice - fresh deal.');
+      return;
+    }
+    state.turn = (state.turn + 1) % 4;
+  }
+  function advanceBids() {
+    var guard = 0;
+    while (state !== null && (state.phase === 'bid1' || state.phase === 'bid2') && state.turn !== 0 && guard < 200) {
+      var seat = state.turn;
+      if (state.phase === 'bid1') {
+        if (aiOrdersUp(seat)) applyOrderUp(seat); else applyPass(seat);
+      } else {
+        var suit = aiCallsSuit(seat);
+        if (suit !== null) applyCall(seat, suit); else applyPass(seat);
+      }
+      guard += 1;
+    }
+  }
+  function bidOrder() {
+    if (state === null || state.phase !== 'bid1' || state.turn !== 0) return snapshot();
+    applyOrderUp(0);
+    advanceBids();
+    return snapshot();
+  }
+  function bidPass() {
+    if (state === null || (state.phase !== 'bid1' && state.phase !== 'bid2') || state.turn !== 0) return snapshot();
+    applyPass(0);
+    advanceBids();
+    return snapshot();
+  }
+  function bidCall(suit) {
+    if (state === null || state.phase !== 'bid2' || state.turn !== 0) return snapshot();
+    if (!SUITS.some(function (s) { return s === suit; }) || suit === state.upCard.suit) return snapshot();
+    applyCall(0, suit);
+    advanceBids();
+    return snapshot();
+  }
+  function discardAt(index) {
+    if (state === null || state.phase !== 'discard' || state.dealer !== 0) return snapshot();
+    var hand = state.hands[0];
+    if (index < 0 || index >= hand.length) return snapshot();
+    hand.splice(index, 1);
+    sortAllHands(state.trump);
+    state.message = 'you discarded.';
+    startPlay();
+    advancePlay();
+    return snapshot();
+  }
+  function aiPlay(seat, legal) {
+    var hand = state.hands[seat];
+    var trick = state.trick;
+    if (trick.length === 0) {
+      var trumps = legal.filter(function (i) { return effSuit(hand[i], state.trump) === state.trump; });
+      if (trumps.length >= 2) return trumps.slice().sort(function (a, b) { return trumpValue(hand[b], state.trump) - trumpValue(hand[a], state.trump); })[0];
+      var aces = legal.filter(function (i) { return hand[i].rank === 'A'; });
+      if (aces.length > 0) return aces[0];
+      var non = legal.filter(function (i) { return effSuit(hand[i], state.trump) !== state.trump; });
+      var pool = non.length > 0 ? non : legal;
+      return pool.slice().sort(function (a, b) { return rankValue(hand[a]) - rankValue(hand[b]); })[0];
+    }
+    var currentWinner = winnerOfTrick(trick, state.trump, state.leadSuit);
+    var partner = (seat + 2) % 4;
+    var partnerWinning = currentWinner === partner;
+    var byStrength = legal.slice().sort(function (a, b) { return playStrength(hand[b], state.trump) - playStrength(hand[a], state.trump); });
+    if (partnerWinning) return byStrength[byStrength.length - 1];
+    var following = legal.some(function (i) { return effSuit(hand[i], state.trump) === state.leadSuit; });
+    if (following) return byStrength[0];
+    var trumpsInHand = byStrength.filter(function (i) { return effSuit(hand[i], state.trump) === state.trump; });
+    if (trumpsInHand.length > 0) return trumpsInHand[0];
+    return byStrength[byStrength.length - 1];
+  }
+  function finishHand() {
+    var makerTeam = TEAM[state.maker];
+    var makerTricks = state.tricksWon[makerTeam];
+    var awardedTeam;
+    var points;
+    var euchred = makerTricks < 3;
+    if (euchred) { awardedTeam = 1 - makerTeam; points = 2; }
+    else { awardedTeam = makerTeam; points = makerTricks === 5 ? 2 : 1; }
+    state.scores[awardedTeam] += points;
+    state.lastHand = {
+      maker: state.maker, makerTeam: makerTeam, trump: state.trump, tricksWon: state.tricksWon.slice(),
+      points: points, awardedTeam: awardedTeam, euchred: euchred,
+      line: (euchred ? 'euchred! ' + TEAM_LABEL[awardedTeam] : TEAM_LABEL[awardedTeam]) + ' take ' + points + ' point' + (points === 1 ? '' : 's') + ' (' + state.tricksWon[0] + '-' + state.tricksWon[1] + ').',
+    };
+    state.phase = 'handover';
+    state.message = state.lastHand.line + ' next hand is dealer ' + SEAT_LABEL[(state.dealer + 1) % 4] + '.';
+    if (state.scores[0] >= 10 || state.scores[1] >= 10) {
+      state.phase = 'gameover';
+      state.gameOver = true;
+      state.winner = state.scores[0] > state.scores[1] ? 0 : 1;
+      state.message = (state.winner === 0 ? 'you and north win the game!' : 'west and east win the game.') + ' final: ' + state.scores[0] + '-' + state.scores[1] + '.';
+      recordGame(state.winner === 0);
+    }
+  }
+  function resolveTrick() {
+    var winner = winnerOfTrick(state.trick, state.trump, state.leadSuit);
+    state.tricksWon[TEAM[winner]] += 1;
+    state.tricks.push({ cards: state.trick.slice(), winner: winner, leadSuit: state.leadSuit });
+    state.trick = [];
+    state.leadSuit = null;
+    state.turn = winner;
+    state.trickNumber += 1;
+    if (state.tricksWon[0] + state.tricksWon[1] >= 5) { finishHand(); return; }
+    state.leader = winner;
+    state.message += ' ' + SEAT_LABEL[winner] + ' takes the trick. ' + (state.turn === 0 ? 'your lead.' : SEAT_LABEL[state.turn] + ' leads.');
+  }
+  function playCard(seat, index) {
+    if (state === null || state.phase !== 'play' || state.turn !== seat) return false;
+    var hand = state.hands[seat];
+    if (index < 0 || index >= hand.length) return false;
+    var legal = legalCards(hand, state.trick.length > 0 ? state.leadSuit : null, state.trump);
+    if (legal.indexOf(index) < 0) { state.message = 'you must follow suit.'; return false; }
+    var played = hand.splice(index, 1)[0];
+    if (state.trick.length === 0) state.leadSuit = effSuit(played, state.trump);
+    state.trick.push({ seat: seat, card: played });
+    state.message = SEAT_LABEL[seat] + ' plays ' + cardText(played) + '.';
+    if (state.trick.length === 4) resolveTrick();
+    else state.turn = (state.turn + 1) % 4;
+    return true;
+  }
+  function advancePlay() {
+    var guard = 0;
+    while (state !== null && state.phase === 'play' && state.turn !== 0 && guard < 200) {
+      var seat = state.turn;
+      var legal = legalCards(state.hands[seat], state.trick.length > 0 ? state.leadSuit : null, state.trump);
+      var choice = aiPlay(seat, legal);
+      if (!playCard(seat, choice)) break;
+      guard += 1;
+    }
+  }
+  function playAt(index) {
+    if (state === null || state.phase !== 'play' || state.turn !== 0) return snapshot();
+    var ok = playCard(0, index);
+    if (ok) advancePlay();
+    return snapshot();
+  }
+  function snapshot() {
+    if (state === null) return null;
+    var snap = {
+      phase: state.phase, dealer: state.dealer, turn: state.turn, leader: state.leader,
+      trump: state.trump, upCard: state.upCard === null ? null : copyCard(state.upCard), upCardDown: state.upCardDown,
+      hand: state.hands[0].map(copyCard), handsCount: state.hands.map(function (h) { return h.length; }),
+      trick: state.trick.map(function (p) { return { seat: p.seat, card: copyCard(p.card) }; }),
+      leadSuit: state.leadSuit, trickNumber: state.trickNumber, tricksWon: state.tricksWon.slice(),
+      scores: state.scores.slice(), maker: state.maker, makerTeam: state.makerTeam,
+      bidRound: state.bidRound, passes: state.passes, message: state.message,
+      lastHand: state.lastHand === null ? null : JSON.parse(JSON.stringify(state.lastHand)),
+      lastTrick: state.tricks.length > 0 ? JSON.parse(JSON.stringify(state.tricks[state.tricks.length - 1])) : null,
+      gameOver: state.gameOver, winner: state.winner, stats: statsLoad(),
+      legal: state.phase === 'play' ? legalCards(state.hands[0], state.trick.length > 0 ? state.leadSuit : null, state.trump) : [],
+    };
+    return snap;
+  }
+  function rulesText() {
+    return 'Euchre: 9-10-J-Q-K-A in four suits. Five cards each, four-card kitty, one up card. '
+      + 'Order up the up card (dealer picks it up and discards) or pass; if all pass, call any other suit. '
+      + 'Makers need 3 tricks for 1 point, all 5 for 2; defenders score 2 if the makers are euchred. First to 10. '
+      + 'Follow the led suit if you can; the right bower (jack of trump) is the highest trump, then the left bower (jack of the same-colour suit), then A-K-Q-10-9.';
+  }
+  root.__massaiEuchre = {
+    start: start,
+    nextHand: nextHand,
+    bidOrder: bidOrder,
+    bidPass: bidPass,
+    bidCall: bidCall,
+    discardAt: discardAt,
+    playAt: playAt,
+    snapshot: snapshot,
+    rules: rulesText,
+    stats: statsLoad,
+    isReady: function () { return state !== null; },
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+// --- Euchre: the other old card drawer, finally opened --------------------------------------
+function openEuchre(seed) {
+  const old = document.getElementById('mindEuchre');
+  if (old !== null) {
+    old.remove();
+    if (CLASSIC_CLOSE !== null) CLASSIC_CLOSE = null;
+    return 'euchre closed.';
+  }
+  closeClassic();
+  const engine = window.__massaiEuchre;
+  if (!engine) return 'euchre is not ready.';
+  if (!engine.isReady() || engine.snapshot().gameOver) engine.start(typeof seed === 'number' ? seed : undefined);
+  const panel = document.createElement('div');
+  panel.id = 'mindEuchre';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(3,3,5,.93);backdrop-filter:blur(8px);padding:6px';
+  document.body.appendChild(panel);
+  const SUIT_SYMBOL = { clubs: '♣', diamonds: '♦', hearts: '♥', spades: '♠' };
+  const SUIT_NAME = { clubs: 'clubs', diamonds: 'diamonds', hearts: 'hearts', spades: 'spades' };
+  const SEAT = ['you', 'west', 'north', 'east'];
+  const RED = { hearts: true, diamonds: true, clubs: false, spades: false };
+  const isRed = function (card) { return RED[card.suit] === true; };
+  const cardLabel = function (card) { return card === null || card === undefined ? '' : (card.rank === '10' ? '10' : card.rank) + SUIT_SYMBOL[card.suit]; };
+  const cardFace = function (card, small) {
+    const w = small === true ? '2.1rem' : '3.15rem';
+    const h = small === true ? '2.9rem' : '4.35rem';
+    const fs = small === true ? '0.78rem' : '1.02rem';
+    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:' + w + ';height:' + h + ';border-radius:7px;border:1px solid #8a7a58;background:#f3ead3;color:' + (isRed(card) ? '#b3261e' : '#1c1c1c') + ';font:700 ' + fs + ' system-ui;flex:none">' + cardLabel(card) + '</span>';
+  };
+  let message = '';
+  const draw = function () {
+    if (!document.body.contains(panel)) return;
+    const s = engine.snapshot();
+    if (s === null) { panel.innerHTML = ''; return; }
+    const trump = s.trump === null ? 'none yet' : SUIT_SYMBOL[s.trump] + ' ' + SUIT_NAME[s.trump];
+    const upCard = s.upCard === null ? '—' : cardLabel(s.upCard);
+    const trick = s.trick.length > 0 ? s.trick : (s.lastTrick !== null ? s.lastTrick.cards : []);
+    const trickLabel = s.trick.length > 0 ? 'this trick' : (s.lastTrick !== null ? 'last trick' : 'table empty');
+    const trickHtml = trick.length === 0 ? '' : trick.map(function (play) {
+      return '<span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;color:#8a7c62">' + cardFace(play.card, true) + '<span>' + SEAT[play.seat] + '</span></span>';
+    }).join('');
+    const legal = s.phase === 'play' ? s.legal : [];
+    const canPlay = s.phase === 'play' && s.turn === 0;
+    const canDiscard = s.phase === 'discard' && s.turn === 0;
+    const handHtml = s.hand.map(function (card, index) {
+      const playable = canDiscard || (canPlay && legal.indexOf(index) >= 0);
+      const title = playable ? 'play ' + cardLabel(card) : 'not your turn';
+      return '<button type="button" data-ecard="' + index + '" title="' + title + '" aria-label="' + (playable ? 'play ' : 'card ') + cardLabel(card) + '" style="width:3.15rem;height:4.35rem;padding:0;border-radius:9px;border:1px solid #8a7a58;background:#f3ead3;color:' + (isRed(card) ? '#b3261e' : '#1c1c1c') + ';font:700 1.05rem system-ui;cursor:' + (playable ? 'pointer' : 'default') + ';opacity:' + (playable ? '1' : '0.58') + '">' + cardLabel(card) + '</button>';
+    }).join('');
+    let controls = '<span style="color:#8a7c62">' + (s.phase === 'play' && s.turn === 0 ? 'your turn - tap a card' : '') + '</span>';
+    if (s.phase === 'bid1' && s.turn === 0) {
+      controls = '<button type="button" data-ecbid="order" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(231,199,124,.6);background:transparent;color:#E7C77C;cursor:pointer">order up ' + cardLabel(s.upCard) + '</button>'
+        + '<button type="button" data-ecbid="pass" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">pass</button>';
+    } else if (s.phase === 'bid2' && s.turn === 0) {
+      const choices = ['clubs', 'diamonds', 'hearts', 'spades'].filter(function (suit) { return suit !== s.upCard.suit; });
+      controls = choices.map(function (suit) {
+        return '<button type="button" data-ecbid="call:' + suit + '" style="padding:7px 11px;border-radius:9px;border:1px solid rgba(231,199,124,.45);background:transparent;color:#E7DCC6;cursor:pointer">' + SUIT_SYMBOL[suit] + ' ' + SUIT_NAME[suit] + '</button>';
+      }).join('') + '<button type="button" data-ecbid="pass" style="padding:7px 12px;border-radius:9px;border:1px solid #3a332a;background:#14110e;color:#EDE7DA;cursor:pointer">pass</button>';
+    } else if (s.phase === 'discard' && s.turn === 0) {
+      controls = '<span style="color:#EFDCA4">you are the dealer - tap one card to discard</span>';
+    } else if (s.phase === 'handover') {
+      controls = '<button type="button" id="ecNext" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(126,226,168,.5);background:#0c1810;color:#7EE2A8;cursor:pointer">next hand</button>';
+    } else if (s.phase === 'gameover') {
+      controls = '<button type="button" id="ecNew" style="padding:7px 12px;border-radius:9px;border:1px solid rgba(231,199,124,.6);background:#15110b;color:#E7C77C;cursor:pointer">new game</button>';
+    }
+    const lastHandLine = s.lastHand !== null ? '<div style="color:#8a7c62;font-size:10px;text-align:center;margin-top:3px">' + s.lastHand.line + '</div>' : '';
+    panel.innerHTML = '<div style="width:min(43rem,97vw);max-height:96vh;overflow:auto;border-radius:16px;border:1px solid rgba(247,205,140,.3);background:linear-gradient(180deg,#0d0b09,#080706);padding:9px 10px;color:#EDE7DA;font:12px system-ui">'
+      + '<div style="display:flex;align-items:center;gap:8px"><b style="letter-spacing:.22em;color:#c9b389;font-size:11px">EUCHRE</b>'
+      + '<span style="flex:1"></span><span style="color:#EFDCA4;font-size:12px">you + north <b>' + s.scores[0] + '</b> · west + east <b>' + s.scores[1] + '</b></span>'
+      + '<button type="button" id="ecClose" style="padding:3px 9px;border-radius:7px;border:1px solid #3a332a;background:#1a1714;color:#EDE7DA;cursor:pointer">close</button></div>'
+      + '<div style="display:flex;gap:7px;flex-wrap:wrap;color:#8a7c62;font-size:10px;margin:4px 0 5px"><span>trump: <b style="color:#E7DCC6">' + trump + '</b></span><span>up card: <b style="color:#E7DCC6">' + upCard + '</b></span><span>dealer: <b style="color:#E7DCC6">' + SEAT[s.dealer] + '</b></span><span>trick ' + Math.min(5, s.trickNumber) + ' of 5</span><span>games ' + (s.stats.games || 0) + ' · wins ' + (s.stats.wins || 0) + '</span></div>'
+      + '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;border:1px solid #241f19;border-radius:12px;background:radial-gradient(24rem 12rem at 50% 30%,#142016,#0c0e0b);padding:7px 8px;min-height:8.8rem">'
+      + '<div style="font-size:10px;color:#8a7c62;align-self:start">west (AI) · ' + s.handsCount[1] + ' card' + (s.handsCount[1] === 1 ? '' : 's') + '</div>'
+      + '<div style="display:flex;flex-direction:column;align-items:center;gap:5px"><div style="display:flex;gap:5px;min-height:3rem;align-items:center;flex-wrap:wrap;justify-content:center">' + trickHtml + '</div><div style="font-size:9px;color:#6f6553">' + trickLabel + '</div></div>'
+      + '<div style="font-size:10px;color:#8a7c62;align-self:start;text-align:right">east (AI) · ' + s.handsCount[3] + ' card' + (s.handsCount[3] === 1 ? '' : 's') + '</div></div>'
+      + '<div style="text-align:center;font-size:10px;color:#8a7c62;margin:4px 0 2px">north (partner) · ' + s.handsCount[2] + ' card' + (s.handsCount[2] === 1 ? '' : 's') + '</div>'
+      + lastHandLine
+      + '<div id="ecStatus" style="min-height:1.2em;color:#DCD3C2;font-size:11px;text-align:center;margin:3px 0">' + storyEsc(message !== '' ? message : s.message) + '</div>'
+      + '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:5px">' + controls + '</div>'
+      + '<div style="display:flex;gap:6px;justify-content:center;align-items:center;min-height:4.5rem;flex-wrap:wrap">' + handHtml + '</div>'
+      + '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px"><button type="button" id="ecNew2" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">new game</button><button type="button" id="ecRules" style="padding:5px 10px;border-radius:8px;border:1px solid #3a332a;background:#14110e;color:#DCD3C2;cursor:pointer">rules</button></div>'
+      + '<div id="ecRulesBox" style="display:none;color:#8a7c62;font-size:10px;line-height:1.5;margin-top:6px;border-top:1px solid #1f1b16;padding-top:5px">' + storyEsc(engine.rules ? engine.rules() : '') + '</div>'
+      + '</div>';
+    const closeNow = function () { panel.remove(); if (CLASSIC_CLOSE === closeNow) CLASSIC_CLOSE = null; };
+    document.getElementById('ecClose').addEventListener('click', closeNow);
+    const newGame = function () { message = ''; engine.start(); draw(); };
+    document.getElementById('ecNew2').addEventListener('click', newGame);
+    const newBtn = document.getElementById('ecNew');
+    if (newBtn !== null) newBtn.addEventListener('click', newGame);
+    const nextBtn = document.getElementById('ecNext');
+    if (nextBtn !== null) nextBtn.addEventListener('click', function () { message = ''; engine.nextHand(); draw(); });
+    document.getElementById('ecRules').addEventListener('click', function () { const box = document.getElementById('ecRulesBox'); if (box !== null) box.style.display = box.style.display === 'none' ? 'block' : 'none'; });
+    panel.querySelectorAll('[data-ecbid]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const action = button.getAttribute('data-ecbid');
+        if (action === 'order') engine.bidOrder();
+        else if (action === 'pass') engine.bidPass();
+        else if (typeof action === 'string' && action.indexOf('call:') === 0) engine.bidCall(action.slice(5));
+        message = '';
+        uiBeep('tap'); uiHaptic(6);
+        draw();
+      });
+    });
+    panel.querySelectorAll('[data-ecard]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const index = Number(button.getAttribute('data-ecard'));
+        const now = engine.snapshot();
+        let acted = false;
+        if (now.phase === 'discard' && now.turn === 0) { engine.discardAt(index); acted = true; }
+        else if (now.phase === 'play' && now.turn === 0 && now.legal.indexOf(index) >= 0) { engine.playAt(index); acted = true; }
+        if (acted) { message = ''; uiBeep('tap'); uiHaptic(6); draw(); }
+      });
+    });
+    panel.addEventListener('click', function (event) { if (event.target === panel) closeNow(); });
+    closeOnEscape(panel);
+    CLASSIC_CLOSE = closeNow;
+    window.__massaiEuchreUI = { open: openEuchre, draw: draw };
+  };
+  draw();
+  const s = engine.snapshot();
+  return 'euchre. ' + (s.message || 'you are south; north is your partner.') + ' first to 10.';
 }
 
 // --- Solitaire (Klondike) and Pinball: the next cabinet classics --------------------------------
@@ -17716,7 +18276,7 @@ function commandList() {
     ['Game', 'chess board'], ['Game', 'play minesweeper'], ['Game', 'play 2048'], ['Game', 'play mastermind'],
     ['Game', 'play sos'], ['Game', 'crossword'], ['Game', 'play scrabble'], ['Game', 'play go'], ['Game', 'play checkers'],
     ['Game', 'play battleship'], ['Game', 'play yahtzee'], ['Game', 'play sudoku'], ['Game', 'play hangman'],
-    ['Game', 'play war'], ['Game', 'play go fish'], ['Game', 'tic tac toe'], ['Game', 'memory game'], ['Game', 'quick maths'],
+    ['Game', 'play war'], ['Game', 'play euchre'], ['Game', 'play go fish'], ['Game', 'tic tac toe'], ['Game', 'memory game'], ['Game', 'quick maths'],
     ['Game', 'pattern puzzles'], ['Game', 'make a word search'], ['Game', 'play pong'], ['Game', 'play space invaders'],
     ['Game', 'play mario game'], ['Game', 'play pacman'], ['Game', 'play monster duel'], ['Game', 'play tetris'],
     ['Game', 'play snake'], ['Game', 'play solitaire'], ['Game', 'play pinball'], ['Game', 'play breakout'],
@@ -21797,7 +22357,7 @@ function openChoreChart() {
 }
 
 // --- keep the app current: compare this build with the newest the server serves -----------------
-const APP_PAGE_VERSION = '9.25';
+const APP_PAGE_VERSION = '9.26';
 try { window.__massaiPageVersion = APP_PAGE_VERSION; } catch (error) { void error }
 function openUpdatePanel() {
   const old = document.getElementById('mindUpdate');
@@ -23488,7 +24048,7 @@ const MASS_MODES = [
   { id: 'chat', name: 'Ask Massai', emoji: '💬', desc: 'talk, notes, reminders, the log', items: [['Ask Massai', 'ask'], ['Chat log', 'chat log'], ['What can Massai do', 'what can you do'], ['Everything Massai can do', 'everything you can do'], ['My notes', 'notes room'], ['Reminders', 'reminders room'], ['Get a local brain', 'download a local model']] },
   { id: 'beasts', name: 'Beasts', emoji: '🐾', desc: 'pets, the wilds, gyms, collecting', items: [['My pets', 'my pets'], ['The Wilds', 'the wilds'], ['Collection book', 'collection book'], ['Gym circuit', 'gym circuit'], ['My rival', 'my rival'], ['Reward shop', 'reward shop'], ['Hunting', 'hunting'], ['Pet garden', 'pet garden'], ['Growth book', 'growth book'], ['Breakfast: elite board', 'elite board'], ['Breed pets', 'breed my pets'], ['Pet arena (family)', 'pet arena']] },
   { id: 'school', name: 'School', emoji: '📚', desc: 'workbooks, teaching, reports', items: [['Daily workbook', 'daily workbook'], ['Daily rhythm', 'daily rhythm'], ['Skip YouTube ads', 'auto skip ads'], ['Macro catalogue', 'macro catalogue'], ['Macro scheduler', 'macro scheduler'], ['Model shelf', 'model shelf'], ['Model archive', 'model archive'], ['Photo reader', 'photo reader'], ['Chess openings', 'opening trainer'], ['Chess ladder', 'family chess ladder'], ['Lifeboat', 'lifeboat'], ['Continuity check', 'continuity check'], ['Self check', 'self check'], ['Worksheet maker', 'worksheet maker'], ['Attendance', 'attendance'], ['Reading log', 'reading log'], ['Typing tutor', 'typing tutor'], ['Spelling ladder', 'spelling ladder'], ['Poetry & memory', 'poetry corner'], ['Music corner', 'music corner'], ['Coding corner', 'coding corner'], ['World corner', 'world corner'], ['Body corner', 'body corner'], ['Learning wall', 'learning wall'], ['Learning report', 'learning report'], ['Trophy room', 'trophy room'], ['Weekly challenge', 'weekly challenge'], ['Challenge wins', 'challenge history'], ['Parent note', 'parent note'], ['Weekly letter', 'parent weekly letter'], ['Speed rounds', 'speed rounds'], ['Speed ladder', 'speed ladder'], ['Bedtime story', 'bedtime story'], ['Nature journal', 'nature journal'], ['Reading corner', 'reading corner'], ['Math facts', 'math facts'], ['Spelling bee', 'spelling bee'], ['Writing practice', 'learn to write'], ['Science corner', 'science corner'], ['Report card', 'school report card'], ['Teach me', 'teach me fractions'], ['Quiz me', 'quiz me on cells'], ['Lesson plan', 'lesson plan for grammar'], ['Flashcards', 'review my flashcards'], ['Exam paper', 'exam paper for fractions'], ['Math drill', 'mental math drill'], ['Reading practice', 'reading practice'], ['Word of the day', 'word of the day'], ['Spelling quiz', 'spelling quiz'], ['Homeschool planner', 'homeschool planner'], ['Parent report', 'parent report'], ['My report card', 'my report card'], ['Curriculum map', 'curriculum map'], ['Teaching toolkit', 'teaching toolkit']] },
-  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
+  { id: 'games', name: 'Games', emoji: '🎮', desc: 'the cabinet, scores, two players', items: [['Games room', 'games room'], ['Backgammon', 'backgammon'], ['Connect four', 'play connect four'], ['Euchre', 'play euchre'], ['Chess', 'chess board'], ['Pocket tanks', 'pocket tanks'], ['Mancala', 'mancala'], ['Nonogram', 'nonogram'], ['Dominoes', 'dominoes'], ['Two-player pong', 'two player pong'], ['Tetris', 'tetris'], ['Minesweeper', 'play minesweeper'], ['Checkers', 'checkers'], ['Solitaire', 'play solitaire'], ['Leaderboards', 'leaderboards']] },
   { id: 'visual', name: 'Visualiser', emoji: '🌀', desc: 'the sphere, patterns, themes', items: [['Kaleidoscope', 'kaleidoscope on'], ['Matrix rain', 'matrix on'], ['Frequency room', 'frequency room'], ['Pattern gallery', 'frequency gallery'], ['Human frequencies', 'human frequencies'], ['Frequency honesty', 'frequency honesty'], ['Themes', 'themes'], ['Next skin', 'next skin'], ['Lite mode', 'lite mode']] },
   { id: 'scripture', name: 'Scripture & Lore', emoji: '🙏', desc: 'the books, the debates', items: [['Bible overview', 'bible overview'], ['Verse lookup', 'read john 3:16'], ['Verses about hope', 'verses about hope'], ['Random verse', 'random bible verse'], ['Quran overview', 'quran overview'], ['Quran 2:255', 'quran 2:255'], ['Quran on mercy', 'quran verses about mercy'], ['The true name', 'the true name yhwh'], ['Comparative religion', 'comparative religion mysticism'], ['Esoteric traditions', 'esoteric traditions'], ['Flat earth debate', 'flat earth debate'], ['Nikola Tesla', 'nikola tesla']] },
   { id: 'family', name: 'Family & Home', emoji: '🏠', desc: 'lists, meals, chores, calendar', items: [['Family storybook', 'family storybook'], ['Story shelf', 'story shelf'], ['Family room wall', 'family wall'], ['Family budget', 'family budget'], ['Shopping list', 'shopping list'], ['Recipe box', 'recipe box'], ['Meal plan', 'meal plan'], ['Chore chart', 'chore chart'], ['Family calendar', 'family calendar'], ['Reminders', 'reminders room'], ['My notes', 'notes room'], ['Family link', 'family link'], ['Leaderboard', 'family leaderboard'], ['Sync room', 'sync room'], ['Game night', 'game night'], ['Daily challenge', 'daily challenge'], ['Photo album', 'photo album'], ['Parental controls', 'parental controls'], ['Backup & restore', 'backup room']] },
